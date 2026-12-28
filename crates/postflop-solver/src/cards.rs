@@ -1,0 +1,377 @@
+use super::{Config, Entry};
+use arena_core::hand_rank;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+const RANKS: &[u8] = b"23456789TJQKA";
+const SUITS: &[u8] = b"cdhs";
+
+pub fn name(id: u8) -> String {
+    format!(
+        "{}{}",
+        RANKS[(id / 4) as usize] as char,
+        SUITS[(id % 4) as usize] as char
+    )
+}
+
+fn card(raw: &[u8]) -> Result<u8, String> {
+    let [r, s] = raw else {
+        return Err("Expected a card such as As".into());
+    };
+    let r = RANKS.iter().position(|v| v == r).ok_or("Invalid rank")?;
+    let s = SUITS.iter().position(|v| v == s).ok_or("Invalid suit")?;
+    Ok((r * 4 + s) as u8)
+}
+
+pub struct Combo {
+    pub label: String,
+    pub ids: [u8; 2],
+    mask: u64,
+    pub weight: f64,
+    same: Option<usize>,
+}
+
+fn hands(entries: &[Entry], board: u64) -> Result<Vec<Combo>, String> {
+    let mut out = vec![];
+    let mut used = HashSet::new();
+    let mut total = 0.0;
+    for item in entries {
+        let (label, weight) = match item {
+            Entry::Bare(label) => (label, 1.0),
+            Entry::Weighted { combo, weight } => (combo, *weight),
+        };
+        if label.len() != 4 || !weight.is_finite() || weight <= 0.0 {
+            return Err("Expected a combo such as AsKd and positive weight".into());
+        }
+        let (a, b) = label.as_bytes().split_at(2);
+        let ids = [card(a)?, card(b)?];
+        let mask = (1u64 << ids[0]) | (1u64 << ids[1]);
+        if mask.count_ones() != 2 || mask & board != 0 || !used.insert(mask) {
+            return Err(format!("Duplicate or board-blocked combo {label}"));
+        }
+        out.push(Combo {
+            label: label.clone(),
+            ids,
+            mask,
+            weight,
+            same: None,
+        });
+        total += weight;
+    }
+    for h in &mut out {
+        h.weight /= total;
+        if h.weight < 1e-12 {
+            return Err("Weights too skewed for stable normalization".into());
+        }
+    }
+    Ok(out)
+}
+
+// At most 1,326 combos per seat. Keep an 8-byte rank + combo index
+// record on every platform, with the same lexicographic ordering.
+type Row = ([u8; 6], u16);
+pub struct Board {
+    pub cards: Vec<u8>,
+    pub order: Arc<[Vec<Row>; 2]>,
+    pub score_id: usize,
+    pub next: Vec<(u8, usize)>,
+    pub show_cost: usize,
+}
+pub struct Deck {
+    pub half: f64,
+    pub hands: [Vec<Combo>; 2],
+    pub boards: Vec<Board>,
+    // Representative board for each distinct set of public cards.
+    pub representatives: Vec<usize>,
+    pub pairs: usize,
+    pub mass: f64,
+}
+
+// Inclusion-exclusion: a duplicate holding appears in both card buckets.
+struct Pool {
+    mass: f64,
+    cards: [f64; 52],
+    common: u64,
+}
+impl Pool {
+    fn new() -> Self {
+        Self {
+            mass: 0.0,
+            cards: [0.0; 52],
+            common: u64::MAX,
+        }
+    }
+    fn add(&mut self, h: &Combo, w: f64) {
+        if w == 0.0 {
+            return;
+        }
+        self.common &= h.mask;
+        self.mass += w;
+        for c in h.ids {
+            self.cards[c as usize] += w;
+        }
+    }
+    fn compatible(&self, h: &Combo, duplicate: f64) -> f64 {
+        let [a, b] = h.ids;
+        self.mass - self.cards[a as usize] - self.cards[b as usize] + duplicate
+    }
+
+    fn weight(
+        &self,
+        h: &Combo,
+        duplicate: f64,
+        rows: &[Row],
+        hands: &[Combo],
+        reach: &[f64],
+    ) -> f64 {
+        let v = self.compatible(h, duplicate);
+        if v > self.mass * 1e-6 {
+            v
+        } else if self.common & h.mask != 0 {
+            // Includes an empty pool or a blocker shared by every live combo.
+            0.0
+        } else {
+            // Near-complete blocking can erase the remaining weight in the
+            // subtractions above. Sum only legal opponents in this rank slice.
+            rows.iter()
+                .filter(|&&(_, i)| h.mask & hands[i as usize].mask == 0)
+                .map(|&(_, i)| reach[i as usize])
+                .sum()
+        }
+    }
+}
+
+impl Deck {
+    pub fn find_hand(&self, board: usize, actor: usize, label: &str) -> Option<usize> {
+        if label.len() != 4 {
+            return None;
+        }
+        let (a, b) = label.as_bytes().split_at(2);
+        let mask = (1u64 << card(a).ok()?) | (1u64 << card(b).ok()?);
+        let rows = &self.boards[board].order;
+        if !rows[1 - actor]
+            .iter()
+            .any(|&(_, j)| self.hands[1 - actor][j as usize].mask & mask == 0)
+        {
+            return None;
+        }
+        rows[actor]
+            .iter()
+            .find_map(|&(_, i)| (self.hands[actor][i as usize].mask == mask).then_some(i as usize))
+    }
+
+    pub fn new(cfg: &Config) -> Result<Self, String> {
+        Self::prepare::<true>(cfg)
+    }
+
+    pub(super) fn for_estimate(cfg: &Config) -> Result<Self, String> {
+        Self::prepare::<false>(cfg)
+    }
+
+    fn prepare<const RANK: bool>(cfg: &Config) -> Result<Self, String> {
+        let board = cfg
+            .board
+            .iter()
+            .map(|s| card(s.as_bytes()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mask = board.iter().fold(0u64, |acc, c| acc | (1u64 << c));
+        if mask.count_ones() as usize != board.len() {
+            return Err("Duplicate board card".into());
+        }
+        let mut ranges = [hands(&cfg.oop, mask)?, hands(&cfg.ip, mask)?];
+        let mut pairs = 0;
+        let mut mass = 0.0;
+        let mut seen = vec![false; ranges[1].len()];
+        let [left, right] = &mut ranges;
+        for (i, a) in left.iter_mut().enumerate() {
+            let before = pairs;
+            for (j, b) in right.iter_mut().enumerate() {
+                if a.mask == b.mask {
+                    a.same = Some(j);
+                    b.same = Some(i);
+                }
+                if a.mask & b.mask == 0 {
+                    mass += a.weight * b.weight;
+                    pairs += 1;
+                    seen[j] = true;
+                }
+            }
+            if before == pairs {
+                return Err("OOP combo has no compatible opponent".into());
+            }
+        }
+        if seen.contains(&false) {
+            return Err("IP combo has no compatible opponent".into());
+        }
+        let max_boards = match board.len() {
+            3 => 2402,
+            4 => 49,
+            _ => 1,
+        };
+        // A-then-B and B-then-A have different betting paths
+        // but identical blocker sets and final ranks.
+        let max_scores = if board.len() == 3 {
+            1 + 49 + 49 * 48 / 2
+        } else {
+            max_boards
+        };
+        if max_scores * (left.len() + right.len()) * std::mem::size_of::<Row>() > 24_000_000 {
+            return Err("Board cache exceeds budget. Reduce ranges or start later.".into());
+        }
+        let mut deck = Self {
+            half: cfg.pot as f64 * 0.5,
+            hands: ranges,
+            boards: Vec::with_capacity(max_boards),
+            representatives: Vec::with_capacity(max_scores),
+            mass,
+            pairs,
+        };
+        deck.expand::<RANK>(&board, mask, &mut HashMap::with_capacity(max_scores));
+        Ok(deck)
+    }
+
+    // Rank once per public board and holding, shared by every betting line.
+    fn expand<const RANK: bool>(
+        &mut self,
+        cards: &[u8],
+        mask: u64,
+        rivers: &mut HashMap<u64, usize>,
+    ) -> Option<usize> {
+        if let Some(&prior) = rivers.get(&mask) {
+            let cached = &self.boards[prior];
+            let id = self.boards.len();
+            self.boards.push(Board {
+                cards: cards.to_vec(),
+                order: Arc::clone(&cached.order),
+                score_id: cached.score_id,
+                next: vec![],
+                show_cost: cached.show_cost,
+            });
+            return Some(id);
+        }
+        let mut pools = [Pool::new(), Pool::new()];
+        for (s, hands) in self.hands.iter().enumerate() {
+            for h in hands {
+                if h.mask & mask == 0 {
+                    pools[s].add(h, 1.0);
+                }
+            }
+        }
+        let mut seven = [0; 7];
+        seven[..cards.len()].copy_from_slice(cards);
+        let mut order: [Vec<Row>; 2] =
+            std::array::from_fn(|s| Vec::with_capacity(self.hands[s].len()));
+        for (s, list) in order.iter_mut().enumerate() {
+            let mut viable = false;
+            for (i, h) in self.hands[s].iter().enumerate() {
+                if h.mask & mask != 0 {
+                    continue;
+                }
+                viable |= pools[1 - s].compatible(h, usize::from(h.same.is_some()) as f64) > 0.0;
+                let rank = if RANK && cards.len() == 5 {
+                    seven[5..].copy_from_slice(&h.ids);
+                    hand_rank(&seven).expect("validated seven distinct cards")
+                } else {
+                    [0; 6]
+                };
+                list.push((rank, i as u16));
+            }
+            if !viable {
+                return None;
+            }
+            if RANK {
+                list.sort_unstable();
+            }
+        }
+        let id = self.boards.len();
+        let show_cost = order[0].len() + order[1].len();
+        let score_id = self.representatives.len();
+        self.representatives.push(id);
+        if cards.len() == 5 {
+            rivers.insert(mask, id);
+        }
+        self.boards.push(Board {
+            cards: cards.to_vec(),
+            order: Arc::new(order),
+            score_id,
+            next: vec![],
+            show_cost,
+        });
+        if cards.len() < 5 {
+            let mut run = cards.to_vec();
+            for c in 0..52u8 {
+                if mask & (1 << c) != 0 {
+                    continue;
+                }
+                run.push(c);
+                if let Some(child) = self.expand::<RANK>(&run, mask | (1 << c), rivers) {
+                    let cost = self.boards[child].show_cost;
+                    self.boards[id].show_cost += cost;
+                    self.boards[id].next.push((c, child));
+                }
+                run.pop();
+            }
+        }
+        Some(id)
+    }
+
+    pub fn compatible(&self, board: usize, seat: usize, opp: &[f64], out: &mut [f64]) {
+        let rows = &self.boards[board].order;
+        let mut pool = Pool::new();
+        for &(_, i) in &rows[1 - seat] {
+            let i = i as usize;
+            pool.add(&self.hands[1 - seat][i], opp[i]);
+        }
+        out.fill(0.0);
+        for &(_, i) in &rows[seat] {
+            let i = i as usize;
+            let h = &self.hands[seat][i];
+            out[i] = pool.weight(
+                h,
+                h.same.map_or(0.0, |j| opp[j]),
+                &rows[1 - seat],
+                &self.hands[1 - seat],
+                opp,
+            );
+        }
+    }
+
+    // Signed win-loss mass in one sweep each way. Strict comparisons exclude
+    // ties and hence identical opponent combos, whose correction is zero here.
+    pub fn showdown(&self, id: usize, seat: usize, opp: &[f64], unit: f64, out: &mut [f64]) {
+        let board = &self.boards[id];
+        if !board.next.is_empty() {
+            let factor = unit / (48 - board.cards.len()) as f64;
+            for &(_, child) in &board.next {
+                self.showdown(child, seat, opp, factor, out);
+            }
+            return;
+        }
+        let mine = &board.order[seat];
+        let theirs = &board.order[1 - seat];
+        let our_hands = &self.hands[seat];
+        let their_hands = &self.hands[1 - seat];
+        let mut wins = Pool::new();
+        let mut j = 0;
+        for &(rank, i) in mine {
+            let i = i as usize;
+            while j < theirs.len() && theirs[j].0 < rank {
+                let k = theirs[j].1 as usize;
+                wins.add(&their_hands[k], opp[k]);
+                j += 1;
+            }
+            out[i] += unit * wins.weight(&our_hands[i], 0.0, &theirs[..j], their_hands, opp);
+        }
+        let mut losses = Pool::new();
+        let mut j = theirs.len();
+        for &(rank, i) in mine.iter().rev() {
+            let i = i as usize;
+            while j > 0 && theirs[j - 1].0 > rank {
+                j -= 1;
+                let k = theirs[j].1 as usize;
+                losses.add(&their_hands[k], opp[k]);
+            }
+            out[i] -= unit * losses.weight(&our_hands[i], 0.0, &theirs[j..], their_hands, opp);
+        }
+    }
+}

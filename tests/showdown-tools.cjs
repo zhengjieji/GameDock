@@ -1,0 +1,193 @@
+'use strict';
+// Real browser, real exact runouts. The only network faults injected here
+// are one interrupted read and one delayed response from the same service.
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform==='win32'?'.exe':'');
+const shots=process.env.SHOTS;
+const endpoint='/api/study/showdown';
+const numeric=s=>Number(s.replaceAll(',','').replace('%','').replace('−','-').replace('＜','').replace('＞',''));
+const close=(actual,want,tol=.005001)=>assert.ok(Math.abs(numeric(actual)-want)<=tol,actual+' vs '+want);
+
+(async()=>{
+  if(shots)await fs.mkdir(shots,{recursive:true});
+  const env={...process.env};
+  for(const k of ['POKERLAB_ACCOUNTS','POKERLAB_CACHE','POKERLAB_STATE','POKERLAB_STATE_KEY_FILE'])delete env[k];
+  const server=spawn(bin,['--bind','127.0.0.1:0'],{env,windowsHide:true});
+  let browser;
+  const errors=[];
+  try{
+    const [line]=await once(server.stdout,'data');
+    const url=String(line).trim().split(/\s+/)[1];
+    browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+    const p=await browser.newPage({viewport:{width:1360,height:960},reducedMotion:'reduce'});
+    p.setDefaultTimeout(10000);
+    p.on('pageerror',e=>errors.push(String(e)));
+    if(process.env.POKERLAB_WEB_OVERLAY)await p.route(u=>/^\/(?:tools|tools\.js|showdown-tools\.(?:js|css))$/.test(u.pathname),route=>{
+      const file=new URL(route.request().url()).pathname.slice(1);
+      return route.fulfill({path:path.join('apps/web',file==='tools'?'tools.html':file)});
+    });
+    const shot=async name=>{
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&
+        [...document.querySelectorAll('dialog[open],#sd-result:not([hidden]),#sd-form')].every(e=>e.scrollWidth<=e.clientWidth+1)),name+' overflow');
+      if(shots)await p.screenshot({path:path.join(shots,'showdown-'+name+'.png'),animations:'disabled',fullPage:!await p.isVisible('dialog[open]')});
+    };
+    const run=async action=>{
+      const wait=p.waitForResponse(r=>r.url()===url+endpoint);
+      await action();
+      const response=await wait;
+      const input=response.request().postDataJSON(),result=await response.json();
+      assert.equal(response.status(),200,JSON.stringify(result));
+      await p.waitForFunction(()=>document.getElementById('sd-go').textContent==='计算摊牌权益');
+      assert.ok(await p.isHidden('#sd-message'),await p.innerText('#sd-message'));
+      assert.ok(await p.isVisible('#sd-result'),await p.innerText('#sd-output'));
+      assert.equal(await p.locator('[data-sd-seat]').count(),input.seats.length);
+      assert.equal(await p.locator('[data-sd-pot]').count(),result.pots.length);
+      assert.equal(await p.locator('#sd-next button:enabled').count(),result.next.length);
+      for(const [i,seat] of result.seats.entries()){
+        const row=p.locator('[data-sd-seat="'+i+'"]');
+        const net=result.pot-result.rake;
+        const equity=result.pots.reduce((sum,pot)=>sum+pot.seats[i].share*(pot.gross-pot.rake),0)/net;
+        if(net)close(await row.locator('[data-sd-share]').innerText(),equity*100);
+        else assert.equal(await row.locator('[data-sd-share]').innerText(),'—');
+        close(await row.locator('[data-sd-payout]').innerText(),seat.payout);
+        close(await row.locator('[data-sd-net]').innerText(),seat.net);
+      }
+      return {input,result};
+    };
+    const example=key=>run(()=>p.selectOption('#sd-example',key));
+    const go=()=>run(()=>p.click('#sd-go'));
+    const width=w=>p.setViewportSize({width:w,height:w<500?844:960});
+    const side=await run(()=>p.goto(url+'/tools#showdown'));
+    assert.equal(side.result.boards,903);
+    assert.deepEqual(side.result.pots.map(p=>[p.gross,p.eligible]),[[195,[0,1,2]],[180,[1,2]]]);
+    assert.equal(side.result.seats[3].net,-15);
+    await shot('desktop');
+    await p.click('[data-sd-pot="1"] summary');
+    assert.equal(await p.locator('[data-sd-pot="1"] [data-sd-eligible]').count(),2);
+    await p.selectOption('#sd-view','2');
+    const next=async(spot,card)=>{
+      const step=spot.result.next.find(s=>s.card===card);
+      await p.click('#sd-next [data-sd-card="'+card+'"]');
+      for(const [i,payout] of step.payouts.entries())
+        close(await p.innerText('[data-sd-diff="'+i+'"] b'),payout-spot.result.seats[i].payout);
+      await shot('compare-'+card);
+      const newer=await run(()=>p.click('#sd-advance'));
+      assert.deepEqual(newer.input.board,[...spot.input.board,card]);
+      assert.equal(newer.result.boards,step.boards);
+      assert.deepEqual(newer.result.seats.map(s=>s.payout),step.payouts);
+      return newer;
+    };
+    const turn=await next(side,'Ts');
+    assert.equal(await p.inputValue('#sd-view'),'2');
+    await width(390);
+    const river=await next(turn,'9s');
+    assert.deepEqual(river.result.seats.map(s=>s.payout),[0,0,375,0]);
+    assert.ok(await p.isHidden('#sd-next'));
+    await p.click('#sd-back');await p.click('#sd-back');
+    assert.equal(await p.inputValue('#sd-board'),'Ks 8s 7d');
+    await shot('mobile');
+    await p.fill('#sd-paid-2','200');
+    await p.click('#sd-charge summary');
+    await p.fill('#sd-rate','5');
+    await p.fill('#sd-cap','12');
+    const charged=await go();
+    assert.match(await p.innerText('#sd-refund'),/退回.*50/);
+    assert.equal(charged.input.seats[2].paid,150);
+    assert.deepEqual(charged.result.pots.map(p=>p.rake),[9,3]);
+    assert.equal(charged.result.pot,375);
+    assert.equal(charged.result.rake,12);
+    const download=p.waitForEvent('download');
+    await p.click('#sd-export');
+    const saved=JSON.parse(await fs.readFile(await (await download).path(),'utf8'));
+    assert.deepEqual(saved.request,charged.input);
+    assert.deepEqual(saved.result,charged.result);
+    assert.equal(saved.returned,50);
+    const split=await example('split');
+    assert.deepEqual(split.result.seats.map(s=>s.payout),[50,51,50,0]);
+    assert.equal(split.result.pots[0].seats[1].tie,1);
+    assert.equal(split.result.seats[1].scoop,0);
+    await p.selectOption('#sd-button','1');
+    assert.deepEqual((await go()).result.seats.map(s=>s.payout),[50,50,51,0]);
+    await p.click('#sd-charge summary');
+    await p.fill('#sd-rate','100');
+    await p.fill('#sd-cap','151');
+    assert.equal((await go()).result.rake,151);
+    await width(320);
+    const nine=await example('nine');
+    assert.equal(nine.result.boards,32);
+    await shot('nine-320');
+    for(const count of [8,7,6,5,4,3]){
+      await p.selectOption('#sd-count',String(count));
+      const reduced=await go();
+      assert.equal(reduced.input.seats.length,count);
+      assert.equal(reduced.result.boards,52-2*count-4);
+    }
+    await p.selectOption('#sd-count','9');
+    assert.deepEqual((await go()).result,nine.result);
+    await p.click('#sd-board-pick');
+    assert.ok(await p.isDisabled('#sd-deck [data-sd-card=As]'));
+    await shot('picker');
+    await p.click('#sd-clear');
+    for(const c of ['2d','3s','4c'])await p.click('#sd-deck [data-sd-card="'+c+'"]');
+    await p.click('#sd-apply');
+    assert.ok(await p.isHidden('#sd-result'));
+    assert.equal(await p.inputValue('#sd-board'),'2d 3s 4c');
+    await p.selectOption('#sd-count','2');
+    await p.click('#sd-pick-0');
+    await p.click('#sd-clear');
+    for(const c of ['Ah','As'])await p.click('#sd-deck [data-sd-card="'+c+'"]');
+    await p.click('#sd-apply');
+    await p.fill('#sd-hand-1','A♥10d');
+    await p.click('#sd-go');
+    assert.match(await p.innerText('#sd-message'),/重复/);
+    await p.fill('#sd-hand-1','K♥10D');
+    assert.deepEqual((await go()).input.seats[1].cards,['Kh','Td']);
+    await p.check('#sd-fold-1');
+    await p.click('#sd-go');
+    assert.match(await p.innerText('#sd-message'),/至少/);
+    await p.uncheck('#sd-fold-1');
+    await p.fill('#sd-hand-0','AsAd');await p.fill('#sd-hand-1','KcKd');
+    await p.fill('#sd-paid-0','3100000000');await p.fill('#sd-paid-1','3100000000');
+    assert.equal((await go()).result.pot,6200000000);
+    await shot('large-320');
+    await p.fill('#sd-paid-0','9007199254740991');
+    await p.click('#sd-go');
+    assert.match(await p.innerText('#sd-message'),/全桌/);
+    await width(1360);
+    const pair=await example('pair');
+    assert.equal(pair.result.boards,1712304);
+    assert.equal(pair.result.next.length,0);
+    await p.fill('#sd-board','Js Ks 2s');
+    await p.route(url+endpoint,r=>r.abort('connectionreset'),{times:1});
+    await p.click('#sd-go');
+    await p.waitForSelector('#sd-message:visible');
+    assert.ok(await p.isHidden('#sd-result'));
+    await p.fill('#sd-board','Js Kh 2s');await go();
+    let release,loaded;
+    const waiting=new Promise(resolve=>release=resolve),received=new Promise(resolve=>loaded=resolve);
+    await p.route(url+endpoint,async route=>{
+      const response=await route.fetch();
+      loaded();
+      await waiting;
+      await route.fulfill({response}).catch(()=>{});
+    },{times:1});
+    await p.click('#sd-go');await received;
+    await p.click('[data-key=equity]');
+    release();
+    await p.waitForSelector('#export');
+    assert.match(await p.innerText('#report'),/次模拟/);
+    await p.click('[data-key=showdown]');
+    assert.ok(await p.isHidden('#sd-result'));
+    assert.match(await p.innerText('#sd-message'),/中止/);
+    await go();
+    assert.deepEqual(errors,[]);
+    console.log('PASS exact manual showdown, 2–9 seats, folded money, odd chips, side pots, fees, refund, large stacks, runouts, 320/390/1360, abort and recovery');
+  }finally{
+    await browser?.close();server.kill();
+  }
+})().catch(e=>{console.error(e);process.exitCode=1;});

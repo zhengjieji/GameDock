@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>翻后求解 · PokerLab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/lab.css">
+<link rel="stylesheet" href="/range-view.css">
+<link rel="stylesheet" href="/range-equity.css">
+<link rel="stylesheet" href="/street-report.css">
+<link rel="stylesheet" href="/practice.css">
+<script src="/session.js"></script>
+<script defer src="/range-view.js"></script>
+<script defer src="/range-equity.js"></script>
+<script defer src="/chips.js"></script>
+<script defer src="/practice.js"></script>
+<script defer src="/street-report.js"></script>
+<script defer src="/lab.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/><path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/></svg>PokerLab</a>
+  <span class="tagline">德州扑克训练室</span><div class="space"></div>
+  <nav class="links"><a href="/">牌桌</a><a href="/practice">练习</a><a class="active" href="/lab">范围分析</a><a href="/#replay">牌谱回放</a><a href="/tools">策略工具</a></nav>
+</div></header>
+<main>
+  <div class="row title">
+    <div class="cluster"><h1>翻后求解</h1>
+      <div id="view-tabs" class="tabs" hidden><button id="edit" aria-pressed="true">编辑配置</button><button id="results" aria-pressed="false">范围分析</button></div>
+    </div>
+    <div class="cluster">
+      <details id="file-menu"><summary>配置文件</summary>
+        <div>
+          <button id="import">导入 JSON</button><input type="file" accept=".json,application/json" id="file" hidden>
+          <button id="import-drill">指定手牌练习</button>
+          <button id="open-checkpoint">导入检查点</button><input type="file" accept=".rrcp,application/octet-stream" id="checkpoint-file" hidden>
+          <button id="save">保存配置 ↓</button>
+        </div>
+      </details>
+      <button id="save-all" title="快照保存求解起点的原始 EV，可在导入后切换显示" hidden>保存快照 ↓</button>
+    </div>
+  </div>
+  <div class="row" id="progress-wrap" hidden>
+    <div class="space"><span id="job-label" role="status"></span><progress id="progress" max="1" value="0"></progress></div>
+    <button id="paused-checkpoint" hidden>下载检查点</button>
+    <button id="pause">暂停</button><button id="cancel" class="danger">取消计算</button>
+  </div>
+  <p id="problem" role="alert" class="error" hidden></p>
+  <section class="panel comparison" id="comparison" hidden aria-labelledby="compare-title">
+    <div class="row wrap">
+      <div><span class="eyebrow" id="compare-scope"></span><h2 id="compare-title">策略对比</h2></div>
+      <div class="cluster"><button id="clear-compare" class="plain danger">清空对比</button><button id="collapse-compare" aria-expanded="true" aria-controls="compare-body">收起</button></div>
+    </div>
+    <div id="compare-body">
+      <div class="row wrap">
+        <small id="compare-note"></small>
+        <div class="cluster" id="compare-basis" role="group" aria-label="对比与范围分析的 EV 基准">
+          <button id="compare-current" aria-pressed="true">此刻 EV</button>
+          <button id="compare-root" aria-pressed="false">起点 EV</button>
+        </div>
+      </div>
+      <div class="scroll-table" id="compare-values"></div>
+      <div class="row wrap">
+        <label for="compare-combo">手牌策略与行动 EV</label><select id="compare-combo"></select>
+      </div>
+      <div class="scroll-table" id="compare-mix"></div>
+      <small>金额以筹码计。范围和整组按该节点的组合占比加权，包含筛选外的组合。全局 Gap 在整棵树上计算，遵守已设置的锁定。横线表示数据或行动不可用。</small>
+    </div>
+  </section>
+  <section class="panel" id="quick-prepare" hidden aria-labelledby="quick-title">
+    <small id="quick-place"></small>
+    <h2 id="quick-title">重练这一手</h2>
+    <div class="quick-deal"><div><small>你的手牌</small><div class="board" id="quick-hand"></div></div>
+      <div><small>公共牌</small><div class="board" id="quick-board"></div></div></div>
+    <strong id="quick-pot"></strong>
+    <details><summary>此前行动</summary><p id="quick-line"></p></details>
+    <div id="quick-info">
+      <strong id="quick-state" role="status"></strong>
+      <small id="quick-cost"></small>
+      <small id="quick-note"></small>
+    </div>
+    <div class="cluster">
+      <button class="primary" id="quick-start" disabled>开始重练</button>
+      <button id="quick-edit" disabled>调整范围和下注</button>
+    </div>
+  </section>
+  <form id="builder">
+    <section id="review-origin" hidden aria-label="牌谱复盘">
+      <div class="row wrap"><strong id="review-info"></strong><span id="review-line"></span></div>
+      <div class="cluster">
+        <button type="button" id="review-book" hidden>按翻前路线载入双方范围</button>
+        <button type="button" id="review-flop" hidden>从翻牌起算 · 手动范围</button>
+        <button type="button" id="review-manual" hidden>恢复手动范围</button>
+        <small id="review-source" role="status"></small>
+      </div>
+      <small id="review-help"></small>
+      <details id="review-projection" hidden><summary>翻前范围如何计算</summary><p id="review-method"></p></details>
+      <p role="alert" id="review-error" hidden></p>
+    </section>
+    <section id="reach-note" hidden aria-label="从练习载入的翻前范围">
+      <div class="row wrap"><strong id="reach-title"></strong><span id="reach-counts"></span></div>
+      <small id="reach-advice"></small>
+      <div id="reach-preset" class="cluster" hidden>
+        <button type="button" id="reach-dual">套用翻牌双尺寸</button>
+        <small>翻牌下注 33% 或 75%，可加注一次，尺度为 70%。转牌和河牌只下半池。三街均不额外加入全压。</small>
+      </div>
+    </section>
+    <section class="panel config">
+      <div class="row"><h2>设置牌局</h2><small>双人 · 无抽水</small></div>
+      <a id="preflop-range" href="/practice/preflop?mode=range" target="_blank" rel="noopener">
+        研究翻前行动 EV <small>2–9 人 · 全范围</small><span aria-hidden="true">↗</span>
+      </a>
+      <a id="from-preflop" href="/practice#preflop" target="_blank" rel="noopener" title="在新标签页选择人数、盲注、买入与翻前路线">
+        从翻前路线生成范围 <small>可设盲注和买入</small><span aria-hidden="true">↗</span>
+      </a>
+      <a id="ranges-example" href="/lab#ranges" target="_blank" rel="noopener">
+        比较双方权益 <small>翻牌示例 · J♠ 8♥ 4♣</small><span aria-hidden="true">↗</span>
+      </a>
+      <a id="turns-example" href="/lab#turns" target="_blank" rel="noopener">
+        哪些转牌适合再下注？ <small>逐张比较策略与 EV</small><span aria-hidden="true">↗</span>
+      </a>
+      <details id="lab-presets" open>
+        <summary>用其他示例替换当前配置</summary>
+        <button type="button" data-example="study" class="study-example">载入河牌宽范围示例 <span>→</span></button>
+        <div class="quick"><button type="button" data-example="flop">翻牌示例</button><button type="button" data-example="turn">转牌示例</button><button type="button" data-example="river">河牌示例</button></div>
+      </details>
+      <button type="button" id="cards" class="board" aria-label="点选公共牌" title="点选公共牌"></button>
+      <label>公共牌 <small>3–5 张</small><input id="board" required spellcheck="false" placeholder="As Kd 2h"></label>
+      <div class="split">
+        <label>初始底池<input id="pot" type="number" required min="1" max="1000000000"></label>
+        <label>有效筹码<input id="stack" type="number" required min="1" max="1000000000"></label>
+      </div>
+      <div class="split">
+        <label>下注 <small>底池 %</small><input id="bets" placeholder="无常规下注"></label>
+        <label>加注 <small>跟注后底池 %</small><input id="raises" placeholder="无常规加注"></label>
+      </div>
+      <div class="split">
+        <label>每街加注上限<input id="max_raises" type="number" min="0" max="8" required></label>
+        <label>最小下注 <small>筹码</small><input id="min_bet" type="number" min="1" max="1000000000" required></label>
+      </div>
+      <div class="split">
+        <label>迭代上限<input id="iterations" type="number" min="1" max="20000" required></label>
+        <label class="tick"><input type="checkbox" id="all_in">加入全压</label>
+      </div>
+      <details id="street-menus">
+        <summary>按街设置下注 <small id="menu-summary"></small></summary>
+        <small>勾选后可单独设置该街，未选的街沿用上方设置。每栏最多 8 个比例，用逗号分隔。留空不添加对应尺寸。</small>
+        <div id="menu-options"></div>
+        <small id="menu-paused" hidden>起始街之前的设置暂时停用，不会保存。调回较早的牌面即可恢复。</small>
+      </details>
+      <details id="exact-actions" hidden>
+        <summary>指定下注金额 <small id="exact-count"></small></summary>
+        <small>仅在行动路线相符时补入对应街的下注总额，沿这条路线的所有公共牌均适用。每行最多 8 个整数，留空取消该项。更改前一步金额可能使后续路线失效。</small>
+        <div id="exact-list"></div>
+        <button id="exact-reset" type="button" class="plain">还原载入的金额</button>
+      </details>
+      <details id="solver-options">
+      <summary>算法、计算资源与检查点</summary>
+      <label>求解算法<select id="algorithm"><option value="cfr_plus">CFR+</option><option value="dcfr">DCFR</option></select></label>
+      <div class="split">
+        <label>计算后端<select id="backend"><option value="cpu">CPU</option><option value="auto">自动选择</option><option value="cuda">NVIDIA CUDA</option></select></label>
+        <label>CPU 线程 <small>1–8</small><input id="threads" type="number" min="1" max="8" required></label>
+      </div>
+      <small id="backend-note">翻牌或转牌可并行，河牌使用单线程。</small>
+      <label>双方可利用度之和 <small>筹码 · 可选停止目标</small><input id="target_gap" type="number" min="0" step="any" placeholder="留空按迭代上限计算"></label>
+      <label class="tick"><input type="checkbox" id="root_only">只返回起始节点，缩小结果文件</label>
+      <label class="tick"><input type="checkbox" id="collect_curve" checked>记录收敛曲线</label>
+      <label class="tick"><input type="checkbox" id="save-checkpoint">保留检查点，支持关机后续算</label>
+      <small id="checkpoint-note" hidden>暂停或完成后下载 .rrcp 文件，服务关闭前请存到本机。启用后跳过结果缓存，单个文件上限 <span id="checkpoint-size">100 MiB</span>。批量比较只保留摘要。</small>
+      </details>
+      <div id="locks" hidden>
+        <div class="row"><h3>节点锁定</h3><button type="button" class="plain danger" id="clear-locks">全部解除</button></div>
+        <div id="lock-list"></div>
+        <small>调整牌面、范围、筹码或下注树前请解除锁定。</small>
+      </div>
+      <div id="large-controls" hidden>
+        <label class="tick"><input type="checkbox" id="large_tree" aria-describedby="large-summary"><span id="large-mode">大树求解 · 本机工作站</span></label>
+        <small id="large-summary"></small>
+        <details><summary>资源要求与存档上限</summary>
+          <small id="large-budget">同时只支持一个大树任务，包括暂停和读取。树预算 3.3 GB，另需运算缓冲区、导出和存档空间。最大树建议至少留出 24 GiB 可用内存。使用 CUDA 时工作区最多 10 GiB 显存。</small>
+          <small>最多 30 万个决策节点，预计导出量上限 <span id="large-export-limit">96 MB</span>。分街浏览可缩小导出量，仍需计算完整下注树。大树检查点最多 <span id="large-file-limit">3,456 MiB</span>。</small>
+        </details>
+      </div>
+      <div id="large-disabled" hidden>
+        <small>当前服务未启用工作站。大树配置和快照可保存、查看，求解需用本机 <code>pokerlab --workstation</code> 启动。</small>
+        <button type="button" id="use-standard">改用普通预算</button>
+      </div>
+      <label id="street-option" class="tick" hidden><input type="checkbox" id="by-street"><span>分街浏览 <small id="street-hint">保留整棵树，随时选牌</small></span></label>
+      <small id="flop-tip" hidden>翻牌会展开后续两街，建议先用小范围和单一下注尺度。</small>
+      <div id="run-actions">
+        <button id="estimate" type="button" aria-controls="size-result">检查规模</button>
+        <button id="run" class="primary" type="submit">开始求解 →</button>
+        <button id="review-blind" type="button" hidden>求解后先练这手 · 暂不看答案</button>
+      </div>
+      <div id="size-result" aria-live="polite" hidden>
+        <strong id="size-title"></strong>
+        <span id="size-hint"></span>
+        <button id="size-adjust" type="button" hidden></button>
+        <details><summary>预算明细</summary><div id="size-stats"></div><small>仅估算本次配置。显存、设备、节点锁和内存余量需在求解时确认。</small></details>
+      </div>
+      <details id="batch">
+        <summary>批量比较下注尺度</summary>
+        <label>每次使用一个底池比例 <small>2–6 个整数</small><input id="batch-sizes" value="33, 50, 75, 100"></label>
+        <small><span id="batch-scope">逐个替换下注比例，保留其他参数。</span>每次只取起始节点，完成后一起加入对比。</small>
+        <button id="run-batch" type="button">批量求解并比较</button>
+      </details>
+    </section>
+    <section class="panel ranges">
+      <div class="row"><h2>手牌范围</h2><button type="button" class="plain danger" id="clear">清空当前范围</button></div>
+      <div class="tabs"><button type="button" data-player="oop">先手 OOP</button><button type="button" data-player="ip">后手 IP</button></div>
+      <small id="reach-weights">格内填充高度表示权重。载入时，权重等于该手牌执行所选翻前动作的概率乘积。按住 Shift 点击可查看具体花色。</small>
+      <small id="relative-weights" hidden></small>
+      <div class="paint"><label for="weight">点击赋权</label>
+        <input type="range" id="weight" min="0" max="100" value="100" step="1"><output for="weight" id="weight-out">100%</output>
+        <button type="button" id="erase">擦除</button>
+      </div>
+      <div class="range-layout">
+        <div>
+          <div class="matrix" id="matrix" aria-label="手牌矩阵"></div>
+          <div class="row meta"><small>上三角同花 · 下三角不同花</small><small id="range-sum"></small></div>
+        </div>
+        <div class="detail">
+          <div class="row"><h3 id="class-title"></h3><small>具体组合</small></div>
+          <div id="combos"></div>
+          <small>点矩阵为整组赋权，再点一次取消。右键或按住 Shift 点击仅查看花色。公共牌冲突自动排除。</small>
+        </div>
+      </div>
+      <details class="entry" id="range-entry">
+        <summary>粘贴或编辑范围文本</summary>
+        <div class="row"><label for="raw-range">当前范围文本</label><button id="apply" type="button">应用文本</button></div>
+        <textarea id="raw-range" spellcheck="false" rows="4" placeholder="AsAd AhAc:0.5 AKs" aria-describedby="range-format range-error"></textarea>
+        <p id="range-error" role="alert" hidden></p>
+        <small id="range-format">空格或逗号分隔。支持 AA、AKs、AKo 和 AsKd:0.5。c ♣　d ♦　h ♥　s ♠</small>
+      </details>
+    </section>
+  </form>
+  <div id="browser" hidden>
+    <details class="panel" id="review-ev" hidden>
+      <summary>对照我的原行动 EV</summary>
+      <small id="review-ev-base"></small>
+      <p id="review-answer"></p>
+      <div id="review-values" class="cluster"></div>
+      <div class="cluster"><button id="review-practice" hidden>重练原决策</button>
+        <button id="review-jump" class="plain" hidden>回到我的决策与手牌 →</button></div>
+    </details>
+    <div id="context" class="row wrap">
+      <div id="node"></div>
+      <div class="cluster">
+        <button id="choose-line" hidden>选择后续牌</button>
+        <button class="primary" id="test-here" title="在当前局面随机抽取手牌。指定花色请在手牌面板点练这手。">练习本节点</button><button id="test-any">随机练习</button>
+        <button id="compare-add" title="加入当前节点的完整范围，保留选中的手牌">＋ 加入对比</button>
+      </div>
+    </div>
+    <div id="sample-source" class="accent" hidden></div>
+    <small id="precision-info" hidden>当前解的平均可利用度超过底池的 0.5%，EV 仅供比较。增加迭代轮数后再判断细小差距。</small>
+    <div id="ev-navigation" class="row wrap">
+      <nav id="trail" class="cluster" aria-label="行动路线"></nav>
+      <div id="street-options" class="cluster" hidden></div>
+      <div id="analysis-switch" class="tabs" role="group" aria-label="查看当前节点">
+        <button id="view-policy" aria-pressed="true" aria-controls="policy-workspace">行动策略</button>
+        <button id="view-equity" aria-pressed="false" aria-controls="range-duel">双方权益</button>
+      </div>
+      <div id="ev-origin" class="cluster" role="group" aria-label="范围与原行动的 EV 起点">
+        <small id="ev-paid"></small>
+        <div class="tabs">
+          <button id="ev-current" aria-pressed="true">此刻 EV</button>
+          <button id="ev-root" aria-pressed="false">起点 EV</button>
+        </div>
+      </div>
+    </div>
+    <section id="range-duel" aria-label="双方范围与摊牌权益" hidden></section>
+    <div class="workspace" id="policy-workspace">
+      <section class="panel" id="range-panel" aria-label="范围分析">
+        <div class="row wrap">
+          <div class="cluster">
+            <h2 id="range-title">范围策略</h2>
+            <button id="range-filter-button" class="plain" aria-expanded="false" aria-controls="range-filters">筛选</button>
+            <button id="range-zoom" class="plain" aria-pressed="false">放大</button>
+          </div>
+          <div id="range-modes" class="tabs" aria-label="范围视图">
+            <button data-mode="strategy" aria-pressed="true">策略</button>
+            <button data-mode="ev" aria-pressed="false">EV</button>
+            <button data-mode="compare" aria-pressed="false">行动 EV 差</button>
+            <button data-mode="reach" aria-pressed="false">占比</button>
+          </div>
+        </div>
+        <div id="range-filters" class="cluster" hidden>
+          <select id="range-category" aria-label="按当前成牌筛选"></select>
+          <select id="range-suit" aria-label="按手牌花色筛选">
+            <option value="">全部花色</option>
+            <option value="s">含黑桃 ♠</option><option value="h">含红桃 ♥</option>
+            <option value="d">含方块 ♦</option><option value="c">含梅花 ♣</option>
+          </select>
+          <button id="range-clear" class="plain">清除</button>
+          <button id="range-train" hidden>练习筛选范围</button>
+        </div>
+        <div id="range-options" class="cluster" hidden></div>
+        <div id="range-summary" class="row wrap"></div>
+        <div id="range-scroll">
+          <div id="range-grid" role="group" aria-label="按牌型分析。用方向键浏览，回车选定。"></div>
+        </div>
+        <div id="range-key"></div>
+      </section>
+      <section class="panel" id="branches">
+        <div class="row"><h2 id="branch-title">范围行动</h2><small id="branch-hint">点行动查看分布</small><button class="plain" id="range-reset" hidden>显示全部行动</button></div>
+        <div id="actions"></div>
+      </section>
+      <section class="panel" id="range-hand" aria-label="具体组合"></section>
+    </div>
+    <div class="row wrap" id="analysis-footer">
+      <span id="result-label"></span>
+      <div class="cluster">
+        <button id="download-checkpoint" hidden>下载检查点 ↓</button>
+        <button id="continue-checkpoint" hidden>续算 →</button>
+        <button id="update-exercise" hidden>更新原题</button>
+        <button id="job-info">查看任务号</button>
+      </div>
+    </div>
+    <small id="library-usage" role="status" hidden></small>
+    <div id="job-details" hidden>
+      <small>任务号对应原始结果，换牌后请通过 /view 读取该路线。仅供本人使用，不随快照导出。服务重启或清理旧任务后失效。</small>
+      <div class="row"><input id="job-id" readonly aria-label="本次求解任务号"><button id="copy-job">复制</button></div>
+    </div>
+    <details class="panel" id="analysis-details">
+      <summary>求解精度与收敛曲线</summary>
+      <div id="solver-info"></div>
+      <div id="metrics"></div>
+      <section id="curve" aria-label="收敛曲线" hidden></section>
+    </details>
+    <details class="panel" id="combo-report">
+      <summary>全部组合明细与锁定</summary>
+      <div id="strategy"></div>
+      <small><span id="combo-ev-base"></span>横线表示无可用数据。节点占比已计入双方策略与发牌阻断。</small>
+    </details>
+  </div>
+</main>
+<dialog id="board-picker" aria-labelledby="board-title">
+  <div class="row"><h2 id="board-title">选择公共牌</h2><button class="circle" id="board-close" aria-label="关闭">×</button></div>
+  <div id="board-preview" class="board"></div>
+  <p id="board-help">按发牌顺序选择 3 到 5 张，点已选牌可移除。</p>
+  <div id="board-deck"></div>
+  <div class="row"><button id="board-clear" class="plain">清空</button><button id="board-apply" class="primary">使用此牌面</button></div>
+</dialog>
+<dialog id="exercise-confirm" aria-labelledby="exercise-title">
+  <h2 id="exercise-title">用续算结果更新原题？</h2>
+  <p id="exercise-change"></p>
+  <p>保存后，新练习和错题复练将采用这份策略。首答成绩不变。原文件会被替换。</p>
+  <div class="row"><button id="exercise-cancel">取消</button><button class="primary" id="exercise-save">确认更新</button></div>
+</dialog>
+<dialog id="checkpoint-dialog" aria-labelledby="checkpoint-title">
+  <div class="row"><h2 id="checkpoint-title">查看或续算</h2><button class="circle" id="close-checkpoint" aria-label="关闭">×</button></div>
+  <div class="board" id="checkpoint-board"></div>
+  <p id="checkpoint-info"></p>
+  <p id="checkpoint-loaded"><small>检查点已载入。换牌或续算时无需再次上传。</small></p>
+  <button id="open-saved" class="primary">查看策略与 EV</button>
+  <form id="resume-form">
+    <div id="resume-settings">
+      <label>新总轮数<input type="number" id="resume-iterations" min="2" max="20000" required aria-describedby="resume-min"></label>
+      <label>续算设备<select id="resume-backend" aria-describedby="resume-device-note">
+        <option value="">沿用存档</option>
+        <option value="auto">自动选择</option>
+        <option value="cpu">CPU</option>
+        <option value="cuda">NVIDIA CUDA</option>
+      </select></label>
+    </div>
+    <small id="resume-min"></small>
+    <div id="resume-goal" hidden>
+      <label>平均可利用度目标（起始底池 %）<input type="number" min="0" step="any" id="resume-gap" aria-describedby="resume-gap-help"></label>
+      <small id="resume-gap-help"></small>
+    </div>
+    <small id="resume-device-note" hidden></small>
+    <small id="resume-note"></small>
+    <div id="resume-error" role="alert" hidden></div>
+    <button id="resume-run" type="submit">继续求解 →</button>
+  </form>
+</dialog>
+<dialog id="lock-dialog" aria-labelledby="lock-title">
+  <div class="row"><h2 id="lock-title">锁定行动频率</h2><button id="lock-close" aria-label="关闭" class="circle">×</button></div>
+  <p id="lock-caption"></p>
+  <div id="lock-inputs"></div>
+  <div class="row"><button class="plain" id="lock-reset">恢复求解频率</button><span id="lock-total"></span></div>
+  <p>百分比之和须为 100%。将以当前结果为基础生成新配置，保留原结果。</p>
+  <button class="primary" id="apply-lock">带入求解配置 →</button>
+</dialog>
+<dialog id="drill" aria-labelledby="drill-title">
+  <div class="row"><h2 id="drill-title">决策训练</h2><div class="space"></div>
+    <button id="drill-plan" hidden>换位置或手牌</button>
+    <button id="close" aria-label="关闭" class="circle">×</button>
+  </div>
+  <section id="drill-import" hidden>
+    <h3>翻牌面对再加注者</h3>
+    <p>九人桌，100 BB。你在 HJ 加到 5，BTN 再加到 13，你跟注。底池 29，翻牌 J♠ 8♥ 4♣，你先行动。</p>
+    <button id="sample-drill" class="primary">用 A♠ K♠ 开始练习 →</button>
+    <small>已用完整翻前范围求解 200 轮。作答后可比较每个行动的 EV，或换一手牌再练。</small>
+    <h3>练习自己的局面</h3>
+    <input type="file" accept=".json,application/json" id="drill-file" hidden>
+    <button id="load-drill">选择范围分析保存的快照 JSON</button>
+    <small>文件只在浏览器内读取，练习记录在关闭窗口后清除。</small>
+    <p role="alert" id="drill-file-error" hidden></p>
+  </section>
+  <section id="drill-settings" hidden>
+    <div id="drill-board"></div>
+    <div class="pr-target-row">
+      <label>起始决策<select id="drill-entry"></select></label>
+      <label>起手牌<select id="drill-hand"></select></label>
+    </div>
+    <div id="drill-route" hidden>
+      <div id="drill-crumbs" role="group" aria-label="回到先前决策"></div>
+      <select id="drill-step" aria-label="选择下一步行动"></select>
+      <small id="drill-actor"></small>
+    </div>
+    <div id="drill-suits" role="group" aria-label="具体花色" hidden></div>
+    <small id="drill-pool" role="status"></small>
+    <div class="pr-target-row"><button id="drill-resume" hidden>回到本题</button>
+      <button id="drill-start" class="primary">开始练习 →</button>
+    </div>
+  </section>
+  <div id="question"></div><div id="feedback" aria-live="polite"></div>
+</dialog>
+<dialog id="street-report" aria-labelledby="sr-title"></dialog>
+</body>
+</html>

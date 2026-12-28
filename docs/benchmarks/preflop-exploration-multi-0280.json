@@ -1,0 +1,7872 @@
+{
+  "experiment": "paired_preflop_exploration",
+  "protocol": "standard",
+  "panel_sha256": "ae1ee564171d237b98cbcaf84944414392e6b480dab6d64a177bcd4ed70f2264",
+  "cases": 14,
+  "samples_per_case": 16384,
+  "total_deals": 229376,
+  "arms": [
+    "v27",
+    "explore"
+  ],
+  "exploration": [
+    0.0,
+    0.5
+  ],
+  "training_order": [
+    "source_v27",
+    "source_explore",
+    "reference_v27",
+    "reference_explore"
+  ],
+  "score_order": [
+    "v27",
+    "explore",
+    "equal_reference_mix"
+  ],
+  "summary": {
+    "defense": {
+      "v27": {
+        "cases": 14,
+        "mean_bb": -0.022957214044064894,
+        "conditional_se_bb": 0.007677258654497477,
+        "across_case_se_bb": 0.009764146292658437,
+        "leave_one_case_out_bb": [
+          -0.02660216446761247,
+          -0.016581533243367967
+        ],
+        "positive_cases": 3,
+        "negative_cases": 11,
+        "by_omitted_case_bb": [
+          -0.026602164467612467,
+          -0.01746114374517084,
+          -0.02532959263840001,
+          -0.024988265264601937,
+          -0.016581533243367964,
+          -0.023201317606682596,
+          -0.023962268200549454,
+          -0.023541053893074156,
+          -0.024647407392005785,
+          -0.023007517943888795,
+          -0.024448025881589116,
+          -0.02198889596121652,
+          -0.02201158851930947,
+          -0.02363022185943939
+        ]
+      },
+      "explore": {
+        "cases": 14,
+        "mean_bb": -0.016863130495932077,
+        "conditional_se_bb": 0.007756119264157478,
+        "across_case_se_bb": 0.007999811471233364,
+        "leave_one_case_out_bb": [
+          -0.02097092978974691,
+          -0.012599756895258591
+        ],
+        "positive_cases": 5,
+        "negative_cases": 9,
+        "by_omitted_case_bb": [
+          -0.02097092978974691,
+          -0.012599756895258591,
+          -0.017581086397462108,
+          -0.019155323927510185,
+          -0.014904127481947286,
+          -0.018198767395392133,
+          -0.01863067589691123,
+          -0.013331944019657628,
+          -0.01611624264746211,
+          -0.016710709419297046,
+          -0.015570682250827497,
+          -0.015894070766202095,
+          -0.0180262257036854,
+          -0.018393284351688875
+        ]
+      },
+      "equal_reference_mix": {
+        "cases": 14,
+        "mean_bb": -0.019910172269998506,
+        "conditional_se_bb": 0.006178609847365055,
+        "across_case_se_bb": 0.008084160622664503,
+        "leave_one_case_out_bb": [
+          -0.02378654712867971,
+          -0.015030450320214729
+        ],
+        "positive_cases": 3,
+        "negative_cases": 11,
+        "by_omitted_case_bb": [
+          -0.02378654712867971,
+          -0.015030450320214729,
+          -0.021455339517931084,
+          -0.022071794596056085,
+          -0.015742830362657646,
+          -0.02070004250103739,
+          -0.021296472048730364,
+          -0.018436498956365916,
+          -0.02038182501973397,
+          -0.019859113681592946,
+          -0.02000935406620833,
+          -0.01894148336370933,
+          -0.020018907111497456,
+          -0.021011753105564156
+        ]
+      }
+    },
+    "opening": {
+      "v27": {
+        "cases": 14,
+        "mean_bb": -0.007658451890018682,
+        "conditional_se_bb": 0.012016713700131392,
+        "across_case_se_bb": 0.009165838063895898,
+        "leave_one_case_out_bb": [
+          -0.013416386759787303,
+          -0.003416400511365227
+        ],
+        "positive_cases": 5,
+        "negative_cases": 9,
+        "by_omitted_case_bb": [
+          -0.006155136838785509,
+          -0.006840129656314425,
+          -0.00963807124947639,
+          -0.010244201407912525,
+          -0.013416386759787303,
+          -0.004585998534631282,
+          -0.0070477657679549645,
+          -0.008767453716682415,
+          -0.005788488413467818,
+          -0.010667304812620564,
+          -0.0068991348075590955,
+          -0.006430014957350462,
+          -0.007321839026353574,
+          -0.003416400511365227
+        ]
+      },
+      "explore": {
+        "cases": 14,
+        "mean_bb": -0.00259913772520926,
+        "conditional_se_bb": 0.012166178419196214,
+        "across_case_se_bb": 0.012243771491194315,
+        "leave_one_case_out_bb": [
+          -0.008390248821599122,
+          0.002554322469158621
+        ],
+        "positive_cases": 6,
+        "negative_cases": 8,
+        "by_omitted_case_bb": [
+          -0.0003983948692234327,
+          0.002554322469158621,
+          0.000681749419345302,
+          -0.0026374829049004792,
+          -0.008007353064517702,
+          -0.006614527511984851,
+          -0.0013730517571348133,
+          -0.004967281304543824,
+          0.0002718299619833555,
+          -0.004390866877180858,
+          -0.008390248821599122,
+          -2.932678329154033e-05,
+          0.0010028261232940708,
+          -0.004090122232334368
+        ]
+      },
+      "equal_reference_mix": {
+        "cases": 14,
+        "mean_bb": -0.005128794807613961,
+        "conditional_se_bb": 0.009786767952787335,
+        "across_case_se_bb": 0.008446786787259982,
+        "leave_one_case_out_bb": [
+          -0.010711869912152507,
+          -0.0021429035935778672
+        ],
+        "positive_cases": 6,
+        "negative_cases": 8,
+        "by_omitted_case_bb": [
+          -0.003276765854004458,
+          -0.0021429035935778677,
+          -0.004478160915065529,
+          -0.006440842156406484,
+          -0.010711869912152507,
+          -0.005600263023308058,
+          -0.004210408762544889,
+          -0.006867367510613126,
+          -0.002758329225742227,
+          -0.0075290858449007115,
+          -0.007644691814579081,
+          -0.0032296708703209898,
+          -0.0031595064515297522,
+          -0.003753261371849773
+        ]
+      }
+    }
+  },
+  "first_response_coverage": {
+    "v27": {
+      "first_opportunities": 139625,
+      "missing": [
+        7030,
+        5634
+      ],
+      "fallback_rate": [
+        0.050349149507609665,
+        0.0403509400179051
+      ]
+    },
+    "explore": {
+      "first_opportunities": 144634,
+      "missing": [
+        7081,
+        5888
+      ],
+      "fallback_rate": [
+        0.04895805965402326,
+        0.040709653331858345
+      ]
+    }
+  },
+  "statistics": {
+    "mean_bb": "Each listed case has equal weight, including zeros. Values are per initial deal.",
+    "conditional_se_bb": "sqrt(sum(case paired SE squared)) / cases. Independent deal streams across cases, conditional on fitted policies. Excludes training uncertainty.",
+    "across_case_se_bb": "Sample standard deviation of case means / sqrt(cases). Descriptive only. Cases are fixed, not a random sample of online games.",
+    "leave_one_case_out_bb": "Minimum and maximum equal-weight means after dropping one entire case. Within each raw record the omission instead drops a single deal.",
+    "scope": "One training seed per fit and case. Contrasts on the same case share deals. No claim of equilibrium, general win rate or improvement of a full release."
+  },
+  "interpretation": [
+    "All contrasts are explore minus v27 in BB per initial joint deal, conditional on the fitted strategies.",
+    "Defense changes every preflop response of one eligible seat at a time. Average that seat's own change over all eligible seats before averaging deals, including zero for root folds and seats not reached.",
+    "Opening compares only the acting seat's first distribution, integrating both candidate mixes over all actions against one fixed continuation. Both experiments use the same deals.",
+    "All private cards are redrawn under the public prefix, including folders. The input hand only defines the question. The public-history postflop model is common to every replay.",
+    "The two references share deals. Their equal-weight change is computed per deal, accounting for covariance. Sum products and squared deltas are retained to verify paired uncertainty.",
+    "First response counts pool opportunities, not case means. Subsequent paths may diverge. Missing counts measure use of the prior and do not establish playing strength."
+  ],
+  "records": [
+    {
+      "actions": [
+        "Check",
+        "Raise(26)",
+        "Raise(34)",
+        "Raise(40)",
+        "Jam"
+      ],
+      "actor": 2,
+      "case": 1,
+      "class_counts": [
+        62,
+        44,
+        35,
+        48,
+        62,
+        41,
+        46,
+        50,
+        36,
+        51,
+        55,
+        57,
+        47,
+        157,
+        64,
+        45,
+        52,
+        52,
+        46,
+        40,
+        49,
+        53,
+        58,
+        40,
+        41,
+        48,
+        155,
+        140,
+        70,
+        46,
+        51,
+        48,
+        50,
+        58,
+        38,
+        51,
+        50,
+        46,
+        49,
+        140,
+        121,
+        122,
+        73,
+        49,
+        51,
+        53,
+        52,
+        58,
+        49,
+        48,
+        50,
+        71,
+        145,
+        156,
+        136,
+        158,
+        60,
+        52,
+        39,
+        64,
+        53,
+        49,
+        59,
+        44,
+        57,
+        147,
+        130,
+        157,
+        123,
+        156,
+        76,
+        45,
+        45,
+        41,
+        57,
+        48,
+        61,
+        64,
+        137,
+        140,
+        121,
+        142,
+        134,
+        155,
+        67,
+        47,
+        56,
+        58,
+        49,
+        42,
+        61,
+        142,
+        157,
+        123,
+        129,
+        150,
+        156,
+        154,
+        66,
+        55,
+        54,
+        43,
+        46,
+        49,
+        125,
+        147,
+        142,
+        137,
+        153,
+        157,
+        148,
+        148,
+        94,
+        52,
+        54,
+        64,
+        52,
+        134,
+        144,
+        130,
+        153,
+        145,
+        145,
+        147,
+        138,
+        130,
+        75,
+        44,
+        49,
+        50,
+        136,
+        135,
+        146,
+        148,
+        138,
+        154,
+        145,
+        157,
+        158,
+        163,
+        72,
+        47,
+        52,
+        147,
+        167,
+        139,
+        144,
+        165,
+        148,
+        152,
+        155,
+        157,
+        150,
+        175,
+        80,
+        59,
+        130,
+        149,
+        146,
+        159,
+        164,
+        180,
+        152,
+        146,
+        186,
+        156,
+        168,
+        190,
+        89
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12942
+          },
+          {
+            "decisions": [
+              2172,
+              2185
+            ],
+            "first": 2052,
+            "missing": [
+              46,
+              33
+            ],
+            "missing_first": [
+              11,
+              3
+            ],
+            "roots": 1026
+          },
+          {
+            "decisions": [
+              2148,
+              2153
+            ],
+            "first": 2054,
+            "missing": [
+              49,
+              26
+            ],
+            "missing_first": [
+              21,
+              7
+            ],
+            "roots": 1027
+          },
+          {
+            "decisions": [
+              2352,
+              2355
+            ],
+            "first": 2258,
+            "missing": [
+              46,
+              26
+            ],
+            "missing_first": [
+              19,
+              6
+            ],
+            "roots": 1129
+          },
+          {
+            "decisions": [
+              520,
+              520
+            ],
+            "first": 520,
+            "missing": [
+              5,
+              1
+            ],
+            "missing_first": [
+              5,
+              1
+            ],
+            "roots": 260
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12684
+          },
+          {
+            "decisions": [
+              3014,
+              3021
+            ],
+            "first": 2890,
+            "missing": [
+              50,
+              23
+            ],
+            "missing_first": [
+              11,
+              5
+            ],
+            "roots": 1445
+          },
+          {
+            "decisions": [
+              2162,
+              2146
+            ],
+            "first": 2042,
+            "missing": [
+              52,
+              26
+            ],
+            "missing_first": [
+              15,
+              6
+            ],
+            "roots": 1021
+          },
+          {
+            "decisions": [
+              1974,
+              1973
+            ],
+            "first": 1884,
+            "missing": [
+              45,
+              31
+            ],
+            "missing_first": [
+              22,
+              10
+            ],
+            "roots": 942
+          },
+          {
+            "decisions": [
+              584,
+              584
+            ],
+            "first": 584,
+            "missing": [
+              6,
+              1
+            ],
+            "missing_first": [
+              6,
+              1
+            ],
+            "roots": 292
+          }
+        ]
+      ],
+      "deal_seed": 491705259,
+      "defenders": [
+        0,
+        1
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": 0.024427141462053614,
+            "equal": 15021,
+            "higher": 668,
+            "leave_one_out_bb": [
+              0.02045238531230112,
+              0.028165084015660875
+            ],
+            "lower": 695,
+            "max": 65.14285714285714,
+            "min": -61.214285714285715,
+            "paired_se_bb": 0.027824009726558917,
+            "sum": 400.21428571428595,
+            "sum_squares": 207813.2500000004
+          },
+          {
+            "delta_bb": 0.03653826032366082,
+            "equal": 14899,
+            "higher": 764,
+            "leave_one_out_bb": [
+              0.03343186752818699,
+              0.03964911362823844
+            ],
+            "lower": 721,
+            "max": 50.92857142857143,
+            "min": -50.92857142857143,
+            "paired_se_bb": 0.029554971086077533,
+            "sum": 598.6428571428578,
+            "sum_squares": 234484.94387755165
+          },
+          {
+            "delta_bb": 0.03048270089285699,
+            "equal": 14294,
+            "higher": 1038,
+            "leave_one_out_bb": [
+              0.02694212642024383,
+              0.03313539295960083
+            ],
+            "lower": 1052,
+            "max": 58.035714285714285,
+            "min": -43.42857142857143,
+            "paired_se_bb": 0.02231854871349347,
+            "sum": 499.42857142857116,
+            "sum_squares": 133719.49234693887
+          }
+        ],
+        "sum_products": 46289.88775510204
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 34
+        },
+        "ante": 1,
+        "bb": 7,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 3,
+        "sb": 3,
+        "stacks": [
+          386,
+          292,
+          513
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.027201547556049834,
+            "equal": 5,
+            "higher": 8286,
+            "leave_one_out_bb": [
+              -0.03066128939302532,
+              -0.023138330029929925
+            ],
+            "lower": 8093,
+            "max": 56.65374896761329,
+            "min": -66.59489427797851,
+            "paired_se_bb": 0.033142779523074345,
+            "sum": -445.67015515832213,
+            "sum_squares": 294855.3976225869
+          },
+          {
+            "delta_bb": -0.03120879485302472,
+            "equal": 6,
+            "higher": 8164,
+            "leave_one_out_bb": [
+              -0.0358635074844743,
+              -0.026651081851658622
+            ],
+            "lower": 8214,
+            "max": 76.22694824618537,
+            "min": -74.70022089623379,
+            "paired_se_bb": 0.03216378405521122,
+            "sum": -511.3248948719618,
+            "sum_squares": 277697.9048644567
+          },
+          {
+            "delta_bb": -0.029205171204537212,
+            "equal": 4,
+            "higher": 8217,
+            "leave_one_out_bb": [
+              -0.0327905109649397,
+              -0.026209057368723015
+            ],
+            "lower": 8163,
+            "max": 58.709416123469495,
+            "min": -49.11453814334854,
+            "paired_se_bb": 0.02640358959833026,
+            "sum": -478.4975250151424,
+            "sum_squares": 187142.20816115642
+          }
+        ],
+        "sum_products": 88007.76507879296
+      },
+      "reference_seed": 373082303,
+      "samples": 16384,
+      "source_seed": 294100401,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 14464,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 15799,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 14273,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 15759,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(23)",
+        "Raise(27)",
+        "Raise(33)",
+        "Jam"
+      ],
+      "actor": 0,
+      "case": 2,
+      "class_counts": [
+        79,
+        59,
+        51,
+        30,
+        43,
+        47,
+        43,
+        52,
+        66,
+        40,
+        49,
+        37,
+        57,
+        136,
+        67,
+        38,
+        45,
+        39,
+        58,
+        42,
+        41,
+        52,
+        57,
+        46,
+        49,
+        52,
+        143,
+        143,
+        66,
+        61,
+        56,
+        51,
+        61,
+        54,
+        59,
+        75,
+        51,
+        50,
+        57,
+        159,
+        150,
+        142,
+        99,
+        49,
+        54,
+        50,
+        47,
+        52,
+        53,
+        51,
+        57,
+        57,
+        149,
+        142,
+        139,
+        130,
+        82,
+        49,
+        28,
+        53,
+        49,
+        58,
+        55,
+        37,
+        40,
+        138,
+        138,
+        146,
+        137,
+        158,
+        56,
+        47,
+        53,
+        45,
+        44,
+        33,
+        41,
+        47,
+        149,
+        153,
+        159,
+        173,
+        171,
+        148,
+        68,
+        43,
+        54,
+        41,
+        43,
+        46,
+        49,
+        153,
+        137,
+        127,
+        149,
+        143,
+        150,
+        146,
+        64,
+        51,
+        54,
+        56,
+        53,
+        52,
+        144,
+        168,
+        179,
+        140,
+        149,
+        157,
+        147,
+        151,
+        72,
+        43,
+        40,
+        50,
+        49,
+        160,
+        154,
+        149,
+        138,
+        139,
+        163,
+        139,
+        142,
+        145,
+        80,
+        61,
+        47,
+        46,
+        135,
+        152,
+        147,
+        136,
+        159,
+        133,
+        130,
+        158,
+        158,
+        140,
+        81,
+        44,
+        46,
+        155,
+        142,
+        138,
+        135,
+        164,
+        147,
+        146,
+        147,
+        153,
+        151,
+        151,
+        96,
+        57,
+        152,
+        160,
+        143,
+        161,
+        147,
+        160,
+        135,
+        141,
+        146,
+        154,
+        159,
+        137,
+        88
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 9964
+          },
+          {
+            "decisions": [
+              3788,
+              3783
+            ],
+            "first": 3350,
+            "missing": [
+              76,
+              59
+            ],
+            "missing_first": [
+              7,
+              2
+            ],
+            "roots": 1675
+          },
+          {
+            "decisions": [
+              3306,
+              3309
+            ],
+            "first": 3218,
+            "missing": [
+              22,
+              27
+            ],
+            "missing_first": [
+              6,
+              10
+            ],
+            "roots": 1609
+          },
+          {
+            "decisions": [
+              3401,
+              3409
+            ],
+            "first": 3314,
+            "missing": [
+              9,
+              13
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 1657
+          },
+          {
+            "decisions": [
+              2369,
+              2378
+            ],
+            "first": 2330,
+            "missing": [
+              9,
+              7
+            ],
+            "missing_first": [
+              3,
+              3
+            ],
+            "roots": 1165
+          },
+          {
+            "decisions": [
+              628,
+              628
+            ],
+            "first": 628,
+            "missing": [
+              10,
+              0
+            ],
+            "missing_first": [
+              10,
+              0
+            ],
+            "roots": 314
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 9868
+          },
+          {
+            "decisions": [
+              2813,
+              2805
+            ],
+            "first": 2490,
+            "missing": [
+              75,
+              47
+            ],
+            "missing_first": [
+              1,
+              0
+            ],
+            "roots": 1245
+          },
+          {
+            "decisions": [
+              3234,
+              3235
+            ],
+            "first": 3146,
+            "missing": [
+              18,
+              16
+            ],
+            "missing_first": [
+              5,
+              4
+            ],
+            "roots": 1573
+          },
+          {
+            "decisions": [
+              4552,
+              4554
+            ],
+            "first": 4442,
+            "missing": [
+              11,
+              18
+            ],
+            "missing_first": [
+              0,
+              1
+            ],
+            "roots": 2221
+          },
+          {
+            "decisions": [
+              2565,
+              2565
+            ],
+            "first": 2512,
+            "missing": [
+              5,
+              14
+            ],
+            "missing_first": [
+              0,
+              6
+            ],
+            "roots": 1256
+          },
+          {
+            "decisions": [
+              442,
+              442
+            ],
+            "first": 442,
+            "missing": [
+              4,
+              0
+            ],
+            "missing_first": [
+              4,
+              0
+            ],
+            "roots": 221
+          }
+        ]
+      ],
+      "deal_seed": 491870360,
+      "defenders": [
+        1,
+        2
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.09440612792968739,
+            "equal": 14063,
+            "higher": 1158,
+            "leave_one_out_bb": [
+              -0.10292681438076043,
+              -0.0859610571934321
+            ],
+            "lower": 1163,
+            "max": 139.5,
+            "min": -138.45,
+            "paired_se_bb": 0.0702610111126355,
+            "sum": -1546.7500000000011,
+            "sum_squares": 1325226.2125000001
+          },
+          {
+            "delta_bb": -0.07228698730468738,
+            "equal": 14010,
+            "higher": 1195,
+            "leave_one_out_bb": [
+              -0.08013794787279485,
+              -0.0650033571384971
+            ],
+            "lower": 1179,
+            "max": 128.55,
+            "min": -119.4,
+            "paired_se_bb": 0.06962636997253391,
+            "sum": -1184.349999999998,
+            "sum_squares": 1301336.0174999991
+          },
+          {
+            "delta_bb": -0.08334655761718726,
+            "equal": 13085,
+            "higher": 1657,
+            "leave_one_out_bb": [
+              -0.08898248184093244,
+              -0.0771912958554597
+            ],
+            "lower": 1642,
+            "max": 92.25,
+            "min": -100.925,
+            "paired_se_bb": 0.05445633204184821,
+            "sum": -1365.5500000000022,
+            "sum_squares": 796108.4512499983
+          }
+        ],
+        "sum_products": 278935.78750000003
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 27
+        },
+        "ante": 0,
+        "bb": 10,
+        "hero": "AsJh",
+        "history": [],
+        "players": 3,
+        "sb": 5,
+        "stacks": [
+          1730,
+          1240,
+          1540
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.01829664092817326,
+            "equal": 0,
+            "higher": 8284,
+            "leave_one_out_bb": [
+              -0.024991425721675373,
+              -0.010258196549252918
+            ],
+            "lower": 8100,
+            "max": 109.66236263101695,
+            "min": -131.71213090078012,
+            "paired_se_bb": 0.06994022123424815,
+            "sum": -299.77216496720325,
+            "sum_squares": 1313013.490303458
+          },
+          {
+            "delta_bb": -0.06959412025199178,
+            "equal": 0,
+            "higher": 8269,
+            "leave_one_out_bb": [
+              -0.08138466699976993,
+              -0.06159419017336943
+            ],
+            "lower": 8115,
+            "max": 193.09493324859716,
+            "min": -131.13244859832207,
+            "paired_se_bb": 0.0745021170896748,
+            "sum": -1140.2300662086323,
+            "sum_squares": 1489956.9806990398
+          },
+          {
+            "delta_bb": -0.0439453805900824,
+            "equal": 0,
+            "higher": 8196,
+            "leave_one_out_bb": [
+              -0.049853156872669835,
+              -0.03692335299024403
+            ],
+            "lower": 8188,
+            "max": 96.74315345703984,
+            "min": -115.08582354874204,
+            "paired_se_bb": 0.05537921310259989,
+            "sum": -720.0011155879228,
+            "sum_squares": 823234.6160772843
+          }
+        ],
+        "sum_products": 244983.9966533089
+      },
+      "reference_seed": 373213314,
+      "samples": 16384,
+      "source_seed": 294209612,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 23211,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 23652,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 24150,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 23763,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(93)",
+        "Raise(107)",
+        "Raise(139)",
+        "Jam"
+      ],
+      "actor": 3,
+      "case": 3,
+      "class_counts": [
+        46,
+        41,
+        47,
+        47,
+        32,
+        42,
+        37,
+        44,
+        47,
+        39,
+        45,
+        48,
+        47,
+        102,
+        78,
+        29,
+        51,
+        48,
+        40,
+        41,
+        37,
+        53,
+        49,
+        46,
+        51,
+        44,
+        131,
+        119,
+        60,
+        45,
+        58,
+        50,
+        44,
+        46,
+        49,
+        51,
+        55,
+        48,
+        39,
+        122,
+        147,
+        132,
+        61,
+        40,
+        43,
+        56,
+        37,
+        51,
+        47,
+        51,
+        54,
+        60,
+        140,
+        137,
+        136,
+        130,
+        80,
+        52,
+        37,
+        51,
+        36,
+        48,
+        44,
+        51,
+        59,
+        133,
+        152,
+        128,
+        151,
+        140,
+        75,
+        39,
+        49,
+        47,
+        48,
+        51,
+        51,
+        45,
+        116,
+        145,
+        123,
+        145,
+        124,
+        156,
+        77,
+        48,
+        40,
+        40,
+        62,
+        49,
+        63,
+        108,
+        139,
+        163,
+        156,
+        134,
+        136,
+        160,
+        76,
+        45,
+        52,
+        54,
+        62,
+        59,
+        136,
+        150,
+        132,
+        158,
+        166,
+        148,
+        152,
+        137,
+        90,
+        65,
+        54,
+        64,
+        64,
+        143,
+        128,
+        144,
+        168,
+        170,
+        158,
+        159,
+        156,
+        160,
+        91,
+        59,
+        56,
+        53,
+        134,
+        126,
+        160,
+        153,
+        150,
+        169,
+        151,
+        185,
+        182,
+        185,
+        74,
+        53,
+        45,
+        129,
+        148,
+        155,
+        153,
+        128,
+        184,
+        167,
+        170,
+        154,
+        188,
+        168,
+        80,
+        57,
+        148,
+        151,
+        135,
+        161,
+        178,
+        153,
+        165,
+        150,
+        190,
+        157,
+        174,
+        167,
+        77
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 8823
+          },
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 6597
+          },
+          {
+            "decisions": [
+              694,
+              693
+            ],
+            "first": 651,
+            "missing": [
+              74,
+              28
+            ],
+            "missing_first": [
+              53,
+              15
+            ],
+            "roots": 217
+          },
+          {
+            "decisions": [
+              745,
+              745
+            ],
+            "first": 705,
+            "missing": [
+              60,
+              27
+            ],
+            "missing_first": [
+              42,
+              12
+            ],
+            "roots": 235
+          },
+          {
+            "decisions": [
+              445,
+              449
+            ],
+            "first": 432,
+            "missing": [
+              46,
+              23
+            ],
+            "missing_first": [
+              45,
+              20
+            ],
+            "roots": 144
+          },
+          {
+            "decisions": [
+              1105,
+              1104
+            ],
+            "first": 1104,
+            "missing": [
+              37,
+              9
+            ],
+            "missing_first": [
+              36,
+              9
+            ],
+            "roots": 368
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 8788
+          },
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 6598
+          },
+          {
+            "decisions": [
+              848,
+              849
+            ],
+            "first": 798,
+            "missing": [
+              92,
+              48
+            ],
+            "missing_first": [
+              57,
+              20
+            ],
+            "roots": 266
+          },
+          {
+            "decisions": [
+              703,
+              696
+            ],
+            "first": 657,
+            "missing": [
+              72,
+              30
+            ],
+            "missing_first": [
+              51,
+              17
+            ],
+            "roots": 219
+          },
+          {
+            "decisions": [
+              598,
+              601
+            ],
+            "first": 576,
+            "missing": [
+              49,
+              14
+            ],
+            "missing_first": [
+              39,
+              9
+            ],
+            "roots": 192
+          },
+          {
+            "decisions": [
+              964,
+              964
+            ],
+            "first": 963,
+            "missing": [
+              35,
+              5
+            ],
+            "missing_first": [
+              34,
+              5
+            ],
+            "roots": 321
+          }
+        ]
+      ],
+      "deal_seed": 492035461,
+      "defenders": [
+        0,
+        1,
+        2
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": 0.007883707682291657,
+            "equal": 16049,
+            "higher": 175,
+            "leave_one_out_bb": [
+              0.004437526704510764,
+              0.01119249628680135
+            ],
+            "lower": 160,
+            "max": 56.46666666666667,
+            "min": -54.2,
+            "paired_se_bb": 0.02062204560580886,
+            "sum": 129.16666666666666,
+            "sum_squares": 114151.2655555556
+          },
+          {
+            "delta_bb": -0.007529703776041676,
+            "equal": 16001,
+            "higher": 188,
+            "leave_one_out_bb": [
+              -0.010976825571222211,
+              -0.004234063765285162
+            ],
+            "lower": 195,
+            "max": 56.46666666666667,
+            "min": -54.0,
+            "paired_se_bb": 0.021764400706031316,
+            "sum": -123.36666666666676,
+            "sum_squares": 127148.12777777779
+          },
+          {
+            "delta_bb": 0.00017700195312501463,
+            "equal": 15890,
+            "higher": 240,
+            "leave_one_out_bb": [
+              -0.0032696494333556998,
+              0.0020132657836375253
+            ],
+            "lower": 254,
+            "max": 56.46666666666667,
+            "min": -30.083333333333336,
+            "paired_se_bb": 0.017280657576838505,
+            "sum": 2.8999999999999844,
+            "sum_squares": 80155.60611111115
+          }
+        ],
+        "sum_products": 39661.51555555556
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 107
+        },
+        "ante": 1,
+        "bb": 10,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 25
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 4,
+        "sb": 5,
+        "stacks": [
+          851,
+          614,
+          996,
+          723
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": 0.018076599782931514,
+            "equal": 3,
+            "higher": 8323,
+            "leave_one_out_bb": [
+              0.012237215317876261,
+              0.023818345395802156
+            ],
+            "lower": 8058,
+            "max": 95.68471229078312,
+            "min": -94.04894177587678,
+            "paired_se_bb": 0.038388610100590366,
+            "sum": 296.16701084355026,
+            "sum_squares": 395570.617276354
+          },
+          {
+            "delta_bb": -0.045250670604417544,
+            "equal": 5,
+            "higher": 8323,
+            "leave_one_out_bb": [
+              -0.05231055492279878,
+              -0.03775112181378488
+            ],
+            "lower": 8056,
+            "max": 115.61683411743535,
+            "min": -122.91035850753936,
+            "paired_se_bb": 0.04058959299295301,
+            "sum": -741.3869871827937,
+            "sum_squares": 442258.011590687
+          },
+          {
+            "delta_bb": -0.013587035410743162,
+            "equal": 3,
+            "higher": 8320,
+            "leave_one_out_bb": [
+              -0.01954789246280822,
+              -0.009836709327707957
+            ],
+            "lower": 8061,
+            "max": 97.64313404857106,
+            "min": -61.45517925377653,
+            "paired_se_bb": 0.033183278944590985,
+            "sum": -222.60998816962277,
+            "sum_squares": 295567.317767681
+          }
+        ],
+        "sum_products": 172220.32110183974
+      },
+      "reference_seed": 373344325,
+      "samples": 16384,
+      "source_seed": 294318823,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 24361,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 31858,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 24079,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 32239,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(32)",
+        "Raise(33)",
+        "Raise(46)",
+        "Jam"
+      ],
+      "actor": 1,
+      "case": 4,
+      "class_counts": [
+        64,
+        35,
+        70,
+        38,
+        45,
+        45,
+        41,
+        45,
+        49,
+        53,
+        42,
+        44,
+        44,
+        122,
+        72,
+        43,
+        46,
+        50,
+        44,
+        36,
+        46,
+        38,
+        43,
+        50,
+        45,
+        50,
+        139,
+        149,
+        57,
+        37,
+        46,
+        54,
+        51,
+        37,
+        50,
+        53,
+        50,
+        49,
+        53,
+        137,
+        152,
+        161,
+        71,
+        56,
+        54,
+        45,
+        40,
+        54,
+        53,
+        47,
+        62,
+        42,
+        152,
+        142,
+        145,
+        167,
+        65,
+        47,
+        42,
+        58,
+        33,
+        45,
+        50,
+        41,
+        61,
+        140,
+        155,
+        153,
+        138,
+        138,
+        80,
+        48,
+        54,
+        50,
+        48,
+        52,
+        50,
+        50,
+        143,
+        149,
+        158,
+        137,
+        140,
+        136,
+        75,
+        48,
+        46,
+        54,
+        51,
+        60,
+        46,
+        134,
+        147,
+        154,
+        138,
+        137,
+        163,
+        152,
+        76,
+        61,
+        60,
+        54,
+        50,
+        55,
+        154,
+        143,
+        149,
+        153,
+        142,
+        181,
+        153,
+        155,
+        70,
+        51,
+        43,
+        45,
+        44,
+        129,
+        148,
+        150,
+        129,
+        144,
+        156,
+        163,
+        155,
+        162,
+        69,
+        50,
+        50,
+        69,
+        148,
+        136,
+        146,
+        141,
+        166,
+        151,
+        162,
+        150,
+        149,
+        158,
+        67,
+        59,
+        51,
+        141,
+        130,
+        171,
+        156,
+        171,
+        142,
+        150,
+        152,
+        167,
+        168,
+        152,
+        86,
+        50,
+        122,
+        158,
+        152,
+        152,
+        158,
+        150,
+        158,
+        139,
+        175,
+        167,
+        144,
+        141,
+        64
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14464
+          },
+          {
+            "decisions": [
+              2453,
+              2462
+            ],
+            "first": 2401,
+            "missing": [
+              11,
+              16
+            ],
+            "missing_first": [
+              6,
+              9
+            ],
+            "roots": 1122
+          },
+          {
+            "decisions": [
+              443,
+              441
+            ],
+            "first": 432,
+            "missing": [
+              18,
+              5
+            ],
+            "missing_first": [
+              15,
+              3
+            ],
+            "roots": 144
+          },
+          {
+            "decisions": [
+              571,
+              576
+            ],
+            "first": 558,
+            "missing": [
+              12,
+              13
+            ],
+            "missing_first": [
+              8,
+              8
+            ],
+            "roots": 186
+          },
+          {
+            "decisions": [
+              405,
+              407
+            ],
+            "first": 402,
+            "missing": [
+              17,
+              7
+            ],
+            "missing_first": [
+              16,
+              6
+            ],
+            "roots": 134
+          },
+          {
+            "decisions": [
+              1002,
+              1002
+            ],
+            "first": 1002,
+            "missing": [
+              9,
+              3
+            ],
+            "missing_first": [
+              9,
+              3
+            ],
+            "roots": 334
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14336
+          },
+          {
+            "decisions": [
+              2810,
+              2826
+            ],
+            "first": 2759,
+            "missing": [
+              11,
+              15
+            ],
+            "missing_first": [
+              5,
+              7
+            ],
+            "roots": 1294
+          },
+          {
+            "decisions": [
+              577,
+              577
+            ],
+            "first": 564,
+            "missing": [
+              20,
+              9
+            ],
+            "missing_first": [
+              15,
+              6
+            ],
+            "roots": 188
+          },
+          {
+            "decisions": [
+              667,
+              671
+            ],
+            "first": 648,
+            "missing": [
+              25,
+              23
+            ],
+            "missing_first": [
+              16,
+              16
+            ],
+            "roots": 216
+          },
+          {
+            "decisions": [
+              371,
+              371
+            ],
+            "first": 366,
+            "missing": [
+              16,
+              4
+            ],
+            "missing_first": [
+              12,
+              2
+            ],
+            "roots": 122
+          },
+          {
+            "decisions": [
+              684,
+              684
+            ],
+            "first": 684,
+            "missing": [
+              8,
+              4
+            ],
+            "missing_first": [
+              8,
+              4
+            ],
+            "roots": 228
+          }
+        ]
+      ],
+      "deal_seed": 492200562,
+      "defenders": [
+        0,
+        2,
+        3
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": 0.0034464518229167292,
+            "equal": 15810,
+            "higher": 269,
+            "leave_one_out_bb": [
+              0.0016236342550205107,
+              0.005127266068485688
+            ],
+            "lower": 305,
+            "max": 29.866666666666667,
+            "min": -27.533333333333335,
+            "paired_se_bb": 0.01206941074733173,
+            "sum": 56.46666666666653,
+            "sum_squares": 39100.98222222211
+          },
+          {
+            "delta_bb": 0.012935384114583356,
+            "equal": 15716,
+            "higher": 313,
+            "leave_one_out_bb": [
+              0.011113145740503389,
+              0.014856863822254799
+            ],
+            "lower": 355,
+            "max": 29.866666666666667,
+            "min": -31.466666666666665,
+            "paired_se_bb": 0.013020494548004975,
+            "sum": 211.9333333333334,
+            "sum_squares": 45508.70666666654
+          },
+          {
+            "delta_bb": 0.008190917968750008,
+            "equal": 15610,
+            "higher": 372,
+            "leave_one_out_bb": [
+              0.006368389997761915,
+              0.009872021811227092
+            ],
+            "lower": 402,
+            "max": 29.866666666666667,
+            "min": -27.533333333333335,
+            "paired_se_bb": 0.010949464067762526,
+            "sum": 134.2,
+            "sum_squares": 32182.066666666633
+          }
+        ],
+        "sum_products": 22059.288888888874
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 33
+        },
+        "ante": 0,
+        "bb": 5,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 12
+          }
+        ],
+        "players": 4,
+        "sb": 2,
+        "stacks": [
+          187,
+          219,
+          164,
+          313
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": 0.025956291842601266,
+            "equal": 0,
+            "higher": 8937,
+            "leave_one_out_bb": [
+              0.02303107855399365,
+              0.02842925608796832
+            ],
+            "lower": 7447,
+            "max": 47.94972559910114,
+            "min": -40.48861694000581,
+            "paired_se_bb": 0.015063489427290638,
+            "sum": 425.2678855491792,
+            "sum_squares": 60917.66474441984
+          },
+          {
+            "delta_bb": -0.0021006503892233522,
+            "equal": 0,
+            "higher": 8889,
+            "leave_one_out_bb": [
+              -0.004557657086787745,
+              0.0007091403977750292
+            ],
+            "lower": 7495,
+            "max": 40.25104007580821,
+            "min": -46.034903113783706,
+            "paired_se_bb": 0.015029291042111013,
+            "sum": -34.417055977036355,
+            "sum_squares": 60630.462022650485
+          },
+          {
+            "delta_bb": 0.011927820726689,
+            "equal": 0,
+            "higher": 8832,
+            "leave_one_out_bb": [
+              0.010116024369250647,
+              0.014033996508890428
+            ],
+            "lower": 7552,
+            "max": 29.694587544639194,
+            "min": -34.49355001907932,
+            "paired_se_bb": 0.01318215299053361,
+            "sum": 195.42541478607,
+            "sum_squares": 46645.28698851362
+          }
+        ],
+        "sum_products": 32516.510593491857
+      },
+      "reference_seed": 373475336,
+      "samples": 16384,
+      "source_seed": 294428034,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 33335,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 36654,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 32231,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 36572,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(75)",
+        "Raise(98)",
+        "Raise(115)",
+        "Jam"
+      ],
+      "actor": 2,
+      "case": 5,
+      "class_counts": [
+        64,
+        42,
+        43,
+        44,
+        48,
+        46,
+        42,
+        46,
+        38,
+        49,
+        53,
+        48,
+        41,
+        124,
+        66,
+        41,
+        42,
+        47,
+        51,
+        52,
+        50,
+        55,
+        59,
+        48,
+        52,
+        35,
+        131,
+        151,
+        63,
+        41,
+        42,
+        50,
+        52,
+        42,
+        42,
+        60,
+        60,
+        45,
+        45,
+        121,
+        137,
+        156,
+        68,
+        57,
+        35,
+        52,
+        47,
+        45,
+        53,
+        50,
+        51,
+        58,
+        135,
+        133,
+        127,
+        136,
+        61,
+        50,
+        51,
+        37,
+        49,
+        51,
+        41,
+        54,
+        52,
+        123,
+        117,
+        133,
+        139,
+        125,
+        81,
+        48,
+        48,
+        48,
+        52,
+        52,
+        52,
+        57,
+        155,
+        141,
+        143,
+        159,
+        159,
+        163,
+        62,
+        54,
+        55,
+        57,
+        57,
+        44,
+        44,
+        139,
+        146,
+        144,
+        163,
+        139,
+        133,
+        150,
+        98,
+        53,
+        50,
+        55,
+        57,
+        59,
+        173,
+        129,
+        161,
+        142,
+        131,
+        132,
+        153,
+        150,
+        86,
+        47,
+        63,
+        61,
+        50,
+        134,
+        160,
+        154,
+        153,
+        159,
+        149,
+        144,
+        162,
+        161,
+        68,
+        42,
+        64,
+        53,
+        147,
+        145,
+        165,
+        145,
+        160,
+        152,
+        164,
+        180,
+        179,
+        157,
+        70,
+        44,
+        46,
+        122,
+        156,
+        137,
+        152,
+        153,
+        159,
+        139,
+        133,
+        153,
+        162,
+        184,
+        87,
+        47,
+        165,
+        154,
+        140,
+        155,
+        141,
+        136,
+        159,
+        165,
+        150,
+        158,
+        162,
+        163,
+        106
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12734
+          },
+          {
+            "decisions": [
+              5351,
+              5333
+            ],
+            "first": 5010,
+            "missing": [
+              149,
+              187
+            ],
+            "missing_first": [
+              66,
+              82
+            ],
+            "roots": 2003
+          },
+          {
+            "decisions": [
+              2254,
+              2250
+            ],
+            "first": 2136,
+            "missing": [
+              116,
+              110
+            ],
+            "missing_first": [
+              65,
+              63
+            ],
+            "roots": 534
+          },
+          {
+            "decisions": [
+              2159,
+              2180
+            ],
+            "first": 2056,
+            "missing": [
+              182,
+              124
+            ],
+            "missing_first": [
+              116,
+              56
+            ],
+            "roots": 514
+          },
+          {
+            "decisions": [
+              2051,
+              2056
+            ],
+            "first": 1984,
+            "missing": [
+              118,
+              81
+            ],
+            "missing_first": [
+              87,
+              58
+            ],
+            "roots": 496
+          },
+          {
+            "decisions": [
+              412,
+              412
+            ],
+            "first": 412,
+            "missing": [
+              17,
+              6
+            ],
+            "missing_first": [
+              17,
+              6
+            ],
+            "roots": 103
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12852
+          },
+          {
+            "decisions": [
+              5249,
+              5235
+            ],
+            "first": 4908,
+            "missing": [
+              173,
+              195
+            ],
+            "missing_first": [
+              74,
+              91
+            ],
+            "roots": 1893
+          },
+          {
+            "decisions": [
+              2147,
+              2119
+            ],
+            "first": 2012,
+            "missing": [
+              155,
+              128
+            ],
+            "missing_first": [
+              71,
+              67
+            ],
+            "roots": 503
+          },
+          {
+            "decisions": [
+              1646,
+              1661
+            ],
+            "first": 1564,
+            "missing": [
+              150,
+              95
+            ],
+            "missing_first": [
+              97,
+              51
+            ],
+            "roots": 391
+          },
+          {
+            "decisions": [
+              2357,
+              2363
+            ],
+            "first": 2280,
+            "missing": [
+              136,
+              93
+            ],
+            "missing_first": [
+              97,
+              63
+            ],
+            "roots": 570
+          },
+          {
+            "decisions": [
+              700,
+              700
+            ],
+            "first": 700,
+            "missing": [
+              18,
+              3
+            ],
+            "missing_first": [
+              18,
+              3
+            ],
+            "roots": 175
+          }
+        ]
+      ],
+      "deal_seed": 492365663,
+      "defenders": [
+        0,
+        1,
+        3,
+        4
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.10584106445312506,
+            "equal": 14711,
+            "higher": 825,
+            "leave_one_out_bb": [
+              -0.11025758408105969,
+              -0.10104834279436008
+            ],
+            "lower": 848,
+            "max": 72.25,
+            "min": -78.625,
+            "paired_se_bb": 0.035777092640262124,
+            "sum": -1734.0999999999995,
+            "sum_squares": 343760.04718749947
+          },
+          {
+            "delta_bb": -0.04233016967773437,
+            "equal": 14749,
+            "higher": 812,
+            "leave_one_out_bb": [
+              -0.04758209729597753,
+              -0.03751678569248611
+            ],
+            "lower": 823,
+            "max": 86.0,
+            "min": -78.9,
+            "paired_se_bb": 0.03519129303922865,
+            "sum": -693.5375,
+            "sum_squares": 332446.81203125033
+          },
+          {
+            "delta_bb": -0.07408561706542956,
+            "equal": 14192,
+            "higher": 1093,
+            "leave_one_out_bb": [
+              -0.07750144967344186,
+              -0.07024316364524189
+            ],
+            "lower": 1099,
+            "max": 55.8875,
+            "min": -63.025,
+            "paired_se_bb": 0.028384414468437053,
+            "sum": -1213.8187500000006,
+            "sum_squares": 216348.4582421875
+          }
+        ],
+        "sum_products": 94593.48687499996
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 98
+        },
+        "ante": 0,
+        "bb": 20,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 5,
+        "sb": 10,
+        "stacks": [
+          3510,
+          2920,
+          3730,
+          1750,
+          2260
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": 0.06719470141697344,
+            "equal": 0,
+            "higher": 8862,
+            "leave_one_out_bb": [
+              0.052040092862101546,
+              0.07866532931882558
+            ],
+            "lower": 7522,
+            "max": 248.34514665588307,
+            "min": -187.85610221462665,
+            "paired_se_bb": 0.07363336562639887,
+            "sum": 1100.917988015692,
+            "sum_squares": 1455407.9697920578
+          },
+          {
+            "delta_bb": 0.06770766168580039,
+            "equal": 0,
+            "higher": 8836,
+            "leave_one_out_bb": [
+              0.056776688219100965,
+              0.08303409903785007
+            ],
+            "lower": 7548,
+            "max": 179.1498459666225,
+            "min": -251.02531547694406,
+            "paired_se_bb": 0.07156271284719545,
+            "sum": 1109.3223290601552,
+            "sum_squares": 1374708.731485921
+          },
+          {
+            "delta_bb": 0.06745118155138687,
+            "equal": 0,
+            "higher": 8840,
+            "leave_one_out_bb": [
+              0.05652019242942684,
+              0.07614820674821492
+            ],
+            "lower": 7544,
+            "max": 179.1498459666225,
+            "min": -142.41591261808247,
+            "paired_se_bb": 0.05647561158404472,
+            "sum": 1105.120158537927,
+            "sum_squares": 856195.750201176
+          }
+        ],
+        "sum_products": 297333.1497633701
+      },
+      "reference_seed": 373606347,
+      "samples": 16384,
+      "source_seed": 294537245,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 90878,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 96970,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 91863,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 96992,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(20)",
+        "Raise(23)",
+        "Raise(29)",
+        "Jam"
+      ],
+      "actor": 0,
+      "case": 6,
+      "class_counts": [
+        76,
+        31,
+        52,
+        53,
+        39,
+        57,
+        59,
+        50,
+        47,
+        53,
+        39,
+        61,
+        50,
+        148,
+        87,
+        43,
+        48,
+        44,
+        41,
+        51,
+        61,
+        53,
+        52,
+        60,
+        50,
+        45,
+        153,
+        140,
+        75,
+        51,
+        52,
+        34,
+        32,
+        50,
+        45,
+        40,
+        60,
+        51,
+        53,
+        134,
+        144,
+        147,
+        72,
+        50,
+        49,
+        67,
+        41,
+        34,
+        46,
+        50,
+        46,
+        41,
+        146,
+        143,
+        156,
+        155,
+        75,
+        56,
+        47,
+        48,
+        60,
+        56,
+        49,
+        44,
+        53,
+        149,
+        144,
+        150,
+        148,
+        133,
+        82,
+        50,
+        50,
+        42,
+        40,
+        62,
+        57,
+        59,
+        146,
+        151,
+        139,
+        140,
+        143,
+        143,
+        72,
+        56,
+        37,
+        39,
+        32,
+        36,
+        40,
+        154,
+        138,
+        146,
+        152,
+        146,
+        141,
+        145,
+        75,
+        54,
+        44,
+        57,
+        54,
+        47,
+        152,
+        166,
+        142,
+        177,
+        156,
+        146,
+        138,
+        166,
+        79,
+        50,
+        54,
+        52,
+        47,
+        157,
+        149,
+        158,
+        165,
+        141,
+        147,
+        154,
+        156,
+        138,
+        81,
+        50,
+        56,
+        45,
+        141,
+        142,
+        169,
+        146,
+        136,
+        144,
+        149,
+        157,
+        143,
+        141,
+        70,
+        54,
+        36,
+        161,
+        158,
+        142,
+        125,
+        150,
+        144,
+        150,
+        147,
+        119,
+        164,
+        146,
+        74,
+        48,
+        151,
+        145,
+        159,
+        133,
+        191,
+        152,
+        153,
+        157,
+        148,
+        137,
+        156,
+        156,
+        80
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12129
+          },
+          {
+            "decisions": [
+              9470,
+              9494
+            ],
+            "first": 8288,
+            "missing": [
+              388,
+              459
+            ],
+            "missing_first": [
+              112,
+              156
+            ],
+            "roots": 2072
+          },
+          {
+            "decisions": [
+              3147,
+              3143
+            ],
+            "first": 3028,
+            "missing": [
+              111,
+              115
+            ],
+            "missing_first": [
+              75,
+              79
+            ],
+            "roots": 757
+          },
+          {
+            "decisions": [
+              2884,
+              2883
+            ],
+            "first": 2784,
+            "missing": [
+              120,
+              95
+            ],
+            "missing_first": [
+              78,
+              63
+            ],
+            "roots": 696
+          },
+          {
+            "decisions": [
+              2267,
+              2265
+            ],
+            "first": 2208,
+            "missing": [
+              60,
+              55
+            ],
+            "missing_first": [
+              46,
+              40
+            ],
+            "roots": 552
+          },
+          {
+            "decisions": [
+              712,
+              712
+            ],
+            "first": 712,
+            "missing": [
+              16,
+              11
+            ],
+            "missing_first": [
+              16,
+              11
+            ],
+            "roots": 178
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 11968
+          },
+          {
+            "decisions": [
+              9296,
+              9314
+            ],
+            "first": 8128,
+            "missing": [
+              394,
+              496
+            ],
+            "missing_first": [
+              109,
+              161
+            ],
+            "roots": 2032
+          },
+          {
+            "decisions": [
+              3228,
+              3226
+            ],
+            "first": 3092,
+            "missing": [
+              117,
+              113
+            ],
+            "missing_first": [
+              78,
+              79
+            ],
+            "roots": 773
+          },
+          {
+            "decisions": [
+              3397,
+              3397
+            ],
+            "first": 3296,
+            "missing": [
+              143,
+              125
+            ],
+            "missing_first": [
+              100,
+              90
+            ],
+            "roots": 824
+          },
+          {
+            "decisions": [
+              2491,
+              2499
+            ],
+            "first": 2428,
+            "missing": [
+              77,
+              80
+            ],
+            "missing_first": [
+              59,
+              58
+            ],
+            "roots": 607
+          },
+          {
+            "decisions": [
+              720,
+              720
+            ],
+            "first": 720,
+            "missing": [
+              20,
+              10
+            ],
+            "missing_first": [
+              20,
+              10
+            ],
+            "roots": 180
+          }
+        ]
+      ],
+      "deal_seed": 492530764,
+      "defenders": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.01978386773003477,
+            "equal": 14196,
+            "higher": 1066,
+            "leave_one_out_bb": [
+              -0.021324611555338574,
+              -0.017809789280215985
+            ],
+            "lower": 1122,
+            "max": 25.22222222222222,
+            "min": -32.361111111111114,
+            "paired_se_bb": 0.018843842794544492,
+            "sum": -324.13888888888914,
+            "sum_squares": 95319.45138888877
+          },
+          {
+            "delta_bb": 0.0005001491970486003,
+            "equal": 14137,
+            "higher": 1107,
+            "leave_one_out_bb": [
+              -0.001581924352479207,
+              0.002185531072181858
+            ],
+            "lower": 1140,
+            "max": 34.111111111111114,
+            "min": -27.61111111111111,
+            "paired_se_bb": 0.018395337841857613,
+            "sum": 8.194444444444514,
+            "sum_squares": 90829.9189814816
+          },
+          {
+            "delta_bb": -0.009641859266493061,
+            "equal": 13384,
+            "higher": 1461,
+            "leave_one_out_bb": [
+              -0.011043798788717307,
+              -0.007927424769578226
+            ],
+            "lower": 1539,
+            "max": 22.958333333333336,
+            "min": -28.09722222222222,
+            "paired_se_bb": 0.014563035960559703,
+            "sum": -157.9722222222222,
+            "sum_squares": 56928.3811728397
+          }
+        ],
+        "sum_products": 20782.077160493795
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 23
+        },
+        "ante": 1,
+        "bb": 9,
+        "hero": "AsJh",
+        "history": [],
+        "players": 5,
+        "sb": 4,
+        "stacks": [
+          489,
+          603,
+          321,
+          407,
+          512
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.047600345510054674,
+            "equal": 0,
+            "higher": 7845,
+            "leave_one_out_bb": [
+              -0.05130333264225703,
+              -0.04323047181909686
+            ],
+            "lower": 8539,
+            "max": 60.61843784136112,
+            "min": -71.639241024472,
+            "paired_se_bb": 0.03225913484644014,
+            "sum": -779.8840608367393,
+            "sum_squares": 279367.90809287195
+          },
+          {
+            "delta_bb": 0.04960092950287349,
+            "equal": 0,
+            "higher": 7865,
+            "leave_one_out_bb": [
+              0.04529145431029567,
+              0.053684985690922
+            ],
+            "lower": 8519,
+            "max": 70.65173300950511,
+            "min": -66.85949159929591,
+            "paired_se_bb": 0.033141660933782464,
+            "sum": 812.661628975078,
+            "sum_squares": 294863.6815272094
+          },
+          {
+            "delta_bb": 0.0010002919964092309,
+            "equal": 0,
+            "higher": 7913,
+            "leave_one_out_bb": [
+              -0.002551003098264554,
+              0.005051551844906457
+            ],
+            "lower": 8471,
+            "max": 58.18186782803703,
+            "min": -66.37078980593365,
+            "paired_se_bb": 0.02681437781919742,
+            "sum": 16.38878406917,
+            "sum_squares": 192996.24361040062
+          }
+        ],
+        "sum_products": 98876.69241075953
+      },
+      "reference_seed": 373737358,
+      "samples": 16384,
+      "source_seed": 294646456,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 120553,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 116076,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 118797,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 117533,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(42)",
+        "Raise(46)",
+        "Raise(70)",
+        "Jam"
+      ],
+      "actor": 4,
+      "case": 7,
+      "class_counts": [
+        48,
+        45,
+        45,
+        37,
+        36,
+        32,
+        46,
+        40,
+        36,
+        48,
+        37,
+        47,
+        40,
+        113,
+        71,
+        38,
+        46,
+        68,
+        48,
+        40,
+        59,
+        42,
+        49,
+        50,
+        49,
+        52,
+        119,
+        133,
+        67,
+        40,
+        47,
+        38,
+        47,
+        59,
+        45,
+        45,
+        47,
+        52,
+        53,
+        111,
+        130,
+        133,
+        79,
+        50,
+        45,
+        48,
+        41,
+        57,
+        41,
+        43,
+        54,
+        41,
+        130,
+        132,
+        156,
+        136,
+        71,
+        52,
+        40,
+        43,
+        48,
+        45,
+        59,
+        52,
+        49,
+        117,
+        140,
+        105,
+        150,
+        140,
+        72,
+        63,
+        43,
+        50,
+        52,
+        51,
+        49,
+        49,
+        163,
+        132,
+        135,
+        158,
+        138,
+        150,
+        72,
+        56,
+        54,
+        50,
+        55,
+        60,
+        70,
+        110,
+        140,
+        146,
+        144,
+        130,
+        156,
+        132,
+        84,
+        55,
+        63,
+        55,
+        53,
+        40,
+        119,
+        144,
+        134,
+        152,
+        152,
+        155,
+        160,
+        144,
+        79,
+        51,
+        50,
+        62,
+        71,
+        127,
+        149,
+        132,
+        142,
+        174,
+        160,
+        178,
+        149,
+        165,
+        81,
+        57,
+        57,
+        48,
+        140,
+        170,
+        167,
+        155,
+        185,
+        155,
+        153,
+        151,
+        163,
+        187,
+        73,
+        67,
+        57,
+        120,
+        146,
+        140,
+        138,
+        175,
+        159,
+        168,
+        145,
+        169,
+        164,
+        156,
+        90,
+        55,
+        147,
+        149,
+        152,
+        154,
+        166,
+        164,
+        170,
+        183,
+        182,
+        145,
+        171,
+        164,
+        75
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13189
+          },
+          {
+            "decisions": [
+              2789,
+              2779
+            ],
+            "first": 2767,
+            "missing": [
+              20,
+              31
+            ],
+            "missing_first": [
+              16,
+              29
+            ],
+            "roots": 2296
+          },
+          {
+            "decisions": [
+              227,
+              234
+            ],
+            "first": 220,
+            "missing": [
+              34,
+              20
+            ],
+            "missing_first": [
+              29,
+              14
+            ],
+            "roots": 55
+          },
+          {
+            "decisions": [
+              573,
+              559
+            ],
+            "first": 536,
+            "missing": [
+              113,
+              30
+            ],
+            "missing_first": [
+              84,
+              19
+            ],
+            "roots": 134
+          },
+          {
+            "decisions": [
+              1236,
+              1238
+            ],
+            "first": 1212,
+            "missing": [
+              109,
+              45
+            ],
+            "missing_first": [
+              99,
+              40
+            ],
+            "roots": 303
+          },
+          {
+            "decisions": [
+              1628,
+              1628
+            ],
+            "first": 1628,
+            "missing": [
+              45,
+              17
+            ],
+            "missing_first": [
+              45,
+              17
+            ],
+            "roots": 407
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13240
+          },
+          {
+            "decisions": [
+              2766,
+              2754
+            ],
+            "first": 2742,
+            "missing": [
+              27,
+              44
+            ],
+            "missing_first": [
+              21,
+              40
+            ],
+            "roots": 2244
+          },
+          {
+            "decisions": [
+              671,
+              675
+            ],
+            "first": 628,
+            "missing": [
+              125,
+              57
+            ],
+            "missing_first": [
+              96,
+              34
+            ],
+            "roots": 157
+          },
+          {
+            "decisions": [
+              404,
+              402
+            ],
+            "first": 380,
+            "missing": [
+              84,
+              32
+            ],
+            "missing_first": [
+              69,
+              23
+            ],
+            "roots": 95
+          },
+          {
+            "decisions": [
+              905,
+              906
+            ],
+            "first": 892,
+            "missing": [
+              82,
+              26
+            ],
+            "missing_first": [
+              72,
+              21
+            ],
+            "roots": 223
+          },
+          {
+            "decisions": [
+              1700,
+              1700
+            ],
+            "first": 1700,
+            "missing": [
+              56,
+              18
+            ],
+            "missing_first": [
+              56,
+              18
+            ],
+            "roots": 425
+          }
+        ]
+      ],
+      "deal_seed": 492695865,
+      "defenders": [
+        0,
+        2,
+        3,
+        5
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.009891510009765635,
+            "equal": 15652,
+            "higher": 375,
+            "leave_one_out_bb": [
+              -0.011776689251052932,
+              -0.007111029725935431
+            ],
+            "lower": 357,
+            "max": 30.875,
+            "min": -45.5625,
+            "paired_se_bb": 0.01422982399848162,
+            "sum": -162.0625,
+            "sum_squares": 54353.21484375
+          },
+          {
+            "delta_bb": 0.006114959716796918,
+            "equal": 15668,
+            "higher": 376,
+            "leave_one_out_bb": [
+              0.004097234938655967,
+              0.00859122260880185
+            ],
+            "lower": 340,
+            "max": 33.0625,
+            "min": -40.5625,
+            "paired_se_bb": 0.014541765626334807,
+            "sum": 100.1875,
+            "sum_squares": 56761.30078125
+          },
+          {
+            "delta_bb": -0.001888275146484346,
+            "equal": 15509,
+            "higher": 447,
+            "leave_one_out_bb": [
+              -0.0035993865592382056,
+              -0.0003223615943355627
+            ],
+            "lower": 428,
+            "max": 28.03125,
+            "min": -25.65625,
+            "paired_se_bb": 0.012257557092997782,
+            "sum": -30.9375,
+            "sum_squares": 40329.408203125
+          }
+        ],
+        "sum_products": 25101.55859375
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 42
+        },
+        "ante": 1,
+        "bb": 4,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 11
+          },
+          {
+            "action": "fold"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 6,
+        "sb": 2,
+        "stacks": [
+          174,
+          203,
+          121,
+          285,
+          227,
+          157
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.015597371476847118,
+            "equal": 0,
+            "higher": 7498,
+            "leave_one_out_bb": [
+              -0.02020045644581491,
+              -0.011148034999358158
+            ],
+            "lower": 8886,
+            "max": 75.3967436751225,
+            "min": -72.90907688217847,
+            "paired_se_bb": 0.02833811524131415,
+            "sum": -255.54733427666162,
+            "sum_squares": 215557.59293836117
+          },
+          {
+            "delta_bb": -0.018538255310177085,
+            "equal": 0,
+            "higher": 7503,
+            "leave_one_out_bb": [
+              -0.023309015107172364,
+              -0.014784435153683537
+            ],
+            "lower": 8881,
+            "max": 78.14081949886351,
+            "min": -61.51737387914397,
+            "paired_se_bb": 0.029361296918364276,
+            "sum": -303.730775001941,
+            "sum_squares": 231405.88944409275
+          },
+          {
+            "delta_bb": -0.017067813393512044,
+            "equal": 0,
+            "higher": 7498,
+            "leave_one_out_bb": [
+              -0.021249740438914935,
+              -0.013460147900621756
+            ],
+            "lower": 8886,
+            "max": 68.49544297144206,
+            "min": -59.121451583415066,
+            "paired_se_bb": 0.02633602931264625,
+            "sum": -279.639054639299,
+            "sum_squares": 186176.6013921263
+          }
+        ],
+        "sum_products": 148871.46159302676
+      },
+      "reference_seed": 373868369,
+      "samples": 16384,
+      "source_seed": 294755667,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 42587,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 56844,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 40430,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 55814,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(97)",
+        "Raise(113)",
+        "Raise(139)",
+        "Jam"
+      ],
+      "actor": 3,
+      "case": 8,
+      "class_counts": [
+        64,
+        44,
+        50,
+        46,
+        54,
+        55,
+        55,
+        47,
+        59,
+        55,
+        52,
+        48,
+        52,
+        145,
+        76,
+        47,
+        53,
+        59,
+        43,
+        44,
+        32,
+        56,
+        74,
+        40,
+        44,
+        42,
+        154,
+        143,
+        65,
+        52,
+        45,
+        54,
+        56,
+        41,
+        41,
+        39,
+        47,
+        67,
+        43,
+        136,
+        129,
+        134,
+        69,
+        47,
+        50,
+        52,
+        44,
+        59,
+        54,
+        51,
+        55,
+        58,
+        144,
+        148,
+        148,
+        134,
+        78,
+        54,
+        52,
+        52,
+        51,
+        49,
+        45,
+        40,
+        61,
+        149,
+        137,
+        140,
+        182,
+        169,
+        89,
+        43,
+        54,
+        66,
+        51,
+        42,
+        49,
+        47,
+        144,
+        137,
+        166,
+        160,
+        149,
+        134,
+        80,
+        43,
+        55,
+        38,
+        59,
+        53,
+        62,
+        149,
+        147,
+        150,
+        162,
+        142,
+        154,
+        146,
+        83,
+        49,
+        48,
+        48,
+        65,
+        54,
+        157,
+        139,
+        159,
+        138,
+        161,
+        160,
+        138,
+        137,
+        73,
+        57,
+        46,
+        49,
+        59,
+        121,
+        151,
+        148,
+        139,
+        139,
+        170,
+        125,
+        147,
+        152,
+        83,
+        38,
+        72,
+        44,
+        157,
+        154,
+        141,
+        144,
+        138,
+        136,
+        140,
+        170,
+        161,
+        135,
+        73,
+        54,
+        52,
+        128,
+        149,
+        142,
+        153,
+        133,
+        143,
+        159,
+        134,
+        144,
+        136,
+        174,
+        77,
+        66,
+        147,
+        156,
+        148,
+        149,
+        146,
+        139,
+        164,
+        135,
+        133,
+        137,
+        145,
+        137,
+        81
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14112
+          },
+          {
+            "decisions": [
+              2111,
+              2106
+            ],
+            "first": 2071,
+            "missing": [
+              3,
+              11
+            ],
+            "missing_first": [
+              1,
+              8
+            ],
+            "roots": 970
+          },
+          {
+            "decisions": [
+              1150,
+              1155
+            ],
+            "first": 1128,
+            "missing": [
+              17,
+              20
+            ],
+            "missing_first": [
+              11,
+              12
+            ],
+            "roots": 376
+          },
+          {
+            "decisions": [
+              1417,
+              1419
+            ],
+            "first": 1392,
+            "missing": [
+              29,
+              16
+            ],
+            "missing_first": [
+              20,
+              9
+            ],
+            "roots": 464
+          },
+          {
+            "decisions": [
+              883,
+              888
+            ],
+            "first": 867,
+            "missing": [
+              19,
+              19
+            ],
+            "missing_first": [
+              12,
+              9
+            ],
+            "roots": 289
+          },
+          {
+            "decisions": [
+              519,
+              519
+            ],
+            "first": 519,
+            "missing": [
+              9,
+              4
+            ],
+            "missing_first": [
+              9,
+              4
+            ],
+            "roots": 173
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14110
+          },
+          {
+            "decisions": [
+              2340,
+              2340
+            ],
+            "first": 2288,
+            "missing": [
+              8,
+              22
+            ],
+            "missing_first": [
+              4,
+              13
+            ],
+            "roots": 1067
+          },
+          {
+            "decisions": [
+              1240,
+              1249
+            ],
+            "first": 1227,
+            "missing": [
+              23,
+              24
+            ],
+            "missing_first": [
+              17,
+              17
+            ],
+            "roots": 409
+          },
+          {
+            "decisions": [
+              1186,
+              1188
+            ],
+            "first": 1164,
+            "missing": [
+              20,
+              19
+            ],
+            "missing_first": [
+              17,
+              14
+            ],
+            "roots": 388
+          },
+          {
+            "decisions": [
+              801,
+              805
+            ],
+            "first": 774,
+            "missing": [
+              22,
+              21
+            ],
+            "missing_first": [
+              12,
+              7
+            ],
+            "roots": 258
+          },
+          {
+            "decisions": [
+              456,
+              456
+            ],
+            "first": 456,
+            "missing": [
+              9,
+              1
+            ],
+            "missing_first": [
+              9,
+              1
+            ],
+            "roots": 152
+          }
+        ]
+      ],
+      "deal_seed": 492860966,
+      "defenders": [
+        2,
+        4,
+        5
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.015367296006944352,
+            "equal": 15658,
+            "higher": 358,
+            "leave_one_out_bb": [
+              -0.019821359539359814,
+              -0.007549831464865249
+            ],
+            "lower": 368,
+            "max": 72.95555555555555,
+            "min": -128.0888888888889,
+            "paired_se_bb": 0.03981159259452059,
+            "sum": -251.77777777777814,
+            "sum_squares": 425438.14123456756
+          },
+          {
+            "delta_bb": -0.06276855468750016,
+            "equal": 15672,
+            "higher": 321,
+            "leave_one_out_bb": [
+              -0.06731232239380945,
+              -0.05504350715850457
+            ],
+            "lower": 391,
+            "max": 74.37777777777778,
+            "min": -126.62222222222222,
+            "paired_se_bb": 0.041378707230290905,
+            "sum": -1028.3999999999987,
+            "sum_squares": 459650.99160493753
+          },
+          {
+            "delta_bb": -0.039067925347222386,
+            "equal": 15400,
+            "higher": 469,
+            "leave_one_out_bb": [
+              -0.043314546921944995,
+              -0.03134143115831468
+            ],
+            "lower": 515,
+            "max": 69.53333333333333,
+            "min": -126.62222222222222,
+            "paired_se_bb": 0.03361067541105384,
+            "sum": -640.0888888888885,
+            "sum_squares": 303251.9935802462
+          }
+        ],
+        "sum_products": 163959.42074074066
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 113
+        },
+        "ante": 0,
+        "bb": 15,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "fold"
+          },
+          {
+            "action": "fold"
+          },
+          {
+            "action": "raise_to",
+            "to": 36
+          }
+        ],
+        "players": 6,
+        "sb": 7,
+        "stacks": [
+          2680,
+          2560,
+          3050,
+          2830,
+          2390,
+          3170
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": 0.006758571856609714,
+            "equal": 0,
+            "higher": 8059,
+            "leave_one_out_bb": [
+              -0.00427256848946299,
+              0.018061163213143293
+            ],
+            "lower": 8325,
+            "max": 180.72993086156572,
+            "min": -185.16359562223303,
+            "paired_se_bb": 0.059794922593673513,
+            "sum": 110.73244129869556,
+            "sum_squares": 959715.093973654
+          },
+          {
+            "delta_bb": 0.02818672880614028,
+            "equal": 0,
+            "higher": 8114,
+            "leave_one_out_bb": [
+              0.01639962348196507,
+              0.04563140168531462
+            ],
+            "lower": 8270,
+            "max": 193.1363332547686,
+            "min": -285.767889050707,
+            "paired_se_bb": 0.05969917315756493,
+            "sum": 461.8113647597988,
+            "sum_squares": 956656.2477903569
+          },
+          {
+            "delta_bb": 0.017472650331374646,
+            "equal": 0,
+            "higher": 8062,
+            "leave_one_out_bb": [
+              0.009922715647594825,
+              0.029311989877790663
+            ],
+            "lower": 8322,
+            "max": 123.70805257469618,
+            "min": -193.94642713860227,
+            "paired_se_bb": 0.04527281686924359,
+            "sum": 286.271903029251,
+            "sum_squares": 550164.2334819653
+          }
+        ],
+        "sum_products": 142142.79608193412
+      },
+      "reference_seed": 373999380,
+      "samples": 16384,
+      "source_seed": 294864878,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 42055,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 43241,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 41607,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 42863,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(45)",
+        "Raise(61)",
+        "Raise(70)",
+        "Jam"
+      ],
+      "actor": 3,
+      "case": 9,
+      "class_counts": [
+        52,
+        46,
+        36,
+        48,
+        49,
+        39,
+        40,
+        39,
+        43,
+        31,
+        49,
+        48,
+        51,
+        126,
+        61,
+        34,
+        49,
+        54,
+        45,
+        41,
+        48,
+        37,
+        45,
+        50,
+        50,
+        53,
+        108,
+        128,
+        61,
+        36,
+        45,
+        46,
+        47,
+        50,
+        61,
+        42,
+        48,
+        44,
+        51,
+        119,
+        131,
+        135,
+        74,
+        43,
+        48,
+        55,
+        51,
+        56,
+        37,
+        47,
+        51,
+        44,
+        120,
+        141,
+        142,
+        136,
+        75,
+        53,
+        45,
+        37,
+        48,
+        47,
+        44,
+        38,
+        54,
+        130,
+        117,
+        145,
+        161,
+        150,
+        63,
+        48,
+        45,
+        55,
+        39,
+        47,
+        53,
+        52,
+        130,
+        152,
+        145,
+        135,
+        145,
+        158,
+        81,
+        47,
+        42,
+        62,
+        48,
+        59,
+        43,
+        119,
+        157,
+        138,
+        140,
+        157,
+        175,
+        144,
+        85,
+        53,
+        54,
+        47,
+        50,
+        67,
+        154,
+        116,
+        148,
+        158,
+        157,
+        171,
+        156,
+        138,
+        78,
+        61,
+        59,
+        56,
+        61,
+        142,
+        142,
+        156,
+        150,
+        144,
+        145,
+        159,
+        162,
+        165,
+        75,
+        64,
+        51,
+        46,
+        144,
+        140,
+        142,
+        148,
+        147,
+        152,
+        164,
+        150,
+        156,
+        165,
+        78,
+        55,
+        52,
+        151,
+        151,
+        165,
+        182,
+        147,
+        154,
+        156,
+        164,
+        172,
+        163,
+        177,
+        81,
+        49,
+        166,
+        149,
+        173,
+        125,
+        156,
+        173,
+        145,
+        186,
+        182,
+        167,
+        145,
+        174,
+        84
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12773
+          },
+          {
+            "decisions": [
+              11747,
+              11819
+            ],
+            "first": 10293,
+            "missing": [
+              886,
+              1239
+            ],
+            "missing_first": [
+              379,
+              544
+            ],
+            "roots": 2030
+          },
+          {
+            "decisions": [
+              2455,
+              2443
+            ],
+            "first": 2322,
+            "missing": [
+              461,
+              300
+            ],
+            "missing_first": [
+              364,
+              212
+            ],
+            "roots": 387
+          },
+          {
+            "decisions": [
+              2499,
+              2491
+            ],
+            "first": 2418,
+            "missing": [
+              393,
+              221
+            ],
+            "missing_first": [
+              335,
+              180
+            ],
+            "roots": 403
+          },
+          {
+            "decisions": [
+              2247,
+              2251
+            ],
+            "first": 2190,
+            "missing": [
+              365,
+              211
+            ],
+            "missing_first": [
+              323,
+              179
+            ],
+            "roots": 365
+          },
+          {
+            "decisions": [
+              2558,
+              2557
+            ],
+            "first": 2556,
+            "missing": [
+              114,
+              59
+            ],
+            "missing_first": [
+              112,
+              58
+            ],
+            "roots": 426
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 12571
+          },
+          {
+            "decisions": [
+              13448,
+              13437
+            ],
+            "first": 11727,
+            "missing": [
+              1125,
+              1402
+            ],
+            "missing_first": [
+              468,
+              623
+            ],
+            "roots": 2285
+          },
+          {
+            "decisions": [
+              1586,
+              1577
+            ],
+            "first": 1476,
+            "missing": [
+              345,
+              234
+            ],
+            "missing_first": [
+              261,
+              166
+            ],
+            "roots": 246
+          },
+          {
+            "decisions": [
+              1485,
+              1491
+            ],
+            "first": 1434,
+            "missing": [
+              261,
+              167
+            ],
+            "missing_first": [
+              225,
+              137
+            ],
+            "roots": 239
+          },
+          {
+            "decisions": [
+              1801,
+              1795
+            ],
+            "first": 1758,
+            "missing": [
+              269,
+              157
+            ],
+            "missing_first": [
+              233,
+              139
+            ],
+            "roots": 293
+          },
+          {
+            "decisions": [
+              4503,
+              4500
+            ],
+            "first": 4500,
+            "missing": [
+              198,
+              112
+            ],
+            "missing_first": [
+              195,
+              112
+            ],
+            "roots": 750
+          }
+        ]
+      ],
+      "deal_seed": 493026067,
+      "defenders": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        6
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.0009847005208332936,
+            "equal": 14101,
+            "higher": 1105,
+            "leave_one_out_bb": [
+              -0.0050316384870495445,
+              0.0014690024212090167
+            ],
+            "lower": 1178,
+            "max": 66.3,
+            "min": -40.2,
+            "paired_se_bb": 0.024212753237073392,
+            "sum": -16.133333333332956,
+            "sum_squares": 157362.68833333344
+          },
+          {
+            "delta_bb": -0.026572672526041778,
+            "equal": 14089,
+            "higher": 1112,
+            "leave_one_out_bb": [
+              -0.03103318480538781,
+              -0.024139860424423804
+            ],
+            "lower": 1183,
+            "max": 73.05,
+            "min": -39.88333333333333,
+            "paired_se_bb": 0.024318864246478986,
+            "sum": -435.3666666666667,
+            "sum_squares": 158756.52944444495
+          },
+          {
+            "delta_bb": -0.013778686523437556,
+            "equal": 13294,
+            "higher": 1482,
+            "leave_one_out_bb": [
+              -0.016534415756170068,
+              -0.01206738692547158
+            ],
+            "lower": 1608,
+            "max": 45.13333333333333,
+            "min": -28.049999999999997,
+            "paired_se_bb": 0.019061899520734556,
+            "sum": -225.75000000000026,
+            "sum_squares": 97534.79444444404
+          }
+        ],
+        "sum_products": 37009.980000000134
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 61
+        },
+        "ante": 2,
+        "bb": 10,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 7,
+        "sb": 5,
+        "stacks": [
+          920,
+          476,
+          1140,
+          689,
+          373,
+          814,
+          1040
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.03196797708517991,
+            "equal": 0,
+            "higher": 8218,
+            "leave_one_out_bb": [
+              -0.03877949718866699,
+              -0.02566136688682291
+            ],
+            "lower": 8166,
+            "max": 111.5611658783436,
+            "min": -103.35316285676792,
+            "paired_se_bb": 0.05186813531006015,
+            "sum": -523.763336563588,
+            "sum_squares": 722145.5019316066
+          },
+          {
+            "delta_bb": -0.03992171765871299,
+            "equal": 0,
+            "higher": 8201,
+            "leave_one_out_bb": [
+              -0.04635161729325671,
+              -0.033563477469841174
+            ],
+            "lower": 8183,
+            "max": 105.30112399507108,
+            "min": -104.2069707319457,
+            "paired_se_bb": 0.05215315959674335,
+            "sum": -654.077422120358,
+            "sum_squares": 730113.1186296161
+          },
+          {
+            "delta_bb": -0.03594484737194655,
+            "equal": 0,
+            "higher": 8237,
+            "leave_one_out_bb": [
+              -0.04193846721227815,
+              -0.029612422178332144
+            ],
+            "lower": 8147,
+            "max": 98.15752899678057,
+            "min": -103.78006679435681,
+            "paired_se_bb": 0.043484496199592174,
+            "sum": -588.9203793419715,
+            "sum_squares": 507575.170297002
+          }
+        ],
+        "sum_products": 289021.03031338577
+      },
+      "reference_seed": 374130391,
+      "samples": 16384,
+      "source_seed": 294974089,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 229815,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 235989,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 233051,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 237466,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(7)",
+        "Raise(8)",
+        "Raise(10)",
+        "Jam"
+      ],
+      "actor": 2,
+      "case": 10,
+      "class_counts": [
+        81,
+        39,
+        44,
+        58,
+        50,
+        52,
+        46,
+        43,
+        74,
+        50,
+        49,
+        38,
+        37,
+        142,
+        90,
+        59,
+        45,
+        51,
+        55,
+        48,
+        40,
+        59,
+        56,
+        35,
+        47,
+        52,
+        161,
+        173,
+        83,
+        45,
+        50,
+        45,
+        48,
+        45,
+        66,
+        42,
+        40,
+        40,
+        42,
+        148,
+        139,
+        177,
+        73,
+        56,
+        63,
+        48,
+        56,
+        42,
+        51,
+        52,
+        49,
+        39,
+        148,
+        147,
+        143,
+        143,
+        67,
+        51,
+        45,
+        42,
+        49,
+        53,
+        43,
+        49,
+        52,
+        148,
+        154,
+        132,
+        161,
+        169,
+        82,
+        54,
+        55,
+        58,
+        59,
+        57,
+        42,
+        46,
+        148,
+        154,
+        125,
+        148,
+        142,
+        157,
+        80,
+        57,
+        53,
+        54,
+        49,
+        45,
+        51,
+        152,
+        154,
+        184,
+        153,
+        152,
+        144,
+        142,
+        69,
+        57,
+        52,
+        42,
+        57,
+        46,
+        154,
+        158,
+        141,
+        168,
+        146,
+        136,
+        152,
+        127,
+        82,
+        51,
+        58,
+        45,
+        40,
+        153,
+        160,
+        165,
+        146,
+        139,
+        132,
+        145,
+        140,
+        135,
+        81,
+        48,
+        49,
+        41,
+        160,
+        164,
+        163,
+        146,
+        151,
+        114,
+        143,
+        127,
+        175,
+        123,
+        56,
+        43,
+        43,
+        154,
+        171,
+        154,
+        149,
+        141,
+        148,
+        138,
+        150,
+        148,
+        141,
+        157,
+        80,
+        39,
+        150,
+        179,
+        122,
+        136,
+        128,
+        141,
+        148,
+        144,
+        151,
+        139,
+        151,
+        133,
+        63
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13730
+          },
+          {
+            "decisions": [
+              5322,
+              5354
+            ],
+            "first": 4788,
+            "missing": [
+              213,
+              236
+            ],
+            "missing_first": [
+              72,
+              77
+            ],
+            "roots": 1197
+          },
+          {
+            "decisions": [
+              2094,
+              2112
+            ],
+            "first": 2008,
+            "missing": [
+              60,
+              61
+            ],
+            "missing_first": [
+              38,
+              38
+            ],
+            "roots": 502
+          },
+          {
+            "decisions": [
+              1877,
+              1886
+            ],
+            "first": 1808,
+            "missing": [
+              56,
+              54
+            ],
+            "missing_first": [
+              33,
+              28
+            ],
+            "roots": 452
+          },
+          {
+            "decisions": [
+              1620,
+              1624
+            ],
+            "first": 1572,
+            "missing": [
+              59,
+              43
+            ],
+            "missing_first": [
+              45,
+              30
+            ],
+            "roots": 393
+          },
+          {
+            "decisions": [
+              440,
+              440
+            ],
+            "first": 440,
+            "missing": [
+              15,
+              7
+            ],
+            "missing_first": [
+              15,
+              7
+            ],
+            "roots": 110
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13491
+          },
+          {
+            "decisions": [
+              5509,
+              5531
+            ],
+            "first": 4968,
+            "missing": [
+              220,
+              234
+            ],
+            "missing_first": [
+              69,
+              79
+            ],
+            "roots": 1242
+          },
+          {
+            "decisions": [
+              2229,
+              2252
+            ],
+            "first": 2168,
+            "missing": [
+              48,
+              60
+            ],
+            "missing_first": [
+              32,
+              38
+            ],
+            "roots": 542
+          },
+          {
+            "decisions": [
+              2473,
+              2470
+            ],
+            "first": 2364,
+            "missing": [
+              106,
+              99
+            ],
+            "missing_first": [
+              66,
+              60
+            ],
+            "roots": 591
+          },
+          {
+            "decisions": [
+              1448,
+              1455
+            ],
+            "first": 1416,
+            "missing": [
+              37,
+              31
+            ],
+            "missing_first": [
+              25,
+              21
+            ],
+            "roots": 354
+          },
+          {
+            "decisions": [
+              656,
+              656
+            ],
+            "first": 656,
+            "missing": [
+              28,
+              11
+            ],
+            "missing_first": [
+              28,
+              11
+            ],
+            "roots": 164
+          }
+        ]
+      ],
+      "deal_seed": 493191168,
+      "defenders": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.02230326334635409,
+            "equal": 15251,
+            "higher": 525,
+            "leave_one_out_bb": [
+              -0.024049319416468214,
+              -0.021078760503774163
+            ],
+            "lower": 608,
+            "max": 28.583333333333332,
+            "min": -20.083333333333332,
+            "paired_se_bb": 0.010117980864451275,
+            "sum": -365.4166666666663,
+            "sum_squares": 27487.159722222117
+          },
+          {
+            "delta_bb": -0.018844604492187562,
+            "equal": 15183,
+            "higher": 566,
+            "leave_one_out_bb": [
+              -0.02037172678996527,
+              -0.01731469612810033
+            ],
+            "lower": 635,
+            "max": 25.0,
+            "min": -25.083333333333332,
+            "paired_se_bb": 0.009748668503893264,
+            "sum": -308.75000000000017,
+            "sum_squares": 25515.43749999994
+          },
+          {
+            "delta_bb": -0.020573933919270655,
+            "equal": 14820,
+            "higher": 740,
+            "leave_one_out_bb": [
+              -0.0221011617733828,
+              -0.01935441209383693
+            ],
+            "lower": 824,
+            "max": 25.0,
+            "min": -20.0,
+            "paired_se_bb": 0.008230570272429117,
+            "sum": -337.08333333333337,
+            "sum_squares": 18190.256944444507
+          }
+        ],
+        "sum_products": 9879.215277777785
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 8
+        },
+        "ante": 0,
+        "bb": 3,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "fold"
+          },
+          {
+            "action": "fold"
+          }
+        ],
+        "players": 7,
+        "sb": 1,
+        "stacks": [
+          83,
+          109,
+          112,
+          147,
+          95,
+          131,
+          92
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": 0.031456636103805884,
+            "equal": 2,
+            "higher": 8304,
+            "leave_one_out_bb": [
+              0.028478997152319392,
+              0.033253777072340514
+            ],
+            "lower": 8078,
+            "max": 48.81411557830701,
+            "min": -29.411103851399066,
+            "paired_se_bb": 0.020256915515938976,
+            "sum": 515.385525924754,
+            "sum_squares": 110159.99922692738
+          },
+          {
+            "delta_bb": 0.020693341250421667,
+            "equal": 1,
+            "higher": 8334,
+            "leave_one_out_bb": [
+              0.018446176441385107,
+              0.025060447251909132
+            ],
+            "lower": 8049,
+            "max": 36.835994407696404,
+            "min": -71.52560428111872,
+            "paired_se_bb": 0.020997595160606727,
+            "sum": 339.039703046906,
+            "sum_squares": 118352.71696876096
+          },
+          {
+            "delta_bb": 0.026074988677113782,
+            "equal": 1,
+            "higher": 8287,
+            "leave_one_out_bb": [
+              0.024239571316275573,
+              0.02876705282041495
+            ],
+            "lower": 8096,
+            "max": 30.095717611289526,
+            "min": -44.07801187102591,
+            "paired_se_bb": 0.017131052578039384,
+            "sum": 427.21261448583255,
+            "sum_squares": 78784.87979705255
+          }
+        ],
+        "sum_products": 43313.40149626156
+      },
+      "reference_seed": 374261402,
+      "samples": 16384,
+      "source_seed": 295083300,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 106518,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 104849,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 105846,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 103107,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(72)",
+        "Raise(83)",
+        "Raise(111)",
+        "Jam"
+      ],
+      "actor": 6,
+      "case": 11,
+      "class_counts": [
+        44,
+        41,
+        28,
+        41,
+        37,
+        41,
+        46,
+        41,
+        55,
+        44,
+        43,
+        37,
+        56,
+        109,
+        54,
+        42,
+        30,
+        46,
+        44,
+        42,
+        44,
+        42,
+        46,
+        47,
+        49,
+        52,
+        101,
+        104,
+        65,
+        42,
+        52,
+        61,
+        51,
+        51,
+        53,
+        53,
+        47,
+        50,
+        56,
+        111,
+        133,
+        132,
+        84,
+        46,
+        46,
+        33,
+        45,
+        44,
+        50,
+        44,
+        59,
+        39,
+        103,
+        135,
+        135,
+        115,
+        68,
+        33,
+        48,
+        50,
+        48,
+        50,
+        58,
+        68,
+        52,
+        119,
+        127,
+        138,
+        131,
+        137,
+        74,
+        39,
+        50,
+        52,
+        47,
+        55,
+        52,
+        59,
+        109,
+        136,
+        136,
+        170,
+        138,
+        134,
+        70,
+        54,
+        61,
+        40,
+        50,
+        60,
+        58,
+        103,
+        132,
+        147,
+        151,
+        148,
+        153,
+        167,
+        78,
+        56,
+        54,
+        55,
+        53,
+        57,
+        136,
+        141,
+        143,
+        143,
+        148,
+        170,
+        148,
+        164,
+        77,
+        79,
+        61,
+        68,
+        66,
+        138,
+        157,
+        161,
+        134,
+        149,
+        156,
+        174,
+        150,
+        182,
+        91,
+        63,
+        56,
+        57,
+        161,
+        156,
+        149,
+        140,
+        143,
+        178,
+        150,
+        153,
+        182,
+        166,
+        85,
+        50,
+        65,
+        130,
+        169,
+        140,
+        140,
+        133,
+        148,
+        159,
+        186,
+        159,
+        186,
+        175,
+        87,
+        70,
+        149,
+        144,
+        155,
+        160,
+        153,
+        180,
+        162,
+        182,
+        170,
+        171,
+        143,
+        181,
+        96
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13494
+          },
+          {
+            "decisions": [
+              2728,
+              2733
+            ],
+            "first": 2711,
+            "missing": [
+              78,
+              105
+            ],
+            "missing_first": [
+              73,
+              93
+            ],
+            "roots": 2351
+          },
+          {
+            "decisions": [
+              662,
+              664
+            ],
+            "first": 620,
+            "missing": [
+              105,
+              70
+            ],
+            "missing_first": [
+              78,
+              41
+            ],
+            "roots": 124
+          },
+          {
+            "decisions": [
+              1012,
+              1013
+            ],
+            "first": 960,
+            "missing": [
+              147,
+              94
+            ],
+            "missing_first": [
+              106,
+              57
+            ],
+            "roots": 192
+          },
+          {
+            "decisions": [
+              370,
+              366
+            ],
+            "first": 355,
+            "missing": [
+              55,
+              25
+            ],
+            "missing_first": [
+              44,
+              21
+            ],
+            "roots": 71
+          },
+          {
+            "decisions": [
+              760,
+              760
+            ],
+            "first": 760,
+            "missing": [
+              56,
+              8
+            ],
+            "missing_first": [
+              56,
+              8
+            ],
+            "roots": 152
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13436
+          },
+          {
+            "decisions": [
+              2908,
+              2914
+            ],
+            "first": 2880,
+            "missing": [
+              104,
+              134
+            ],
+            "missing_first": [
+              92,
+              116
+            ],
+            "roots": 2408
+          },
+          {
+            "decisions": [
+              550,
+              546
+            ],
+            "first": 495,
+            "missing": [
+              106,
+              73
+            ],
+            "missing_first": [
+              65,
+              36
+            ],
+            "roots": 99
+          },
+          {
+            "decisions": [
+              672,
+              675
+            ],
+            "first": 635,
+            "missing": [
+              99,
+              65
+            ],
+            "missing_first": [
+              71,
+              43
+            ],
+            "roots": 127
+          },
+          {
+            "decisions": [
+              359,
+              361
+            ],
+            "first": 350,
+            "missing": [
+              56,
+              29
+            ],
+            "missing_first": [
+              50,
+              22
+            ],
+            "roots": 70
+          },
+          {
+            "decisions": [
+              1220,
+              1220
+            ],
+            "first": 1220,
+            "missing": [
+              85,
+              14
+            ],
+            "missing_first": [
+              85,
+              14
+            ],
+            "roots": 244
+          }
+        ]
+      ],
+      "deal_seed": 493356269,
+      "defenders": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.0035766601562500265,
+            "equal": 15781,
+            "higher": 329,
+            "leave_one_out_bb": [
+              -0.00730228488880753,
+              0.0005106919774562799
+            ],
+            "lower": 274,
+            "max": 61.03333333333333,
+            "min": -66.96666666666667,
+            "paired_se_bb": 0.024162664927824266,
+            "sum": -58.59999999999996,
+            "sum_squares": 156712.49111111107
+          },
+          {
+            "delta_bb": -0.03366495768229141,
+            "equal": 15794,
+            "higher": 319,
+            "leave_one_out_bb": [
+              -0.037953976683146914,
+              -0.02918268937313043
+            ],
+            "lower": 271,
+            "max": 70.23333333333333,
+            "min": -73.46666666666667,
+            "paired_se_bb": 0.02451261098612997,
+            "sum": -551.5666666666665,
+            "sum_squares": 161303.02555555612
+          },
+          {
+            "delta_bb": -0.01862080891927083,
+            "equal": 15649,
+            "higher": 390,
+            "leave_one_out_bb": [
+              -0.02222120490752609,
+              -0.015490650877942578
+            ],
+            "lower": 345,
+            "max": 58.96666666666667,
+            "min": -51.3,
+            "paired_se_bb": 0.02100794456959823,
+            "sum": -305.08333333333337,
+            "sum_squares": 118468.0724999997
+          }
+        ],
+        "sum_products": 77928.3866666664
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 83
+        },
+        "ante": 0,
+        "bb": 6,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "fold"
+          },
+          {
+            "action": "raise_to",
+            "to": 16
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "fold"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 8,
+        "sb": 3,
+        "stacks": [
+          938,
+          671,
+          798,
+          747,
+          512,
+          955,
+          824,
+          691
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.01752957396199352,
+            "equal": 0,
+            "higher": 8894,
+            "leave_one_out_bb": [
+              -0.02656985235238083,
+              -0.002773539802153823
+            ],
+            "lower": 7490,
+            "max": 148.08935129575335,
+            "min": -241.76563721461574,
+            "paired_se_bb": 0.05896002724505067,
+            "sum": -287.2045397932985,
+            "sum_squares": 933106.1780157989
+          },
+          {
+            "delta_bb": 0.07268530652785929,
+            "equal": 0,
+            "higher": 8865,
+            "leave_one_out_bb": [
+              0.06317645565919303,
+              0.08558664958100773
+            ],
+            "lower": 7519,
+            "max": 155.85618908788726,
+            "min": -211.29001793320307,
+            "paired_se_bb": 0.05944410144018011,
+            "sum": 1190.876062152441,
+            "sum_squares": 948572.5130481746
+          },
+          {
+            "delta_bb": 0.02757786628293276,
+            "equal": 0,
+            "higher": 8866,
+            "leave_one_out_bb": [
+              0.019689247641195826,
+              0.039435976016869614
+            ],
+            "lower": 7518,
+            "max": 129.2668170738591,
+            "min": -194.2438339048045,
+            "paired_se_bb": 0.051503841281272715,
+            "sum": 451.8357611795676,
+            "sum_squares": 712033.1488737483
+          }
+        ],
+        "sum_products": 483226.9522155125
+      },
+      "reference_seed": 374392413,
+      "samples": 16384,
+      "source_seed": 295192511,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 81771,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 105436,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 78684,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 106085,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(152)",
+        "Raise(176)",
+        "Raise(220)",
+        "Jam"
+      ],
+      "actor": 4,
+      "case": 12,
+      "class_counts": [
+        73,
+        40,
+        49,
+        46,
+        47,
+        45,
+        54,
+        67,
+        47,
+        33,
+        37,
+        55,
+        50,
+        149,
+        72,
+        45,
+        62,
+        36,
+        46,
+        45,
+        46,
+        49,
+        60,
+        63,
+        39,
+        50,
+        171,
+        144,
+        63,
+        60,
+        53,
+        37,
+        43,
+        51,
+        52,
+        58,
+        50,
+        49,
+        43,
+        132,
+        156,
+        143,
+        78,
+        53,
+        48,
+        47,
+        40,
+        52,
+        55,
+        52,
+        39,
+        50,
+        144,
+        161,
+        131,
+        148,
+        67,
+        41,
+        41,
+        48,
+        46,
+        59,
+        41,
+        50,
+        39,
+        156,
+        130,
+        137,
+        151,
+        163,
+        74,
+        53,
+        48,
+        61,
+        51,
+        59,
+        56,
+        47,
+        134,
+        160,
+        154,
+        169,
+        153,
+        155,
+        88,
+        47,
+        49,
+        50,
+        43,
+        41,
+        59,
+        158,
+        144,
+        167,
+        158,
+        143,
+        138,
+        126,
+        64,
+        52,
+        53,
+        52,
+        59,
+        52,
+        150,
+        126,
+        141,
+        153,
+        153,
+        175,
+        154,
+        133,
+        76,
+        65,
+        57,
+        56,
+        38,
+        132,
+        139,
+        140,
+        139,
+        148,
+        138,
+        143,
+        144,
+        144,
+        71,
+        44,
+        68,
+        45,
+        139,
+        140,
+        170,
+        143,
+        163,
+        182,
+        188,
+        154,
+        150,
+        141,
+        67,
+        58,
+        53,
+        154,
+        134,
+        152,
+        143,
+        141,
+        160,
+        152,
+        143,
+        146,
+        149,
+        145,
+        67,
+        46,
+        146,
+        149,
+        148,
+        138,
+        135,
+        154,
+        166,
+        141,
+        149,
+        138,
+        146,
+        150,
+        78
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14756
+          },
+          {
+            "decisions": [
+              3423,
+              3440
+            ],
+            "first": 3355,
+            "missing": [
+              29,
+              46
+            ],
+            "missing_first": [
+              16,
+              23
+            ],
+            "roots": 1057
+          },
+          {
+            "decisions": [
+              609,
+              616
+            ],
+            "first": 596,
+            "missing": [
+              31,
+              20
+            ],
+            "missing_first": [
+              27,
+              8
+            ],
+            "roots": 149
+          },
+          {
+            "decisions": [
+              398,
+              397
+            ],
+            "first": 388,
+            "missing": [
+              36,
+              16
+            ],
+            "missing_first": [
+              28,
+              10
+            ],
+            "roots": 97
+          },
+          {
+            "decisions": [
+              507,
+              511
+            ],
+            "first": 500,
+            "missing": [
+              45,
+              16
+            ],
+            "missing_first": [
+              39,
+              14
+            ],
+            "roots": 125
+          },
+          {
+            "decisions": [
+              800,
+              800
+            ],
+            "first": 800,
+            "missing": [
+              18,
+              9
+            ],
+            "missing_first": [
+              18,
+              9
+            ],
+            "roots": 200
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 14706
+          },
+          {
+            "decisions": [
+              3506,
+              3515
+            ],
+            "first": 3436,
+            "missing": [
+              26,
+              37
+            ],
+            "missing_first": [
+              11,
+              17
+            ],
+            "roots": 1085
+          },
+          {
+            "decisions": [
+              740,
+              749
+            ],
+            "first": 728,
+            "missing": [
+              43,
+              28
+            ],
+            "missing_first": [
+              37,
+              14
+            ],
+            "roots": 182
+          },
+          {
+            "decisions": [
+              256,
+              260
+            ],
+            "first": 252,
+            "missing": [
+              22,
+              15
+            ],
+            "missing_first": [
+              20,
+              9
+            ],
+            "roots": 63
+          },
+          {
+            "decisions": [
+              317,
+              322
+            ],
+            "first": 312,
+            "missing": [
+              27,
+              12
+            ],
+            "missing_first": [
+              24,
+              8
+            ],
+            "roots": 78
+          },
+          {
+            "decisions": [
+              1080,
+              1080
+            ],
+            "first": 1080,
+            "missing": [
+              22,
+              9
+            ],
+            "missing_first": [
+              22,
+              9
+            ],
+            "roots": 270
+          }
+        ]
+      ],
+      "deal_seed": 493521370,
+      "defenders": [
+        1,
+        5,
+        6,
+        7
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.03554534912109396,
+            "equal": 15874,
+            "higher": 217,
+            "leave_one_out_bb": [
+              -0.03786318134651794,
+              -0.03299304156747869
+            ],
+            "lower": 293,
+            "max": 37.9375,
+            "min": -41.85,
+            "paired_se_bb": 0.012185456168548891,
+            "sum": -582.3749999999999,
+            "sum_squares": 39876.99843750007
+          },
+          {
+            "delta_bb": -0.029460906982421962,
+            "equal": 15877,
+            "higher": 221,
+            "leave_one_out_bb": [
+              -0.03135872550814878,
+              -0.02671061466153949
+            ],
+            "lower": 286,
+            "max": 31.0625,
+            "min": -45.0875,
+            "paired_se_bb": 0.012891716516158206,
+            "sum": -482.6874999999999,
+            "sum_squares": 44624.49171875008
+          },
+          {
+            "delta_bb": -0.03250312805175757,
+            "equal": 15770,
+            "higher": 267,
+            "leave_one_out_bb": [
+              -0.03416460660440677,
+              -0.030094076176524202
+            ],
+            "lower": 347,
+            "max": 27.1875,
+            "min": -39.5,
+            "paired_se_bb": 0.01106554668878939,
+            "sum": -532.5312500000001,
+            "sum_squares": 32884.237460937475
+          }
+        ],
+        "sum_products": 23517.72984374999
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 176
+        },
+        "ante": 2,
+        "bb": 20,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "fold"
+          },
+          {
+            "action": "raise_to",
+            "to": 53
+          },
+          {
+            "action": "fold"
+          },
+          {
+            "action": "fold"
+          }
+        ],
+        "players": 8,
+        "sb": 10,
+        "stacks": [
+          1397,
+          1162,
+          905,
+          1530,
+          1173,
+          1294,
+          867,
+          1040
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.023628132014705518,
+            "equal": 0,
+            "higher": 8187,
+            "leave_one_out_bb": [
+              -0.02701248428670547,
+              -0.01985389426617813
+            ],
+            "lower": 8197,
+            "max": 55.422215140160525,
+            "min": -61.85696516613894,
+            "paired_se_bb": 0.0157596691026004,
+            "sum": -387.12331492893566,
+            "sum_squares": 66675.63234743786
+          },
+          {
+            "delta_bb": -0.03600667997013979,
+            "equal": 0,
+            "higher": 8202,
+            "leave_one_out_bb": [
+              -0.038053843375796634,
+              -0.03210502398892581
+            ],
+            "lower": 8182,
+            "max": 33.50267139490603,
+            "min": -63.956836620198665,
+            "paired_se_bb": 0.015056840582257388,
+            "sum": -589.9334446307674,
+            "sum_squares": 60874.11285722795
+          },
+          {
+            "delta_bb": -0.02981740599242274,
+            "equal": 0,
+            "higher": 8147,
+            "leave_one_out_bb": [
+              -0.03240841355087341,
+              -0.025979459127552056
+            ],
+            "lower": 8237,
+            "max": 42.41865942410493,
+            "min": -62.9069008931688,
+            "paired_se_bb": 0.013484399581085387,
+            "sum": -488.52837977985166,
+            "sum_squares": 48820.94669787961
+          }
+        ],
+        "sum_products": 33867.02079342667
+      },
+      "reference_seed": 374523424,
+      "samples": 16384,
+      "source_seed": 295301722,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 58649,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 69875,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 59285,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 70798,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(141)",
+        "Raise(161)",
+        "Raise(251)",
+        "Jam"
+      ],
+      "actor": 7,
+      "case": 13,
+      "class_counts": [
+        53,
+        31,
+        32,
+        34,
+        40,
+        37,
+        42,
+        35,
+        45,
+        47,
+        42,
+        38,
+        40,
+        108,
+        52,
+        40,
+        44,
+        50,
+        32,
+        37,
+        32,
+        50,
+        46,
+        50,
+        53,
+        51,
+        100,
+        93,
+        62,
+        33,
+        38,
+        34,
+        38,
+        48,
+        56,
+        56,
+        58,
+        46,
+        47,
+        109,
+        113,
+        127,
+        70,
+        53,
+        39,
+        54,
+        43,
+        54,
+        54,
+        46,
+        51,
+        55,
+        114,
+        105,
+        112,
+        116,
+        50,
+        45,
+        39,
+        53,
+        50,
+        45,
+        58,
+        45,
+        44,
+        126,
+        133,
+        111,
+        132,
+        132,
+        70,
+        40,
+        36,
+        57,
+        46,
+        56,
+        39,
+        49,
+        120,
+        146,
+        130,
+        127,
+        142,
+        149,
+        62,
+        51,
+        49,
+        56,
+        58,
+        53,
+        59,
+        145,
+        130,
+        140,
+        152,
+        158,
+        143,
+        156,
+        86,
+        50,
+        67,
+        63,
+        64,
+        64,
+        116,
+        144,
+        148,
+        140,
+        145,
+        159,
+        156,
+        160,
+        75,
+        58,
+        61,
+        65,
+        75,
+        132,
+        140,
+        144,
+        155,
+        154,
+        157,
+        171,
+        172,
+        199,
+        89,
+        61,
+        67,
+        56,
+        136,
+        134,
+        154,
+        156,
+        135,
+        164,
+        167,
+        174,
+        177,
+        183,
+        95,
+        53,
+        74,
+        132,
+        149,
+        162,
+        157,
+        166,
+        148,
+        174,
+        173,
+        205,
+        171,
+        178,
+        111,
+        58,
+        131,
+        135,
+        174,
+        148,
+        163,
+        171,
+        147,
+        185,
+        217,
+        190,
+        185,
+        199,
+        93
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13481
+          },
+          {
+            "decisions": [
+              2861,
+              2869
+            ],
+            "first": 2818,
+            "missing": [
+              116,
+              152
+            ],
+            "missing_first": [
+              92,
+              121
+            ],
+            "roots": 2338
+          },
+          {
+            "decisions": [
+              936,
+              943
+            ],
+            "first": 864,
+            "missing": [
+              279,
+              126
+            ],
+            "missing_first": [
+              217,
+              72
+            ],
+            "roots": 144
+          },
+          {
+            "decisions": [
+              653,
+              657
+            ],
+            "first": 612,
+            "missing": [
+              190,
+              107
+            ],
+            "missing_first": [
+              159,
+              77
+            ],
+            "roots": 102
+          },
+          {
+            "decisions": [
+              671,
+              674
+            ],
+            "first": 660,
+            "missing": [
+              143,
+              61
+            ],
+            "missing_first": [
+              133,
+              53
+            ],
+            "roots": 110
+          },
+          {
+            "decisions": [
+              1254,
+              1254
+            ],
+            "first": 1254,
+            "missing": [
+              102,
+              44
+            ],
+            "missing_first": [
+              102,
+              44
+            ],
+            "roots": 209
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13431
+          },
+          {
+            "decisions": [
+              3074,
+              3085
+            ],
+            "first": 3027,
+            "missing": [
+              134,
+              174
+            ],
+            "missing_first": [
+              108,
+              144
+            ],
+            "roots": 2412
+          },
+          {
+            "decisions": [
+              1165,
+              1164
+            ],
+            "first": 1068,
+            "missing": [
+              376,
+              202
+            ],
+            "missing_first": [
+              294,
+              131
+            ],
+            "roots": 178
+          },
+          {
+            "decisions": [
+              613,
+              611
+            ],
+            "first": 570,
+            "missing": [
+              180,
+              91
+            ],
+            "missing_first": [
+              146,
+              62
+            ],
+            "roots": 95
+          },
+          {
+            "decisions": [
+              313,
+              312
+            ],
+            "first": 300,
+            "missing": [
+              68,
+              39
+            ],
+            "missing_first": [
+              58,
+              31
+            ],
+            "roots": 50
+          },
+          {
+            "decisions": [
+              1308,
+              1309
+            ],
+            "first": 1308,
+            "missing": [
+              103,
+              45
+            ],
+            "missing_first": [
+              103,
+              45
+            ],
+            "roots": 218
+          }
+        ]
+      ],
+      "deal_seed": 493686471,
+      "defenders": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        8
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.03525034586588526,
+            "equal": 15765,
+            "higher": 289,
+            "leave_one_out_bb": [
+              -0.037543998860607386,
+              -0.03221411761514291
+            ],
+            "lower": 330,
+            "max": 37.541666666666664,
+            "min": -49.77777777777778,
+            "paired_se_bb": 0.014528486013771815,
+            "sum": -577.5416666666666,
+            "sum_squares": 56677.42573302461
+          },
+          {
+            "delta_bb": -0.0017428927951389011,
+            "equal": 15766,
+            "higher": 298,
+            "leave_one_out_bb": [
+              -0.004479575711950747,
+              0.0012953807130697689
+            ],
+            "lower": 320,
+            "max": 44.833333333333336,
+            "min": -49.77777777777778,
+            "paired_se_bb": 0.01554695871191654,
+            "sum": -28.5555555555553,
+            "sum_squares": 64879.06674382706
+          },
+          {
+            "delta_bb": -0.01849661933051218,
+            "equal": 15638,
+            "higher": 357,
+            "leave_one_out_bb": [
+              -0.020475577665194977,
+              -0.015459368451036671
+            ],
+            "lower": 389,
+            "max": 32.40277777777778,
+            "min": -49.77777777777778,
+            "paired_se_bb": 0.012956890677543048,
+            "sum": -303.04861111111114,
+            "sum_squares": 45068.071903935124
+          }
+        ],
+        "sum_products": 29357.89756944443
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 141
+        },
+        "ante": 1,
+        "bb": 12,
+        "hero": "AsJh",
+        "history": [
+          {
+            "action": "fold"
+          },
+          {
+            "action": "raise_to",
+            "to": 30
+          },
+          {
+            "action": "fold"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          },
+          {
+            "action": "call"
+          }
+        ],
+        "players": 9,
+        "sb": 5,
+        "stacks": [
+          1107,
+          1436,
+          653,
+          426,
+          1201,
+          771,
+          827,
+          1053,
+          1276
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.012034419117665106,
+            "equal": 0,
+            "higher": 8387,
+            "leave_one_out_bb": [
+              -0.016310541729555712,
+              -0.005277570778051135
+            ],
+            "lower": 7997,
+            "max": 70.04368233148608,
+            "min": -110.70948076701335,
+            "paired_se_bb": 0.03643809119421018,
+            "sum": -197.17192282382481,
+            "sum_squares": 356391.6324848902
+          },
+          {
+            "delta_bb": -0.04942466775575242,
+            "equal": 0,
+            "higher": 8385,
+            "leave_one_out_bb": [
+              -0.05357458123483101,
+              -0.042392383174227596
+            ],
+            "lower": 7999,
+            "max": 67.93860785998895,
+            "min": -115.25934296687691,
+            "paired_se_bb": 0.03719615420400069,
+            "sum": -809.7737565102499,
+            "sum_squares": 371412.27336181275
+          },
+          {
+            "delta_bb": -0.030729543436708848,
+            "equal": 0,
+            "higher": 8380,
+            "leave_one_out_bb": [
+              -0.0348783157863045,
+              -0.02417896993347668
+            ],
+            "lower": 8004,
+            "max": 67.93860785998895,
+            "min": -107.34877524688929,
+            "paired_se_bb": 0.032953400541428896,
+            "sum": -503.4728396670349,
+            "sum_squares": 291498.8836669967
+          }
+        ],
+        "sum_products": 219095.81441064185
+      },
+      "reference_seed": 374654435,
+      "samples": 16384,
+      "source_seed": 295410933,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 109589,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 157121,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 110367,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 157640,
+          "samples": 65536
+        }
+      ]
+    },
+    {
+      "actions": [
+        "Fold",
+        "Call",
+        "Raise(16)",
+        "Raise(18)",
+        "Raise(23)",
+        "Jam"
+      ],
+      "actor": 0,
+      "case": 14,
+      "class_counts": [
+        70,
+        52,
+        55,
+        66,
+        56,
+        51,
+        43,
+        47,
+        48,
+        54,
+        44,
+        52,
+        42,
+        160,
+        61,
+        60,
+        37,
+        45,
+        47,
+        49,
+        53,
+        45,
+        61,
+        49,
+        47,
+        39,
+        164,
+        146,
+        79,
+        49,
+        46,
+        69,
+        48,
+        46,
+        54,
+        49,
+        43,
+        44,
+        58,
+        134,
+        147,
+        162,
+        82,
+        45,
+        51,
+        51,
+        47,
+        58,
+        47,
+        47,
+        29,
+        51,
+        132,
+        127,
+        132,
+        144,
+        71,
+        54,
+        47,
+        58,
+        46,
+        49,
+        57,
+        40,
+        51,
+        129,
+        177,
+        150,
+        162,
+        150,
+        77,
+        46,
+        52,
+        59,
+        43,
+        58,
+        60,
+        45,
+        155,
+        138,
+        142,
+        156,
+        151,
+        145,
+        69,
+        35,
+        40,
+        52,
+        51,
+        57,
+        50,
+        148,
+        124,
+        144,
+        173,
+        152,
+        152,
+        137,
+        65,
+        39,
+        40,
+        49,
+        50,
+        46,
+        162,
+        140,
+        152,
+        154,
+        154,
+        157,
+        155,
+        149,
+        65,
+        57,
+        44,
+        60,
+        40,
+        130,
+        145,
+        149,
+        136,
+        141,
+        141,
+        129,
+        173,
+        152,
+        79,
+        37,
+        56,
+        57,
+        146,
+        147,
+        152,
+        166,
+        165,
+        140,
+        183,
+        129,
+        158,
+        164,
+        72,
+        43,
+        43,
+        143,
+        149,
+        128,
+        141,
+        135,
+        145,
+        160,
+        141,
+        163,
+        147,
+        171,
+        78,
+        69,
+        132,
+        142,
+        148,
+        153,
+        142,
+        159,
+        162,
+        146,
+        145,
+        129,
+        160,
+        153,
+        66
+      ],
+      "coverage": [
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13433
+          },
+          {
+            "decisions": [
+              12709,
+              12677
+            ],
+            "first": 11536,
+            "missing": [
+              1559,
+              1964
+            ],
+            "missing_first": [
+              958,
+              1299
+            ],
+            "roots": 1442
+          },
+          {
+            "decisions": [
+              3585,
+              3584
+            ],
+            "first": 3432,
+            "missing": [
+              545,
+              511
+            ],
+            "missing_first": [
+              454,
+              420
+            ],
+            "roots": 429
+          },
+          {
+            "decisions": [
+              3382,
+              3359
+            ],
+            "first": 3208,
+            "missing": [
+              669,
+              530
+            ],
+            "missing_first": [
+              543,
+              429
+            ],
+            "roots": 401
+          },
+          {
+            "decisions": [
+              3947,
+              3934
+            ],
+            "first": 3816,
+            "missing": [
+              806,
+              586
+            ],
+            "missing_first": [
+              708,
+              520
+            ],
+            "roots": 477
+          },
+          {
+            "decisions": [
+              1617,
+              1617
+            ],
+            "first": 1616,
+            "missing": [
+              148,
+              70
+            ],
+            "missing_first": [
+              147,
+              70
+            ],
+            "roots": 202
+          }
+        ],
+        [
+          {
+            "decisions": [
+              0,
+              0
+            ],
+            "first": 0,
+            "missing": [
+              0,
+              0
+            ],
+            "missing_first": [
+              0,
+              0
+            ],
+            "roots": 13299
+          },
+          {
+            "decisions": [
+              13880,
+              13904
+            ],
+            "first": 12592,
+            "missing": [
+              1736,
+              2182
+            ],
+            "missing_first": [
+              1081,
+              1426
+            ],
+            "roots": 1574
+          },
+          {
+            "decisions": [
+              3628,
+              3630
+            ],
+            "first": 3496,
+            "missing": [
+              573,
+              529
+            ],
+            "missing_first": [
+              501,
+              442
+            ],
+            "roots": 437
+          },
+          {
+            "decisions": [
+              3080,
+              3071
+            ],
+            "first": 2936,
+            "missing": [
+              664,
+              545
+            ],
+            "missing_first": [
+              561,
+              458
+            ],
+            "roots": 367
+          },
+          {
+            "decisions": [
+              4454,
+              4450
+            ],
+            "first": 4288,
+            "missing": [
+              769,
+              543
+            ],
+            "missing_first": [
+              640,
+              443
+            ],
+            "roots": 536
+          },
+          {
+            "decisions": [
+              1368,
+              1370
+            ],
+            "first": 1368,
+            "missing": [
+              113,
+              54
+            ],
+            "missing_first": [
+              113,
+              52
+            ],
+            "roots": 171
+          }
+        ]
+      ],
+      "deal_seed": 493851572,
+      "defenders": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "defense": {
+        "scores": [
+          {
+            "delta_bb": -0.014208112444196388,
+            "equal": 14454,
+            "higher": 958,
+            "leave_one_out_bb": [
+              -0.015692442514453096,
+              -0.012781105850140785
+            ],
+            "lower": 972,
+            "max": 24.303571428571427,
+            "min": -23.392857142857142,
+            "paired_se_bb": 0.014697112023771509,
+            "sum": -232.7857142857144,
+            "sum_squares": 57983.19642857129
+          },
+          {
+            "delta_bb": 0.0030288696289061993,
+            "equal": 14371,
+            "higher": 992,
+            "leave_one_out_bb": [
+              0.00149981252343452,
+              0.004314140964937471
+            ],
+            "lower": 1021,
+            "max": 25.053571428571427,
+            "min": -21.053571428571427,
+            "paired_se_bb": 0.015185701933102745,
+            "sum": 49.625000000000135,
+            "sum_squares": 61899.076211734544
+          },
+          {
+            "delta_bb": -0.005589621407645054,
+            "equal": 13864,
+            "higher": 1231,
+            "leave_one_out_bb": [
+              -0.0067954805067970804,
+              -0.004382264716910352
+            ],
+            "lower": 1289,
+            "max": 19.75,
+            "min": -19.785714285714285,
+            "paired_se_bb": 0.011822853348533497,
+            "sum": -91.58035714285708,
+            "sum_squares": 37520.09255420912
+          }
+        ],
+        "sum_products": 15099.048788265323
+      },
+      "exploration": [
+        0.0,
+        0.5
+      ],
+      "formal": true,
+      "input": {
+        "answer": {
+          "action": "raise_to",
+          "to": 18
+        },
+        "ante": 1,
+        "bb": 7,
+        "hero": "AsJh",
+        "history": [],
+        "players": 9,
+        "sb": 3,
+        "stacks": [
+          536,
+          684,
+          369,
+          713,
+          522,
+          389,
+          753,
+          571,
+          603
+        ]
+      },
+      "opening": {
+        "scores": [
+          {
+            "delta_bb": -0.06280511981251397,
+            "equal": 0,
+            "higher": 7188,
+            "leave_one_out_bb": [
+              -0.0687358265683261,
+              -0.05567795838361933
+            ],
+            "lower": 9196,
+            "max": 97.09996366065744,
+            "min": -116.82709080939331,
+            "paired_se_bb": 0.0402239369040829,
+            "sum": -1028.999083008223,
+            "sum_squares": 434357.31709816033
+          },
+          {
+            "delta_bb": 0.016783660867417182,
+            "equal": 0,
+            "higher": 7238,
+            "leave_one_out_bb": [
+              0.011003223521748682,
+              0.02374629648332478
+            ],
+            "lower": 9146,
+            "max": 94.71768869495445,
+            "min": -114.05207563454671,
+            "paired_se_bb": 0.04002828487184319,
+            "sum": 274.9834996517625,
+            "sum_squares": 430082.7210983202
+          },
+          {
+            "delta_bb": -0.023010729472548144,
+            "equal": 0,
+            "higher": 7332,
+            "leave_one_out_bb": [
+              -0.027551574510610622,
+              -0.016693829314056174
+            ],
+            "lower": 9052,
+            "max": 74.36965352910508,
+            "min": -103.51278602604654,
+            "paired_se_bb": 0.03126724341738279,
+            "sum": -377.00779167823305,
+            "sum_squares": 262426.0339155538
+          }
+        ],
+        "sum_products": 92632.0487328662
+      },
+      "reference_seed": 374785446,
+      "samples": 16384,
+      "source_seed": 295520144,
+      "training": [
+        {
+          "adjustment_per_class": 256,
+          "cells": 467844,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 439807,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 468334,
+          "samples": 65536
+        },
+        {
+          "adjustment_per_class": 256,
+          "cells": 440078,
+          "samples": 65536
+        }
+      ]
+    }
+  ]
+}

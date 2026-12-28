@@ -1,0 +1,4744 @@
+[
+  {
+    "case": "wide",
+    "flop_available": true,
+    "flop_s": 0.051963,
+    "flop_sha256": "bcbb56bd33326836b43204907af31572ae37ee4dc91a81d60a2a464861667fe4",
+    "entry": {
+      "board": [
+        "2c",
+        "5d",
+        "8s"
+      ],
+      "bytes": 2829946726,
+      "entry": "4ec140912c16bb986f6b479cfe76ee55",
+      "ip": 1176,
+      "iterations": 225,
+      "line": "b2-6-3-5-1-2-200-0-5-0-2c5d8s-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.048509300569045524,
+      "oop": 1148,
+      "pot": 11,
+      "stack": 195
+    },
+    "open_s": 14.750372,
+    "turn_river_s": [
+      0.418177,
+      0.662726
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 4648,
+        "sha256": "bcbb56bd33326836b43204907af31572ae37ee4dc91a81d60a2a464861667fe4"
+      },
+      {
+        "nodes": 16,
+        "combos": 18040,
+        "sha256": "f0a9f0d87a060aa2bf9ed0d8d9bb135fd2da388bdfd9c80b84c7b5d8b640abe3"
+      },
+      {
+        "nodes": 52,
+        "combos": 56596,
+        "sha256": "9c66ef9e70930ba94fc8a0240990e338781b0a281e9e2eb967b55a9047b6ac2f"
+      }
+    ],
+    "reopened_gap_pct": 0.048509300569045524,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 250,
+      "target_gap": 0.011,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "2c",
+          "5d",
+          "8s"
+        ],
+        "eligible": 4648,
+        "scoreable": 4632,
+        "coverage_pct": 99.655766,
+        "default_pool": {
+          "eligible": 4648,
+          "scoreable": 4632,
+          "coverage_pct": 99.655766,
+          "weighted_coverage_pct": 99.989687
+        }
+      },
+      "turn": {
+        "board": [
+          "2c",
+          "5d",
+          "8s",
+          "Ac"
+        ],
+        "eligible": 12583,
+        "scoreable": 9592,
+        "coverage_pct": 76.229834
+      },
+      "river": {
+        "board": [
+          "2c",
+          "5d",
+          "8s",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 33971,
+        "scoreable": 22925,
+        "coverage_pct": 67.48403
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd.",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 4648,
+        "sha256": "bcbb56bd33326836b43204907af31572ae37ee4dc91a81d60a2a464861667fe4"
+      },
+      {
+        "nodes": 16,
+        "combos": 18040,
+        "sha256": "f0a9f0d87a060aa2bf9ed0d8d9bb135fd2da388bdfd9c80b84c7b5d8b640abe3"
+      },
+      {
+        "nodes": 52,
+        "combos": 56596,
+        "sha256": "9c66ef9e70930ba94fc8a0240990e338781b0a281e9e2eb967b55a9047b6ac2f"
+      }
+    ],
+    "solve_s": 101.787251,
+    "save_s": 18.425812,
+    "backend": "cuda",
+    "refinement": {
+      "previous": {
+        "board": [
+          "2c",
+          "5d",
+          "8s"
+        ],
+        "bytes": 2844248453,
+        "entry": "4b53da75da798affe4c947f8c2532723",
+        "ip": 1176,
+        "iterations": 150,
+        "line": "b2-6-3-5-1-2-200-0-5-0-2c5d8s-rrbook-1-8d736a0c7c6cbf62",
+        "mean_gap_pct": 0.09839205676895335,
+        "oop": 1148,
+        "pot": 11,
+        "stack": 195
+      },
+      "opened_s": 23.015519,
+      "additional_s": 50.831012,
+      "single_budget": 118,
+      "reference": {
+        "backend": "cuda",
+        "iterations": 225,
+        "gap_pct": 0.048509300569045524,
+        "target": 0.011,
+        "direct_s": 100.06469,
+        "projections": [
+          {
+            "nodes": 4,
+            "combos": 4648,
+            "sha256": "bcbb56bd33326836b43204907af31572ae37ee4dc91a81d60a2a464861667fe4"
+          },
+          {
+            "nodes": 16,
+            "combos": 18040,
+            "sha256": "f0a9f0d87a060aa2bf9ed0d8d9bb135fd2da388bdfd9c80b84c7b5d8b640abe3"
+          },
+          {
+            "nodes": 52,
+            "combos": 56596,
+            "sha256": "9c66ef9e70930ba94fc8a0240990e338781b0a281e9e2eb967b55a9047b6ac2f"
+          }
+        ]
+      },
+      "from_previous_release": {
+        "hand": "KcTh",
+        "row": {
+          "board": [
+            "2c",
+            "5d",
+            "8s"
+          ],
+          "bytes": 2857170697,
+          "entry": "37e6188e31394ba2de741e0652b19e6c",
+          "ip": 1176,
+          "iterations": 118,
+          "line": "b2-6-3-5-1-2-200-0-5-0-2c5d8s-rrbook-1-8d736a0c7c6cbf62",
+          "mean_gap_pct": 0.1501222345501258,
+          "oop": 1148,
+          "pot": 11,
+          "stack": 195
+        },
+        "checks": [
+          {
+            "from": 118,
+            "to": 150,
+            "limit": 236,
+            "target": 0.022,
+            "gap_pct": 0.09839205676895335,
+            "reason": "target",
+            "backend": "cuda",
+            "elapsed_ms": 26632
+          },
+          {
+            "from": 150,
+            "to": 225,
+            "limit": 268,
+            "target": 0.011000000000000001,
+            "gap_pct": 0.048509300569045524,
+            "reason": "target",
+            "backend": "cuda",
+            "elapsed_ms": 37947
+          }
+        ],
+        "saved": {
+          "board": [
+            "2c",
+            "5d",
+            "8s"
+          ],
+          "bytes": 2829946756,
+          "entry": "13456578573470ff61809788f98b5702",
+          "ip": 1176,
+          "iterations": 225,
+          "line": "b2-6-3-5-1-2-200-0-5-0-2c5d8s-rrbook-1-8d736a0c7c6cbf62",
+          "mean_gap_pct": 0.048509300569045524,
+          "oop": 1148,
+          "pot": 11,
+          "stack": 195
+        }
+      }
+    }
+  },
+  {
+    "case": "threebet",
+    "solve_s": 6.547363,
+    "save_s": 1.034135,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 496,
+        "sha256": "5a80a312afefe3410013170a59419fcb6a8756c87a21f49da69dcc2056d5afdd"
+      },
+      {
+        "nodes": 16,
+        "combos": 1792,
+        "sha256": "e18cad3c08bd0ceb7bab53af348113e15958d198d9f08f23b6d514a54ca3f659"
+      },
+      {
+        "nodes": 52,
+        "combos": 5356,
+        "sha256": "530e183d2760c4d4f32ddef670154941eb73749c43523e671d32df00a5e614fa"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.039735,
+    "flop_sha256": "5a80a312afefe3410013170a59419fcb6a8756c87a21f49da69dcc2056d5afdd",
+    "entry": {
+      "board": [
+        "Js",
+        "8h",
+        "4c"
+      ],
+      "bytes": 263708233,
+      "entry": "9ce208c349565e42dc0c2a577ad5974c",
+      "ip": 149,
+      "iterations": 175,
+      "line": "b2-9-4-6-1-2-200-0-5-13-Js8h4c-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.08448819744744172,
+      "oop": 99,
+      "pot": 29,
+      "stack": 187
+    },
+    "open_s": 1.715206,
+    "turn_river_s": [
+      0.115308,
+      0.119737
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 496,
+        "sha256": "5a80a312afefe3410013170a59419fcb6a8756c87a21f49da69dcc2056d5afdd"
+      },
+      {
+        "nodes": 16,
+        "combos": 1792,
+        "sha256": "e18cad3c08bd0ceb7bab53af348113e15958d198d9f08f23b6d514a54ca3f659"
+      },
+      {
+        "nodes": 52,
+        "combos": 5356,
+        "sha256": "530e183d2760c4d4f32ddef670154941eb73749c43523e671d32df00a5e614fa"
+      }
+    ],
+    "reopened_gap_pct": 0.08448819744744172,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.058,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Js",
+          "8h",
+          "4c"
+        ],
+        "eligible": 496,
+        "scoreable": 423,
+        "coverage_pct": 85.282258,
+        "default_pool": {
+          "eligible": 496,
+          "scoreable": 423,
+          "coverage_pct": 85.282258,
+          "weighted_coverage_pct": 92.174618
+        }
+      },
+      "turn": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac"
+        ],
+        "eligible": 1284,
+        "scoreable": 868,
+        "coverage_pct": 67.601246
+      },
+      "river": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 3462,
+        "scoreable": 2013,
+        "coverage_pct": 58.145581
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "dual",
+    "solve_s": 33.507791,
+    "save_s": 3.774773,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 10,
+        "combos": 1240,
+        "sha256": "b6033afcd44d361116513296c4fa4636ded1e597b66caf26b88254a3a5191a5a"
+      },
+      {
+        "nodes": 46,
+        "combos": 5128,
+        "sha256": "cc3fd11f70006b09f8eaa5b868e9d28c7cd864b5bad79f075053d1faafec93be"
+      },
+      {
+        "nodes": 154,
+        "combos": 15820,
+        "sha256": "62097e0ce1e871f7e81f437d58e75193ecc4eadaf7cd75d1055be7168a870f4a"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.061855,
+    "flop_sha256": "b6033afcd44d361116513296c4fa4636ded1e597b66caf26b88254a3a5191a5a",
+    "entry": {
+      "board": [
+        "Js",
+        "8h",
+        "4c"
+      ],
+      "bytes": 802041701,
+      "entry": "da8a41bf218aecae469631912a1e6c90",
+      "ip": 149,
+      "iterations": 350,
+      "line": "b2-9-4-6-1-2-200-0-5-13-Js8h4c-rrbook-1-8d736a0c7c6cbf62~m13.33,75.70.1.0",
+      "mean_gap_pct": 0.08556380457898007,
+      "oop": 99,
+      "pot": 29,
+      "stack": 187
+    },
+    "open_s": 5.229932,
+    "turn_river_s": [
+      0.336391,
+      0.385499
+    ],
+    "nodes": 255790,
+    "after": [
+      {
+        "nodes": 10,
+        "combos": 1240,
+        "sha256": "b6033afcd44d361116513296c4fa4636ded1e597b66caf26b88254a3a5191a5a"
+      },
+      {
+        "nodes": 46,
+        "combos": 5128,
+        "sha256": "cc3fd11f70006b09f8eaa5b868e9d28c7cd864b5bad79f075053d1faafec93be"
+      },
+      {
+        "nodes": 154,
+        "combos": 15820,
+        "sha256": "62097e0ce1e871f7e81f437d58e75193ecc4eadaf7cd75d1055be7168a870f4a"
+      }
+    ],
+    "reopened_gap_pct": 0.08556380457898007,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.058,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Js",
+          "8h",
+          "4c"
+        ],
+        "eligible": 1240,
+        "scoreable": 929,
+        "coverage_pct": 74.919355,
+        "default_pool": {
+          "eligible": 893,
+          "scoreable": 801,
+          "coverage_pct": 89.697648,
+          "weighted_coverage_pct": 96.819036
+        }
+      },
+      "turn": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac"
+        ],
+        "eligible": 3866,
+        "scoreable": 2325,
+        "coverage_pct": 60.139679
+      },
+      "river": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 10339,
+        "scoreable": 6321,
+        "coverage_pct": 61.137441
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "connected",
+    "solve_s": 4.119426,
+    "save_s": 0.806472,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 396,
+        "sha256": "be931fc26aeb12766b5c3aa1e3496f641a704f3e998c578cb3357a6548688a3f"
+      },
+      {
+        "nodes": 16,
+        "combos": 1434,
+        "sha256": "b9baa3cafb91452d8fcb437ace1a9732a84719bb6fe8618cbf19900e4377848c"
+      },
+      {
+        "nodes": 52,
+        "combos": 4296,
+        "sha256": "19e92ace6e6c5fd68f8c21f532518b1535c5d2451cafc22a4d07c010f8c04258"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.028329,
+    "flop_sha256": "be931fc26aeb12766b5c3aa1e3496f641a704f3e998c578cb3357a6548688a3f",
+    "entry": {
+      "board": [
+        "Qs",
+        "Tc",
+        "9c"
+      ],
+      "bytes": 175938768,
+      "entry": "9f1b4d261f27a83139a8283f8005d464",
+      "ip": 102,
+      "iterations": 125,
+      "line": "b2-6-1-3-1-2-200-0-5-17-QsTc9c-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.08058596624697971,
+      "oop": 96,
+      "pot": 37,
+      "stack": 183
+    },
+    "open_s": 1.346993,
+    "turn_river_s": [
+      0.129858,
+      0.118055
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 396,
+        "sha256": "be931fc26aeb12766b5c3aa1e3496f641a704f3e998c578cb3357a6548688a3f"
+      },
+      {
+        "nodes": 16,
+        "combos": 1434,
+        "sha256": "b9baa3cafb91452d8fcb437ace1a9732a84719bb6fe8618cbf19900e4377848c"
+      },
+      {
+        "nodes": 52,
+        "combos": 4296,
+        "sha256": "19e92ace6e6c5fd68f8c21f532518b1535c5d2451cafc22a4d07c010f8c04258"
+      }
+    ],
+    "reopened_gap_pct": 0.08058596624697971,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.074,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c"
+        ],
+        "eligible": 396,
+        "scoreable": 298,
+        "coverage_pct": 75.252525,
+        "default_pool": {
+          "eligible": 396,
+          "scoreable": 298,
+          "coverage_pct": 75.252525,
+          "weighted_coverage_pct": 79.274205
+        }
+      },
+      "turn": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac"
+        ],
+        "eligible": 1021,
+        "scoreable": 577,
+        "coverage_pct": 56.513222
+      },
+      "river": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 2767,
+        "scoreable": 1333,
+        "coverage_pct": 48.174919
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "paired",
+    "solve_s": 4.9893,
+    "save_s": 0.708382,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 366,
+        "sha256": "a84cc207d8bf31fbe0019d48d57cc262900b85226d8002920566503213d1f836"
+      },
+      {
+        "nodes": 16,
+        "combos": 1314,
+        "sha256": "675da24854fd6e9104c8c817dbf0a28d5765f95565d0e5bc39974e6e534652d1"
+      },
+      {
+        "nodes": 52,
+        "combos": 3942,
+        "sha256": "9e1e916f1100807f5ab2f416b192805982b0143d9ff4647ab05be5c36fda24cb"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.00438,
+    "flop_sha256": "a84cc207d8bf31fbe0019d48d57cc262900b85226d8002920566503213d1f836",
+    "entry": {
+      "board": [
+        "Ks",
+        "7h",
+        "7c"
+      ],
+      "bytes": 175132303,
+      "entry": "76d7523605bdd798bf7daef282930dae",
+      "ip": 85,
+      "iterations": 175,
+      "line": "b2-6-0-2-1-2-200-0-5-16-Ks7h7c-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.09411991863903323,
+      "oop": 98,
+      "pot": 35,
+      "stack": 184
+    },
+    "open_s": 1.148657,
+    "turn_river_s": [
+      0.118306,
+      0.09923
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 366,
+        "sha256": "a84cc207d8bf31fbe0019d48d57cc262900b85226d8002920566503213d1f836"
+      },
+      {
+        "nodes": 16,
+        "combos": 1314,
+        "sha256": "675da24854fd6e9104c8c817dbf0a28d5765f95565d0e5bc39974e6e534652d1"
+      },
+      {
+        "nodes": 52,
+        "combos": 3942,
+        "sha256": "9e1e916f1100807f5ab2f416b192805982b0143d9ff4647ab05be5c36fda24cb"
+      }
+    ],
+    "reopened_gap_pct": 0.09411991863903323,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.07,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Ks",
+          "7h",
+          "7c"
+        ],
+        "eligible": 365,
+        "scoreable": 339,
+        "coverage_pct": 92.876712,
+        "default_pool": {
+          "eligible": 365,
+          "scoreable": 339,
+          "coverage_pct": 92.876712,
+          "weighted_coverage_pct": 98.582295
+        }
+      },
+      "turn": {
+        "board": [
+          "Ks",
+          "7h",
+          "7c",
+          "Ac"
+        ],
+        "eligible": 945,
+        "scoreable": 738,
+        "coverage_pct": 78.095238
+      },
+      "river": {
+        "board": [
+          "Ks",
+          "7h",
+          "7c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 2510,
+        "scoreable": 1710,
+        "coverage_pct": 68.12749
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "monotone",
+    "solve_s": 2.92178,
+    "save_s": 0.386371,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 298,
+        "sha256": "1ca8335953db0465f00fd0ceb71af2a978b691d2aa9400bffbc0e50c76ef565b"
+      },
+      {
+        "nodes": 16,
+        "combos": 1078,
+        "sha256": "e28e305cdafae63620b2d902e164a6efb9c6c596a94fc3823d584f926fc61435"
+      },
+      {
+        "nodes": 52,
+        "combos": 3184,
+        "sha256": "684cd633f6f7bce2bd896c5fdbac448e2c9cb8cc064cae622da81f9b50d6e6f7"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.00415,
+    "flop_sha256": "1ca8335953db0465f00fd0ceb71af2a978b691d2aa9400bffbc0e50c76ef565b",
+    "entry": {
+      "board": [
+        "9d",
+        "8d",
+        "6d"
+      ],
+      "bytes": 107525434,
+      "entry": "96d2d5e617c7da9e30d0ef815c7eeeac",
+      "ip": 64,
+      "iterations": 125,
+      "line": "b2-9-0-1-1-2-200-0-5-15-9d8d6d-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.06574212305176401,
+      "oop": 85,
+      "pot": 33,
+      "stack": 185
+    },
+    "open_s": 0.833985,
+    "turn_river_s": [
+      0.064972,
+      0.090661
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 298,
+        "sha256": "1ca8335953db0465f00fd0ceb71af2a978b691d2aa9400bffbc0e50c76ef565b"
+      },
+      {
+        "nodes": 16,
+        "combos": 1078,
+        "sha256": "e28e305cdafae63620b2d902e164a6efb9c6c596a94fc3823d584f926fc61435"
+      },
+      {
+        "nodes": 52,
+        "combos": 3184,
+        "sha256": "684cd633f6f7bce2bd896c5fdbac448e2c9cb8cc064cae622da81f9b50d6e6f7"
+      }
+    ],
+    "reopened_gap_pct": 0.06574212305176401,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.066,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "9d",
+          "8d",
+          "6d"
+        ],
+        "eligible": 298,
+        "scoreable": 262,
+        "coverage_pct": 87.919463,
+        "default_pool": {
+          "eligible": 298,
+          "scoreable": 262,
+          "coverage_pct": 87.919463,
+          "weighted_coverage_pct": 99.398235
+        }
+      },
+      "turn": {
+        "board": [
+          "9d",
+          "8d",
+          "6d",
+          "Ac"
+        ],
+        "eligible": 774,
+        "scoreable": 422,
+        "coverage_pct": 54.521964
+      },
+      "river": {
+        "board": [
+          "9d",
+          "8d",
+          "6d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 2075,
+        "scoreable": 830,
+        "coverage_pct": 40.0
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "heads_up",
+    "solve_s": 11.05412,
+    "save_s": 2.681967,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 1224,
+        "sha256": "218ca46c4d5260f7317193303f999097e707da5578f462fe6b7796ab71a429ec"
+      },
+      {
+        "nodes": 16,
+        "combos": 4476,
+        "sha256": "6b44763d2bc675e735c08aba9bb4e6001a2d83e417ba2a57a5506adf5c161cc1"
+      },
+      {
+        "nodes": 52,
+        "combos": 13602,
+        "sha256": "6bbcff85bae5bd6314c083e6b056551a4ea0e17c92044361172309279cc1bda8"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.035539,
+    "flop_sha256": "218ca46c4d5260f7317193303f999097e707da5578f462fe6b7796ab71a429ec",
+    "entry": {
+      "board": [
+        "9s",
+        "8h",
+        "6c"
+      ],
+      "bytes": 706529834,
+      "entry": "bb0bc039aa6311a2905af2e70d4c12d8",
+      "ip": 179,
+      "iterations": 125,
+      "line": "b2-2-0-1-1-2-200-0-5-20-9s8h6c-rrbook-1-8d736a0c7c6cbf62",
+      "mean_gap_pct": 0.09487363196045845,
+      "oop": 433,
+      "pot": 40,
+      "stack": 180
+    },
+    "open_s": 3.864961,
+    "turn_river_s": [
+      0.143025,
+      0.203793
+    ],
+    "nodes": 85264,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 1224,
+        "sha256": "218ca46c4d5260f7317193303f999097e707da5578f462fe6b7796ab71a429ec"
+      },
+      {
+        "nodes": 16,
+        "combos": 4476,
+        "sha256": "6b44763d2bc675e735c08aba9bb4e6001a2d83e417ba2a57a5506adf5c161cc1"
+      },
+      {
+        "nodes": 52,
+        "combos": 13602,
+        "sha256": "6bbcff85bae5bd6314c083e6b056551a4ea0e17c92044361172309279cc1bda8"
+      }
+    ],
+    "reopened_gap_pct": 0.09487363196045845,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.08,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "9s",
+          "8h",
+          "6c"
+        ],
+        "eligible": 1224,
+        "scoreable": 1058,
+        "coverage_pct": 86.437908,
+        "default_pool": {
+          "eligible": 1224,
+          "scoreable": 1058,
+          "coverage_pct": 86.437908,
+          "weighted_coverage_pct": 98.627388
+        }
+      },
+      "turn": {
+        "board": [
+          "9s",
+          "8h",
+          "6c",
+          "Ac"
+        ],
+        "eligible": 3234,
+        "scoreable": 2091,
+        "coverage_pct": 64.656772
+      },
+      "river": {
+        "board": [
+          "9s",
+          "8h",
+          "6c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 8541,
+        "scoreable": 4470,
+        "coverage_pct": 52.335792
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "ace_high",
+    "solve_s": 15.994618,
+    "save_s": 2.044957,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "1b59e4af47a7bdc10f335cf526c21120acd93a2eba460d0020300970d70b392a"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "0c3b588212cc078bde87de24a0885230131727f643fac052d0b598c477496f38"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "f1cdf168f6ed13256eb7aeedf2dbffcfb1629aa8964d2394cca27e9d0bad75f5"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.009084,
+    "flop_sha256": "1b59e4af47a7bdc10f335cf526c21120acd93a2eba460d0020300970d70b392a",
+    "entry": {
+      "board": [
+        "As",
+        "7d",
+        "2h"
+      ],
+      "bytes": 557009811,
+      "entry": "d356d4a2cf11bf49228037d40bfe3458",
+      "ip": 103,
+      "iterations": 225,
+      "line": "b2-9-0-1-1-2-200-0-5-0-As7d2h-rrbook-1-8d736a0c7c6cbf62~m13.33,75.70.1.0",
+      "mean_gap_pct": 0.09791782115522424,
+      "oop": 91,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.324306,
+    "turn_river_s": [
+      0.221313,
+      0.265154
+    ],
+    "nodes": 255790,
+    "after": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "1b59e4af47a7bdc10f335cf526c21120acd93a2eba460d0020300970d70b392a"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "0c3b588212cc078bde87de24a0885230131727f643fac052d0b598c477496f38"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "f1cdf168f6ed13256eb7aeedf2dbffcfb1629aa8964d2394cca27e9d0bad75f5"
+      }
+    ],
+    "reopened_gap_pct": 0.09791782115522424,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "7d",
+          "2h"
+        ],
+        "eligible": 970,
+        "scoreable": 570,
+        "coverage_pct": 58.762887,
+        "default_pool": {
+          "eligible": 570,
+          "scoreable": 462,
+          "coverage_pct": 81.052632,
+          "weighted_coverage_pct": 97.504369
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "7d",
+          "2h",
+          "Ac"
+        ],
+        "eligible": 3040,
+        "scoreable": 1632,
+        "coverage_pct": 53.684211
+      },
+      "river": {
+        "board": [
+          "As",
+          "7d",
+          "2h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 8260,
+        "scoreable": 4296,
+        "coverage_pct": 52.009685
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "ace_draw",
+    "solve_s": 17.10353,
+    "save_s": 2.250419,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "45fa2d4f4041594f16a6237d1e61651e80659c359f55a6ca6024504b47649b6a"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "c466822649561b2367ed5925405dfdff1e34a4cd82f294e01a73e302a27de098"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "44458d8aefae20860242dd886ff88daeeeb71c01d1ec4d8ee49f61582ff28cda"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.008443,
+    "flop_sha256": "45fa2d4f4041594f16a6237d1e61651e80659c359f55a6ca6024504b47649b6a",
+    "entry": {
+      "board": [
+        "As",
+        "7s",
+        "2h"
+      ],
+      "bytes": 514327072,
+      "entry": "431a82d3e42a374fc91e149fdd46bd05",
+      "ip": 103,
+      "iterations": 225,
+      "line": "b2-9-0-1-1-2-200-0-5-0-As7s2h-rrbook-1-8d736a0c7c6cbf62~m13.33,75.70.1.0",
+      "mean_gap_pct": 0.08184547995399796,
+      "oop": 91,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.79629,
+    "turn_river_s": [
+      0.248568,
+      0.339011
+    ],
+    "nodes": 255790,
+    "after": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "45fa2d4f4041594f16a6237d1e61651e80659c359f55a6ca6024504b47649b6a"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "c466822649561b2367ed5925405dfdff1e34a4cd82f294e01a73e302a27de098"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "44458d8aefae20860242dd886ff88daeeeb71c01d1ec4d8ee49f61582ff28cda"
+      }
+    ],
+    "reopened_gap_pct": 0.08184547995399796,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "7s",
+          "2h"
+        ],
+        "eligible": 970,
+        "scoreable": 623,
+        "coverage_pct": 64.226804,
+        "default_pool": {
+          "eligible": 582,
+          "scoreable": 473,
+          "coverage_pct": 81.271478,
+          "weighted_coverage_pct": 95.99346
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "7s",
+          "2h",
+          "Ac"
+        ],
+        "eligible": 3024,
+        "scoreable": 1476,
+        "coverage_pct": 48.809524
+      },
+      "river": {
+        "board": [
+          "As",
+          "7s",
+          "2h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 8211,
+        "scoreable": 4265,
+        "coverage_pct": 51.942516
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "ace_flush",
+    "solve_s": 16.893631,
+    "save_s": 1.708535,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "9dc091c5975f66e4f8a83744360330886d1580d3242c7e234912bd6eae5c9f15"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "4c5a09bca24c099428f90458211544d994de6bb708f9635e6a354dd30801c08b"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "06230794766f9ea2a06aef2e4fca862edb0e68a8126c78cac0ad886d51088da0"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.042267,
+    "flop_sha256": "9dc091c5975f66e4f8a83744360330886d1580d3242c7e234912bd6eae5c9f15",
+    "entry": {
+      "board": [
+        "As",
+        "7s",
+        "2s"
+      ],
+      "bytes": 451039069,
+      "entry": "75097315cdb9b4aa264a76319c6b2ff2",
+      "ip": 103,
+      "iterations": 225,
+      "line": "b2-9-0-1-1-2-200-0-5-0-As7s2s-rrbook-1-8d736a0c7c6cbf62~m13.33,75.70.1.0",
+      "mean_gap_pct": 0.08397661441368375,
+      "oop": 91,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.527583,
+    "turn_river_s": [
+      0.211023,
+      0.302667
+    ],
+    "nodes": 255790,
+    "after": [
+      {
+        "nodes": 10,
+        "combos": 970,
+        "sha256": "9dc091c5975f66e4f8a83744360330886d1580d3242c7e234912bd6eae5c9f15"
+      },
+      {
+        "nodes": 46,
+        "combos": 4030,
+        "sha256": "4c5a09bca24c099428f90458211544d994de6bb708f9635e6a354dd30801c08b"
+      },
+      {
+        "nodes": 154,
+        "combos": 12616,
+        "sha256": "06230794766f9ea2a06aef2e4fca862edb0e68a8126c78cac0ad886d51088da0"
+      }
+    ],
+    "reopened_gap_pct": 0.08397661441368375,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "7s",
+          "2s"
+        ],
+        "eligible": 970,
+        "scoreable": 653,
+        "coverage_pct": 67.319588,
+        "default_pool": {
+          "eligible": 479,
+          "scoreable": 441,
+          "coverage_pct": 92.066806,
+          "weighted_coverage_pct": 96.919989
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "7s",
+          "2s",
+          "Ac"
+        ],
+        "eligible": 2950,
+        "scoreable": 1600,
+        "coverage_pct": 54.237288
+      },
+      "river": {
+        "board": [
+          "As",
+          "7s",
+          "2s",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 7916,
+        "scoreable": 4030,
+        "coverage_pct": 50.90955
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "ace_pair",
+    "solve_s": 16.391074,
+    "save_s": 1.975013,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 10,
+        "combos": 950,
+        "sha256": "463f6a2328690dab1da32c100abd6205d718a8e099e6736bb69b5283d8f8bfba"
+      },
+      {
+        "nodes": 46,
+        "combos": 3938,
+        "sha256": "ce496a4d6ac88989a2f00ff3c33ddcdccdb709b622d3bcfe08f5fc0bbcc3d429"
+      },
+      {
+        "nodes": 154,
+        "combos": 12308,
+        "sha256": "8ace756c6205e24a424f0b72fb7284ab6e1f24af16b702d1bcb3858ff2e03134"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.039614,
+    "flop_sha256": "463f6a2328690dab1da32c100abd6205d718a8e099e6736bb69b5283d8f8bfba",
+    "entry": {
+      "board": [
+        "As",
+        "7d",
+        "7h"
+      ],
+      "bytes": 510697781,
+      "entry": "74711d57c1fd1b67a77ec33c9afae966",
+      "ip": 101,
+      "iterations": 225,
+      "line": "b2-9-0-1-1-2-200-0-5-0-As7d7h-rrbook-1-8d736a0c7c6cbf62~m13.33,75.70.1.0",
+      "mean_gap_pct": 0.07916832279416232,
+      "oop": 89,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.653287,
+    "turn_river_s": [
+      0.29577,
+      0.303904
+    ],
+    "nodes": 255790,
+    "after": [
+      {
+        "nodes": 10,
+        "combos": 950,
+        "sha256": "463f6a2328690dab1da32c100abd6205d718a8e099e6736bb69b5283d8f8bfba"
+      },
+      {
+        "nodes": 46,
+        "combos": 3938,
+        "sha256": "ce496a4d6ac88989a2f00ff3c33ddcdccdb709b622d3bcfe08f5fc0bbcc3d429"
+      },
+      {
+        "nodes": 154,
+        "combos": 12308,
+        "sha256": "8ace756c6205e24a424f0b72fb7284ab6e1f24af16b702d1bcb3858ff2e03134"
+      }
+    ],
+    "reopened_gap_pct": 0.07916832279416232,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "7d",
+          "7h"
+        ],
+        "eligible": 950,
+        "scoreable": 633,
+        "coverage_pct": 66.631579,
+        "default_pool": {
+          "eligible": 760,
+          "scoreable": 608,
+          "coverage_pct": 80.0,
+          "weighted_coverage_pct": 98.213406
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "7d",
+          "7h",
+          "Ac"
+        ],
+        "eligible": 2982,
+        "scoreable": 1662,
+        "coverage_pct": 55.734406
+      },
+      "river": {
+        "board": [
+          "As",
+          "7d",
+          "7h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 8099,
+        "scoreable": 4277,
+        "coverage_pct": 52.808989
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "short_broadway",
+    "solve_s": 5.743202,
+    "save_s": 1.514701,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 2572,
+        "sha256": "5b64f6ae7198713003d3599c23cd7f26e92a0dcb1ef25413a0c1fe64eadfb098"
+      },
+      {
+        "nodes": 22,
+        "combos": 6597,
+        "sha256": "2a43ede8da71482e1942dca9a32bbcdbd675adcd2fda6b0fe13e557cfeed2fae"
+      },
+      {
+        "nodes": 42,
+        "combos": 11977,
+        "sha256": "45f8060661f65ebdc52828db29e6780a6d89f478860d3bfaa442d8ba166740b9"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.059939,
+    "flop_sha256": "5b64f6ae7198713003d3599c23cd7f26e92a0dcb1ef25413a0c1fe64eadfb098",
+    "entry": {
+      "board": [
+        "Qh",
+        "Js",
+        "Tc"
+      ],
+      "bytes": 421040165,
+      "entry": "ef474a60903a7bf25a894fa8e6c1dab4",
+      "ip": 351,
+      "iterations": 75,
+      "line": "b2-9-4-6-10-20-400-2-40-116-QhJsTc-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.08964849349179309,
+      "oop": 292,
+      "pot": 280,
+      "stack": 282
+    },
+    "open_s": 2.857509,
+    "turn_river_s": [
+      0.269195,
+      0.312925
+    ],
+    "nodes": 47734,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 2572,
+        "sha256": "5b64f6ae7198713003d3599c23cd7f26e92a0dcb1ef25413a0c1fe64eadfb098"
+      },
+      {
+        "nodes": 22,
+        "combos": 6597,
+        "sha256": "2a43ede8da71482e1942dca9a32bbcdbd675adcd2fda6b0fe13e557cfeed2fae"
+      },
+      {
+        "nodes": 42,
+        "combos": 11977,
+        "sha256": "45f8060661f65ebdc52828db29e6780a6d89f478860d3bfaa442d8ba166740b9"
+      }
+    ],
+    "reopened_gap_pct": 0.08964849349179309,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.56,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc"
+        ],
+        "eligible": 2572,
+        "scoreable": 2090,
+        "coverage_pct": 81.25972,
+        "default_pool": {
+          "eligible": 2221,
+          "scoreable": 1775,
+          "coverage_pct": 79.918955,
+          "weighted_coverage_pct": 88.662543
+        }
+      },
+      "turn": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc",
+          "Ac"
+        ],
+        "eligible": 4012,
+        "scoreable": 2427,
+        "coverage_pct": 60.493519
+      },
+      "river": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5367,
+        "scoreable": 1245,
+        "coverage_pct": 23.197317
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "short_dry",
+    "solve_s": 7.034274,
+    "save_s": 1.832961,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 2696,
+        "sha256": "3fea1572d203730bc285f16c24556f7f1b51ac0760bd8444333f8fcd84ec99b6"
+      },
+      {
+        "nodes": 22,
+        "combos": 6917,
+        "sha256": "d8249e4a65eea3d42424bbe6044bbb67fbd6172903b25e9c89c54ec8ec7fa492"
+      },
+      {
+        "nodes": 42,
+        "combos": 12537,
+        "sha256": "558ae700162ac1be52c4dace8e8d10add351cf3b9dad280ae4e98dccf459c25e"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.129824,
+    "flop_sha256": "3fea1572d203730bc285f16c24556f7f1b51ac0760bd8444333f8fcd84ec99b6",
+    "entry": {
+      "board": [
+        "Kh",
+        "8s",
+        "3d"
+      ],
+      "bytes": 461586882,
+      "entry": "5f56e624eb10fdd93dfd303d70c96d1c",
+      "ip": 368,
+      "iterations": 100,
+      "line": "b2-9-4-6-10-20-400-2-40-116-Kh8s3d-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.07718677621291192,
+      "oop": 306,
+      "pot": 280,
+      "stack": 282
+    },
+    "open_s": 3.093394,
+    "turn_river_s": [
+      0.254643,
+      0.273195
+    ],
+    "nodes": 47734,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 2696,
+        "sha256": "3fea1572d203730bc285f16c24556f7f1b51ac0760bd8444333f8fcd84ec99b6"
+      },
+      {
+        "nodes": 22,
+        "combos": 6917,
+        "sha256": "d8249e4a65eea3d42424bbe6044bbb67fbd6172903b25e9c89c54ec8ec7fa492"
+      },
+      {
+        "nodes": 42,
+        "combos": 12537,
+        "sha256": "558ae700162ac1be52c4dace8e8d10add351cf3b9dad280ae4e98dccf459c25e"
+      }
+    ],
+    "reopened_gap_pct": 0.07718677621291192,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.56,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d"
+        ],
+        "eligible": 2696,
+        "scoreable": 2347,
+        "coverage_pct": 87.054896,
+        "default_pool": {
+          "eligible": 2022,
+          "scoreable": 1751,
+          "coverage_pct": 86.597428,
+          "weighted_coverage_pct": 90.646219
+        }
+      },
+      "turn": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac"
+        ],
+        "eligible": 4104,
+        "scoreable": 2617,
+        "coverage_pct": 63.767057
+      },
+      "river": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5434,
+        "scoreable": 2992,
+        "coverage_pct": 55.060729
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "short_wet",
+    "solve_s": 6.333489,
+    "save_s": 1.772751,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 2764,
+        "sha256": "e7d5646aa443026ad09cc708783aff221aad1ab7286802ef585e8f3cc5c6b7c3"
+      },
+      {
+        "nodes": 22,
+        "combos": 7111,
+        "sha256": "d398117a91e7439e138691e39a541d29e435f919d15e671e30e4539916dbe001"
+      },
+      {
+        "nodes": 42,
+        "combos": 12911,
+        "sha256": "4bb4555d61333eb50cb39d440cbfd8d4c920eaf9675140b9ccb87911f14053f8"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.031632,
+    "flop_sha256": "e7d5646aa443026ad09cc708783aff221aad1ab7286802ef585e8f3cc5c6b7c3",
+    "entry": {
+      "board": [
+        "8s",
+        "7s",
+        "6d"
+      ],
+      "bytes": 421756163,
+      "entry": "bce18ba730700e91e08b22839a8506ac",
+      "ip": 377,
+      "iterations": 75,
+      "line": "b2-9-4-6-10-20-400-2-40-116-8s7s6d-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.05323084641620631,
+      "oop": 314,
+      "pot": 280,
+      "stack": 282
+    },
+    "open_s": 3.006847,
+    "turn_river_s": [
+      0.247381,
+      0.366893
+    ],
+    "nodes": 47734,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 2764,
+        "sha256": "e7d5646aa443026ad09cc708783aff221aad1ab7286802ef585e8f3cc5c6b7c3"
+      },
+      {
+        "nodes": 22,
+        "combos": 7111,
+        "sha256": "d398117a91e7439e138691e39a541d29e435f919d15e671e30e4539916dbe001"
+      },
+      {
+        "nodes": 42,
+        "combos": 12911,
+        "sha256": "4bb4555d61333eb50cb39d440cbfd8d4c920eaf9675140b9ccb87911f14053f8"
+      }
+    ],
+    "reopened_gap_pct": 0.05323084641620631,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.56,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "8s",
+          "7s",
+          "6d"
+        ],
+        "eligible": 2764,
+        "scoreable": 2263,
+        "coverage_pct": 81.874096,
+        "default_pool": {
+          "eligible": 2764,
+          "scoreable": 2263,
+          "coverage_pct": 81.874096,
+          "weighted_coverage_pct": 90.8293
+        }
+      },
+      "turn": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac"
+        ],
+        "eligible": 4290,
+        "scoreable": 1999,
+        "coverage_pct": 46.596737
+      },
+      "river": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5633,
+        "scoreable": 2593,
+        "coverage_pct": 46.03231
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "deep_low",
+    "solve_s": 7.784083,
+    "save_s": 1.547566,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 831,
+        "sha256": "f00fe763165aea5f70dcacc1c546c868dbd0e4aeb97c5ee232c9e6a5c5c0c3fd"
+      },
+      {
+        "nodes": 26,
+        "combos": 3251,
+        "sha256": "ef69e54938a2a883f1d121fa8f703cae6b7111b5eafc700ec8ccc392c06d2c4f"
+      },
+      {
+        "nodes": 86,
+        "combos": 10001,
+        "sha256": "f07feb64434263cdd38837efb60b60d215e52d43b3d0ee501ff26c534dc83d16"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.007848,
+    "flop_sha256": "f00fe763165aea5f70dcacc1c546c868dbd0e4aeb97c5ee232c9e6a5c5c0c3fd",
+    "entry": {
+      "board": [
+        "6s",
+        "4h",
+        "3d"
+      ],
+      "bytes": 422825996,
+      "entry": "8a94794fd40b5c64b0a0687640f1cb53",
+      "ip": 180,
+      "iterations": 100,
+      "line": "b2-2-0-1-1-3-450-0-8-25-6s4h3d-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.06945209536379693,
+      "oop": 97,
+      "pot": 50,
+      "stack": 425
+    },
+    "open_s": 2.726078,
+    "turn_river_s": [
+      0.155355,
+      0.203045
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 831,
+        "sha256": "f00fe763165aea5f70dcacc1c546c868dbd0e4aeb97c5ee232c9e6a5c5c0c3fd"
+      },
+      {
+        "nodes": 26,
+        "combos": 3251,
+        "sha256": "ef69e54938a2a883f1d121fa8f703cae6b7111b5eafc700ec8ccc392c06d2c4f"
+      },
+      {
+        "nodes": 86,
+        "combos": 10001,
+        "sha256": "f07feb64434263cdd38837efb60b60d215e52d43b3d0ee501ff26c534dc83d16"
+      }
+    ],
+    "reopened_gap_pct": 0.06945209536379693,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.1,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "6s",
+          "4h",
+          "3d"
+        ],
+        "eligible": 831,
+        "scoreable": 594,
+        "coverage_pct": 71.480144,
+        "default_pool": {
+          "eligible": 457,
+          "scoreable": 457,
+          "coverage_pct": 100.0,
+          "weighted_coverage_pct": 100.0
+        }
+      },
+      "turn": {
+        "board": [
+          "6s",
+          "4h",
+          "3d",
+          "Ac"
+        ],
+        "eligible": 2297,
+        "scoreable": 727,
+        "coverage_pct": 31.649978
+      },
+      "river": {
+        "board": [
+          "6s",
+          "4h",
+          "3d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 6403,
+        "scoreable": 2082,
+        "coverage_pct": 32.516008
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "deep_high",
+    "solve_s": 7.520576,
+    "save_s": 1.816847,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 702,
+        "sha256": "251d29e978bcca9efe33614094ca785016e5c7be40a9cf451f41839dda841e9c"
+      },
+      {
+        "nodes": 26,
+        "combos": 2732,
+        "sha256": "b27961c3e6efd10af56f2f0b80b4350f0302ffb2c9a75bad06d1aa0af67aa2b8"
+      },
+      {
+        "nodes": 86,
+        "combos": 8402,
+        "sha256": "ddccb0e4cf878d9191b8efbaa0f62488e7437c6ac23852d593e44365c98ed6d1"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.028361,
+    "flop_sha256": "251d29e978bcca9efe33614094ca785016e5c7be40a9cf451f41839dda841e9c",
+    "entry": {
+      "board": [
+        "Ad",
+        "Qc",
+        "5c"
+      ],
+      "bytes": 406491221,
+      "entry": "47fbb61173a3b87c6b2c31c3a8cf8e5d",
+      "ip": 156,
+      "iterations": 125,
+      "line": "b2-2-0-1-1-3-450-0-8-25-AdQc5c-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.09018973090578086,
+      "oop": 78,
+      "pot": 50,
+      "stack": 425
+    },
+    "open_s": 2.704739,
+    "turn_river_s": [
+      0.131198,
+      0.202297
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 702,
+        "sha256": "251d29e978bcca9efe33614094ca785016e5c7be40a9cf451f41839dda841e9c"
+      },
+      {
+        "nodes": 26,
+        "combos": 2732,
+        "sha256": "b27961c3e6efd10af56f2f0b80b4350f0302ffb2c9a75bad06d1aa0af67aa2b8"
+      },
+      {
+        "nodes": 86,
+        "combos": 8402,
+        "sha256": "ddccb0e4cf878d9191b8efbaa0f62488e7437c6ac23852d593e44365c98ed6d1"
+      }
+    ],
+    "reopened_gap_pct": 0.09018973090578086,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.1,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Ad",
+          "Qc",
+          "5c"
+        ],
+        "eligible": 702,
+        "scoreable": 424,
+        "coverage_pct": 60.39886,
+        "default_pool": {
+          "eligible": 390,
+          "scoreable": 371,
+          "coverage_pct": 95.128205,
+          "weighted_coverage_pct": 98.723688
+        }
+      },
+      "turn": {
+        "board": [
+          "Ad",
+          "Qc",
+          "5c",
+          "Ac"
+        ],
+        "eligible": 2027,
+        "scoreable": 872,
+        "coverage_pct": 43.01924
+      },
+      "river": {
+        "board": [
+          "Ad",
+          "Qc",
+          "5c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5615,
+        "scoreable": 2693,
+        "coverage_pct": 47.960819
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "three_flush",
+    "solve_s": 13.938438,
+    "save_s": 7.383419,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 1296,
+        "sha256": "b5cadf3555045f34af8ed02d57fb02edf2e059a90e583607cf5648203c8b6b9a"
+      },
+      {
+        "nodes": 16,
+        "combos": 4782,
+        "sha256": "d74554b6a5f8256868cb631357f9605a934784675df80e9705b51c4c35919738"
+      },
+      {
+        "nodes": 62,
+        "combos": 17409,
+        "sha256": "bda68479f5f1e8e0909c3f5ae4897450c0e7c2692cc2716f37ae0e56d39f0f64"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.021116,
+    "flop_sha256": "b5cadf3555045f34af8ed02d57fb02edf2e059a90e583607cf5648203c8b6b9a",
+    "entry": {
+      "board": [
+        "Kh",
+        "Th",
+        "3h"
+      ],
+      "bytes": 972708989,
+      "entry": "45fc752147e6e7de09fd8954db961ec4",
+      "ip": 149,
+      "iterations": 100,
+      "line": "b2-3-0-2-2-5-250-0-12-38-KhTh3h-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.66..0.0!5.33,100..0.0",
+      "mean_gap_pct": 0.06382208587148569,
+      "oop": 499,
+      "pot": 78,
+      "stack": 212
+    },
+    "open_s": 5.783135,
+    "turn_river_s": [
+      0.174093,
+      0.300847
+    ],
+    "nodes": 108784,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 1296,
+        "sha256": "b5cadf3555045f34af8ed02d57fb02edf2e059a90e583607cf5648203c8b6b9a"
+      },
+      {
+        "nodes": 16,
+        "combos": 4782,
+        "sha256": "d74554b6a5f8256868cb631357f9605a934784675df80e9705b51c4c35919738"
+      },
+      {
+        "nodes": 62,
+        "combos": 17409,
+        "sha256": "bda68479f5f1e8e0909c3f5ae4897450c0e7c2692cc2716f37ae0e56d39f0f64"
+      }
+    ],
+    "reopened_gap_pct": 0.06382208587148569,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.156,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Kh",
+          "Th",
+          "3h"
+        ],
+        "eligible": 1296,
+        "scoreable": 804,
+        "coverage_pct": 62.037037,
+        "default_pool": {
+          "eligible": 648,
+          "scoreable": 614,
+          "coverage_pct": 94.753086,
+          "weighted_coverage_pct": 99.042983
+        }
+      },
+      "turn": {
+        "board": [
+          "Kh",
+          "Th",
+          "3h",
+          "Ac"
+        ],
+        "eligible": 3454,
+        "scoreable": 1815,
+        "coverage_pct": 52.547771
+      },
+      "river": {
+        "board": [
+          "Kh",
+          "Th",
+          "3h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 12234,
+        "scoreable": 5375,
+        "coverage_pct": 43.934935
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "three_wheel",
+    "solve_s": 19.98311,
+    "save_s": 3.554141,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 1260,
+        "sha256": "d9890a0566735e448cc09eab9b87e6fcd1a97e65d94195bda3464875a6c6dc97"
+      },
+      {
+        "nodes": 16,
+        "combos": 4626,
+        "sha256": "1fead252c9ca6c440fc7e3e226612bed320573ff28080f899883eba9708691a7"
+      },
+      {
+        "nodes": 62,
+        "combos": 16793,
+        "sha256": "2341fa0fb7df51073dcd7551a645b6e7470fa446b9e0d29f3e1fd7273ed32c07"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.022863,
+    "flop_sha256": "d9890a0566735e448cc09eab9b87e6fcd1a97e65d94195bda3464875a6c6dc97",
+    "entry": {
+      "board": [
+        "Ad",
+        "4d",
+        "2c"
+      ],
+      "bytes": 997731912,
+      "entry": "d3c2ed71a59fa7968a1c172bda9cbdaf",
+      "ip": 141,
+      "iterations": 175,
+      "line": "b2-3-0-2-2-5-250-0-12-38-Ad4d2c-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.66..0.0!5.33,100..0.0",
+      "mean_gap_pct": 0.07966258436819686,
+      "oop": 489,
+      "pot": 78,
+      "stack": 212
+    },
+    "open_s": 5.70721,
+    "turn_river_s": [
+      0.201006,
+      0.274443
+    ],
+    "nodes": 108784,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 1260,
+        "sha256": "d9890a0566735e448cc09eab9b87e6fcd1a97e65d94195bda3464875a6c6dc97"
+      },
+      {
+        "nodes": 16,
+        "combos": 4626,
+        "sha256": "1fead252c9ca6c440fc7e3e226612bed320573ff28080f899883eba9708691a7"
+      },
+      {
+        "nodes": 62,
+        "combos": 16793,
+        "sha256": "2341fa0fb7df51073dcd7551a645b6e7470fa446b9e0d29f3e1fd7273ed32c07"
+      }
+    ],
+    "reopened_gap_pct": 0.07966258436819686,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.156,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c"
+        ],
+        "eligible": 1260,
+        "scoreable": 1199,
+        "coverage_pct": 95.15873,
+        "default_pool": {
+          "eligible": 1260,
+          "scoreable": 1199,
+          "coverage_pct": 95.15873,
+          "weighted_coverage_pct": 99.118887
+        }
+      },
+      "turn": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c",
+          "Ac"
+        ],
+        "eligible": 3228,
+        "scoreable": 2472,
+        "coverage_pct": 76.579926
+      },
+      "river": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 10473,
+        "scoreable": 6412,
+        "coverage_pct": 61.2241
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "four_mid",
+    "solve_s": 7.384776,
+    "save_s": 1.442711,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 480,
+        "sha256": "3b652b92b57141065e0f4e201fb5627120406b2b9030a40c0b3db33207af5a4f"
+      },
+      {
+        "nodes": 22,
+        "combos": 2361,
+        "sha256": "b1f781eb22198e6c7ffae7fff5d6df57a99db9e1fa21c33728e624f953e5555a"
+      },
+      {
+        "nodes": 82,
+        "combos": 8151,
+        "sha256": "d9b5c6ce7d60605874c34735d5000bf3cbe14ed7c83154e3e6f1ecaa8ef6e090"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.005964,
+    "flop_sha256": "3b652b92b57141065e0f4e201fb5627120406b2b9030a40c0b3db33207af5a4f",
+    "entry": {
+      "board": [
+        "Qc",
+        "9s",
+        "4h"
+      ],
+      "bytes": 419034398,
+      "entry": "4b915141d7ca4b7aaf574e741ef5627a",
+      "ip": 146,
+      "iterations": 125,
+      "line": "b2-4-0-1-2-5-250-0-12-38-Qc9s4h-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.50,125..0.0!5.75..0.0",
+      "mean_gap_pct": 0.09178231110269416,
+      "oop": 94,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 2.47832,
+    "turn_river_s": [
+      0.142029,
+      0.192531
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 480,
+        "sha256": "3b652b92b57141065e0f4e201fb5627120406b2b9030a40c0b3db33207af5a4f"
+      },
+      {
+        "nodes": 22,
+        "combos": 2361,
+        "sha256": "b1f781eb22198e6c7ffae7fff5d6df57a99db9e1fa21c33728e624f953e5555a"
+      },
+      {
+        "nodes": 82,
+        "combos": 8151,
+        "sha256": "d9b5c6ce7d60605874c34735d5000bf3cbe14ed7c83154e3e6f1ecaa8ef6e090"
+      }
+    ],
+    "reopened_gap_pct": 0.09178231110269416,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qc",
+          "9s",
+          "4h"
+        ],
+        "eligible": 480,
+        "scoreable": 286,
+        "coverage_pct": 59.583333,
+        "default_pool": {
+          "eligible": 240,
+          "scoreable": 230,
+          "coverage_pct": 95.833333,
+          "weighted_coverage_pct": 99.242117
+        }
+      },
+      "turn": {
+        "board": [
+          "Qc",
+          "9s",
+          "4h",
+          "Ac"
+        ],
+        "eligible": 1872,
+        "scoreable": 608,
+        "coverage_pct": 32.478632
+      },
+      "river": {
+        "board": [
+          "Qc",
+          "9s",
+          "4h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5702,
+        "scoreable": 2730,
+        "coverage_pct": 47.877938
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "four_top_pair",
+    "solve_s": 7.995029,
+    "save_s": 1.24731,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 408,
+        "sha256": "e61f59179b3de595f5b6030ec36db3908359415b410d65a678d990fe5adc25db"
+      },
+      {
+        "nodes": 22,
+        "combos": 1947,
+        "sha256": "4b111aea4a1c85ec00376fcfcb91eb6fc8ead57b82f63a6c96c40500398302f8"
+      },
+      {
+        "nodes": 82,
+        "combos": 6687,
+        "sha256": "442ad743b4ed138654c3a619f04854c1a45e909ca3c7e998e425ed702569aad1"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.004634,
+    "flop_sha256": "e61f59179b3de595f5b6030ec36db3908359415b410d65a678d990fe5adc25db",
+    "entry": {
+      "board": [
+        "As",
+        "Ah",
+        "3d"
+      ],
+      "bytes": 334188897,
+      "entry": "edcd26b44c16f2f74c075145017b09c4",
+      "ip": 122,
+      "iterations": 175,
+      "line": "b2-4-0-1-2-5-250-0-12-38-AsAh3d-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.50,125..0.0!5.75..0.0",
+      "mean_gap_pct": 0.08482776274885515,
+      "oop": 82,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 1.910881,
+    "turn_river_s": [
+      0.116114,
+      0.165004
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 408,
+        "sha256": "e61f59179b3de595f5b6030ec36db3908359415b410d65a678d990fe5adc25db"
+      },
+      {
+        "nodes": 22,
+        "combos": 1947,
+        "sha256": "4b111aea4a1c85ec00376fcfcb91eb6fc8ead57b82f63a6c96c40500398302f8"
+      },
+      {
+        "nodes": 82,
+        "combos": 6687,
+        "sha256": "442ad743b4ed138654c3a619f04854c1a45e909ca3c7e998e425ed702569aad1"
+      }
+    ],
+    "reopened_gap_pct": 0.08482776274885515,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "Ah",
+          "3d"
+        ],
+        "eligible": 408,
+        "scoreable": 397,
+        "coverage_pct": 97.303922,
+        "default_pool": {
+          "eligible": 408,
+          "scoreable": 397,
+          "coverage_pct": 97.303922,
+          "weighted_coverage_pct": 99.770463
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "Ah",
+          "3d",
+          "Ac"
+        ],
+        "eligible": 1539,
+        "scoreable": 884,
+        "coverage_pct": 57.439896
+      },
+      "river": {
+        "board": [
+          "As",
+          "Ah",
+          "3d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4697,
+        "scoreable": 2762,
+        "coverage_pct": 58.803492
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "four_middle_pair",
+    "solve_s": 8.606603,
+    "save_s": 1.700099,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 474,
+        "sha256": "e2684bc35b51959fd09a5123e3cea0fa5988269d925e035da6484abbd38eed5a"
+      },
+      {
+        "nodes": 22,
+        "combos": 2328,
+        "sha256": "9d5b5697dfac8cdda1ecafe020f4ac31eb23bf8d9f90d8d32bae4d966d94ba86"
+      },
+      {
+        "nodes": 82,
+        "combos": 8028,
+        "sha256": "2b2765602db95e6927477a084ebe70446404bef0cbd43c95d86b6d7e9edf394b"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.006162,
+    "flop_sha256": "e2684bc35b51959fd09a5123e3cea0fa5988269d925e035da6484abbd38eed5a",
+    "entry": {
+      "board": [
+        "Qc",
+        "9s",
+        "9h"
+      ],
+      "bytes": 408948435,
+      "entry": "53420912d27ef15b2238f17dfb03ae40",
+      "ip": 143,
+      "iterations": 150,
+      "line": "b2-4-0-1-2-5-250-0-12-38-Qc9s9h-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.50,125..0.0!5.75..0.0",
+      "mean_gap_pct": 0.09528927081330031,
+      "oop": 94,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 2.521932,
+    "turn_river_s": [
+      0.123927,
+      0.196706
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 474,
+        "sha256": "e2684bc35b51959fd09a5123e3cea0fa5988269d925e035da6484abbd38eed5a"
+      },
+      {
+        "nodes": 22,
+        "combos": 2328,
+        "sha256": "9d5b5697dfac8cdda1ecafe020f4ac31eb23bf8d9f90d8d32bae4d966d94ba86"
+      },
+      {
+        "nodes": 82,
+        "combos": 8028,
+        "sha256": "2b2765602db95e6927477a084ebe70446404bef0cbd43c95d86b6d7e9edf394b"
+      }
+    ],
+    "reopened_gap_pct": 0.09528927081330031,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h"
+        ],
+        "eligible": 474,
+        "scoreable": 271,
+        "coverage_pct": 57.172996,
+        "default_pool": {
+          "eligible": 237,
+          "scoreable": 230,
+          "coverage_pct": 97.046414,
+          "weighted_coverage_pct": 99.543419
+        }
+      },
+      "turn": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h",
+          "Ac"
+        ],
+        "eligible": 1810,
+        "scoreable": 724,
+        "coverage_pct": 40.0
+      },
+      "river": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5618,
+        "scoreable": 2876,
+        "coverage_pct": 51.192595
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "five_dry",
+    "solve_s": 8.494457,
+    "save_s": 1.741333,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 1504,
+        "sha256": "2219a890fd95349969f59e619c09fec1d4ffbe98f0d533de5ee4a332823f61f7"
+      },
+      {
+        "nodes": 26,
+        "combos": 4465,
+        "sha256": "3511fab7b1b1908b43433bed95de76a1cda1fa5df8c1a1af41b1d11af367147e"
+      },
+      {
+        "nodes": 62,
+        "combos": 9937,
+        "sha256": "6250626ed539a4eb6e4baf205adf87e64408df1952991ba9077b2195d7f0cf23"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.014237,
+    "flop_sha256": "2219a890fd95349969f59e619c09fec1d4ffbe98f0d533de5ee4a332823f61f7",
+    "entry": {
+      "board": [
+        "Kh",
+        "8s",
+        "3d"
+      ],
+      "bytes": 446865585,
+      "entry": "0cc2f42a9e41733a7a5f75c082b3810a",
+      "ip": 216,
+      "iterations": 125,
+      "line": "b2-5-0-2-5-10-300-1-22-68-Kh8s3d-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.0876741149997661,
+      "oop": 160,
+      "pot": 156,
+      "stack": 231
+    },
+    "open_s": 2.699003,
+    "turn_river_s": [
+      0.186384,
+      0.221169
+    ],
+    "nodes": 85562,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 1504,
+        "sha256": "2219a890fd95349969f59e619c09fec1d4ffbe98f0d533de5ee4a332823f61f7"
+      },
+      {
+        "nodes": 26,
+        "combos": 4465,
+        "sha256": "3511fab7b1b1908b43433bed95de76a1cda1fa5df8c1a1af41b1d11af367147e"
+      },
+      {
+        "nodes": 62,
+        "combos": 9937,
+        "sha256": "6250626ed539a4eb6e4baf205adf87e64408df1952991ba9077b2195d7f0cf23"
+      }
+    ],
+    "reopened_gap_pct": 0.0876741149997661,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.312,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d"
+        ],
+        "eligible": 1504,
+        "scoreable": 1170,
+        "coverage_pct": 77.792553,
+        "default_pool": {
+          "eligible": 752,
+          "scoreable": 722,
+          "coverage_pct": 96.010638,
+          "weighted_coverage_pct": 97.918365
+        }
+      },
+      "turn": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac"
+        ],
+        "eligible": 2961,
+        "scoreable": 1683,
+        "coverage_pct": 56.838906
+      },
+      "river": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5314,
+        "scoreable": 2754,
+        "coverage_pct": 51.825367
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "five_wet",
+    "solve_s": 7.887924,
+    "save_s": 1.782548,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 1580,
+        "sha256": "86fb99d833f73d34d0490e5bc5bec4ccd7de4c135faa2f4e7e71391c37a427f9"
+      },
+      {
+        "nodes": 26,
+        "combos": 4703,
+        "sha256": "d13178af7429ab8b865e605165338aa2bfcf96bd3ee1f656dd5722e0bcfc9ac1"
+      },
+      {
+        "nodes": 62,
+        "combos": 10481,
+        "sha256": "2a02a593967749f73e744cdf278cbca73698a3eeaa5c7c89efdff0e95b35eb62"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.019011,
+    "flop_sha256": "86fb99d833f73d34d0490e5bc5bec4ccd7de4c135faa2f4e7e71391c37a427f9",
+    "entry": {
+      "board": [
+        "8s",
+        "7s",
+        "6d"
+      ],
+      "bytes": 429296929,
+      "entry": "29d292b5db31b37dded378f20968d7ed",
+      "ip": 229,
+      "iterations": 100,
+      "line": "b2-5-0-2-5-10-300-1-22-68-8s7s6d-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.07426224928673072,
+      "oop": 166,
+      "pot": 156,
+      "stack": 231
+    },
+    "open_s": 2.727627,
+    "turn_river_s": [
+      0.235697,
+      0.246824
+    ],
+    "nodes": 85562,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 1580,
+        "sha256": "86fb99d833f73d34d0490e5bc5bec4ccd7de4c135faa2f4e7e71391c37a427f9"
+      },
+      {
+        "nodes": 26,
+        "combos": 4703,
+        "sha256": "d13178af7429ab8b865e605165338aa2bfcf96bd3ee1f656dd5722e0bcfc9ac1"
+      },
+      {
+        "nodes": 62,
+        "combos": 10481,
+        "sha256": "2a02a593967749f73e744cdf278cbca73698a3eeaa5c7c89efdff0e95b35eb62"
+      }
+    ],
+    "reopened_gap_pct": 0.07426224928673072,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.312,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "8s",
+          "7s",
+          "6d"
+        ],
+        "eligible": 1577,
+        "scoreable": 1302,
+        "coverage_pct": 82.561826,
+        "default_pool": {
+          "eligible": 1182,
+          "scoreable": 1064,
+          "coverage_pct": 90.01692,
+          "weighted_coverage_pct": 93.366802
+        }
+      },
+      "turn": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac"
+        ],
+        "eligible": 3107,
+        "scoreable": 1672,
+        "coverage_pct": 53.813968
+      },
+      "river": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5664,
+        "scoreable": 2958,
+        "coverage_pct": 52.224576
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "five_wheel",
+    "solve_s": 8.116844,
+    "save_s": 1.520447,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 8,
+        "combos": 1440,
+        "sha256": "7e580cf23c500b4340a3479bed70b00ee81b6f092f4700612eb5a11e657d8369"
+      },
+      {
+        "nodes": 26,
+        "combos": 4248,
+        "sha256": "9a3d2d53160b2057e58f72d7dd4f7e7a5f18dc0cde5a253059ad38a255444740"
+      },
+      {
+        "nodes": 62,
+        "combos": 9414,
+        "sha256": "f209c299d49ece1aa93f34a16a079d2eddb4501043d7241afa5ea25256fdaca3"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.02286,
+    "flop_sha256": "7e580cf23c500b4340a3479bed70b00ee81b6f092f4700612eb5a11e657d8369",
+    "entry": {
+      "board": [
+        "Ad",
+        "4d",
+        "2c"
+      ],
+      "bytes": 397238206,
+      "entry": "7782a3c0d452b1f24abecb61de6da236",
+      "ip": 207,
+      "iterations": 125,
+      "line": "b2-5-0-2-5-10-300-1-22-68-Ad4d2c-rrbook-1-8d736a0c7c6cbf62~m13.33..1.1!4.50..0.1!5...0.1",
+      "mean_gap_pct": 0.08230160844201537,
+      "oop": 153,
+      "pot": 156,
+      "stack": 231
+    },
+    "open_s": 2.393964,
+    "turn_river_s": [
+      0.166052,
+      0.225131
+    ],
+    "nodes": 85562,
+    "after": [
+      {
+        "nodes": 8,
+        "combos": 1440,
+        "sha256": "7e580cf23c500b4340a3479bed70b00ee81b6f092f4700612eb5a11e657d8369"
+      },
+      {
+        "nodes": 26,
+        "combos": 4248,
+        "sha256": "9a3d2d53160b2057e58f72d7dd4f7e7a5f18dc0cde5a253059ad38a255444740"
+      },
+      {
+        "nodes": 62,
+        "combos": 9414,
+        "sha256": "f209c299d49ece1aa93f34a16a079d2eddb4501043d7241afa5ea25256fdaca3"
+      }
+    ],
+    "reopened_gap_pct": 0.08230160844201537,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.312,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c"
+        ],
+        "eligible": 1431,
+        "scoreable": 1161,
+        "coverage_pct": 81.132075,
+        "default_pool": {
+          "eligible": 1071,
+          "scoreable": 886,
+          "coverage_pct": 82.726424,
+          "weighted_coverage_pct": 92.683422
+        }
+      },
+      "turn": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c",
+          "Ac"
+        ],
+        "eligible": 2770,
+        "scoreable": 1695,
+        "coverage_pct": 61.191336
+      },
+      "river": {
+        "board": [
+          "Ad",
+          "4d",
+          "2c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4995,
+        "scoreable": 3043,
+        "coverage_pct": 60.920921
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "six_raise",
+    "solve_s": 9.560541,
+    "save_s": 1.782739,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 618,
+        "sha256": "62657450218fde3d62ae5af08b2c979b1b3867afc83f021d1d8d284c67bec122"
+      },
+      {
+        "nodes": 26,
+        "combos": 2388,
+        "sha256": "723d4371f4582e0ecfa0f88f78b1e1b49be0de819cac59de8e7a5421eb575ce7"
+      },
+      {
+        "nodes": 86,
+        "combos": 7278,
+        "sha256": "6e29955ffa409fbc0f58e758eb647908f8b233dee823976ba12ab33309b45e68"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.00651,
+    "flop_sha256": "62657450218fde3d62ae5af08b2c979b1b3867afc83f021d1d8d284c67bec122",
+    "entry": {
+      "board": [
+        "Js",
+        "8h",
+        "4c"
+      ],
+      "bytes": 351860370,
+      "entry": "79080cebffdb260fee83902099927961",
+      "ip": 107,
+      "iterations": 200,
+      "line": "b2-6-1-3-5-10-1000-0-25-83-Js8h4c-rrbook-1-8d736a0c7c6cbf62~m13.33.75.1.0",
+      "mean_gap_pct": 0.08576136779020943,
+      "oop": 99,
+      "pot": 181,
+      "stack": 917
+    },
+    "open_s": 2.050679,
+    "turn_river_s": [
+      0.129713,
+      0.175344
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 618,
+        "sha256": "62657450218fde3d62ae5af08b2c979b1b3867afc83f021d1d8d284c67bec122"
+      },
+      {
+        "nodes": 26,
+        "combos": 2388,
+        "sha256": "723d4371f4582e0ecfa0f88f78b1e1b49be0de819cac59de8e7a5421eb575ce7"
+      },
+      {
+        "nodes": 86,
+        "combos": 7278,
+        "sha256": "6e29955ffa409fbc0f58e758eb647908f8b233dee823976ba12ab33309b45e68"
+      }
+    ],
+    "reopened_gap_pct": 0.08576136779020943,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.362,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Js",
+          "8h",
+          "4c"
+        ],
+        "eligible": 618,
+        "scoreable": 469,
+        "coverage_pct": 75.889968,
+        "default_pool": {
+          "eligible": 519,
+          "scoreable": 410,
+          "coverage_pct": 78.998073,
+          "weighted_coverage_pct": 98.521763
+        }
+      },
+      "turn": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac"
+        ],
+        "eligible": 1769,
+        "scoreable": 969,
+        "coverage_pct": 54.77671
+      },
+      "river": {
+        "board": [
+          "Js",
+          "8h",
+          "4c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4820,
+        "scoreable": 2626,
+        "coverage_pct": 54.481328
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "six_middle",
+    "solve_s": 9.803354,
+    "save_s": 1.184814,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 639,
+        "sha256": "b598ee798c45b11ad290290019e1a5473c6c5833598912caf5d48c1df5850d8e"
+      },
+      {
+        "nodes": 26,
+        "combos": 2459,
+        "sha256": "ada7a8c7b837b2b8d8dd0d5ead2a75639d6c4e0efd610e67c59a7822e443be72"
+      },
+      {
+        "nodes": 86,
+        "combos": 7499,
+        "sha256": "4c77c1382ff3d52965ae02baeb6620f62f8cd6da403295fa46bb427f822f9857"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.027296,
+    "flop_sha256": "b598ee798c45b11ad290290019e1a5473c6c5833598912caf5d48c1df5850d8e",
+    "entry": {
+      "board": [
+        "Ts",
+        "8s",
+        "4c"
+      ],
+      "bytes": 328004184,
+      "entry": "1325b5ac6054a24155a74ad831119636",
+      "ip": 111,
+      "iterations": 200,
+      "line": "b2-6-1-3-5-10-1000-0-25-83-Ts8s4c-rrbook-1-8d736a0c7c6cbf62~m13.33.75.1.0",
+      "mean_gap_pct": 0.08731814219154302,
+      "oop": 102,
+      "pot": 181,
+      "stack": 917
+    },
+    "open_s": 2.123377,
+    "turn_river_s": [
+      0.137503,
+      0.168623
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 639,
+        "sha256": "b598ee798c45b11ad290290019e1a5473c6c5833598912caf5d48c1df5850d8e"
+      },
+      {
+        "nodes": 26,
+        "combos": 2459,
+        "sha256": "ada7a8c7b837b2b8d8dd0d5ead2a75639d6c4e0efd610e67c59a7822e443be72"
+      },
+      {
+        "nodes": 86,
+        "combos": 7499,
+        "sha256": "4c77c1382ff3d52965ae02baeb6620f62f8cd6da403295fa46bb427f822f9857"
+      }
+    ],
+    "reopened_gap_pct": 0.08731814219154302,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.362,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Ts",
+          "8s",
+          "4c"
+        ],
+        "eligible": 639,
+        "scoreable": 453,
+        "coverage_pct": 70.892019,
+        "default_pool": {
+          "eligible": 537,
+          "scoreable": 421,
+          "coverage_pct": 78.39851,
+          "weighted_coverage_pct": 95.654495
+        }
+      },
+      "turn": {
+        "board": [
+          "Ts",
+          "8s",
+          "4c",
+          "Ac"
+        ],
+        "eligible": 1806,
+        "scoreable": 921,
+        "coverage_pct": 50.996678
+      },
+      "river": {
+        "board": [
+          "Ts",
+          "8s",
+          "4c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4938,
+        "scoreable": 2458,
+        "coverage_pct": 49.777238
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "six_straight",
+    "solve_s": 10.649379,
+    "save_s": 1.132719,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 624,
+        "sha256": "2d65a8523769e318a266ebb2f0e0de8dc94f67c60c04a9306e66cc94e0fe86c4"
+      },
+      {
+        "nodes": 26,
+        "combos": 2414,
+        "sha256": "95c9841fe8a75861a5a0efd1ea9d60d64ddc9c6a79f3b0b8401feace78cde46e"
+      },
+      {
+        "nodes": 86,
+        "combos": 7364,
+        "sha256": "3c4e2c0f9d4b4422acba23f17239f86836a417061c7c32ffcf76c03aa30aadef"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.006789,
+    "flop_sha256": "2d65a8523769e318a266ebb2f0e0de8dc94f67c60c04a9306e66cc94e0fe86c4",
+    "entry": {
+      "board": [
+        "9c",
+        "8c",
+        "7h"
+      ],
+      "bytes": 320272874,
+      "entry": "0dc97ddb65d382291af2d287437db271",
+      "ip": 108,
+      "iterations": 175,
+      "line": "b2-6-1-3-5-10-1000-0-25-83-9c8c7h-rrbook-1-8d736a0c7c6cbf62~m13.33.75.1.0",
+      "mean_gap_pct": 0.0987509454726426,
+      "oop": 100,
+      "pot": 181,
+      "stack": 917
+    },
+    "open_s": 1.989058,
+    "turn_river_s": [
+      0.140601,
+      0.184477
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 624,
+        "sha256": "2d65a8523769e318a266ebb2f0e0de8dc94f67c60c04a9306e66cc94e0fe86c4"
+      },
+      {
+        "nodes": 26,
+        "combos": 2414,
+        "sha256": "95c9841fe8a75861a5a0efd1ea9d60d64ddc9c6a79f3b0b8401feace78cde46e"
+      },
+      {
+        "nodes": 86,
+        "combos": 7364,
+        "sha256": "3c4e2c0f9d4b4422acba23f17239f86836a417061c7c32ffcf76c03aa30aadef"
+      }
+    ],
+    "reopened_gap_pct": 0.0987509454726426,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.362,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "9c",
+          "8c",
+          "7h"
+        ],
+        "eligible": 624,
+        "scoreable": 516,
+        "coverage_pct": 82.692308,
+        "default_pool": {
+          "eligible": 524,
+          "scoreable": 455,
+          "coverage_pct": 86.832061,
+          "weighted_coverage_pct": 96.968972
+        }
+      },
+      "turn": {
+        "board": [
+          "9c",
+          "8c",
+          "7h",
+          "Ac"
+        ],
+        "eligible": 1779,
+        "scoreable": 1167,
+        "coverage_pct": 65.598651
+      },
+      "river": {
+        "board": [
+          "9c",
+          "8c",
+          "7h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4871,
+        "scoreable": 2618,
+        "coverage_pct": 53.746664
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "seven_dry",
+    "solve_s": 10.903472,
+    "save_s": 1.047324,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 374,
+        "sha256": "135bab580eb31cf9dfb4ca78368e0e3907ff883f4f1351d48f15d8b351ae7af4"
+      },
+      {
+        "nodes": 22,
+        "combos": 1832,
+        "sha256": "c80f49ea947ba8150b59e925b7e12c68d51be0f1e871d1cc98e03c7acd647517"
+      },
+      {
+        "nodes": 82,
+        "combos": 6332,
+        "sha256": "b7fc899cc89947455f04c68096a89901ad26be53f17cf0ff5bdd8bf2920d959e"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.004687,
+    "flop_sha256": "135bab580eb31cf9dfb4ca78368e0e3907ff883f4f1351d48f15d8b351ae7af4",
+    "entry": {
+      "board": [
+        "Kh",
+        "8s",
+        "3d"
+      ],
+      "bytes": 306375984,
+      "entry": "0e63a8fcad26c38d9cc3c69bdb29d790",
+      "ip": 87,
+      "iterations": 275,
+      "line": "b2-7-2-4-1-3-450-0-8-25-Kh8s3d-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.75.75.1.0!5.100..0.0",
+      "mean_gap_pct": 0.09300241696410033,
+      "oop": 100,
+      "pot": 54,
+      "stack": 425
+    },
+    "open_s": 1.850069,
+    "turn_river_s": [
+      0.110974,
+      0.157154
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 374,
+        "sha256": "135bab580eb31cf9dfb4ca78368e0e3907ff883f4f1351d48f15d8b351ae7af4"
+      },
+      {
+        "nodes": 22,
+        "combos": 1832,
+        "sha256": "c80f49ea947ba8150b59e925b7e12c68d51be0f1e871d1cc98e03c7acd647517"
+      },
+      {
+        "nodes": 82,
+        "combos": 6332,
+        "sha256": "b7fc899cc89947455f04c68096a89901ad26be53f17cf0ff5bdd8bf2920d959e"
+      }
+    ],
+    "reopened_gap_pct": 0.09300241696410033,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.108,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d"
+        ],
+        "eligible": 374,
+        "scoreable": 367,
+        "coverage_pct": 98.128342,
+        "default_pool": {
+          "eligible": 374,
+          "scoreable": 367,
+          "coverage_pct": 98.128342,
+          "weighted_coverage_pct": 99.909549
+        }
+      },
+      "turn": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac"
+        ],
+        "eligible": 1457,
+        "scoreable": 834,
+        "coverage_pct": 57.240906
+      },
+      "river": {
+        "board": [
+          "Kh",
+          "8s",
+          "3d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4211,
+        "scoreable": 2594,
+        "coverage_pct": 61.60057
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "seven_wet",
+    "solve_s": 15.002146,
+    "save_s": 1.255807,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 386,
+        "sha256": "96a4d6702148793f068e11f7431b181dcf34c9e87f6ec569137ed027cd34379a"
+      },
+      {
+        "nodes": 22,
+        "combos": 1880,
+        "sha256": "77431e983a50dc77b2c95f26fe41428b45707d65263b0c9a07d069c69c64016b"
+      },
+      {
+        "nodes": 82,
+        "combos": 6470,
+        "sha256": "a0f22e3fd17a843dcc1381783c04092c1738017849ac2f3f6d525d768ae9ff2c"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.005054,
+    "flop_sha256": "96a4d6702148793f068e11f7431b181dcf34c9e87f6ec569137ed027cd34379a",
+    "entry": {
+      "board": [
+        "8s",
+        "7s",
+        "6d"
+      ],
+      "bytes": 298082855,
+      "entry": "de3b90ecbfd1a919cba3146b5c45bd9a",
+      "ip": 92,
+      "iterations": 225,
+      "line": "b2-7-2-4-1-3-450-0-8-25-8s7s6d-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.75.75.1.0!5.100..0.0",
+      "mean_gap_pct": 0.08093774991522916,
+      "oop": 101,
+      "pot": 54,
+      "stack": 425
+    },
+    "open_s": 2.214393,
+    "turn_river_s": [
+      0.112284,
+      0.163093
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 386,
+        "sha256": "96a4d6702148793f068e11f7431b181dcf34c9e87f6ec569137ed027cd34379a"
+      },
+      {
+        "nodes": 22,
+        "combos": 1880,
+        "sha256": "77431e983a50dc77b2c95f26fe41428b45707d65263b0c9a07d069c69c64016b"
+      },
+      {
+        "nodes": 82,
+        "combos": 6470,
+        "sha256": "a0f22e3fd17a843dcc1381783c04092c1738017849ac2f3f6d525d768ae9ff2c"
+      }
+    ],
+    "reopened_gap_pct": 0.08093774991522916,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.108,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "8s",
+          "7s",
+          "6d"
+        ],
+        "eligible": 386,
+        "scoreable": 370,
+        "coverage_pct": 95.854922,
+        "default_pool": {
+          "eligible": 386,
+          "scoreable": 370,
+          "coverage_pct": 95.854922,
+          "weighted_coverage_pct": 98.544812
+        }
+      },
+      "turn": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac"
+        ],
+        "eligible": 1486,
+        "scoreable": 1038,
+        "coverage_pct": 69.851952
+      },
+      "river": {
+        "board": [
+          "8s",
+          "7s",
+          "6d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4256,
+        "scoreable": 2464,
+        "coverage_pct": 57.894737
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "seven_monotone",
+    "solve_s": 18.144318,
+    "save_s": 0.904564,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 378,
+        "sha256": "803e01d40984edb1c1c0881c7883b82247d3b3f3131a26c2c6dbedc688b66d66"
+      },
+      {
+        "nodes": 22,
+        "combos": 1854,
+        "sha256": "2a3cf0b4e21e42669ef778a28dc838318c1dd16c6df9b584cee7028f70e4d88f"
+      },
+      {
+        "nodes": 82,
+        "combos": 6384,
+        "sha256": "999397b37778ce5939ef3aa3bac334e488b71c03665fba7db362c47276ab2825"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.005075,
+    "flop_sha256": "803e01d40984edb1c1c0881c7883b82247d3b3f3131a26c2c6dbedc688b66d66",
+    "entry": {
+      "board": [
+        "Qs",
+        "7s",
+        "2s"
+      ],
+      "bytes": 249731048,
+      "entry": "40ea94fe5bff5a7538e87b01ee0245bf",
+      "ip": 87,
+      "iterations": 300,
+      "line": "b2-7-2-4-1-3-450-0-8-25-Qs7s2s-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.75.75.1.0!5.100..0.0",
+      "mean_gap_pct": 0.08322683030448282,
+      "oop": 102,
+      "pot": 54,
+      "stack": 425
+    },
+    "open_s": 1.735819,
+    "turn_river_s": [
+      0.112448,
+      0.134348
+    ],
+    "nodes": 142006,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 378,
+        "sha256": "803e01d40984edb1c1c0881c7883b82247d3b3f3131a26c2c6dbedc688b66d66"
+      },
+      {
+        "nodes": 22,
+        "combos": 1854,
+        "sha256": "2a3cf0b4e21e42669ef778a28dc838318c1dd16c6df9b584cee7028f70e4d88f"
+      },
+      {
+        "nodes": 82,
+        "combos": 6384,
+        "sha256": "999397b37778ce5939ef3aa3bac334e488b71c03665fba7db362c47276ab2825"
+      }
+    ],
+    "reopened_gap_pct": 0.08322683030448282,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.108,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qs",
+          "7s",
+          "2s"
+        ],
+        "eligible": 378,
+        "scoreable": 317,
+        "coverage_pct": 83.862434,
+        "default_pool": {
+          "eligible": 378,
+          "scoreable": 317,
+          "coverage_pct": 83.862434,
+          "weighted_coverage_pct": 75.717761
+        }
+      },
+      "turn": {
+        "board": [
+          "Qs",
+          "7s",
+          "2s",
+          "Ac"
+        ],
+        "eligible": 1430,
+        "scoreable": 927,
+        "coverage_pct": 64.825175
+      },
+      "river": {
+        "board": [
+          "Qs",
+          "7s",
+          "2s",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4112,
+        "scoreable": 2386,
+        "coverage_pct": 58.025292
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "eight_broadway",
+    "solve_s": 8.35478,
+    "save_s": 1.631188,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 675,
+        "sha256": "7c4f8f98d64efeaf92fd09fe951099207c37f16326050d62d72c9e04b6ee63ce"
+      },
+      {
+        "nodes": 26,
+        "combos": 2655,
+        "sha256": "47523e149aec63df99d9f5ef0775a1bb841873d60cc26533e2f90272d654fae7"
+      },
+      {
+        "nodes": 96,
+        "combos": 9025,
+        "sha256": "524e256b2c423b194a4f7f6be3571b4e1c0c4bcaf755e1e473017f86a040e22c"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.006945,
+    "flop_sha256": "7c4f8f98d64efeaf92fd09fe951099207c37f16326050d62d72c9e04b6ee63ce",
+    "entry": {
+      "board": [
+        "Qh",
+        "Js",
+        "Tc"
+      ],
+      "bytes": 436294131,
+      "entry": "b388518ecefb3d2ce6b66daac6724fa9",
+      "ip": 133,
+      "iterations": 125,
+      "line": "b2-8-3-5-2-5-250-0-12-38-QhJsTc-rrbook-1-8d736a0c7c6cbf62~m13.33,100..0.0!5.75..0.1",
+      "mean_gap_pct": 0.07583759502726924,
+      "oop": 92,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 4.245275,
+    "turn_river_s": [
+      0.161364,
+      0.183458
+    ],
+    "nodes": 165626,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 675,
+        "sha256": "7c4f8f98d64efeaf92fd09fe951099207c37f16326050d62d72c9e04b6ee63ce"
+      },
+      {
+        "nodes": 26,
+        "combos": 2655,
+        "sha256": "47523e149aec63df99d9f5ef0775a1bb841873d60cc26533e2f90272d654fae7"
+      },
+      {
+        "nodes": 96,
+        "combos": 9025,
+        "sha256": "524e256b2c423b194a4f7f6be3571b4e1c0c4bcaf755e1e473017f86a040e22c"
+      }
+    ],
+    "reopened_gap_pct": 0.07583759502726924,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc"
+        ],
+        "eligible": 675,
+        "scoreable": 560,
+        "coverage_pct": 82.962963,
+        "default_pool": {
+          "eligible": 450,
+          "scoreable": 440,
+          "coverage_pct": 97.777778,
+          "weighted_coverage_pct": 99.38882
+        }
+      },
+      "turn": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc",
+          "Ac"
+        ],
+        "eligible": 1953,
+        "scoreable": 874,
+        "coverage_pct": 44.751664
+      },
+      "river": {
+        "board": [
+          "Qh",
+          "Js",
+          "Tc",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 6268,
+        "scoreable": 1846,
+        "coverage_pct": 29.451181
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "eight_ace",
+    "solve_s": 11.530431,
+    "save_s": 1.98692,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 693,
+        "sha256": "1f1ba9cb058318f1159eddad74cc11e965a86f4fbf3c55a66e3d4a4bcb6a409b"
+      },
+      {
+        "nodes": 26,
+        "combos": 2673,
+        "sha256": "8f466baadf2ab6bbc5a1ca972057969ea22d4e039829f3dc006773fbdf43be3b"
+      },
+      {
+        "nodes": 96,
+        "combos": 9078,
+        "sha256": "c3e81b4a10351ea39d92ff84c8ea6c730fe8dcb5de414a739781ffda18acd70d"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.021903,
+    "flop_sha256": "1f1ba9cb058318f1159eddad74cc11e965a86f4fbf3c55a66e3d4a4bcb6a409b",
+    "entry": {
+      "board": [
+        "As",
+        "7s",
+        "2h"
+      ],
+      "bytes": 473073096,
+      "entry": "e907e89b923a5ebd54f4e4b1276abcb0",
+      "ip": 139,
+      "iterations": 175,
+      "line": "b2-8-3-5-2-5-250-0-12-38-As7s2h-rrbook-1-8d736a0c7c6cbf62~m13.33,100..0.0!5.75..0.1",
+      "mean_gap_pct": 0.0823179814646987,
+      "oop": 92,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 2.811006,
+    "turn_river_s": [
+      0.151117,
+      0.180605
+    ],
+    "nodes": 165626,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 693,
+        "sha256": "1f1ba9cb058318f1159eddad74cc11e965a86f4fbf3c55a66e3d4a4bcb6a409b"
+      },
+      {
+        "nodes": 26,
+        "combos": 2673,
+        "sha256": "8f466baadf2ab6bbc5a1ca972057969ea22d4e039829f3dc006773fbdf43be3b"
+      },
+      {
+        "nodes": 96,
+        "combos": 9078,
+        "sha256": "c3e81b4a10351ea39d92ff84c8ea6c730fe8dcb5de414a739781ffda18acd70d"
+      }
+    ],
+    "reopened_gap_pct": 0.0823179814646987,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "7s",
+          "2h"
+        ],
+        "eligible": 693,
+        "scoreable": 581,
+        "coverage_pct": 83.838384,
+        "default_pool": {
+          "eligible": 462,
+          "scoreable": 430,
+          "coverage_pct": 93.073593,
+          "weighted_coverage_pct": 96.837534
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "7s",
+          "2h",
+          "Ac"
+        ],
+        "eligible": 1961,
+        "scoreable": 1138,
+        "coverage_pct": 58.031617
+      },
+      "river": {
+        "board": [
+          "As",
+          "7s",
+          "2h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 6218,
+        "scoreable": 3561,
+        "coverage_pct": 57.269218
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "eight_pair",
+    "solve_s": 13.562344,
+    "save_s": 2.177458,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 711,
+        "sha256": "6a35dd34ebd8a5569dc337b511b2dec7c5ba30fe67b4e20e277ea559abc2d0c5"
+      },
+      {
+        "nodes": 26,
+        "combos": 2771,
+        "sha256": "95f3c9a13a2084b84c33d88a3a01990ead732210794965b8334aa154a676be3f"
+      },
+      {
+        "nodes": 96,
+        "combos": 9421,
+        "sha256": "d6c9ee2fc34ad1b14df7fd09ad629d19773d3169e329c76a6ee187606621fff5"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.007652,
+    "flop_sha256": "6a35dd34ebd8a5569dc337b511b2dec7c5ba30fe67b4e20e277ea559abc2d0c5",
+    "entry": {
+      "board": [
+        "Qc",
+        "9s",
+        "9h"
+      ],
+      "bytes": 526406166,
+      "entry": "09b230814b73e11a5379e80c0dd0388e",
+      "ip": 143,
+      "iterations": 175,
+      "line": "b2-8-3-5-2-5-250-0-12-38-Qc9s9h-rrbook-1-8d736a0c7c6cbf62~m13.33,100..0.0!5.75..0.1",
+      "mean_gap_pct": 0.0873700293063124,
+      "oop": 94,
+      "pot": 83,
+      "stack": 212
+    },
+    "open_s": 3.05691,
+    "turn_river_s": [
+      0.146535,
+      0.196969
+    ],
+    "nodes": 165626,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 711,
+        "sha256": "6a35dd34ebd8a5569dc337b511b2dec7c5ba30fe67b4e20e277ea559abc2d0c5"
+      },
+      {
+        "nodes": 26,
+        "combos": 2771,
+        "sha256": "95f3c9a13a2084b84c33d88a3a01990ead732210794965b8334aa154a676be3f"
+      },
+      {
+        "nodes": 96,
+        "combos": 9421,
+        "sha256": "d6c9ee2fc34ad1b14df7fd09ad629d19773d3169e329c76a6ee187606621fff5"
+      }
+    ],
+    "reopened_gap_pct": 0.0873700293063124,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.166,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h"
+        ],
+        "eligible": 711,
+        "scoreable": 361,
+        "coverage_pct": 50.773558,
+        "default_pool": {
+          "eligible": 380,
+          "scoreable": 282,
+          "coverage_pct": 74.210526,
+          "weighted_coverage_pct": 68.577163
+        }
+      },
+      "turn": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h",
+          "Ac"
+        ],
+        "eligible": 2048,
+        "scoreable": 859,
+        "coverage_pct": 41.943359
+      },
+      "river": {
+        "board": [
+          "Qc",
+          "9s",
+          "9h",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 6491,
+        "scoreable": 3276,
+        "coverage_pct": 50.469881
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_btn",
+    "solve_s": 23.345323,
+    "save_s": 1.825739,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 584,
+        "sha256": "6247f9cbabc28c3ba61d566096b7244be4830d343df0def3da59b05b907868d9"
+      },
+      {
+        "nodes": 16,
+        "combos": 2126,
+        "sha256": "028d172680ac33e8d63c47ca4110ae3e85902d373fa699d4e7a3bd7f11409ab6"
+      },
+      {
+        "nodes": 70,
+        "combos": 8525,
+        "sha256": "e28f81c3c6586cdaee055c3a7608f6d0e02f1eb3def12c29ea99ca3d264f61a4"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.006029,
+    "flop_sha256": "6247f9cbabc28c3ba61d566096b7244be4830d343df0def3da59b05b907868d9",
+    "entry": {
+      "board": [
+        "Qs",
+        "Tc",
+        "9c"
+      ],
+      "bytes": 530313837,
+      "entry": "77549faa0515d093b599daa73632b56e",
+      "ip": 95,
+      "iterations": 200,
+      "line": "b2-5-0-1-1-2-200-0-5-0-QsTc9c-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.66..0.0!5.33,100..0.0",
+      "mean_gap_pct": 0.08048645436468084,
+      "oop": 197,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.009685,
+    "turn_river_s": [
+      0.148265,
+      0.176758
+    ],
+    "nodes": 127600,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 584,
+        "sha256": "6247f9cbabc28c3ba61d566096b7244be4830d343df0def3da59b05b907868d9"
+      },
+      {
+        "nodes": 16,
+        "combos": 2126,
+        "sha256": "028d172680ac33e8d63c47ca4110ae3e85902d373fa699d4e7a3bd7f11409ab6"
+      },
+      {
+        "nodes": 70,
+        "combos": 8525,
+        "sha256": "e28f81c3c6586cdaee055c3a7608f6d0e02f1eb3def12c29ea99ca3d264f61a4"
+      }
+    ],
+    "reopened_gap_pct": 0.08048645436468084,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c"
+        ],
+        "eligible": 584,
+        "scoreable": 567,
+        "coverage_pct": 97.089041,
+        "default_pool": {
+          "eligible": 584,
+          "scoreable": 567,
+          "coverage_pct": 97.089041,
+          "weighted_coverage_pct": 99.875199
+        }
+      },
+      "turn": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac"
+        ],
+        "eligible": 1486,
+        "scoreable": 1250,
+        "coverage_pct": 84.118439
+      },
+      "river": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5732,
+        "scoreable": 3618,
+        "coverage_pct": 63.11933
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_mid",
+    "solve_s": 20.329289,
+    "save_s": 1.883527,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 486,
+        "sha256": "40f0bf2b877b58fd4d2471ed7673766f9fc7eb64f51007624b4630f04b4b4f56"
+      },
+      {
+        "nodes": 16,
+        "combos": 1782,
+        "sha256": "9e1acd5d7d27cef68d344eb4d240ce38d2a1dffa06027b22b2836ffc8b5c97aa"
+      },
+      {
+        "nodes": 70,
+        "combos": 7155,
+        "sha256": "92fb3ff45371d575bdceaf733b79f648660f2b9426e27c48d977647e3d207cf3"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.005894,
+    "flop_sha256": "40f0bf2b877b58fd4d2471ed7673766f9fc7eb64f51007624b4630f04b4b4f56",
+    "entry": {
+      "board": [
+        "Qs",
+        "Tc",
+        "9c"
+      ],
+      "bytes": 426630436,
+      "entry": "1836566be05f4e65981584c273b2e478",
+      "ip": 91,
+      "iterations": 200,
+      "line": "b2-6-0-1-1-2-200-0-5-0-QsTc9c-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.66..0.0!5.33,100..0.0",
+      "mean_gap_pct": 0.08208314628858412,
+      "oop": 152,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 2.574105,
+    "turn_river_s": [
+      0.1168,
+      0.160277
+    ],
+    "nodes": 127600,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 486,
+        "sha256": "40f0bf2b877b58fd4d2471ed7673766f9fc7eb64f51007624b4630f04b4b4f56"
+      },
+      {
+        "nodes": 16,
+        "combos": 1782,
+        "sha256": "9e1acd5d7d27cef68d344eb4d240ce38d2a1dffa06027b22b2836ffc8b5c97aa"
+      },
+      {
+        "nodes": 70,
+        "combos": 7155,
+        "sha256": "92fb3ff45371d575bdceaf733b79f648660f2b9426e27c48d977647e3d207cf3"
+      }
+    ],
+    "reopened_gap_pct": 0.08208314628858412,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c"
+        ],
+        "eligible": 486,
+        "scoreable": 484,
+        "coverage_pct": 99.588477,
+        "default_pool": {
+          "eligible": 486,
+          "scoreable": 484,
+          "coverage_pct": 99.588477,
+          "weighted_coverage_pct": 99.94885
+        }
+      },
+      "turn": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac"
+        ],
+        "eligible": 1272,
+        "scoreable": 1059,
+        "coverage_pct": 83.254717
+      },
+      "river": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4968,
+        "scoreable": 3169,
+        "coverage_pct": 63.788245
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_early",
+    "solve_s": 17.6543,
+    "save_s": 1.314203,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 4,
+        "combos": 424,
+        "sha256": "b14d0aacafcb0a14a174d4e96d55c6e460394638314f630ded7b620297a77851"
+      },
+      {
+        "nodes": 16,
+        "combos": 1558,
+        "sha256": "47cddf1705f7756dfba36bb07d071f413413a903aafdd727e8ef7c1890be4380"
+      },
+      {
+        "nodes": 70,
+        "combos": 6256,
+        "sha256": "19800c2121d01b0ea702725d3da31d0403e9a941d48743867a80a969c8d607e7"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.005125,
+    "flop_sha256": "b14d0aacafcb0a14a174d4e96d55c6e460394638314f630ded7b620297a77851",
+    "entry": {
+      "board": [
+        "Qs",
+        "Tc",
+        "9c"
+      ],
+      "bytes": 354261757,
+      "entry": "d7ccf91cb6a6fea921984b4068f0ba7a",
+      "ip": 98,
+      "iterations": 200,
+      "line": "b2-7-0-1-1-2-200-0-5-0-QsTc9c-rrbook-1-8d736a0c7c6cbf62~m13.33..0.0!4.66..0.0!5.33,100..0.0",
+      "mean_gap_pct": 0.08820075784622149,
+      "oop": 114,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 2.670759,
+    "turn_river_s": [
+      0.294393,
+      0.41051
+    ],
+    "nodes": 127600,
+    "after": [
+      {
+        "nodes": 4,
+        "combos": 424,
+        "sha256": "b14d0aacafcb0a14a174d4e96d55c6e460394638314f630ded7b620297a77851"
+      },
+      {
+        "nodes": 16,
+        "combos": 1558,
+        "sha256": "47cddf1705f7756dfba36bb07d071f413413a903aafdd727e8ef7c1890be4380"
+      },
+      {
+        "nodes": 70,
+        "combos": 6256,
+        "sha256": "19800c2121d01b0ea702725d3da31d0403e9a941d48743867a80a969c8d607e7"
+      }
+    ],
+    "reopened_gap_pct": 0.08820075784622149,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c"
+        ],
+        "eligible": 424,
+        "scoreable": 419,
+        "coverage_pct": 98.820755,
+        "default_pool": {
+          "eligible": 424,
+          "scoreable": 419,
+          "coverage_pct": 98.820755,
+          "weighted_coverage_pct": 99.842647
+        }
+      },
+      "turn": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac"
+        ],
+        "eligible": 1123,
+        "scoreable": 878,
+        "coverage_pct": 78.183437
+      },
+      "river": {
+        "board": [
+          "Qs",
+          "Tc",
+          "9c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 4467,
+        "scoreable": 2739,
+        "coverage_pct": 61.31632
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_double",
+    "solve_s": 14.57098,
+    "save_s": 1.331856,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 513,
+        "sha256": "bcfc2104b73f8e6715a227427f72b63952d59dfaf6958f57a5959da050050e30"
+      },
+      {
+        "nodes": 26,
+        "combos": 1943,
+        "sha256": "f5ab690242e933ceedf1e067a4562221d69da9864985e9c44b5b55bb08d901c3"
+      },
+      {
+        "nodes": 86,
+        "combos": 5993,
+        "sha256": "0fd7a2765b74d00430eb9c22ebacb8f2bfdfc66401ad5e2221e9cc345dc1a692"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.03029,
+    "flop_sha256": "bcfc2104b73f8e6715a227427f72b63952d59dfaf6958f57a5959da050050e30",
+    "entry": {
+      "board": [
+        "As",
+        "Ad",
+        "Th"
+      ],
+      "bytes": 273973833,
+      "entry": "fb36fb5ece20a7d3940b8f8a88bc910e",
+      "ip": 81,
+      "iterations": 225,
+      "line": "b2-8-0-1-1-2-200-0-5-0-AsAdTh-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.08365730885305063,
+      "oop": 90,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 2.279522,
+    "turn_river_s": [
+      0.153621,
+      0.225009
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 513,
+        "sha256": "bcfc2104b73f8e6715a227427f72b63952d59dfaf6958f57a5959da050050e30"
+      },
+      {
+        "nodes": 26,
+        "combos": 1943,
+        "sha256": "f5ab690242e933ceedf1e067a4562221d69da9864985e9c44b5b55bb08d901c3"
+      },
+      {
+        "nodes": 86,
+        "combos": 5993,
+        "sha256": "0fd7a2765b74d00430eb9c22ebacb8f2bfdfc66401ad5e2221e9cc345dc1a692"
+      }
+    ],
+    "reopened_gap_pct": 0.08365730885305063,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "As",
+          "Ad",
+          "Th"
+        ],
+        "eligible": 513,
+        "scoreable": 391,
+        "coverage_pct": 76.218324,
+        "default_pool": {
+          "eligible": 423,
+          "scoreable": 320,
+          "coverage_pct": 75.650118,
+          "weighted_coverage_pct": 97.24303
+        }
+      },
+      "turn": {
+        "board": [
+          "As",
+          "Ad",
+          "Th",
+          "Ac"
+        ],
+        "eligible": 1430,
+        "scoreable": 900,
+        "coverage_pct": 62.937063
+      },
+      "river": {
+        "board": [
+          "As",
+          "Ad",
+          "Th",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 3931,
+        "scoreable": 2594,
+        "coverage_pct": 65.988298
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_trips",
+    "solve_s": 10.565719,
+    "save_s": 2.348622,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 684,
+        "sha256": "f17c86f8851f4f31c224961360ffccd95c0cc7bde1df4a51dccf7be5d845493d"
+      },
+      {
+        "nodes": 26,
+        "combos": 2684,
+        "sha256": "0a170ffc6cbdf69c6ae4506415b12ab62f4a01ec079097378d61adf05ac7a22e"
+      },
+      {
+        "nodes": 86,
+        "combos": 8324,
+        "sha256": "d859608b996824a54d8eda8d1302fd4836e29373284681012924a7d68e17825d"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.013346,
+    "flop_sha256": "f17c86f8851f4f31c224961360ffccd95c0cc7bde1df4a51dccf7be5d845493d",
+    "entry": {
+      "board": [
+        "8d",
+        "8s",
+        "8c"
+      ],
+      "bytes": 342474244,
+      "entry": "f06ed5f288200cee2e2be721b32e1317",
+      "ip": 110,
+      "iterations": 150,
+      "line": "b2-8-0-1-1-2-200-0-5-0-8d8s8c-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.09107931875931798,
+      "oop": 118,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.909239,
+    "turn_river_s": [
+      0.29321,
+      0.223515
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 684,
+        "sha256": "f17c86f8851f4f31c224961360ffccd95c0cc7bde1df4a51dccf7be5d845493d"
+      },
+      {
+        "nodes": 26,
+        "combos": 2684,
+        "sha256": "0a170ffc6cbdf69c6ae4506415b12ab62f4a01ec079097378d61adf05ac7a22e"
+      },
+      {
+        "nodes": 86,
+        "combos": 8324,
+        "sha256": "d859608b996824a54d8eda8d1302fd4836e29373284681012924a7d68e17825d"
+      }
+    ],
+    "reopened_gap_pct": 0.09107931875931798,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "8d",
+          "8s",
+          "8c"
+        ],
+        "eligible": 684,
+        "scoreable": 411,
+        "coverage_pct": 60.087719,
+        "default_pool": {
+          "eligible": 338,
+          "scoreable": 335,
+          "coverage_pct": 99.112426,
+          "weighted_coverage_pct": 99.82261
+        }
+      },
+      "turn": {
+        "board": [
+          "8d",
+          "8s",
+          "8c",
+          "Ac"
+        ],
+        "eligible": 2000,
+        "scoreable": 1045,
+        "coverage_pct": 52.25
+      },
+      "river": {
+        "board": [
+          "8d",
+          "8s",
+          "8c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5528,
+        "scoreable": 3505,
+        "coverage_pct": 63.404486
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_flush",
+    "solve_s": 11.539714,
+    "save_s": 1.748186,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 660,
+        "sha256": "a714fe689eb0c2f925830ad9190ddfc00598260c8a06240685734ea37377ea74"
+      },
+      {
+        "nodes": 26,
+        "combos": 2580,
+        "sha256": "dfaf7614e3eca8bfa35318ab1f9f5c9fa51a9948608b1425b17053c632710cc6"
+      },
+      {
+        "nodes": 86,
+        "combos": 7980,
+        "sha256": "d6a1c1524af054f0dc83e49b0e600eab4659d8aa41fc7b0cf2b3dc6627705f8d"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.021289,
+    "flop_sha256": "a714fe689eb0c2f925830ad9190ddfc00598260c8a06240685734ea37377ea74",
+    "entry": {
+      "board": [
+        "9d",
+        "8d",
+        "6d"
+      ],
+      "bytes": 308015767,
+      "entry": "4ca7a4abcf6c2df9e61e613844d5218d",
+      "ip": 106,
+      "iterations": 175,
+      "line": "b2-8-0-1-1-2-200-0-5-0-9d8d6d-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.09373616955900042,
+      "oop": 114,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.527245,
+    "turn_river_s": [
+      0.200701,
+      0.219235
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 660,
+        "sha256": "a714fe689eb0c2f925830ad9190ddfc00598260c8a06240685734ea37377ea74"
+      },
+      {
+        "nodes": 26,
+        "combos": 2580,
+        "sha256": "dfaf7614e3eca8bfa35318ab1f9f5c9fa51a9948608b1425b17053c632710cc6"
+      },
+      {
+        "nodes": 86,
+        "combos": 7980,
+        "sha256": "d6a1c1524af054f0dc83e49b0e600eab4659d8aa41fc7b0cf2b3dc6627705f8d"
+      }
+    ],
+    "reopened_gap_pct": 0.09373616955900042,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "9d",
+          "8d",
+          "6d"
+        ],
+        "eligible": 660,
+        "scoreable": 534,
+        "coverage_pct": 80.909091,
+        "default_pool": {
+          "eligible": 660,
+          "scoreable": 534,
+          "coverage_pct": 80.909091,
+          "weighted_coverage_pct": 81.314758
+        }
+      },
+      "turn": {
+        "board": [
+          "9d",
+          "8d",
+          "6d",
+          "Ac"
+        ],
+        "eligible": 1880,
+        "scoreable": 1248,
+        "coverage_pct": 66.382979
+      },
+      "river": {
+        "board": [
+          "9d",
+          "8d",
+          "6d",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5075,
+        "scoreable": 3023,
+        "coverage_pct": 59.566502
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  },
+  {
+    "case": "flat_wheel",
+    "solve_s": 10.877587,
+    "save_s": 2.561412,
+    "backend": "cuda",
+    "before": [
+      {
+        "nodes": 6,
+        "combos": 702,
+        "sha256": "a82837095151b963a5d40f8ca542902c180c78460ee2452fe87e8ec898d148a8"
+      },
+      {
+        "nodes": 26,
+        "combos": 2762,
+        "sha256": "237732e1abdf92c0b5a9980935cc77d4fe692892f340fe1a506fca969f172f52"
+      },
+      {
+        "nodes": 86,
+        "combos": 8582,
+        "sha256": "1ed5ffff40be4c1fce833749a3697c8ba7e4972878febb0da8e3b386e906fb8d"
+      }
+    ],
+    "flop_available": true,
+    "flop_s": 0.030086,
+    "flop_sha256": "a82837095151b963a5d40f8ca542902c180c78460ee2452fe87e8ec898d148a8",
+    "entry": {
+      "board": [
+        "5d",
+        "4s",
+        "3c"
+      ],
+      "bytes": 372824731,
+      "entry": "fc25c869e8a64e2b9d8d5ffb3d75e7cb",
+      "ip": 113,
+      "iterations": 125,
+      "line": "b2-8-0-1-1-2-200-0-5-0-5d4s3c-rrbook-1-8d736a0c7c6cbf62~m13.25,66..0.0",
+      "mean_gap_pct": 0.08273301878314833,
+      "oop": 121,
+      "pot": 13,
+      "stack": 195
+    },
+    "open_s": 3.28698,
+    "turn_river_s": [
+      0.193078,
+      0.209828
+    ],
+    "nodes": 142106,
+    "after": [
+      {
+        "nodes": 6,
+        "combos": 702,
+        "sha256": "a82837095151b963a5d40f8ca542902c180c78460ee2452fe87e8ec898d148a8"
+      },
+      {
+        "nodes": 26,
+        "combos": 2762,
+        "sha256": "237732e1abdf92c0b5a9980935cc77d4fe692892f340fe1a506fca969f172f52"
+      },
+      {
+        "nodes": 86,
+        "combos": 8582,
+        "sha256": "1ed5ffff40be4c1fce833749a3697c8ba7e4972878febb0da8e3b386e906fb8d"
+      }
+    ],
+    "reopened_gap_pct": 0.08273301878314833,
+    "saved_settings": {
+      "algorithm": "dcfr",
+      "backend": "auto",
+      "threads": 8,
+      "iterations": 650,
+      "target_gap": 0.026000000000000002,
+      "collect_curve": true
+    },
+    "scoring": {
+      "flop": {
+        "board": [
+          "5d",
+          "4s",
+          "3c"
+        ],
+        "eligible": 702,
+        "scoreable": 500,
+        "coverage_pct": 71.225071,
+        "default_pool": {
+          "eligible": 347,
+          "scoreable": 335,
+          "coverage_pct": 96.541787,
+          "weighted_coverage_pct": 98.609519
+        }
+      },
+      "turn": {
+        "board": [
+          "5d",
+          "4s",
+          "3c",
+          "Ac"
+        ],
+        "eligible": 2048,
+        "scoreable": 915,
+        "coverage_pct": 44.677734
+      },
+      "river": {
+        "board": [
+          "5d",
+          "4s",
+          "3c",
+          "Ac",
+          "Kd"
+        ],
+        "eligible": 5730,
+        "scoreable": 2805,
+        "coverage_pct": 48.95288
+      }
+    },
+    "scoring_definition": "Per selected street only. Coverage = scoreable / eligible node-hand pairs. Eligible requires reach > 1e-8, unlocked, finite EVs and a valid strategy. Scoreable requires half-gap <= 0.5% of initial pot, no action played >= 1% losing > 0.5% of node pot, no path step below 1e-6 and no forced river chop. Default flop pool has path mass > 0.5%; weighted coverage uses path mass times conditional hand reach. Turn and river cover only Ac and Ac Kd."
+  }
+]

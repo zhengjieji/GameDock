@@ -1,0 +1,24 @@
+[package]
+name = "pokerlab"
+version = "0.52.0"
+edition = "2021"
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+sha2 = "0.10.9"
+subtle = "2.6.1"
+chacha20poly1305 = "0.10.1"
+fs2 = "0.4.3"
+arena-core = { path = "../../crates/arena-core" }
+arena-bots = { path = "../../crates/arena-bots" }
+river-solver = { path = "../../crates/river-solver" }
+postflop-solver = { path = "../../crates/postflop-solver" }
+strategy-engine = { path = "../../crates/strategy-engine" }
+axum = { version = "0.8", features = ["ws"] }
+http-body = "1"
+rand = "0.8.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = {version="1", features=["float_roundtrip"]}
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }

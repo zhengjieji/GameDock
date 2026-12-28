@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bin binary
+*.rrb binary
+*.png binary
+*.gif binary
+*.jpg binary
+*.webp binary
+# Reference data has byte-level checksums.
+docs/benchmarks/** -text
+docs/examples/** -text
+apps/web/hj-btn.json -text
+apps/arena-server/src/jobs/practice/pack/*.json -text

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>决策练习 · PokerLab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/practice.css">
+<link rel="stylesheet" href="/flop-report.css">
+<link rel="stylesheet" href="/flop-trainer.css">
+<script src="/session.js"></script>
+<script defer src="/chips.js"></script>
+<script defer src="/flop-report.js"></script>
+<script defer src="/flop-origins.js"></script>
+<script defer src="/flop-trainer.js"></script>
+<script defer src="/practice.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/><path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/></svg>PokerLab</a>
+  <span class="tagline">德州扑克训练室</span><div class="space"></div>
+  <nav class="links"><a href="/">牌桌</a><a class="active" href="/practice" aria-current="page">练习</a><a href="/lab">范围分析</a><a href="/?history=1">牌谱回放</a><a href="/tools">策略工具</a></nav>
+</div></header>
+<main id="no-study" hidden>
+  <h1>当前账号没有研究权限</h1>
+  <a href="/">回到牌桌</a>
+</main>
+<main id="trainer">
+  <div class="pr-toolbar">
+    <h1>决策练习</h1>
+    <div id="set-progress" hidden>
+      <span id="set-counter" role="status"></span>
+      <progress id="set-meter" aria-label="题组进度"></progress>
+      <button id="set-report">成绩与退出</button>
+    </div>
+    <div class="tabs" role="group" aria-label="选择练习类型或起始街">
+      <a class="pr-pre" href="/practice/preflop">翻前</a>
+      <button data-street="3" aria-pressed="false">翻牌</button>
+      <button data-street="4" aria-pressed="false">转牌</button>
+      <button data-street="5" aria-pressed="false">河牌</button>
+      <a class="pr-pre" id="practice-calls" href="/practice/calls" aria-label="跟注练习">跟注</a>
+    </div>
+    <select id="difficulty" aria-label="选择难度">
+      <option value="basic">基础 · 单一尺度</option>
+      <option value="advanced">进阶 · 多种尺度</option>
+    </select>
+    <select id="entry" aria-label="起始决策">
+      <option value="any">随机决策</option>
+      <option value="first">先手 OOP</option>
+      <option value="last">后手 IP</option>
+      <option value="respond">面对下注</option>
+    </select>
+    <button id="pick-board" aria-haspopup="dialog">选择牌面</button>
+    <button id="pick-line" aria-haspopup="dialog">翻前路线</button>
+    <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">专项训练</button>
+    <button id="library-open" aria-haspopup="dialog" aria-label="完整范围题库" hidden>范围题库</button>
+    <a id="practice-file" href="/lab#drill" target="_blank" rel="noopener">指定手牌 ↗</a>
+    <button id="mistakes" disabled>错题复练 · 0</button>
+  </div>
+  <div id="preparing" role="status">正在求解本题…</div>
+  <template id="practice-mode">
+    <div class="pr-exercise" role="group" aria-label="作答方式">
+      <button data-exercise="action">选行动</button>
+      <button data-exercise="frequency">配频率</button>
+    </div>
+  </template>
+  <div id="session-board" hidden>
+    <div id="library-current" hidden>
+      <span id="library-origin" role="status"></span>
+      <button id="library-save" hidden>保存到题库</button>
+      <button id="library-recompute" class="plain" hidden>重新计算</button>
+    </div>
+    <div id="question"></div>
+    <div id="feedback" aria-live="polite"></div>
+  </div>
+  <div id="session-summary" hidden>
+    <div id="session-stats" aria-label="累计练习统计"></div>
+    <div><small id="persistence" role="status"></small><button id="restart" class="plain">清空记录</button></div>
+    <details id="previous-stats" class="pr-note" hidden>
+      <summary>查看旧版成绩 · 错题已保留</summary>
+      <p>旧版的计分规则不同，历史成绩单独显示。旧错题复练不计入新版首答。</p>
+      <div></div>
+    </details>
+  </div>
+</main>
+<dialog id="library-dialog" aria-labelledby="library-title">
+  <div class="row"><h2 id="library-title">完整范围题库</h2>
+    <button id="library-close" class="circle" aria-label="关闭题库">×</button></div>
+  <div id="library-tools" hidden>
+    <details id="library-filter">
+      <summary>筛选局面 <span id="filter-count"></span></summary>
+      <div class="pr-filters">
+        <label>开局人数<select id="filter-players"></select></label>
+        <label>盲注 / 前注<select id="filter-stakes"></select></label>
+        <label>每人买入<select id="filter-buyin"></select></label>
+        <label>翻牌花色<select id="filter-suits"></select></label>
+        <label>翻牌对子<select id="filter-pair"></select></label>
+        <label class="pr-wide">翻前路线<select id="filter-line"></select></label>
+        <label class="pr-wide">下注树<select id="filter-menu"></select></label>
+        <button id="filter-reset" class="plain">清除筛选</button>
+      </div>
+    </details>
+    <div id="set-controls">
+      <label><input type="checkbox" id="set-check">全选</label>
+      <select id="set-mode" aria-label="题组作答方式"><option value="action">选行动</option><option value="frequency">配频率</option></select>
+      <select id="set-size" aria-label="题组长度"></select>
+      <button id="set-start" class="primary"></button>
+    </div>
+    <button id="flop-open" aria-haspopup="dialog" hidden>对比所选翻牌</button>
+  </div>
+  <p id="library-state" role="status"></p>
+  <div id="library-list"></div>
+  <button id="library-build">从翻前路线开始</button>
+</dialog>
+<dialog id="flop-dialog" aria-labelledby="flop-title"></dialog>
+<dialog id="set-dialog" aria-labelledby="set-title">
+  <div class="row"><h2 id="set-title"></h2><button class="circle" id="set-close" aria-label="回到本题">×</button></div>
+  <p id="set-tally"></p>
+  <div id="set-metrics"></div>
+  <small>只计每局首次盲答。重试和继续本手不影响本组成绩。EV 损失以决策前底池为单位。</small>
+  <div id="set-hands"></div>
+  <div id="set-review"></div>
+  <div class="split"><button id="set-leave">结束并回题库</button><button id="set-again" class="primary">再练一轮</button></div>
+</dialog>
+<dialog id="library-confirm" aria-labelledby="library-prompt">
+  <h2 id="library-prompt"></h2>
+  <p id="library-warning"></p>
+  <form method="dialog" class="split"><button autofocus>取消</button><button class="primary" value="yes" id="library-yes"></button></form>
+</dialog>
+<dialog id="board-dialog" aria-labelledby="board-title">
+  <h2 id="board-title">练习牌面</h2>
+  <div class="tabs" role="group" aria-label="牌面来源">
+    <button data-source="preset">精选</button>
+    <button data-source="fixed">自选牌</button>
+    <button data-source="random">随机发牌</button>
+    <button data-source="line">翻前路线</button>
+  </div>
+  <div id="line-editor" hidden>
+    <details id="saved-routes">
+      <summary>保存或载入路线</summary>
+      <div id="route-list"></div>
+      <div class="pr-save"><button id="route-save">保存当前设置</button><small id="route-status" role="status"></small></div>
+    </details>
+    <div class="pr-line-fields">
+      <label>开局人数<select id="line-players" aria-label="开局人数"></select></label>
+      <label>首加注<select id="line-opener" aria-label="首加注位置"></select></label>
+      <label>应对者<select id="line-defender" aria-label="应对者位置"></select></label>
+      <label>应对行动<select id="line-kind"><option value="flat">跟注</option><option value="three">再加注</option></select></label>
+    </div>
+    <div class="pr-line-fields">
+      <label>加注到<input id="line-open" inputmode="numeric" type="number" min="2" max="999999999" value="5"></label>
+      <label id="reraise-wrap" hidden>再加注到<input id="line-three" inputmode="numeric" type="number" min="3" max="999999999" value="13"></label>
+      <label>每人买入<input id="line-stack" inputmode="numeric" type="number" min="3" max="1000000000" value="200"></label>
+      <details id="blind-settings"><summary>盲注 1 / 2</summary>
+        <div class="pr-blinds"><label>小盲<input id="line-sb" type="number" inputmode="numeric" min="1" value="1"></label>
+          <label>大盲<input id="line-bb" type="number" inputmode="numeric" min="1" value="2"></label>
+          <label>前注<input id="line-ante" type="number" inputmode="numeric" min="0" value="0"></label>
+        </div>
+      </details>
+    </div>
+    <div id="line-preview" aria-live="polite"></div>
+  </div>
+  <p id="board-help"></p>
+  <div id="board-editor">
+    <div class="pr-board-tools">
+      <input id="board-input" aria-label="公共牌" autocomplete="off" spellcheck="false" placeholder="如 As Kd 2h" maxlength="32">
+      <button id="board-fill">随机补牌</button><button id="board-clear">清空</button>
+    </div>
+    <div id="board-cards" role="group" aria-label="依次选择公共牌"></div>
+  </div>
+  <div id="range-choice">
+    <label for="profile">教学小范围</label>
+    <select id="profile">
+      <option value="b">均衡搭配</option>
+      <option value="t">高牌与对子</option>
+      <option value="w">同花与连张</option>
+    </select>
+    <p id="profile-note"></p>
+  </div>
+  <div id="line-study" hidden>
+    <div class="pr-menu-row">
+      <label for="line-menu">翻后下注</label>
+      <select id="line-menu">
+        <option value="half">三街半池</option>
+        <option value="dual">翻牌双尺寸</option>
+        <option value="custom">按街自定义</option>
+      </select>
+      <small id="menu-budget"></small>
+    </div>
+    <div id="menu-custom" hidden>
+      <div class="pr-street-row"><span>牌街</span><span>下注 %</span><span>加注 %</span><span>次数</span><span>全下</span></div>
+      <div id="menu-fields"></div>
+      <small>下注按当前底池计算，加注按跟注后底池计算。多个比例用逗号分隔。次数是本街最多加注次数，勾选全下可额外加入全下选项。</small>
+    </div>
+    <p id="menu-note"></p>
+    <label id="full-setting" hidden><input type="checkbox" id="line-full">完整范围求解 · 本机工作站</label>
+    <p id="line-note"></p>
+  </div>
+  <div id="board-error" role="alert"></div>
+  <div class="split"><button id="board-cancel">取消</button><button id="board-apply" class="primary">开始练习</button></div>
+</dialog>
+<dialog id="restart-dialog" aria-labelledby="restart-title">
+  <h2 id="restart-title">清空练习记录？</h2>
+  <p>将删除当前身份在此浏览器保存的行动和频率统计、旧版成绩、翻牌对比的明牌标记、待复练错题和已保存的练习路线。此操作无法撤销。</p>
+  <form method="dialog" class="split"><button>取消</button><button class="primary" value="clear">确认清空</button></form>
+</dialog>
+</body>
+</html>

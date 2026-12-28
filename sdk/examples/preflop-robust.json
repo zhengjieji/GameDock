@@ -1,0 +1,8 @@
+{
+  "players": 3, "sb": 5, "bb": 10, "ante": 1,
+  "stacks": [2491, 2377, 2237],
+  "history": [{"action": "raise_to", "to": 24}],
+  "hero": "AsKd", "include_to": 85,
+  "seed": 109, "training_seed": 42,
+  "inspect": true, "adaptive": true, "robust": true
+}

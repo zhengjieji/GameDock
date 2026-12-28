@@ -1,0 +1,10 @@
+[
+  {"players": 2, "sb": 1, "bb": 2, "ante": 0, "buy_in": 160, "hero": "7c6d", "history": [], "answer": {"action": "raise_to", "to": 6}},
+  {"players": 3, "sb": 2, "bb": 5, "ante": 1, "stacks": [287,570,438], "hero": "7c6d", "history": [{"action": "raise_to", "to": 14}], "answer": {"action": "raise_to", "to": 47}},
+  {"players": 4, "sb": 5, "bb": 10, "ante": 0, "buy_in": 450, "hero": "7c6d", "history": [{"action": "call", "to": 0}], "answer": {"action": "raise_to", "to": 38}},
+  {"players": 5, "sb": 3, "bb": 6, "ante": 1, "buy_in": 1150, "hero": "7c6d", "history": [{"action": "fold", "to": 0},{"action": "raise_to", "to": 15},{"action": "call", "to": 0}], "answer": {"action": "raise_to", "to": 63}},
+  {"players": 6, "sb": 5, "bb": 10, "ante": 0, "buy_in": 1000, "hero": "7c6d", "history": [], "answer": {"action": "raise_to", "to": 27}},
+  {"players": 7, "sb": 1, "bb": 3, "ante": 1, "stacks": [420,82,125,360,110,400,254], "hero": "7c6d", "history": [{"action": "fold", "to": 0},{"action": "call", "to": 0},{"action": "fold", "to": 0},{"action": "raise_to", "to": 15}], "answer": {"action": "raise_to", "to": 52}},
+  {"players": 8, "sb": 5, "bb": 10, "ante": 1, "buy_in": 1820, "hero": "7c6d", "history": [], "answer": {"action": "raise_to", "to": 26}},
+  {"players": 9, "sb": 2, "bb": 4, "ante": 0, "buy_in": 940, "hero": "7c6d", "history": [{"action": "fold", "to": 0},{"action": "fold", "to": 0},{"action": "raise_to", "to": 12},{"action": "fold", "to": 0},{"action": "call", "to": 0}], "answer": {"action": "raise_to", "to": 53}}
+]

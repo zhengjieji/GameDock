@@ -1,0 +1,15 @@
+[package]
+name = "postflop-solver"
+version = "0.1.0"
+edition = "2021"
+description = "Weighted heads-up postflop CFR+ with enumerated public cards"
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+sha2 = "0.10.9"
+bytes = "1"
+arena-core = { path = "../arena-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }

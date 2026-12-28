@@ -1,0 +1,7 @@
+{
+  "players": 3, "sb": 1, "bb": 2, "ante": 0, "buy_in": 200,
+  "history": [{"action": "raise_to", "to": 4}],
+  "hero": "KhQc", "include_to": 12,
+  "seed": 199135926761584, "training_seed": 42,
+  "inspect": true, "adaptive": true, "robust": true
+}

@@ -1,0 +1,16 @@
+[
+  {"players":3,"sb":3,"bb":7,"ante":1,"stacks":[386,292,513],"hero":"AsJh","history":[{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":34}},
+  {"players":3,"sb":5,"bb":10,"ante":0,"stacks":[1730,1240,1540],"hero":"AsJh","history":[],"answer":{"action":"raise_to","to":27}},
+  {"players":4,"sb":5,"bb":10,"ante":1,"stacks":[851,614,996,723],"hero":"AsJh","history":[{"action":"raise_to","to":25},{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":107}},
+  {"players":4,"sb":2,"bb":5,"ante":0,"stacks":[187,219,164,313],"hero":"AsJh","history":[{"action":"raise_to","to":12}],"answer":{"action":"raise_to","to":33}},
+  {"players":5,"sb":10,"bb":20,"ante":0,"stacks":[3510,2920,3730,1750,2260],"hero":"AsJh","history":[{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":98}},
+  {"players":5,"sb":4,"bb":9,"ante":1,"stacks":[489,603,321,407,512],"hero":"AsJh","history":[],"answer":{"action":"raise_to","to":23}},
+  {"players":6,"sb":2,"bb":4,"ante":1,"stacks":[174,203,121,285,227,157],"hero":"AsJh","history":[{"action":"raise_to","to":11},{"action":"fold"},{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":42}},
+  {"players":6,"sb":7,"bb":15,"ante":0,"stacks":[2680,2560,3050,2830,2390,3170],"hero":"AsJh","history":[{"action":"fold"},{"action":"fold"},{"action":"raise_to","to":36}],"answer":{"action":"raise_to","to":113}},
+  {"players":7,"sb":5,"bb":10,"ante":2,"stacks":[920,476,1140,689,373,814,1040],"hero":"AsJh","history":[{"action":"call"},{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":61}},
+  {"players":7,"sb":1,"bb":3,"ante":0,"stacks":[83,109,112,147,95,131,92],"hero":"AsJh","history":[{"action":"fold"},{"action":"fold"}],"answer":{"action":"raise_to","to":8}},
+  {"players":8,"sb":3,"bb":6,"ante":0,"stacks":[938,671,798,747,512,955,824,691],"hero":"AsJh","history":[{"action":"fold"},{"action":"raise_to","to":16},{"action":"call"},{"action":"call"},{"action":"fold"},{"action":"call"}],"answer":{"action":"raise_to","to":83}},
+  {"players":8,"sb":10,"bb":20,"ante":2,"stacks":[1397,1162,905,1530,1173,1294,867,1040],"hero":"AsJh","history":[{"action":"fold"},{"action":"raise_to","to":53},{"action":"fold"},{"action":"fold"}],"answer":{"action":"raise_to","to":176}},
+  {"players":9,"sb":5,"bb":12,"ante":1,"stacks":[1107,1436,653,426,1201,771,827,1053,1276],"hero":"AsJh","history":[{"action":"fold"},{"action":"raise_to","to":30},{"action":"fold"},{"action":"call"},{"action":"call"},{"action":"call"},{"action":"call"}],"answer":{"action":"raise_to","to":141}},
+  {"players":9,"sb":3,"bb":7,"ante":1,"stacks":[536,684,369,713,522,389,753,571,603],"hero":"AsJh","history":[],"answer":{"action":"raise_to","to":18}}
+]

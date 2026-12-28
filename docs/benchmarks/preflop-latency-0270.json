@@ -1,0 +1,345 @@
+{
+  "binary_sha256": "6fdc3501dac8d24b9066df1dd4e53ef50b0426808e9d5aaa689161d8b079d3ba",
+  "positions_sha256": "220d9d70df21684c227ec5db5407641c9eb0dd06625e98ccc1144b2dd549f8fd",
+  "samples": 2000,
+  "http_ms": {
+    "first": {
+      "count": 8,
+      "p50": 862.3067,
+      "p95": 3033.2673,
+      "maximum": 3033.2673
+    },
+    "retry": {
+      "count": 8,
+      "p50": 334.9702,
+      "p95": 841.96,
+      "maximum": 841.96
+    },
+    "inspect": {
+      "count": 8,
+      "p50": 242.5855,
+      "p95": 536.2103,
+      "maximum": 536.2103
+    },
+    "cold_inspect": {
+      "count": 8,
+      "p50": 859.9579,
+      "p95": 3049.9356,
+      "maximum": 3049.9356
+    }
+  },
+  "cases": [
+    {
+      "players": 2,
+      "hero": "Qc2s",
+      "inspected_hero": "Qd2c",
+      "seed": 42,
+      "include_to": 19,
+      "retry": {
+        "action": "check",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 30.9487,
+      "cold_startup_ms": 54.6754,
+      "timings": {
+        "first": {
+          "http_ms": 465.0915,
+          "baseline_ms": 75.4773,
+          "adaptive_ms": 385.40000000000003
+        },
+        "retry": {
+          "http_ms": 78.9972,
+          "baseline_ms": 62.843700000000005,
+          "adaptive_ms": 12.1028
+        },
+        "inspect": {
+          "http_ms": 75.6238,
+          "baseline_ms": 63.16479999999999,
+          "adaptive_ms": 10.2767
+        },
+        "cold_inspect": {
+          "http_ms": 438.7412,
+          "baseline_ms": 61.1447,
+          "adaptive_ms": 375.3482
+        }
+      },
+      "table_sha256": "3a07922bb267e14649232ed0d3cfc69290ad4d427b27a74ebeba8f33c9ef23ef",
+      "first_retry_sha256": "9fd0a17222a728b4ac0e793f08052888f59fe3df985c17912c488e2468546786",
+      "warm_cold_inspect_sha256": "bc1b7412325f49b362abfff189302a375082e30b0876f9d6893c16efdd2136e0"
+    },
+    {
+      "players": 3,
+      "hero": "5d2c",
+      "inspected_hero": "5h2d",
+      "seed": 42,
+      "include_to": 58,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.4256,
+      "cold_startup_ms": 50.8993,
+      "timings": {
+        "first": {
+          "http_ms": 577.8915,
+          "baseline_ms": 95.6845,
+          "adaptive_ms": 477.8995
+        },
+        "retry": {
+          "http_ms": 217.1852,
+          "baseline_ms": 100.1765,
+          "adaptive_ms": 10.4176
+        },
+        "inspect": {
+          "http_ms": 145.7933,
+          "baseline_ms": 115.7819,
+          "adaptive_ms": 10.8953
+        },
+        "cold_inspect": {
+          "http_ms": 581.8096,
+          "baseline_ms": 97.3414,
+          "adaptive_ms": 481.9728
+        }
+      },
+      "table_sha256": "34a7a48d6e56647c6b7d58ff01dbae1ab3cddf8b6a7a5569a49705f21f57ae0a",
+      "first_retry_sha256": "38c131fc254e512513ea342b2dd35cc87eae291e0171b58925307417cbda0d84",
+      "warm_cold_inspect_sha256": "7d96ddf3cf9b5b191377e1e939f1bd6eae5497c59b195813c5d5921e0d0ef2dd"
+    },
+    {
+      "players": 4,
+      "hero": "Qh8s",
+      "inspected_hero": "Qs8c",
+      "seed": 42,
+      "include_to": 28,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.3624,
+      "cold_startup_ms": 50.7646,
+      "timings": {
+        "first": {
+          "http_ms": 586.4846,
+          "baseline_ms": 83.3518,
+          "adaptive_ms": 484.5975
+        },
+        "retry": {
+          "http_ms": 215.4319,
+          "baseline_ms": 94.1009,
+          "adaptive_ms": 13.1378
+        },
+        "inspect": {
+          "http_ms": 117.4022,
+          "baseline_ms": 86.8882,
+          "adaptive_ms": 11.548499999999999
+        },
+        "cold_inspect": {
+          "http_ms": 646.9156,
+          "baseline_ms": 90.1057,
+          "adaptive_ms": 536.9979999999999
+        }
+      },
+      "table_sha256": "d5379dcb43941ce5098cb58a9557a672add6827d48398845047b8c2dfcd97e94",
+      "first_retry_sha256": "6465373d3e6ff7d189946f3e4c872536eba13914d375c800956c55a0455b36d9",
+      "warm_cold_inspect_sha256": "a8d9975d11cfecc2487c21ebd7e7cae445b7c808898d76c1eaa711fbebff5fc7"
+    },
+    {
+      "players": 5,
+      "hero": "6c7h",
+      "inspected_hero": "6d7s",
+      "seed": 42,
+      "include_to": 38,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.4646,
+      "cold_startup_ms": 52.094,
+      "timings": {
+        "first": {
+          "http_ms": 862.3067,
+          "baseline_ms": 203.9375,
+          "adaptive_ms": 637.0691
+        },
+        "retry": {
+          "http_ms": 334.9702,
+          "baseline_ms": 180.5011,
+          "adaptive_ms": 15.4786
+        },
+        "inspect": {
+          "http_ms": 242.5855,
+          "baseline_ms": 199.2767,
+          "adaptive_ms": 17.263299999999997
+        },
+        "cold_inspect": {
+          "http_ms": 859.9579,
+          "baseline_ms": 188.4996,
+          "adaptive_ms": 647.9934000000001
+        }
+      },
+      "table_sha256": "98522325a7c2b3fd28a070c64cbc4f2f54dc5c33e1918761949c9ef4019968d8",
+      "first_retry_sha256": "a3e0535094029b19d1b208467f44710bdfefac34637dca6f251a42e4a2e64474",
+      "warm_cold_inspect_sha256": "c121933c790db6234ffc38b9ad3b4a8457bc7bf2c97efc1165493bc10d0f1ea1"
+    },
+    {
+      "players": 6,
+      "hero": "Jc9d",
+      "inspected_hero": "Jd9h",
+      "seed": 42,
+      "include_to": 48,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.4016,
+      "cold_startup_ms": 50.2334,
+      "timings": {
+        "first": {
+          "http_ms": 1160.4714,
+          "baseline_ms": 267.5632,
+          "adaptive_ms": 868.3843999999999
+        },
+        "retry": {
+          "http_ms": 435.1336,
+          "baseline_ms": 264.2568,
+          "adaptive_ms": 22.0021
+        },
+        "inspect": {
+          "http_ms": 310.201,
+          "baseline_ms": 268.2389,
+          "adaptive_ms": 19.524900000000002
+        },
+        "cold_inspect": {
+          "http_ms": 1093.8184,
+          "baseline_ms": 259.40200000000004,
+          "adaptive_ms": 830.3509
+        }
+      },
+      "table_sha256": "245c0f80c20807dfb04159c5ec65595b7c63615657ccd4bb7615e8607f854885",
+      "first_retry_sha256": "e7e0042b67befb41c0892f9c760b626a36d9b38ddc3192092fc5cd17ceee38fd",
+      "warm_cold_inspect_sha256": "aedfe528f5cc260021845aac4fd98086f97166ec9f9e0e133cc3c5a5fee2dec5"
+    },
+    {
+      "players": 7,
+      "hero": "2h7s",
+      "inspected_hero": "2s7c",
+      "seed": 42,
+      "include_to": 58,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.4312,
+      "cold_startup_ms": 51.5782,
+      "timings": {
+        "first": {
+          "http_ms": 1496.474,
+          "baseline_ms": 343.7783,
+          "adaptive_ms": 1104.1139
+        },
+        "retry": {
+          "http_ms": 580.0932,
+          "baseline_ms": 350.9267,
+          "adaptive_ms": 25.345
+        },
+        "inspect": {
+          "http_ms": 387.125,
+          "baseline_ms": 340.4645,
+          "adaptive_ms": 26.4894
+        },
+        "cold_inspect": {
+          "http_ms": 1490.4489,
+          "baseline_ms": 333.1656,
+          "adaptive_ms": 1152.4236
+        }
+      },
+      "table_sha256": "8d067f8779fa060dbc8a603c2046ddefb551f076b144033aaadc00fec40cfd8a",
+      "first_retry_sha256": "bc28dda18715f48ef1f87b2afb9d377d30f147268b19b20b36b0a7d0b16e8ed1",
+      "warm_cold_inspect_sha256": "b757add46c3f8bc745a4ab5b8dbd413d86ddc96588602104248199a270d6cae5"
+    },
+    {
+      "players": 8,
+      "hero": "9h8d",
+      "inspected_hero": "9s8h",
+      "seed": 42,
+      "include_to": 28,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.3777,
+      "cold_startup_ms": 51.2847,
+      "timings": {
+        "first": {
+          "http_ms": 1998.5398,
+          "baseline_ms": 402.7888,
+          "adaptive_ms": 1564.2383
+        },
+        "retry": {
+          "http_ms": 699.715,
+          "baseline_ms": 405.4219,
+          "adaptive_ms": 37.3606
+        },
+        "inspect": {
+          "http_ms": 450.5822,
+          "baseline_ms": 394.0304,
+          "adaptive_ms": 35.2331
+        },
+        "cold_inspect": {
+          "http_ms": 2045.5167,
+          "baseline_ms": 375.2195,
+          "adaptive_ms": 1647.8038000000001
+        }
+      },
+      "table_sha256": "7390311845cad6d8ab1947c8ea865510894edc4d7d07aef60f6ddcac2e81736f",
+      "first_retry_sha256": "baad379562383f390d0448546871d0df3e0fab3a2f26297dcd8c37be9a65f98e",
+      "warm_cold_inspect_sha256": "458f5ccc6577cdd4e2b8592586cb274f7a94d21eae4d6bb9aa57b492d1e684d5"
+    },
+    {
+      "players": 9,
+      "hero": "Ah6s",
+      "inspected_hero": "As6c",
+      "seed": 42,
+      "include_to": 38,
+      "retry": {
+        "action": "fold",
+        "to": 0
+      },
+      "train_samples": 65536,
+      "question_ms": 1.4757,
+      "cold_startup_ms": 51.5998,
+      "timings": {
+        "first": {
+          "http_ms": 3033.2673,
+          "baseline_ms": 496.1591,
+          "adaptive_ms": 2529.8743
+        },
+        "retry": {
+          "http_ms": 841.96,
+          "baseline_ms": 491.74240000000003,
+          "adaptive_ms": 53.266
+        },
+        "inspect": {
+          "http_ms": 536.2103,
+          "baseline_ms": 457.601,
+          "adaptive_ms": 55.5513
+        },
+        "cold_inspect": {
+          "http_ms": 3049.9356,
+          "baseline_ms": 458.8013,
+          "adaptive_ms": 2560.7711000000004
+        }
+      },
+      "table_sha256": "d02cfe246eb51768e59941b83213914a24ca0a5004f1575056db1eca1ab77f6f",
+      "first_retry_sha256": "3dbee8423388e6847cfbf2352cb83ceaf17c48b381b06376d0ce7c16052b0982",
+      "warm_cold_inspect_sha256": "d381f520d3896f3ac62a46685bbd765f3f00ed67c20b08af5e1fc4ff582dc8b7"
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+[
+  {
+    "players": 2,
+    "sb": 4,
+    "bb": 9,
+    "ante": 0,
+    "stacks": [468, 495],
+    "hero": "Qc2s",
+    "history": [
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 19},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 3,
+    "sb": 2,
+    "bb": 11,
+    "ante": 1,
+    "stacks": [573, 606, 639],
+    "hero": "5d2c",
+    "history": [
+      {"action": "raise_to", "to": 34}
+    ],
+    "answer": {"action": "raise_to", "to": 58},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 4,
+    "sb": 3,
+    "bb": 5,
+    "ante": 2,
+    "stacks": [307, 262, 277, 292],
+    "hero": "Qh8s",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 16}
+    ],
+    "answer": {"action": "raise_to", "to": 28},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 5,
+    "sb": 4,
+    "bb": 7,
+    "ante": 0,
+    "stacks": [427, 448, 364, 385, 406],
+    "hero": "6c7h",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 22},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 38},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 6,
+    "sb": 2,
+    "bb": 9,
+    "ante": 1,
+    "stacks": [550, 577, 604, 469, 496, 523],
+    "hero": "Jc9d",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 28},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 48},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 7,
+    "sb": 3,
+    "bb": 11,
+    "ante": 2,
+    "stacks": [673, 706, 739, 772, 574, 607, 640],
+    "hero": "2h7s",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 34},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 58},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 8,
+    "sb": 4,
+    "bb": 5,
+    "ante": 0,
+    "stacks": [305, 320, 335, 350, 365, 260, 275, 290],
+    "hero": "9h8d",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 16},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 28},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  },
+  {
+    "players": 9,
+    "sb": 2,
+    "bb": 7,
+    "ante": 1,
+    "stacks": [428, 449, 470, 491, 512, 533, 365, 386, 407],
+    "hero": "Ah6s",
+    "history": [
+      {"action": "fold", "to": 0},
+      {"action": "raise_to", "to": 22},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 38},
+    "table": true,
+    "seed": 42,
+    "max_samples": 2000,
+    "budget_ms": 2000
+  }
+]

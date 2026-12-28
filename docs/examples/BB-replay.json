@@ -1,0 +1,987 @@
+{
+  "me": 1,
+  "replay": [
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "small_blind",
+          "seat": 0,
+          "street": "preflop",
+          "to": 1
+        },
+        {
+          "all_in": false,
+          "amount": 2,
+          "kind": "big_blind",
+          "seat": 1,
+          "street": "preflop",
+          "to": 2
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 posts SB 1",
+        "Seat 2 posts BB 2"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 3,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 1,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 1,
+          "roster_index": 0,
+          "stack": 199,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 2,
+          "roster_index": 1,
+          "stack": 198,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 4,
+          "kind": "raise",
+          "seat": 0,
+          "street": "preflop",
+          "to": 5
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 3,
+        "check": false,
+        "max_raise_to": 200,
+        "min_raise_to": 8
+      },
+      "log": [
+        "Seat 1 raises to 5"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 7,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 195,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 2,
+          "roster_index": 1,
+          "stack": 198,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 3,
+          "kind": "call",
+          "seat": 1,
+          "street": "preflop",
+          "to": 5
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 calls 3"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 195,
+          "state": "active"
+        },
+        {
+          "bet": 5,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 195,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "collect",
+          "seat": null,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "flop",
+          "seat": null,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 195,
+        "min_raise_to": 2
+      },
+      "log": [
+        "Flop 2d 5d 6d"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 195,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 195,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 195,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 195,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 5,
+          "kind": "bet",
+          "seat": 0,
+          "street": "flop",
+          "to": 5
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 5,
+        "check": false,
+        "max_raise_to": 195,
+        "min_raise_to": 10
+      },
+      "log": [
+        "Seat 1 bets 5"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 15,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 10,
+          "roster_index": 0,
+          "stack": 190,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 195,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 5,
+          "kind": "call",
+          "seat": 1,
+          "street": "flop",
+          "to": 5
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 calls 5"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 20,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 10,
+          "roster_index": 0,
+          "stack": 190,
+          "state": "active"
+        },
+        {
+          "bet": 5,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 10,
+          "roster_index": 1,
+          "stack": 190,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "collect",
+          "seat": null,
+          "street": "flop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "turn",
+          "seat": null,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 190,
+        "min_raise_to": 2
+      },
+      "log": [
+        "Turn Jd"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 20,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 10,
+          "roster_index": 0,
+          "stack": 190,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 10,
+          "roster_index": 1,
+          "stack": 190,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 20,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 10,
+          "roster_index": 0,
+          "stack": 190,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 10,
+          "roster_index": 1,
+          "stack": 190,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "bet",
+          "seat": 0,
+          "street": "turn",
+          "to": 10
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 10,
+        "check": false,
+        "max_raise_to": 190,
+        "min_raise_to": 20
+      },
+      "log": [
+        "Seat 1 bets 10"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 30,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 10,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 20,
+          "roster_index": 0,
+          "stack": 180,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 10,
+          "roster_index": 1,
+          "stack": 190,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "call",
+          "seat": 1,
+          "street": "turn",
+          "to": 10
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 calls 10"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 40,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 10,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 20,
+          "roster_index": 0,
+          "stack": 180,
+          "state": "active"
+        },
+        {
+          "bet": 10,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 20,
+          "roster_index": 1,
+          "stack": 180,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd",
+        "Qc"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 20,
+          "kind": "collect",
+          "seat": null,
+          "street": "turn",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "river",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 180,
+        "min_raise_to": 2
+      },
+      "log": [
+        "River Qc"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 40,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 20,
+          "roster_index": 0,
+          "stack": 180,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 20,
+          "roster_index": 1,
+          "stack": 180,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd",
+        "Qc"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 20,
+          "kind": "bet",
+          "seat": 1,
+          "street": "river",
+          "to": 20
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 bets 20"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 60,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 20,
+          "roster_index": 0,
+          "stack": 180,
+          "state": "active"
+        },
+        {
+          "bet": 20,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 40,
+          "roster_index": 1,
+          "stack": 160,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd",
+        "Qc"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 20,
+          "kind": "call",
+          "seat": 0,
+          "street": "river",
+          "to": 20
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 calls 20"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 80,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 20,
+          "cards": [],
+          "kind": "human",
+          "name": "Button",
+          "paid": 40,
+          "roster_index": 0,
+          "stack": 160,
+          "state": "active"
+        },
+        {
+          "bet": 20,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 40,
+          "roster_index": 1,
+          "stack": 160,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 2,
+      "board": [
+        "2d",
+        "5d",
+        "6d",
+        "Jd",
+        "Qc"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 40,
+          "kind": "collect",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 80,
+          "kind": "payout",
+          "pot_index": 0,
+          "seat": 1,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 wins 80"
+      ],
+      "payouts": [
+        0,
+        80
+      ],
+      "pot": 80,
+      "rake": 0,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "9h",
+            "3h"
+          ],
+          "kind": "human",
+          "name": "Button",
+          "paid": 40,
+          "rank": [
+            0,
+            12,
+            11,
+            9,
+            6,
+            5
+          ],
+          "roster_index": 0,
+          "stack": 160,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "7d",
+            "5h"
+          ],
+          "kind": "human",
+          "name": "Blind",
+          "paid": 40,
+          "rank": [
+            5,
+            11,
+            7,
+            6,
+            5,
+            2
+          ],
+          "roster_index": 1,
+          "stack": 240,
+          "state": "active"
+        }
+      ],
+      "street": "finished"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+services:
+  pokerlab:
+    build: .
+    ports:
+      - "${POKERLAB_HOST:-127.0.0.1}:${POKERLAB_PORT:-8787}:8787"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_signal: SIGINT
+    stop_grace_period: 5s

@@ -1,0 +1,7 @@
+{
+  "players": 4, "sb": 1, "bb": 2, "ante": 1,
+  "stacks": [100, 80, 50, 150],
+  "history": [{"action": "raise_to", "to": 6}, {"action": "fold"}],
+  "hero": "AsKd", "seed": 42, "include_to": 19,
+  "inspect": true, "adaptive": true, "range_samples": 256
+}

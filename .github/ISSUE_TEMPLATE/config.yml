@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability / 报告安全漏洞
+    url: https://github.com/zhengjieji/PokerLab/security/advisories/new
+    about: Share security details privately with maintainers / 私下向维护者报告安全问题

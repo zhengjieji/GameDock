@@ -1,0 +1,28 @@
+/* Decision feedback stays above the baseline menu, with the comparison
+   available in either a replay or the amount explorer. */
+.rr-answer[data-rc-status]:not([data-rc-status=ahead]) .rr-title>strong {color:var(--sand)}
+.rr-answer p.rc-note {font-weight:600;margin:6px 0}
+.rr-answer .rc-reason {display:block;color:var(--muted);font-size:13px;line-height:1.5}
+.rr-answer .rr-difference[hidden] {display:none}
+.rc-check {color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;
+  margin:10px 0;line-height:1.5;overflow-wrap:anywhere;border-block:1px solid var(--line);padding-block:6px}
+.rc-check>summary,.rs-side .rc-check>summary {cursor:pointer;font-size:14px;font-weight:600;color:var(--mint);padding-block:6px}
+.rc-pair {display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;margin-top:6px}
+.rc-pair b,.rc-body p,.rc-line:not(.rc-head) {color:#ecf5f1}
+.rc-pair label {display:flex;gap:6px;align-items:center;max-width:100%}
+.rc-pair select {font-size:13px;flex:1;min-width:0;padding:6px 8px;width:auto;max-width:100%}
+.rc-line {display:grid;align-items:center;grid-template-columns:1.1fr repeat(3,minmax(0,1fr));gap:4px;
+  padding-block:6px;text-align:right;font-size:13px}
+.rc-line>span:first-child {text-align:left}
+.rc-line>div {height:3px;grid-column:1/-1;background:#20363e;position:relative}
+.rc-line>div:after {position:absolute;content:"";background:#bacdcf;left:50%;height:7px;top:-2px}
+.rc-line i {position:absolute;top:0;height:100%;background:#899ba3}
+.rc-line b.rc-plus {color:var(--mint)}
+.rc-line b.rc-minus {color:#ffae94}
+.rc-line .rc-plus+div i {background:var(--mint)}
+.rc-line .rc-minus+div i {background:#ffae94}
+.rc-info {margin:8px 0}
+.rc-info summary {cursor:pointer}
+.rc-check small,.rc-check .rc-info p {font-size:12px;line-height:1.6}
+.rc-body p {font-size:13px;margin:8px 0}
+@media(max-width:420px){.rc-line {font-size:12px}.rc-pair {gap:8px}}

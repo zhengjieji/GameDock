@@ -1,0 +1,6 @@
+{
+  "board":["2c","5d","8s","Jh","Kc"],
+  "oop":["AsAd","7h6h"], "ip":["QcQd"],
+  "pot":100, "stack":160, "bets":[50,100], "raises":[100],
+  "max_raises":1, "iterations":100
+}

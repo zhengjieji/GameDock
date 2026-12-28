@@ -1,0 +1,88 @@
+[
+  {
+    "players": 2, "sb": 1, "bb": 2, "ante": 1, "buy_in": 45, "hero": "AsKh",
+    "history": [],
+    "answer": {"action": "raise_to", "to": 6}
+  },
+  {
+    "players": 2, "sb": 1, "bb": 2, "ante": 0, "stacks": [100, 7], "hero": "8d8c",
+    "history": [{"action": "all_in", "to": 0}],
+    "answer": {"action": "call", "to": 0}
+  },
+  {
+    "players": 3, "sb": 1, "bb": 2, "ante": 0, "stacks": [100, 9, 100], "hero": "9hTs",
+    "history": [{"action": "raise_to", "to": 6}],
+    "answer": {"action": "all_in", "to": 0}
+  },
+  {
+    "players": 3, "sb": 1, "bb": 2, "ante": 0, "stacks": [100, 9, 100], "hero": "KcJh",
+    "history": [
+      {"action": "raise_to", "to": 6}, {"action": "all_in", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "call", "to": 0}
+  },
+  {
+    "players": 4, "sb": 2, "bb": 5, "ante": 1, "stacks": [14, 38, 137, 119], "hero": "AcAd",
+    "history": [
+      {"action": "all_in", "to": 0}, {"action": "all_in", "to": 0},
+      {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 73}
+  },
+  {
+    "players": 4, "sb": 2, "bb": 5, "ante": 1, "stacks": [32, 12, 117, 87], "hero": "KdQd",
+    "history": [
+      {"action": "all_in", "to": 0}, {"action": "all_in", "to": 0},
+      {"action": "fold", "to": 0}
+    ],
+    "answer": {"action": "call", "to": 0}
+  },
+  {
+    "players": 5, "sb": 3, "bb": 8, "ante": 2, "stacks": [109, 192, 159, 214, 257], "hero": "5c5s",
+    "history": [{"action": "raise_to", "to": 21}, {"action": "fold", "to": 0}],
+    "answer": {"action": "call", "to": 0}
+  },
+  {
+    "players": 6, "sb": 1, "bb": 3, "ante": 0, "buy_in": 600, "hero": "As5s",
+    "history": [
+      {"action": "raise_to", "to": 8}, {"action": "call", "to": 0},
+      {"action": "fold", "to": 0}, {"action": "raise_to", "to": 37},
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0}
+    ],
+    "answer": {"action": "raise_to", "to": 97}
+  },
+  {
+    "players": 7, "sb": 3, "bb": 7, "ante": 1, "stacks": [127, 318, 93, 150, 69, 284, 211], "hero": "Jc4h",
+    "history": [
+      {"action": "fold", "to": 0}, {"action": "call", "to": 0},
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0},
+      {"action": "call", "to": 0}, {"action": "call", "to": 0}
+    ],
+    "answer": {"action": "check", "to": 0}
+  },
+  {
+    "players": 8, "sb": 5, "bb": 10, "ante": 2, "buy_in": 1502, "hero": "7c2d",
+    "history": [],
+    "answer": {"action": "fold", "to": 0}
+  },
+  {
+    "players": 9, "sb": 2, "bb": 4, "ante": 1,
+    "stacks": [241, 84, 92, 313, 45, 167, 56, 89, 63], "hero": "AhQc",
+    "history": [
+      {"action": "fold", "to": 0}, {"action": "raise_to", "to": 10},
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0}
+    ],
+    "answer": {"action": "all_in", "to": 0}
+  },
+  {
+    "players": 9, "sb": 2, "bb": 5, "ante": 0, "buy_in": 500, "hero": "4d5d",
+    "history": [
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0},
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0},
+      {"action": "fold", "to": 0}, {"action": "fold", "to": 0},
+      {"action": "fold", "to": 0}
+    ],
+    "answer": {"action": "call", "to": 0}
+  }
+]

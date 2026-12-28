@@ -1,0 +1,13 @@
+[package]
+name = "arena-bots"
+version = "0.1.0"
+edition = "2021"
+description = "Practice opponents using a seat-local view and sampled hold'em showdowns"
+publish = false
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arena-core = { path = "../arena-core" }
+rand = "0.8.5"
+serde_json = "1"

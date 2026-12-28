@@ -1,0 +1,113 @@
+{
+  "version": "0.41.0",
+  "policy": "conditioned_v2 postflop continuation",
+  "opponents": "two uniform disjoint hands",
+  "ordered_deals_per_hand": 893970,
+  "seed": 68177921,
+  "probes_per_decision": 12,
+  "repeats_per_hand": 64,
+  "main": 60,
+  "side": 360,
+  "call": 160,
+  "rake": 0,
+  "v3_disjoint_river": {
+    "checked": 3243,
+    "max_abs_error_chips_rounded_12dp": 0.0
+  },
+  "overall": {
+    "hands": 3243,
+    "paired_decisions": 207552,
+    "flat": {
+      "probe_bias_chips": -60.121359,
+      "probe_rmse_chips": 78.896748,
+      "policy_calls": 78745,
+      "policy_regret_chips": 10.853406
+    },
+    "layered": {
+      "probe_bias_chips": -0.07566,
+      "probe_rmse_chips": 44.447511,
+      "policy_calls": 101177,
+      "policy_regret_chips": 4.836216
+    }
+  },
+  "cases": [
+    {
+      "board": "Kh 8s 3c 6d 2h",
+      "hands": 1081,
+      "paired_decisions": 69184,
+      "flat": {
+        "probe_bias_chips": -60.130353,
+        "probe_rmse_chips": 79.415742,
+        "policy_calls": 26535,
+        "policy_regret_chips": 10.626898
+      },
+      "layered": {
+        "probe_bias_chips": -0.054613,
+        "probe_rmse_chips": 45.336399,
+        "policy_calls": 33684,
+        "policy_regret_chips": 4.849799
+      },
+      "example": {
+        "hole": "Ac 3h",
+        "main_share": 0.307889526,
+        "side_share": 0.561616162,
+        "flat_population_ev": -30.686399,
+        "exact_ev": 60.65519,
+        "flat_calls": 17,
+        "layered_calls": 39
+      }
+    },
+    {
+      "board": "2c 2d 8c Qh As",
+      "hands": 1081,
+      "paired_decisions": 69184,
+      "flat": {
+        "probe_bias_chips": -60.023187,
+        "probe_rmse_chips": 78.015816,
+        "policy_calls": 25748,
+        "policy_regret_chips": 11.325
+      },
+      "layered": {
+        "probe_bias_chips": -0.128414,
+        "probe_rmse_chips": 42.969717,
+        "policy_calls": 33582,
+        "policy_regret_chips": 4.996084
+      },
+      "example": {
+        "hole": "Ac 3h",
+        "main_share": 0.724133919,
+        "side_share": 0.853535354,
+        "flat_population_ev": 144.136246,
+        "exact_ev": 190.720762,
+        "flat_calls": 64,
+        "layered_calls": 64
+      }
+    },
+    {
+      "board": "4h 7h 9h Jd Ks",
+      "hands": 1081,
+      "paired_decisions": 69184,
+      "flat": {
+        "probe_bias_chips": -60.210538,
+        "probe_rmse_chips": 79.251263,
+        "policy_calls": 26462,
+        "policy_regret_chips": 10.608321
+      },
+      "layered": {
+        "probe_bias_chips": -0.043953,
+        "probe_rmse_chips": 44.999535,
+        "policy_calls": 33911,
+        "policy_regret_chips": 4.662766
+      },
+      "example": {
+        "hole": "Ac 3h",
+        "main_share": 0.079748761,
+        "side_share": 0.290909091,
+        "flat_population_ev": -126.50552,
+        "exact_ev": -50.487802,
+        "flat_calls": 0,
+        "layered_calls": 3
+      }
+    }
+  ]
+}

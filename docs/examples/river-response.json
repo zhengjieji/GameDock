@@ -1,0 +1,931 @@
+{
+  "source": "Simulated PokerLab hand. The local engine recorded the action and chip sequence. The cards, board log and hand ranks were set for this example.",
+  "me": 0,
+  "replay": [
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 5,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 2,
+          "kind": "small_blind",
+          "seat": 0,
+          "street": "preflop",
+          "to": 2
+        },
+        {
+          "all_in": false,
+          "amount": 5,
+          "kind": "big_blind",
+          "seat": 1,
+          "street": "preflop",
+          "to": 5
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 3,
+        "check": false,
+        "max_raise_to": 20,
+        "min_raise_to": 10
+      },
+      "log": [
+        "Seat 1 posts SB 2",
+        "Seat 2 posts BB 5"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 7,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 2,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 2,
+          "roster_index": 0,
+          "stack": 18,
+          "state": "active"
+        },
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 5,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 3,
+          "kind": "call",
+          "seat": 0,
+          "street": "preflop",
+          "to": 5
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 calls 3"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 5,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "preflop",
+          "to": 5
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 5,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 5,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "collect",
+          "seat": null,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "flop",
+          "seat": null,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Flop Qs Js Ts"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 15,
+        "min_raise_to": 5
+      },
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 0,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "turn",
+          "seat": null,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Turn 2h"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 15,
+        "min_raise_to": 5
+      },
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 0,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h",
+        "3c"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "river",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "River 3c"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": 0,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h",
+        "3c"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 1,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 15,
+        "min_raise_to": 5
+      },
+      "log": [
+        "Seat 2 checks"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 10,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 5,
+          "roster_index": 0,
+          "stack": 15,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": 1,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h",
+        "3c"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "bet",
+          "seat": 0,
+          "street": "river",
+          "to": 10
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 bets 10"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 20,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 10,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 15,
+          "roster_index": 0,
+          "stack": 5,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 5,
+          "roster_index": 1,
+          "stack": 15,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h",
+        "3c"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 10,
+          "kind": "call",
+          "seat": 1,
+          "street": "river",
+          "to": 10
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 calls 10"
+      ],
+      "payouts": [
+        0,
+        0
+      ],
+      "pot": 30,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 10,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 15,
+          "roster_index": 0,
+          "stack": 5,
+          "state": "active"
+        },
+        {
+          "bet": 10,
+          "cards": [],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 15,
+          "roster_index": 1,
+          "stack": 5,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 0,
+      "bb": 5,
+      "board": [
+        "Qs",
+        "Js",
+        "Ts",
+        "2h",
+        "3c"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 20,
+          "kind": "collect",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 30,
+          "kind": "payout",
+          "pot_index": 0,
+          "seat": 1,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "locked_board": 5,
+      "log": [
+        "Seat 2 wins 30"
+      ],
+      "payouts": [
+        0,
+        30
+      ],
+      "pot": 30,
+      "rake": 0,
+      "rake_bps": 0,
+      "rake_cap": 0,
+      "replay_limited": false,
+      "sb": 2,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [
+            "Kh",
+            "8c"
+          ],
+          "kind": "human",
+          "name": "Lin",
+          "paid": 15,
+          "rank": [
+            0,
+            13,
+            12,
+            11,
+            10,
+            8
+          ],
+          "roster_index": 0,
+          "stack": 5,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Ac",
+            "Td"
+          ],
+          "kind": "human",
+          "name": "Lee",
+          "paid": 15,
+          "rank": [
+            1,
+            10,
+            14,
+            12,
+            11,
+            0
+          ],
+          "roster_index": 1,
+          "stack": 35,
+          "state": "active"
+        }
+      ],
+      "street": "finished"
+    }
+  ]
+}

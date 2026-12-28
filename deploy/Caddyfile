@@ -1,0 +1,13 @@
+{
+	admin off
+}
+
+https://{$ROOM_DOMAIN} {
+	basic_auth {
+		{$ROOM_USER} {$ROOM_PASSWORD_HASH}
+	}
+
+	reverse_proxy pokerlab:8787 {
+		header_up -Authorization
+	}
+}

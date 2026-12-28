@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>策略工具 · PokerLab</title>
+<script src="/session.js"></script>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/lab.css">
+<style>
+main {max-width:1120px} .tools {display:grid;grid-template-columns:minmax(295px,38%) 1fr; gap:20px}
+nav.tabs {display:flex;gap:5px;flex-wrap:wrap;margin:22px 0}
+.tabs button {padding:10px} .tabs button[aria-pressed=true]{background:#245344;color:#93e9c2}
+.panel {min-width:0} fieldset {display:grid;gap:15px} fieldset legend {font-size:18px;font-weight:650;margin-bottom:12px}
+form p{line-height:1.7}.primary {width:100%} .sub{font-size:13px;color:var(--muted);margin:12px 0}
+#report {display:flex;flex-direction:column;gap:17px}#report h2{font-weight:600}#report strong {font-size:32px;color:var(--mint);line-height:1.2}
+.metric {display:grid;grid-template-columns:minmax(62px,20%) 1fr minmax(74px,22%);gap:8px;align-items:center;font-size:13px}
+.metric b{text-align:right;font-size:14px} .metric i {background:#22363b;border-radius:12px;height:10px;overflow:hidden}
+.metric em{display:block;height:100%;background:var(--mint);border-radius:12px}.metric em.neg{background:var(--alert)}
+#report p {line-height:1.7} .curves{width:100%;background:#0d1c21;border-radius:14px}
+a.brand{color:inherit;text-decoration:none} #export{align-self:flex-start} .fieldpair{display:flex;gap:12px}.fieldpair>*{flex:1;min-width:0}
+@media(max-width:760px){.tools{grid-template-columns:1fr}nav.tabs{display:grid;grid-template-columns:1fr 1fr}.title{align-items:start}}
+#bookGrid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px}
+#bookGrid button{font:600 clamp(8px,1.05vw,13px) system-ui;letter-spacing:-.03em;aspect-ratio:1;border:0;padding:0;min-height:0;color:white;border-radius:4px;background:#2d3c46;min-width:0;text-shadow:0 1px 3px #071115}
+#bookGrid button[aria-pressed=true]{outline:2px solid #fff;z-index:1}
+#bookActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+#bookActions span{border-bottom:3px solid;padding:4px 0}
+@media(max-width:620px){#bookGrid button{font-size:clamp(8px,2.25vw,12px)}}
+</style>
+<link rel="stylesheet" href="/showdown-tools.css">
+<link rel="stylesheet" href="/call-equity.css"><link rel="stylesheet" href="/call-tools.css">
+<script defer src="/compute.js"></script><script defer src="/showdown-tools.js"></script>
+<script defer src="/call-equity.js"></script><script defer src="/call-tools.js"></script><script defer src="/tools.js"></script>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="/">♠ PokerLab</a><span class="tagline">德州扑克训练室</span><div class="space"></div><nav class="links"><a href="/">牌桌</a><a href="/practice">练习</a><a href="/lab">范围分析</a><a href="/#replay">牌谱回放</a><a class="active" href="/tools">策略工具</a></nav></div></header>
+<main>
+<div class="row title"><div><span class="eyebrow">Analysis</span><h1>策略工具</h1></div><small>独立研究 · 仅用手动输入</small></div>
+<nav class="tabs" aria-label="研究工具"><button data-key="equity">多人胜率</button><button data-key="call-equity">跟注与范围</button><button data-key="showdown">精确全压权益</button><button data-key="book">翻前策略库</button><button data-key="preflop">翻前全压实验</button><button data-key="icm">锦标赛 ICM</button><button data-key="match">AI 对战评测</button><button data-key="gpu">批量河牌实验</button></nav>
+<section id="call-equity" aria-labelledby="ct-title" hidden>
+  <div class="panel ct-inputs">
+    <div class="row"><h2 id="ct-title">跟注与范围</h2>
+      <select id="ct-example" aria-label="载入跟注示例">
+        <option value="" disabled>载入示例</option>
+        <option value="practice" disabled hidden>练习局面</option>
+        <option value="river">河牌抓诈唬</option>
+        <option value="wide">增加诈唬</option>
+        <option value="side">多人边池</option>
+        <option value="short">短码跟满</option>
+        <option value="pre">翻前全压</option>
+      </select>
+    </div>
+    <p>假设跟注后直接摊牌。调整对手范围，比较跟注与弃牌的预期收益。<a id="ct-practice" href="/practice/calls">练 6 题 ↗</a></p>
+    <form id="ct-form" novalidate autocomplete="off">
+      <div class="ct-cards">
+        <label for="ct-hole">我的手牌</label><label for="ct-board">公共牌 · 翻前留空</label>
+        <button type="button" data-ct-pick="hole" aria-label="选择我的手牌"></button>
+        <button type="button" data-ct-pick="board" aria-label="选择公共牌"></button>
+        <input id="ct-hole" spellcheck="false" maxlength="12" placeholder="AsKd">
+        <input id="ct-board" spellcheck="false" maxlength="32" placeholder="如 Kh 8s 3c">
+      </div>
+      <div class="fieldpair">
+        <label>总人数<select id="ct-count"></select></label>
+        <label>我的座位<select id="ct-viewer"></select></label>
+        <label>庄家<select id="ct-button"></select></label>
+      </div>
+      <div>
+        <div class="ct-seat ct-head"><span>座位</span><span>已投入</span><span>对手范围 · 点选修改</span><span>弃牌</span></div>
+        <div id="ct-seats"></div>
+        <small>已投入填整手累计筹码，不含这次跟注。弃牌保留投入，底牌按未知处理。</small>
+      </div>
+      <details id="ct-fee">
+        <summary id="ct-fee-summary">抽水设置</summary>
+        <div class="fieldpair">
+          <label>抽水比例 %<input id="ct-rate" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+          <label>封顶筹码<input id="ct-cap" type="number" min="0" max="1000000000" inputmode="numeric"></label>
+        </div>
+        <small>按累计底池封顶。平分余筹从庄家左侧起分配。</small>
+      </details>
+      <div class="ct-ticket">
+        <label for="ct-call">本次需跟</label>
+        <input id="ct-call" type="number" min="1" max="10000000000" required inputmode="numeric">
+        <button id="ct-match" type="button">跟满</button>
+        <small id="ct-summary"></small>
+      </div>
+      <p id="ct-message" role="alert" hidden></p>
+      <button class="primary" type="submit" id="ct-calculate">计算跟注 EV</button>
+    </form>
+  </div>
+  <div id="ct-panel" class="panel">
+    <div class="row ct-mode">
+      <div class="ct-section"><h2 id="ct-heading">对手范围</h2><select id="ct-opponent" aria-label="选择对手"></select></div>
+      <button id="ct-change" type="button" hidden>调整范围</button>
+    </div>
+    <div id="ct-editor">
+      <div class="ct-preset">
+        <button type="button" data-ct-set="all">全范围</button>
+        <button type="button" data-ct-set="pairs">对子</button>
+        <button type="button" data-ct-set="tight">QQ+、AK</button>
+        <button type="button" data-ct-set="broadway">两张大牌</button>
+        <button type="button" data-ct-set="clear">清空</button>
+      </div>
+      <textarea id="ct-range" rows="2" maxlength="24000" spellcheck="false" aria-label="对手手牌范围"
+        placeholder="如 KK 88 66 33 QJs:0.5 JTs:0.25"></textarea>
+      <p id="ct-problem" role="alert" hidden></p>
+      <details id="ct-explain"><summary>范围怎么填？</summary>
+        <p>用空格或英文逗号分隔。* 代表全部手牌。TT+ 代表 TT 至 AA。AK 包括同花 AKs 和非同花 AKo。A5s-A2s 包含中间两档。AsKs 指 A♠ K♠。</p>
+        <p>每个组合默认权重 1。填 JTs:0.25 就是给每个 JTs 组合四分之一的相对权重。已知手牌和公共牌会移除冲突组合。不同对手的范围可以重叠，同一对手请勿重复填写。</p>
+      </details>
+      <div class="ct-brush">
+        <label for="ct-weight">权重</label>
+        <button type="button" data-ct-weight="100">100%</button>
+        <button type="button" data-ct-weight="50">50%</button>
+        <button type="button" data-ct-weight="25">25%</button>
+        <div class="ct-percent"><input id="ct-weight" type="number" min=".0001" max="100" step="0.0001" value="100" inputmode="decimal">%</div>
+        <button type="button" id="ct-zoom" aria-pressed="false">放大</button>
+      </div>
+      <div class="ct-frame"><div id="ct-grid" role="group" aria-label="起手牌类别"></div></div>
+      <div class="ct-caption"><b id="ct-tally"></b><span id="ct-detail"></span></div>
+      <p id="ct-tip">点选牌类设置权重，再点相同权重移除。右上同花，左下非同花。</p>
+      <button type="button" id="ct-mobile-go" class="primary">计算跟注 EV</button>
+    </div>
+    <div id="ct-answer" hidden></div>
+  </div>
+</section>
+<dialog id="ct-picker" aria-labelledby="ct-picker-label">
+  <div class="row"><h2 id="ct-picker-label">选牌</h2><button class="circle" type="button" id="ct-cancel" aria-label="取消选牌">×</button></div>
+  <div class="row"><div id="ct-picked"></div><button class="plain" type="button" id="ct-clear">清空</button></div>
+  <div id="ct-deck"></div>
+  <p id="ct-card-tip"></p><button type="button" class="primary" id="ct-apply">确认选牌</button>
+</dialog>
+<section id="showdown" aria-labelledby="sd-title" hidden>
+  <div class="panel sd-options">
+    <div class="row"><h2 id="sd-title">精确全压权益</h2><select id="sd-example" aria-label="载入摊牌示例">
+      <option value="" disabled>载入示例</option><option value="side">多人边池</option><option value="pair">单挑翻前</option>
+      <option value="split">平分与零头</option><option value="nine">九人转牌</option>
+    </select></div>
+    <p>填入各家底牌和整手总投入，枚举余下公共牌。假设不再下注，结果只比较摊牌收益，不评价行动 EV。</p>
+    <form id="sd-form" novalidate>
+      <div class="fieldpair">
+        <label>总人数<select id="sd-count"></select></label>
+        <label>庄家位置<select id="sd-button"></select></label>
+      </div>
+      <div>
+        <label for="sd-board">公共牌 · 翻前留空</label>
+        <input id="sd-board" placeholder="如 Ks 8s 7d" spellcheck="false" autocomplete="off" maxlength="32">
+        <button type="button" id="sd-board-pick" data-sd-pick="board" aria-label="选择公共牌"></button>
+      </div>
+      <div>
+        <div class="sd-row sd-head"><span>座位</span><span>底牌 · 点击选牌</span><span>总投入</span><span>弃牌</span></div>
+        <div id="sd-players"></div>
+        <small>可直接输入 AsKd。弃牌的筹码留在池中，底牌按未知处理。</small>
+      </div>
+      <details id="sd-charge">
+        <summary id="sd-charge-label">抽水设置</summary>
+        <div class="fieldpair">
+          <label>抽水比例 %<input id="sd-rate" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+          <label>封顶筹码<input id="sd-cap" type="number" min="0" max="1000000000" inputmode="numeric"></label>
+        </div>
+        <small>全桌共用一个上限。座位顺序为顺时针，平分时零头从庄家左侧起发。</small>
+      </details>
+      <button id="sd-go" class="primary" type="submit">计算摊牌权益</button>
+      <p id="sd-message" role="alert" hidden></p>
+    </form>
+  </div>
+  <div id="sd-output" class="panel">
+    <div id="sd-status" role="status"></div>
+    <div id="sd-result" hidden></div>
+  </div>
+</section>
+<dialog id="sd-picker" aria-labelledby="sd-picker-title">
+  <div class="row"><h2 id="sd-picker-title">选牌</h2><button class="circle" id="sd-cancel" aria-label="取消选牌">×</button></div>
+  <div class="row"><div id="sd-picked"></div><button class="plain" id="sd-clear">清空</button></div>
+  <div id="sd-deck"></div>
+  <p id="sd-picker-help" role="status"></p><button class="primary" id="sd-apply">确认选牌</button>
+</dialog>
+<div class="tools" id="study-tools">
+<section class="panel">
+<form id="studyForm">
+<fieldset id="book"><legend>翻前策略库</legend>
+<div class="fieldpair"><label>手牌<input name="hero" value="AsKd" required></label>
+<label>总人数<input name="players" value="6" type="number" required min="2" max="9"></label></div>
+<div class="fieldpair"><label>小盲<input name="sb" value="1" type="number" required min="1"></label>
+<label>大盲<input name="bb" value="2" type="number" required min="1"></label></div>
+<div class="fieldpair"><label>每人前注<input name="ante" value="0" type="number" required min="0"></label>
+<label>每人买入<input name="buy_in" value="100" type="number" required min="1"></label></div>
+<label>此前行动 · 首位行动时留空<input name="history" value="F 6" placeholder="例如 F 6 C"></label>
+<p>按翻前行动顺序输入，空格分隔。F 弃牌，C 跟注，X 过牌，A 全压。数字表示加注到的筹码总额。</p>
+<p>按相近的筹码深度和行动场景查表。适合等额买入的模拟训练，策略包含简化假设，没有多人均衡保证。</p></fieldset>
+<fieldset id="preflop"><legend>全压或弃牌 · 实验模型</legend>
+<div class="fieldpair"><label>手牌<input name="hero" value="AsKd"  required></label>
+<label>总人数<input name="players" value="6" type="number" min="2" max="9" required></label></div>
+<div class="fieldpair"><label>行动序号 · 从 0 起<input name="position" value="0" type="number" min="0" max="8" required></label>
+<label>此前全压人数<input name="shoves" value="0" type="number" min="0" max="8" required></label></div>
+<div class="fieldpair"><label>小盲<input name="sb" value="1" type="number" min="1" max="1000000000" required></label>
+<label>大盲<input name="bb" value="2" type="number" min="1" max="1000000000" required></label>
+<label>前注<input name="ante" value="0" type="number" min="0" max="1000000000" required></label></div>
+<div class="fieldpair"><label>等额买入<input name="buy_in" value="20" type="number" min="1" max="1000000000" required></label>
+<label>抽样训练手数<input name="samples" value="100000" type="number" min="1000" max="200000" required></label></div>
+<p>只考虑全压或弃牌，轮流行动。按 169 类起手牌和此前全压人数归类。仅供模拟实验，未给出多人均衡保证。</p></fieldset>
+<fieldset id="equity"><legend>多人摊牌权益</legend>
+<label>我的手牌<input name="hero" value="AsKd" required></label>
+<label>公共牌 · 可留空<input name="board" value="Ks 8d 2c"></label>
+<div class="fieldpair"><label>总人数<input type="number" name="players" value="6" min="2" max="9" required></label><label>抽样次数<input name="samples" type="number" value="30000" min="2" max="150000" required></label></div>
+<p>从剩余牌中均匀抽取对手手牌和未来公共牌，平分底池按份额计。翻前留空可比较不同人数下的起手牌。</p></fieldset>
+<fieldset id="icm"><legend>名次和奖金期望</legend>
+<label>剩余玩家筹码<input name="stacks" value="8000 5400 3200 1900 1500" required></label>
+<label>奖金表 · 从第一名开始<input name="payouts" value="500 300 200" required></label>
+<p>以空格分隔整数，最多九位玩家。用独立筹码模型计算奖金期望，仅考虑剩余筹码与奖金。</p></fieldset>
+<fieldset id="match"><legend>换位自对战</legend>
+<div class="fieldpair"><label>待测 AI<select name="kind" aria-describedby="match-note"><option value="tight">谨慎</option><option value="steady">稳健</option><option value="loose">宽松</option><option value="book">策略库</option><option value="hybrid">大桌混合</option></select></label>
+<label>对照 AI<select name="baseline" aria-describedby="match-note"><option value="steady">稳健</option><option value="loose">宽松</option><option value="tight">谨慎</option><option value="book">策略库</option><option value="hybrid">大桌混合</option></select></label></div>
+<div class="fieldpair"><label>总人数<input type="number" name="players" value="6" min="2" max="9" required></label><label>独立牌组<input type="number" name="rounds" value="200" min="2" max="500" required></label></div>
+<small id="match-note" aria-live="polite" hidden></small>
+<div class="fieldpair"><label>小盲<input type="number" name="sb" value="2" min="1" required></label><label>大盲<input type="number" name="bb" value="5" min="1" required></label><label>买入<input type="number" name="buy_in" value="500" min="1" required></label></div>
+<p>每组重用同一副洗好的牌，让待测 AI 轮换到所有座位。每手重置筹码。</p></fieldset>
+<fieldset id="gpu"><legend>不同下注尺寸的策略</legend>
+<label>每种尺寸的迭代轮数<input type="number" name="iterations" value="2000" required min="100" max="8000"></label>
+<label>计算方式<select name="backend"><option value="auto">优先使用 WebGPU</option><option value="cpu">CPU 对照</option></select></label>
+<p>每个尺寸独立求解一棵单次下注河牌树。先手强牌与诈唬牌各半，后手只赢诈唬牌。过牌直接摊牌。蓝线表示跟注，绿线表示诈唬。</p></fieldset>
+<label id="seedWrap">随机种子<input name="seed" type="number" min="0" max="4294967295" required value="42"></label>
+<button class="primary" id="go">开始计算</button>
+</form></section>
+<section class="panel" id="report" aria-live="polite"></section>
+</div></main></body></html>

@@ -1,0 +1,15 @@
+**
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!crates/
+!crates/**
+!apps/
+!apps/**
+!docs/examples/multiway.json
+!docs/examples/BB-replay.json
+!docs/examples/river-response.json
+!docs/examples/BTN-BB-Js8h4c.json
+!docs/examples/preflop-library.json
+!packaging/
+!packaging/**

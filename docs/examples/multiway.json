@@ -1,0 +1,1735 @@
+{
+  "me": 3,
+  "replay": [
+    {
+      "actor": 3,
+      "ante": 1,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "ante",
+          "seat": 0,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "ante",
+          "seat": 1,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "ante",
+          "seat": 2,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "ante",
+          "seat": 3,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 1,
+          "kind": "small_blind",
+          "seat": 1,
+          "street": "preflop",
+          "to": 1
+        },
+        {
+          "all_in": false,
+          "amount": 2,
+          "kind": "big_blind",
+          "seat": 2,
+          "street": "preflop",
+          "to": 2
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 2,
+        "check": false,
+        "max_raise_to": 149,
+        "min_raise_to": 4
+      },
+      "log": [
+        "Seat 1 posts ante 1",
+        "Seat 2 posts ante 1",
+        "Seat 3 posts ante 1",
+        "Seat 4 posts ante 1",
+        "Seat 2 posts SB 1",
+        "Seat 3 posts BB 2"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 7,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 1,
+          "roster_index": 0,
+          "stack": 199,
+          "state": "active"
+        },
+        {
+          "bet": 1,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 2,
+          "roster_index": 1,
+          "stack": 28,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 3,
+          "roster_index": 2,
+          "stack": 177,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 1,
+          "roster_index": 3,
+          "stack": 149,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 0,
+      "ante": 1,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 7,
+          "kind": "raise",
+          "seat": 3,
+          "street": "preflop",
+          "to": 7
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 4 raises to 7"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 14,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 1,
+          "roster_index": 0,
+          "stack": 199,
+          "state": "active"
+        },
+        {
+          "bet": 1,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 2,
+          "roster_index": 1,
+          "stack": 28,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 3,
+          "roster_index": 2,
+          "stack": 177,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 1,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 7,
+          "kind": "call",
+          "seat": 0,
+          "street": "preflop",
+          "to": 7
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 calls 7"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 21,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 1,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 2,
+          "roster_index": 1,
+          "stack": 28,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 3,
+          "roster_index": 2,
+          "stack": 177,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 6,
+          "kind": "call",
+          "seat": 1,
+          "street": "preflop",
+          "to": 7
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 calls 6"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 27,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 8,
+          "roster_index": 1,
+          "stack": 22,
+          "state": "active"
+        },
+        {
+          "bet": 2,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 3,
+          "roster_index": 2,
+          "stack": 177,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": null,
+      "ante": 1,
+      "bb": 2,
+      "board": [],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 5,
+          "kind": "call",
+          "seat": 2,
+          "street": "preflop",
+          "to": 7
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 3 calls 5"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 32,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 8,
+          "roster_index": 1,
+          "stack": 22,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 8,
+          "roster_index": 2,
+          "stack": 172,
+          "state": "active"
+        },
+        {
+          "bet": 7,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "preflop"
+    },
+    {
+      "actor": 1,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 28,
+          "kind": "collect",
+          "seat": null,
+          "street": "preflop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "flop",
+          "seat": null,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Flop 6s Tc 9d"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 32,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 8,
+          "roster_index": 1,
+          "stack": 22,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 8,
+          "roster_index": 2,
+          "stack": 172,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": true,
+          "amount": 22,
+          "kind": "bet",
+          "seat": 1,
+          "street": "flop",
+          "to": 22
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 2 bets 22 (all-in)"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 54,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 8,
+          "roster_index": 2,
+          "stack": 172,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 3,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 22,
+          "kind": "call",
+          "seat": 2,
+          "street": "flop",
+          "to": 22
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 22,
+        "check": false,
+        "max_raise_to": 142,
+        "min_raise_to": 44
+      },
+      "log": [
+        "Seat 3 calls 22"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 76,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 30,
+          "roster_index": 2,
+          "stack": 150,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 8,
+          "roster_index": 3,
+          "stack": 142,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 0,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 49,
+          "kind": "raise",
+          "seat": 3,
+          "street": "flop",
+          "to": 49
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 4 raises to 49"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 125,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "active"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 30,
+          "roster_index": 2,
+          "stack": 150,
+          "state": "active"
+        },
+        {
+          "bet": 49,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 57,
+          "roster_index": 3,
+          "stack": 93,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "fold",
+          "seat": 0,
+          "street": "flop",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 1 folds"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 125,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 30,
+          "roster_index": 2,
+          "stack": 150,
+          "state": "active"
+        },
+        {
+          "bet": 49,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 57,
+          "roster_index": 3,
+          "stack": 93,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": null,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 27,
+          "kind": "call",
+          "seat": 2,
+          "street": "flop",
+          "to": 49
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 3 calls 27"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 152,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 22,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 49,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 57,
+          "roster_index": 2,
+          "stack": 123,
+          "state": "active"
+        },
+        {
+          "bet": 49,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 57,
+          "roster_index": 3,
+          "stack": 93,
+          "state": "active"
+        }
+      ],
+      "street": "flop"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 120,
+          "kind": "collect",
+          "seat": null,
+          "street": "flop",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "turn",
+          "seat": null,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Turn 9s"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 152,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 57,
+          "roster_index": 2,
+          "stack": 123,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 57,
+          "roster_index": 3,
+          "stack": 93,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 3,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "check",
+          "seat": 2,
+          "street": "turn",
+          "to": 0
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 0,
+        "check": true,
+        "max_raise_to": 93,
+        "min_raise_to": 2
+      },
+      "log": [
+        "Seat 3 checks"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 152,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 57,
+          "roster_index": 2,
+          "stack": 123,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 57,
+          "roster_index": 3,
+          "stack": 93,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 23,
+          "kind": "bet",
+          "seat": 3,
+          "street": "turn",
+          "to": 23
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 4 bets 23"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 175,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 57,
+          "roster_index": 2,
+          "stack": 123,
+          "state": "active"
+        },
+        {
+          "bet": 23,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 80,
+          "roster_index": 3,
+          "stack": 70,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": null,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 23,
+          "kind": "call",
+          "seat": 2,
+          "street": "turn",
+          "to": 23
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 3 calls 23"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 198,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 23,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 80,
+          "roster_index": 2,
+          "stack": 100,
+          "state": "active"
+        },
+        {
+          "bet": 23,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 80,
+          "roster_index": 3,
+          "stack": 70,
+          "state": "active"
+        }
+      ],
+      "street": "turn"
+    },
+    {
+      "actor": 2,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s",
+        "4h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 46,
+          "kind": "collect",
+          "seat": null,
+          "street": "turn",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 0,
+          "kind": "river",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "River 4h"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 198,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 80,
+          "roster_index": 2,
+          "stack": 100,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 80,
+          "roster_index": 3,
+          "stack": 70,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": 3,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s",
+        "4h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 40,
+          "kind": "bet",
+          "seat": 2,
+          "street": "river",
+          "to": 40
+        }
+      ],
+      "legal": {
+        "all_in": true,
+        "call_add": 40,
+        "check": false,
+        "max_raise_to": null,
+        "min_raise_to": null
+      },
+      "log": [
+        "Seat 3 bets 40"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 238,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 40,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 120,
+          "roster_index": 2,
+          "stack": 60,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 80,
+          "roster_index": 3,
+          "stack": 70,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s",
+        "4h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 40,
+          "kind": "call",
+          "seat": 3,
+          "street": "river",
+          "to": 40
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Seat 4 calls 40"
+      ],
+      "payouts": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pot": 278,
+      "rake": 0,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "roster_index": 1,
+          "stack": 0,
+          "state": "all_in"
+        },
+        {
+          "bet": 40,
+          "cards": [],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 120,
+          "roster_index": 2,
+          "stack": 60,
+          "state": "active"
+        },
+        {
+          "bet": 40,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 120,
+          "roster_index": 3,
+          "stack": 30,
+          "state": "active"
+        }
+      ],
+      "street": "river"
+    },
+    {
+      "actor": null,
+      "ante": 1,
+      "bb": 2,
+      "board": [
+        "6s",
+        "Tc",
+        "9d",
+        "9s",
+        "4h"
+      ],
+      "button": 0,
+      "events": [
+        {
+          "all_in": false,
+          "amount": 80,
+          "kind": "collect",
+          "seat": null,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 4,
+          "kind": "rake",
+          "pot_index": 0,
+          "seat": null,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 94,
+          "kind": "payout",
+          "pot_index": 0,
+          "seat": 1,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 2,
+          "kind": "rake",
+          "pot_index": 1,
+          "seat": null,
+          "street": "river",
+          "to": 0
+        },
+        {
+          "all_in": false,
+          "amount": 178,
+          "kind": "payout",
+          "pot_index": 1,
+          "seat": 2,
+          "street": "river",
+          "to": 0
+        }
+      ],
+      "legal": null,
+      "log": [
+        "Rake 6",
+        "Seat 2 wins 94",
+        "Seat 3 wins 178"
+      ],
+      "payouts": [
+        0,
+        94,
+        178,
+        0
+      ],
+      "pot": 278,
+      "rake": 6,
+      "rake_bps": 500,
+      "rake_cap": 6,
+      "replay_limited": false,
+      "sb": 1,
+      "seats": [
+        {
+          "bet": 0,
+          "cards": [],
+          "kind": "human",
+          "name": "Mika",
+          "paid": 8,
+          "roster_index": 0,
+          "stack": 192,
+          "state": "folded"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "5h",
+            "Ts"
+          ],
+          "kind": "human",
+          "name": "Leo",
+          "paid": 30,
+          "rank": [
+            2,
+            10,
+            9,
+            6,
+            0,
+            0
+          ],
+          "roster_index": 1,
+          "stack": 94,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "8c",
+            "6h"
+          ],
+          "kind": "human",
+          "name": "Nina",
+          "paid": 120,
+          "rank": [
+            2,
+            9,
+            6,
+            10,
+            0,
+            0
+          ],
+          "roster_index": 2,
+          "stack": 238,
+          "state": "active"
+        },
+        {
+          "bet": 0,
+          "cards": [
+            "Jd",
+            "As"
+          ],
+          "kind": "human",
+          "name": "Kai",
+          "paid": 120,
+          "rank": [
+            1,
+            9,
+            14,
+            11,
+            10,
+            0
+          ],
+          "roster_index": 3,
+          "stack": 30,
+          "state": "active"
+        }
+      ],
+      "street": "finished"
+    }
+  ]
+}

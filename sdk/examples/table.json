@@ -1,0 +1,4 @@
+{
+  "name":"Host", "capacity":6, "bots":1, "sb":1, "bb":2,
+  "min_buy_in":40, "buy_in":200, "max_buy_in":400
+}

@@ -1,0 +1,71 @@
+#review-sizes {
+  width:min(940px,96vw);max-width:96vw;max-height:94dvh;padding:20px 24px;
+  background:var(--panel);color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#review-sizes::backdrop {background:#020b11d4;backdrop-filter:blur(5px)}
+#history .rr-after [data-other-sizes] {padding:7px 10px;font-size:14px;min-height:38px}
+.rs-bar,.rs-cards,.rs-message,#rs-choice>div,#rs-form>div,#rs-progress {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rs-bar {padding-bottom:14px;border-bottom:1px solid var(--line)}
+.rs-bar .circle {margin-left:auto}
+.rs-cards {font-size:14px;color:var(--muted);gap:12px}
+.rs-cards b {color:var(--sand)}
+#rs-progress {padding:28px 0 10px;justify-content:center;color:var(--muted)}
+#rs-progress[hidden] {display:none}
+.rs-message {margin:14px 0 18px;padding:13px 15px;border-radius:11px;background:#102f2b;color:#d0e7e4;gap:6px 16px}
+.rs-message strong {color:var(--mint);font-size:16px}
+.rs-grid {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px}
+.rs-row {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr) minmax(0,1.2fr) minmax(0,.93fr);
+  width:100%;align-items:center;text-align:right;gap:8px}
+#review-sizes button.rs-row {font-size:14px;line-height:1.4;min-height:43px;padding:7px 10px;border-radius:7px;background:none;
+ border:1px solid transparent;border-bottom-color:var(--line);color:var(--ink);font-weight:500}
+.rs-label {font-size:12px;color:var(--muted);padding:0 11px 7px}
+.rs-row span:first-child {text-align:left}
+#review-sizes button.rs-row:hover {background:#1b3438}
+#review-sizes button.rs-row[aria-pressed=true]{background:#163c37;border-color:#398c76}
+.rs-row small {font-size:12px;display:block;color:var(--sand)}
+.rs-plot {height:10px;position:relative}
+.rs-plot::before {content:"";position:absolute;top:-5px;bottom:-5px;left:50%;border-left:1px solid #517176}
+.rs-plot i {height:100%;position:absolute;top:0;border-radius:2px}
+.rs-profit {background:#48bc98}
+.rs-cost {background:#e1806a}
+.rs-ahead {color:var(--mint)}
+.rs-behind {color:var(--alert)}
+.rs-side {border-left:1px solid var(--line);padding-left:22px}
+#rs-choice {padding:15px;background:#101e24;border-radius:12px}
+#rs-choice>div {font-size:17px;justify-content:space-between;gap:4px 8px}
+#rs-choice b {color:var(--mint)}
+#rs-choice .rs-refund {color:var(--sand)}
+#rs-choice p {margin:12px 0 2px}
+#rs-choice button {margin-top:14px;width:100%;background:#1b463d;border-color:#326553;color:var(--mint);min-height:37px;font-size:14px}
+.rs-side p {line-height:1.65;margin-top:10px}
+.rs-side :is(small,summary,details p) {font-size:13px;color:var(--muted)}
+#rs-form {margin-top:16px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+#rs-form label {color:var(--ink);font-size:14px}
+#rs-form>div {gap:8px;margin:6px 0}
+#rs-form input {width:100px;flex:1;min-width:0;margin:0;font-size:16px}
+#rs-form button {padding:9px 17px;font-size:14px}
+#rs-feedback {color:var(--sand)}
+@media(max-width:780px){
+  #review-sizes {padding:0 12px 15px}
+  .rs-bar {position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0;gap:5px}
+  .rs-bar h2 {font-size:18px}
+  .rs-cards {order:3;width:100%;font-size:12px;gap:6px}
+  .rs-cards .ri-code {margin-inline:1px;padding:2px 3px}
+  .rs-grid {grid-template-columns:1fr;gap:15px}
+  .rs-side {border:0;padding:0}
+  .rs-message {font-size:13px;margin:10px 0;padding:9px 10px}
+  .rs-message strong {font-size:15px}
+  .rs-row {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.77fr) minmax(0,1fr);gap:4px}
+  #review-sizes button.rs-row {font-size:13px;min-height:38px;padding:4px 6px}
+  .rs-label {padding:0 7px 6px}
+  .rs-row small {font-size:11px}
+  #rs-choice {padding:10px 12px}
+  #rs-choice p {margin:5px 0 0}
+  #rs-choice button {margin-top:9px}
+  .rs-side {scroll-margin-top:100px}
+}
+@media(max-width:360px) {
+  #review-sizes {padding-inline:8px}
+  .rs-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+  .rs-plot,.rs-label span:empty {display:none}
+}

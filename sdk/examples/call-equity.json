@@ -1,0 +1,37 @@
+{
+  "scenario": {
+    "button": 0,
+    "viewer": 0,
+    "hole": [
+      "Ac",
+      "Kd"
+    ],
+    "board": [
+      "Kh",
+      "8s",
+      "3c",
+      "6d",
+      "2h"
+    ],
+    "call_add": 50,
+    "seats": [
+      {
+        "paid": 50,
+        "folded": false
+      },
+      {
+        "paid": 100,
+        "folded": false
+      }
+    ],
+    "rake_bps": 0,
+    "rake_cap": 0
+  },
+  "model": "uniform",
+  "ranges": [
+    null,
+    "KK 88 66 33 QJs:0.5 JTs:0.25"
+  ],
+  "samples": 32768,
+  "seed": 42
+}

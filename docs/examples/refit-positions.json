@@ -1,0 +1,1198 @@
+{
+  "format": "refit_positions_v1",
+  "source": {
+    "binary_sha256": "2014ea923d503d7d2c24b1535d3faadb2b60afc140f042a117ccf023254b5e3b",
+    "library": {
+      "index_sha256": "6e51f7b54c087e17b1e62e5970f6bc9f001e0f8ff08caa0f6db71309061daced",
+      "public_sha256": "56eb4b7fd68a45c70d5476ac7c43e3ec1085ba71042c81faa4b3c0313efb69f3",
+      "model": "riverroom-nlhe-adaptive-v27-r2",
+      "tier": "standard"
+    },
+    "precision_panels": {
+      "main": "3cdbdd7975bfa8ac4512fd265fbad9e237a02ee7b4ce7d3949ee3690b1ed4508",
+      "confirm": "2d0b9152abe4a17f2cd2834cb686650e04316e379e24b57a06fa67d6878b24ec"
+    }
+  },
+  "method": [
+    "Choose two public spots per seat count in each panel from the standard library before dealing. Include custom raises, multiway pots, prior actions by the actor, uneven stacks and antes. Designed coverage, not a traffic-weighted sample.",
+    "Exclude both precision panels and three-sb-vs-btn-85. Compare full public paths after dividing all amounts by their GCD, ignoring alternative menus and card suits.",
+    "deal_seed = first six bytes of SHA-256 of ASCII rr.refit.v1/{panel}/{id} as an unsigned big-endian integer. One joint draw conditional on public preflop history. Keep the actor's two cards unchanged, including duplicates across different spots. No retries or hand filters.",
+    "Only unanswered preflop_drill calls. No policy, EV, opponents' cards, or runout recorded. At evaluation use request as stored, without adding deal_seed."
+  ],
+  "main": [
+    {
+      "id": "p2-limp3-s9",
+      "request": {
+        "players": 2,
+        "sb": 1,
+        "bb": 3,
+        "ante": 0,
+        "history": [
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 12
+          },
+          {
+            "action": "raise_to",
+            "to": 36
+          }
+        ],
+        "stacks": [
+          450,
+          342
+        ],
+        "include_to": 94,
+        "hero": "4sKs"
+      },
+      "deal_seed": 45687493357172
+    },
+    {
+      "id": "p2-face5-s7",
+      "request": {
+        "players": 2,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 5
+          }
+        ],
+        "buy_in": 40,
+        "include_to": 13,
+        "hero": "4dKh"
+      },
+      "deal_seed": 266768843846637
+    },
+    {
+      "id": "p3-face-s0",
+      "request": {
+        "players": 3,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 4
+          }
+        ],
+        "buy_in": 200,
+        "include_to": 12,
+        "hero": "KhQc"
+      },
+      "deal_seed": 196458879292823
+    },
+    {
+      "id": "p3-flat-s4",
+      "request": {
+        "players": 3,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 20
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          387,
+          160,
+          290
+        ],
+        "hero": "5d5h"
+      },
+      "deal_seed": 190807007808828
+    },
+    {
+      "id": "p4-isolate-s9",
+      "request": {
+        "players": 4,
+        "sb": 1,
+        "bb": 3,
+        "ante": 0,
+        "history": [
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 12
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          450,
+          342,
+          594,
+          400
+        ],
+        "include_to": 34,
+        "hero": "3c3d"
+      },
+      "deal_seed": 200950835925764
+    },
+    {
+      "id": "p4-squeeze-s6",
+      "request": {
+        "players": 4,
+        "sb": 3,
+        "bb": 6,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 15
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 66
+          }
+        ],
+        "stacks": [
+          278,
+          230,
+          194,
+          240
+        ],
+        "hero": "8cKd"
+      },
+      "deal_seed": 175549733724230
+    },
+    {
+      "id": "p5-cold-s6",
+      "request": {
+        "players": 5,
+        "sb": 3,
+        "bb": 6,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 15
+          },
+          {
+            "action": "raise_to",
+            "to": 45
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          278,
+          230,
+          194,
+          240,
+          182
+        ],
+        "include_to": 135,
+        "hero": "QhTc"
+      },
+      "deal_seed": 81504405329260
+    },
+    {
+      "id": "p5-multi-s8",
+      "request": {
+        "players": 5,
+        "sb": 10,
+        "bb": 20,
+        "ante": 2,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 40
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 1200,
+        "hero": "5d4s"
+      },
+      "deal_seed": 151195768522193
+    },
+    {
+      "id": "p6-isolate-s10",
+      "request": {
+        "players": 6,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 40
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 91,
+        "hero": "6hQs"
+      },
+      "deal_seed": 19421003098264
+    },
+    {
+      "id": "p6-limps-s5",
+      "request": {
+        "players": 6,
+        "sb": 5,
+        "bb": 10,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 2000,
+        "hero": "7c4d"
+      },
+      "deal_seed": 240506891875636
+    },
+    {
+      "id": "p7-flat-s3",
+      "request": {
+        "players": 7,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 14,
+        "hero": "6c9c"
+      },
+      "deal_seed": 4900808515826
+    },
+    {
+      "id": "p7-three-s2",
+      "request": {
+        "players": 7,
+        "sb": 2,
+        "bb": 5,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 13
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 44
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          660,
+          445,
+          775,
+          320,
+          580,
+          480,
+          405
+        ],
+        "hero": "ThQh"
+      },
+      "deal_seed": 258188760733248
+    },
+    {
+      "id": "p8-face-s0",
+      "request": {
+        "players": 8,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 4
+          }
+        ],
+        "buy_in": 200,
+        "include_to": 13,
+        "hero": "8sTc"
+      },
+      "deal_seed": 191596594392577
+    },
+    {
+      "id": "p8-multi-s7",
+      "request": {
+        "players": 8,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 40,
+        "hero": "8c5c"
+      },
+      "deal_seed": 167263882295580
+    },
+    {
+      "id": "p9-flat-s3",
+      "request": {
+        "players": 9,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 14,
+        "hero": "Kh9d"
+      },
+      "deal_seed": 82140031184207
+    },
+    {
+      "id": "p9-squeeze-s6",
+      "request": {
+        "players": 9,
+        "sb": 3,
+        "bb": 6,
+        "ante": 1,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 15
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 66
+          }
+        ],
+        "stacks": [
+          278,
+          230,
+          194,
+          240,
+          182,
+          316,
+          213,
+          372,
+          153
+        ],
+        "hero": "8cTs"
+      },
+      "deal_seed": 216930232693291
+    }
+  ],
+  "holdout": [
+    {
+      "id": "p2-isolate-s3",
+      "request": {
+        "players": 2,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 8
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 21,
+        "hero": "5sJh"
+      },
+      "deal_seed": 109837719872092
+    },
+    {
+      "id": "p2-face13-s6",
+      "request": {
+        "players": 2,
+        "sb": 3,
+        "bb": 6,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 13
+          }
+        ],
+        "stacks": [
+          278,
+          230
+        ],
+        "include_to": 35,
+        "hero": "7cTs"
+      },
+      "deal_seed": 1349013483443
+    },
+    {
+      "id": "p3-face22-s10",
+      "request": {
+        "players": 3,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 22
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 68,
+        "hero": "Ac5s"
+      },
+      "deal_seed": 220090701524981
+    },
+    {
+      "id": "p3-squeeze-s5",
+      "request": {
+        "players": 3,
+        "sb": 5,
+        "bb": 10,
+        "ante": 0,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 22
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 98
+          }
+        ],
+        "buy_in": 2000,
+        "hero": "2h7s"
+      },
+      "deal_seed": 171516860464113
+    },
+    {
+      "id": "p4-flat-s3",
+      "request": {
+        "players": 4,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 100,
+        "include_to": 14,
+        "hero": "Jc6h"
+      },
+      "deal_seed": 230622253396078
+    },
+    {
+      "id": "p4-four-s8",
+      "request": {
+        "players": 4,
+        "sb": 10,
+        "bb": 20,
+        "ante": 2,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 40
+          },
+          {
+            "action": "raise_to",
+            "to": 140
+          },
+          {
+            "action": "raise_to",
+            "to": 300
+          }
+        ],
+        "buy_in": 1200,
+        "hero": "KdAs"
+      },
+      "deal_seed": 127261673061707
+    },
+    {
+      "id": "p5-face-s0",
+      "request": {
+        "players": 5,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 4
+          }
+        ],
+        "buy_in": 200,
+        "include_to": 13,
+        "hero": "4h6c"
+      },
+      "deal_seed": 70235086153661
+    },
+    {
+      "id": "p5-multi-s7",
+      "request": {
+        "players": 5,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 40,
+        "hero": "8s7s"
+      },
+      "deal_seed": 165732224516579
+    },
+    {
+      "id": "p6-isolate-s9",
+      "request": {
+        "players": 6,
+        "sb": 1,
+        "bb": 3,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 12
+          }
+        ],
+        "stacks": [
+          450,
+          342,
+          594,
+          400,
+          697,
+          288
+        ],
+        "include_to": 31,
+        "hero": "8c8s"
+      },
+      "deal_seed": 263510115076494
+    },
+    {
+      "id": "p6-flat-s4",
+      "request": {
+        "players": 6,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "raise_to",
+            "to": 20
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          387,
+          160,
+          290,
+          240,
+          202,
+          250
+        ],
+        "hero": "Ah7d"
+      },
+      "deal_seed": 194647097119206
+    },
+    {
+      "id": "p7-cold-s6",
+      "request": {
+        "players": 7,
+        "sb": 3,
+        "bb": 6,
+        "ante": 1,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 15
+          },
+          {
+            "action": "raise_to",
+            "to": 45
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          278,
+          230,
+          194,
+          240,
+          182,
+          316,
+          213
+        ],
+        "include_to": 137,
+        "hero": "Kc8d"
+      },
+      "deal_seed": 100718183657309
+    },
+    {
+      "id": "p7-multi-s8",
+      "request": {
+        "players": 7,
+        "sb": 10,
+        "bb": 20,
+        "ante": 2,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 40
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "buy_in": 1200,
+        "hero": "3d7d"
+      },
+      "deal_seed": 259622061456485
+    },
+    {
+      "id": "ante-8-hj-face",
+      "request": {
+        "players": 8,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 22
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "buy_in": 400,
+        "include_to": 71,
+        "hero": "7sQc"
+      },
+      "deal_seed": 234141898615198
+    },
+    {
+      "id": "p8-squeeze-s5",
+      "request": {
+        "players": 8,
+        "sb": 5,
+        "bb": 10,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 22
+          },
+          {
+            "action": "call",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 98
+          }
+        ],
+        "buy_in": 2000,
+        "hero": "2d7c"
+      },
+      "deal_seed": 273247085269431
+    },
+    {
+      "id": "p9-flat-s4",
+      "request": {
+        "players": 9,
+        "sb": 5,
+        "bb": 10,
+        "ante": 1,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 20
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "call",
+            "to": 0
+          }
+        ],
+        "stacks": [
+          387,
+          160,
+          290,
+          240,
+          202,
+          250,
+          190,
+          330,
+          222
+        ],
+        "hero": "3cKd"
+      },
+      "deal_seed": 61366135979971
+    },
+    {
+      "id": "p9-three-s3",
+      "request": {
+        "players": 9,
+        "sb": 1,
+        "bb": 2,
+        "ante": 0,
+        "history": [
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 4
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "fold",
+            "to": 0
+          },
+          {
+            "action": "raise_to",
+            "to": 14
+          },
+          {
+            "action": "fold",
+            "to": 0
+          }
+        ],
+        "buy_in": 100,
+        "hero": "QsAh"
+      },
+      "deal_seed": 189999199541808
+    }
+  ],
+  "summary": {
+    "main": {
+      "spots": 16,
+      "two_per_size": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "ante": 6,
+      "uneven_stacks": 7,
+      "custom_raises": 9,
+      "three_plus_active": 11,
+      "actor_has_acted": 6,
+      "menu_sizes": [
+        4,
+        6
+      ],
+      "stack_span_bb": [
+        10.0,
+        200.0
+      ],
+      "public_plan_sha256": "73069cc152d86268aa42fd5d569af0d52f92ae5155d2214eeed8edbdc76ad0ef",
+      "panel_sha256": "0c43c0b3cbfc2a177cb2cfc861dbfc9869bca9492d82e486f77cb163512f7143"
+    },
+    "holdout": {
+      "spots": 16,
+      "two_per_size": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "ante": 8,
+      "uneven_stacks": 5,
+      "custom_raises": 8,
+      "three_plus_active": 11,
+      "actor_has_acted": 6,
+      "menu_sizes": [
+        5,
+        6
+      ],
+      "stack_span_bb": [
+        10.0,
+        232.33333333333334
+      ],
+      "public_plan_sha256": "34b294d5f8dff58ddc5e560a3716ff25ca530788355f59ab2a2816409fc42f31",
+      "panel_sha256": "5dc2e166e0a4450a6ea59410b51c993619ff9ccf54714c17d00fe3e5006b8a21"
+    }
+  },
+  "sha256": "7fa93ef118e11a8c6d6316709a56912b9acdd7bd31e8fe622c01a8a3de5024df"
+}

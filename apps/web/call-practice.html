@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跟注练习 · PokerLab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/call-equity.css">
+<link rel="stylesheet" href="/call-practice.css">
+<script src="/session.js"></script>
+<script defer src="/chips.js"></script>
+<script defer src="/call-equity.js"></script>
+<script defer src="/call-practice.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/><path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/></svg>PokerLab</a>
+  <span class="tagline">德州扑克训练室</span><div class="space"></div>
+  <nav class="links"><a href="/">牌桌</a><a class="active" href="/practice" aria-current="page">练习</a><a href="/lab">范围分析</a><a href="/?history=1">牌谱回放</a><a href="/tools">策略工具</a></nav>
+</div></header>
+<main id="cd">
+  <div class="cd-bar">
+    <a href="/practice">‹ 决策练习</a><h1>跟注练习</h1>
+    <div><select id="cd-mode" aria-label="下一组题型">
+      <option value="mixed">综合练习</option>
+      <option value="river">河牌抓诈唬</option>
+      <option value="multi">多人边池</option>
+    </select><button id="cd-start" disabled>换一组</button></div>
+  </div>
+  <div id="cd-alert" role="alert" hidden></div>
+  <section id="cd-session" hidden>
+    <div class="cd-status">
+      <strong id="cd-index"></strong><div id="cd-progress"></div>
+      <span>已答 <b id="cd-count"></b>　错题 <b id="cd-wrong"></b></span>
+    </div>
+    <div id="cd-hand">
+      <div id="cd-felt"></div>
+      <section class="cd-panel">
+        <div id="cd-assume"></div>
+        <div id="cd-decision">
+          <h2 id="cd-price"></h2>
+          <div class="cd-actions"><button id="cd-fold">弃牌</button><button id="cd-call" class="primary">跟注</button></div>
+          <small>跟注后直接摊牌，所有金额均为筹码。</small>
+        </div>
+        <div id="cd-feedback" aria-live="polite" hidden>
+          <h2 id="cd-verdict"></h2>
+          <div class="cd-values">
+            <span>跟注 EV <b id="cd-ev"></b></span><span>弃牌 EV <b>0</b></span>
+            <span>你的损失 <b id="cd-loss"></b></span>
+          </div>
+          <p id="cd-why"></p>
+          <div class="cd-actions"><button id="cd-retry">重练本手</button><button id="cd-next" class="primary">下一题</button></div>
+          <button id="cd-study" class="plain">去调整范围，看看答案怎么变 ↗</button>
+        </div>
+        <div id="cd-result"></div>
+      </section>
+    </div>
+    <section id="cd-finish" class="cd-panel" hidden>
+      <h2 id="cd-score"></h2><p id="cd-cost"></p>
+      <div id="cd-list"></div>
+      <div class="cd-actions"><button id="cd-misses">重练错题</button><button id="cd-more" class="primary">再来一组</button></div>
+    </section>
+    <details class="cd-about"><summary>怎么看范围和分数？</summary>
+      <p>每手均指定对手范围。AKs 表示同花色的 AK，AKo 表示不同花色，QQ+ 包括 QQ、KK 和 AA。标注 0.5 表示每个组合只按一半权重计入。发牌会排除与已知牌冲突的组合。</p>
+      <p>只比较跟注和弃牌。答完后，按题目给定的范围算出每种行动的期望收益（EV）。每题只记首次选择，重练不改分。关闭或刷新练习页会清空这组成绩。</p>
+    </details>
+  </section>
+</main>
+</body></html>

@@ -1,0 +1,145 @@
+/* Postflop study. Keep the entire board, branch picker and grid in view. */
+#context { gap:12px;border-radius:14px;background:linear-gradient(108deg,#17443b,#14262b 73%);padding:11px 16px }
+#context .primary { min-height:38px }
+#node { display:flex;gap:clamp(14px,2.4vw,40px);align-items:center }
+#node .board { --card:36px;gap:4px;min-height:51px }
+#node small { color:#b1ccc4 }
+#node h3 { font-size:17px }
+#ev-navigation { margin:6px 0;gap:4px 12px }
+#trail { color:var(--muted) }
+#ev-origin { margin-left:auto;gap:6px 10px }
+#ev-origin .tabs { padding:3px;gap:1px }
+#ev-origin button { padding:5px 10px;font-size:13px;min-height:30px }
+#ev-origin small,#review-ev-base { font-size:13px }
+#review-ev-base:not(:empty) { display:block;margin-top:7px;color:var(--mint) }
+@media(max-width:580px) {
+  #ev-origin { width:100%;justify-content:space-between }
+  #ev-origin small { font-size:12px }
+}
+#trail button { background:transparent;border:0;padding:4px 7px;color:#c2d4d5 }
+#trail button:hover:not(:disabled) { background:#21353b }
+#trail button:last-child { color:var(--mint);opacity:1;cursor:default }
+.workspace { display:grid;grid-template-columns:minmax(0,1.23fr) minmax(350px,1fr);grid-template-rows:auto 1fr;gap:14px;align-items:start }
+.workspace .panel { padding:16px 18px }
+.workspace h2 { font-size:17px }
+#range-panel { grid-row:1 / span 2;grid-column:1 }
+#range-modes { padding:3px }
+#range-modes button { padding:5px 12px;line-height:1.6 }
+#range-options,#range-filters { margin-top:9px;gap:6px }
+#range-filter-button { font-size:12px;padding:4px 6px }
+#range-zoom { display:none;font-size:12px;padding:4px }
+#range-filter-button[aria-expanded=true] { color:var(--mint);background:#203d39 }
+#range-options select,#range-filters select { width:auto;max-width:46%;min-width:0;height:33px;font-size:13px;padding:5px 8px;margin:0 }
+#range-options #range-ev { max-width:100% }
+#range-summary { margin:9px 0;gap:2px 8px;color:var(--muted);font-size:13px }
+#range-summary strong,.rv-win { color:var(--mint) }
+#range-summary .unreachable,.rv-loss { color:var(--alert) }
+#range-grid { display:grid;grid-template-columns:repeat(13,minmax(0,1fr));container-type:inline-size;gap:2px }
+#range-grid .range-cell {
+  position:relative;isolation:isolate;overflow:hidden;background:#1f3037;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  width:100%;min-width:0;padding:0;border:0;border-radius:4px;color:#819699;aspect-ratio:1.28;min-height:35px;
+  font-size:clamp(10px,2.1cqw,14px);line-height:1.25;letter-spacing:-.25px;transition:none;
+}
+.range-cell b { font-weight:550 }
+.range-cell small { font-size:clamp(9px,1.76cqw,12px);color:inherit }
+#range-grid .live { background:#2b424b;color:white;text-shadow:0 1px 3px #0008 }
+#range-grid .zero { background:repeating-linear-gradient(135deg,#23353b 0 4px,#1c2c33 4px 8px);color:#afbdc0 }
+#range-grid .blocked { text-decoration:line-through;color:#73858a;background:#18242b }
+#range-grid .range-cell:is([aria-pressed=true],:focus-visible) { outline:2px solid white;outline-offset:-2px }
+#range-grid .range-cell:hover { outline:2px solid var(--mint);outline-offset:-2px }
+.range-mix { display:flex;overflow:hidden;border-radius:4px;height:8px;background:#30424b }
+.range-cell .range-mix { position:absolute;z-index:-1;inset:0;height:auto;border-radius:inherit;background:transparent;pointer-events:none }
+#range-key { margin-top:11px;display:grid;gap:6px;font-size:13px;color:#d3e1e3 }
+#range-key>div { display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px }
+#range-key .dot { width:11px;height:11px;border-radius:3px }
+#range-reset { padding:1px 7px;color:var(--mint) }
+#actions { display:grid;gap:7px;margin-top:10px }
+.range-action { display:grid;grid-template-columns:minmax(0,1fr) 98px;gap:10px;align-items:center }
+.range-action>button,.range-action>select { font-size:13px;padding:6px;height:36px;margin:0;border-radius:8px }
+.range-action>small { text-align:center }
+.range-action [data-focus] { position:relative;justify-content:space-between;padding:7px 12px 10px;overflow:hidden;height:auto;min-height:40px;background:#0e1b21;border:1px solid transparent;font-size:14px }
+.range-action [data-focus]:is(:hover,[aria-pressed=true]) { border-color:var(--hue);color:white;background:color-mix(in srgb,var(--hue) 23%,#0e1b21) }
+.range-action b { font-size:15px }
+.rv-bar { position:absolute;bottom:0;left:0;right:0;height:4px;background:#394c55 }
+.rv-bar i { display:block;height:100%;background:var(--hue) }
+.rv-heading { gap:6px 12px }
+.rv-heading h2 { font-size:19px }
+.rv-combos { display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin:12px 0 }
+.rv-combos button { min-width:61px;display:grid;gap:3px;padding:6px 7px;border-radius:8px;font-size:13px;line-height:1.3 }
+.rv-combos .range-mix { height:4px }
+.rv-combos button[aria-pressed=true] { border-color:var(--mint) }
+#reveal-suits { color:var(--mint);background:none;border:1px dashed var(--line) }
+#reveal-suits small { font-size:11px;color:var(--muted) }
+.rv-quality { margin:0 0 10px;border-left:3px solid var(--sand);padding:6px 10px;background:#e8b3570d;color:#c5d3da;font-size:13px;line-height:1.55;overflow-wrap:anywhere }
+.rv-quality>div { display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:2px }
+.rv-quality strong { color:var(--sand) }
+#refine-selected { color:var(--mint);font-size:13px;padding:5px 8px }
+.rv-ev { font-size:14px;flex-wrap:wrap;gap:5px 16px;padding:3px 0 6px }
+.rv-ev .range-mix { flex:1;min-width:90px }
+.rv-grid { display:grid;grid-template-columns:1.25fr .82fr 1fr 1fr;font-size:14px;margin:4px 0 8px;overflow-wrap:anywhere }
+.rv-grid>* { padding:6px 2px;border-bottom:1px solid var(--line);text-align:right;min-width:0 }
+.rv-grid>:nth-child(4n+1) { text-align:left }
+#range-hand details { margin-top:12px;padding-top:8px }
+#range-hand details p { font-size:13px }
+.rv-empty { margin-top:12px }
+#analysis-footer { color:var(--muted);font-size:13px;margin:16px 0 }
+#analysis-details,#combo-report { padding:12px 16px;margin-top:10px;border-radius:12px }
+#analysis-details summary,#combo-report summary { font-size:14px;color:#c0d4d6 }
+#solver-info { text-align:center;margin:10px 0 16px }
+@media (max-width:960px) {
+  .workspace .panel { padding:13px }
+  .workspace { gap:10px;grid-template-columns:minmax(0,1.25fr) minmax(326px,1fr) }
+  #range-modes button { padding:5px 9px }
+  .range-action [data-focus] { padding-inline:7px }
+  .rv-grid,.rv-ev { font-size:13px }
+  #context { padding:10px }
+  #node { gap:14px }
+  #node .board { --card:30px }
+}
+@media (max-width:810px) {
+  #range-scroll { overflow-x:auto;scrollbar-width:thin }
+  #range-zoom { display:inline-flex }
+  #range-scroll.zoomed #range-grid { min-width:565px }
+  #range-scroll.zoomed .range-cell { font-size:13px;min-height:34px;aspect-ratio:1.2 }
+  #range-scroll.zoomed .range-cell small { font-size:11px }
+  .workspace { grid-template-columns:minmax(0,1fr);grid-template-rows:auto }
+  #range-panel { grid-row:auto;grid-column:auto }
+  #range-hand { grid-row:2 }
+  #context { gap:8px }
+  #context .cluster { flex:1;flex-basis:100% }
+  #context button { white-space:nowrap;flex:auto }
+  #node { width:100%;justify-content:space-between }
+  #node .board { --card:36px }
+}
+@media (max-width:580px) {
+  .title { gap:8px;margin-bottom:9px }
+  h1 { font-size:21px }
+  #view-tabs { margin:0 }
+  #view-tabs button { padding:4px 8px }
+  .title button,#context button { padding:6px 8px }
+  #context .primary { min-height:34px }
+  #node { gap:6px;flex-wrap:wrap }
+  #node .board { --card:clamp(21px,6.75vw,32px);gap:3px;min-height:34px }
+  #node h3 { font-size:13px }
+  #node small { font-size:10px }
+  .workspace .panel { padding:11px;border-radius:12px }
+  #range-panel { padding:10px 6px }
+  #range-panel>.row,#range-key,#range-options,#range-filters { padding:0 4px }
+  #range-panel>.row { gap:4px }
+  #range-panel .cluster { gap:3px }
+  #range-filter-button { padding:4px }
+  .workspace h2 { font-size:15px }
+  #range-modes { gap:0 }
+  #range-modes button { padding:5px 7px;font-size:12px }
+  #range-summary { font-size:11px;margin:7px 0 }
+  #range-grid { gap:1px }
+  #range-grid .range-cell { border-radius:2px;min-height:26px;aspect-ratio:.92;font-size:clamp(9px,2.9cqw,12px);letter-spacing:-.4px }
+  #range-grid .range-cell small { font-size:clamp(7.5px,2.25cqw,11px);letter-spacing:-.5px }
+  #range-key { margin-top:8px;font-size:12px }
+  #range-key>div { gap:4px 10px }
+  .rv-combos button { padding:5px 6px }
+  .rv-grid,.rv-grid small { font-size:12px }
+  .rv-heading { gap:4px }
+  .rv-heading small { font-size:11px }
+}

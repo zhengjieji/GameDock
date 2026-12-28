@@ -1,0 +1,8 @@
+{
+  "sb": 1,
+  "bb": 2,
+  "ante": 1,
+  "stacks": [20, 30],
+  "hero": "AsKd",
+  "iterations": 1500
+}

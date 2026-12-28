@@ -1,0 +1,9 @@
+FROM scratch
+COPY --chmod=755 pokerlab /pokerlab
+COPY LICENSE /LICENSE
+COPY notices/ /notices/
+COPY preflop-library/ /preflop-library/
+USER 65532:65532
+EXPOSE 8787
+ENTRYPOINT ["/pokerlab"]
+CMD ["--bind","0.0.0.0:8787"]

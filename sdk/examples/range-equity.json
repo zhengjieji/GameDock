@@ -1,0 +1,5 @@
+{
+  "board": ["Js", "8h", "4c"],
+  "oop": ["AsTs", {"combo": "8c8s", "weight": 0.5}],
+  "ip": ["AhAc", "QsQh", "AsKs"]
+}

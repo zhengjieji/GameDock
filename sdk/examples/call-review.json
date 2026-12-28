@@ -1,0 +1,62 @@
+{
+  "position": {
+    "button": 0,
+    "viewer": 0,
+    "hole": [
+      "Ac",
+      "Qc"
+    ],
+    "board": [
+      "Kd",
+      "7s",
+      "2c",
+      "3h"
+    ],
+    "stacks": [
+      373,
+      373
+    ],
+    "sb": 10,
+    "bb": 20,
+    "ante": 0,
+    "rake_bps": 0,
+    "rake_cap": 0,
+    "history": [
+      {
+        "seat": 0,
+        "street": "preflop",
+        "action": "raise_to",
+        "to": 160
+      },
+      {
+        "seat": 1,
+        "street": "preflop",
+        "action": "call",
+        "to": 0
+      },
+      {
+        "seat": 1,
+        "street": "flop",
+        "action": "check",
+        "to": 0
+      },
+      {
+        "seat": 0,
+        "street": "flop",
+        "action": "check",
+        "to": 0
+      },
+      {
+        "seat": 1,
+        "street": "turn",
+        "action": "all_in",
+        "to": 0
+      }
+    ]
+  },
+  "model": "conditioned_v2",
+  "ranges": [
+    null,
+    null
+  ]
+}

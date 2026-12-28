@@ -1,0 +1,13 @@
+{
+  "button": 0,
+  "board": ["Js", "8h", "4c"],
+  "seats": [
+    {"paid": 3, "cards": []},
+    {"paid": 1500, "cards": ["Qs", "Qd"]},
+    {"paid": 1000, "cards": ["Jc", "Jh"]},
+    {"paid": 500, "cards": ["8s", "8d"]},
+    {"paid": 1500, "cards": ["Ts", "9s"]}
+  ],
+  "rake_bps": 500,
+  "rake_cap": 10
+}

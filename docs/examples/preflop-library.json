@@ -1,0 +1,879 @@
+[
+  {
+    "id": "cash-6-btn-hj-100",
+    "name": "6人 BTN 对 HJ 开到 5",
+    "request": {
+      "players": 6,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "hu-10-first",
+    "name": "单挑 10BB 小盲先行动",
+    "request": {
+      "players": 2,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [],
+      "buy_in": 20
+    }
+  },
+  {
+    "id": "hu-10-defend",
+    "name": "单挑 10BB 大盲面对全压",
+    "request": {
+      "players": 2,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "all_in",
+          "to": 0
+        }
+      ],
+      "buy_in": 20
+    }
+  },
+  {
+    "id": "three-sb-vs-btn-85",
+    "name": "3人深筹 小盲对按钮开到 24",
+    "request": {
+      "players": 3,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 24
+        }
+      ],
+      "stacks": [
+        2491,
+        2377,
+        2237
+      ],
+      "include_to": 85
+    }
+  },
+  {
+    "id": "deep-9-first-26",
+    "name": "9人 225BB 枪口位先行动",
+    "request": {
+      "players": 9,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [],
+      "buy_in": 2250,
+      "include_to": 26
+    }
+  },
+  {
+    "id": "sdk-4-sb-19",
+    "name": "4人异码 小盲对 CO 开到 6",
+    "request": {
+      "players": 4,
+      "sb": 1,
+      "bb": 2,
+      "ante": 1,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 6
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "stacks": [
+        100,
+        80,
+        50,
+        150
+      ],
+      "include_to": 19
+    }
+  },
+  {
+    "id": "cash-7-co-first",
+    "name": "7人 100BB CO 首入",
+    "request": {
+      "players": 7,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-8-bb-flat",
+    "name": "8人 大盲面对按钮加注和小盲跟注",
+    "request": {
+      "players": 8,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "hu-100-limp",
+    "name": "单挑 100BB 小盲补齐",
+    "request": {
+      "players": 2,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-3-btn-three",
+    "name": "3人 按钮开到 5 后遭大盲再加注",
+    "request": {
+      "players": 3,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 18
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-4-bb-limp",
+    "name": "4人 大盲面对三家平跟",
+    "request": {
+      "players": 4,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "call",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "buy_in": 100
+    }
+  },
+  {
+    "id": "cash-5-btn-first",
+    "name": "5人 100BB 按钮首入",
+    "request": {
+      "players": 5,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-6-lj-first",
+    "name": "6人 100BB LJ 先行动",
+    "request": {
+      "players": 6,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "ante-7-bb-shove",
+    "name": "7人 15BB 大盲面对按钮全压",
+    "request": {
+      "players": 7,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "all_in",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 150
+    }
+  },
+  {
+    "id": "ante-8-hj-face",
+    "name": "8人 HJ 面对 MP 开到 22",
+    "request": {
+      "players": 8,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 22
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 400,
+      "include_to": 71
+    }
+  },
+  {
+    "id": "cash-9-sb-btn",
+    "name": "9人 小盲对按钮开到 5",
+    "request": {
+      "players": 9,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "hu-100-three",
+    "name": "单挑 小盲开到 5 后遭再加注",
+    "request": {
+      "players": 2,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "raise_to",
+          "to": 18
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "short-3-overcall",
+    "name": "3人 大盲面对短码全压和跟注",
+    "request": {
+      "players": 3,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "all_in",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "stacks": [
+        92,
+        504,
+        327
+      ]
+    }
+  },
+  {
+    "id": "cash-4-btn-three",
+    "name": "4人 按钮再加注后面对四注",
+    "request": {
+      "players": 4,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "raise_to",
+          "to": 16
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 40
+        }
+      ],
+      "buy_in": 300
+    }
+  },
+  {
+    "id": "ante-5-sb-jam",
+    "name": "5人 小盲面对短码全压",
+    "request": {
+      "players": 5,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "all_in",
+          "to": 0
+        }
+      ],
+      "stacks": [
+        510,
+        489,
+        114,
+        602,
+        328
+      ]
+    }
+  },
+  {
+    "id": "cash-6-squeeze",
+    "name": "6人 HJ 开池被跟后遭小盲挤压",
+    "request": {
+      "players": 6,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "call",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 22
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "uneven-7-bb-face",
+    "name": "7人异码 大盲对 CO 开到 12",
+    "request": {
+      "players": 7,
+      "sb": 2,
+      "bb": 5,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 12
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "stacks": [
+        240,
+        388,
+        610,
+        520,
+        830,
+        146,
+        510
+      ],
+      "include_to": 49
+    }
+  },
+  {
+    "id": "ante-8-utg-first",
+    "name": "8人 25BB 首位先行动",
+    "request": {
+      "players": 8,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [],
+      "buy_in": 250
+    }
+  },
+  {
+    "id": "cash-9-btn-flat",
+    "name": "9人 按钮面对加注和两家跟注",
+    "request": {
+      "players": 9,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "buy_in": 300,
+      "include_to": 24
+    }
+  },
+  {
+    "id": "cash-3-bb-limp",
+    "name": "3人 按钮平跟后小盲弃牌",
+    "request": {
+      "players": 3,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "call",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "ante-4-co-first",
+    "name": "4人 20BB CO 首入",
+    "request": {
+      "players": 4,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-5-hj-three",
+    "name": "5人 HJ 面对按钮再加注",
+    "request": {
+      "players": 5,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 16
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-5-bb-limp",
+    "name": "5人 大盲面对小盲补齐",
+    "request": {
+      "players": 5,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-6-bb-btn",
+    "name": "6人 大盲对按钮开到 5",
+    "request": {
+      "players": 6,
+      "sb": 1,
+      "bb": 2,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 5
+        },
+        {
+          "action": "fold",
+          "to": 0
+        }
+      ],
+      "buy_in": 200
+    }
+  },
+  {
+    "id": "cash-7-btn-cold",
+    "name": "7人 按钮面对开池和再加注",
+    "request": {
+      "players": 7,
+      "sb": 2,
+      "bb": 5,
+      "ante": 0,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 12
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 39
+        }
+      ],
+      "buy_in": 500
+    }
+  },
+  {
+    "id": "uneven-8-sb-flat",
+    "name": "8人异码 小盲面对开池和跟注",
+    "request": {
+      "players": 8,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 22
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "call",
+          "to": 0
+        }
+      ],
+      "stacks": [
+        285,
+        411,
+        904,
+        380,
+        701,
+        442,
+        489,
+        678
+      ]
+    }
+  },
+  {
+    "id": "ante-9-bb-three",
+    "name": "9人 大盲面对按钮开池和小盲再加注",
+    "request": {
+      "players": 9,
+      "sb": 5,
+      "bb": 10,
+      "ante": 1,
+      "history": [
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "fold",
+          "to": 0
+        },
+        {
+          "action": "raise_to",
+          "to": 22
+        },
+        {
+          "action": "raise_to",
+          "to": 76
+        }
+      ],
+      "buy_in": 650
+    }
+  }
+]

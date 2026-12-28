@@ -1,0 +1,1400 @@
+{
+  "raw": {
+    "mode": "both",
+    "peer": "P09",
+    "limit_ms": 24000,
+    "runs": {
+      "solo": {
+        "before": {
+          "D10": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 23
+              },
+              {
+                "action": "raise_to",
+                "to": 33
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 26
+                  },
+                  "table": true
+                },
+                "start_ms": 0.7565,
+                "end_ms": 7648.4942,
+                "http_ms": 7645.8582,
+                "adaptive_ms": 7276.7278,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "85317383d1c92e16d2f53a328c94e02313e90650249917a4386a68e2a4dcff58",
+                  "actions": "c3393ca8cea379b2336131531eaf3b537eae2cec86e0dd40b86291b1a3a7a763",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 7648.5026,
+                "end_ms": 8268.5766,
+                "http_ms": 618.9189,
+                "adaptive_ms": 41.141400000000004,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "93038e12112317653c26602aafa86c652c755f6e3e17fad01770cee8fe9ac430",
+                  "actions": "8d6beab55114b8893140da8a6260e38c013e17be3f3ef014a005f1d9ab52bbf7",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 8268.5827,
+                "end_ms": 16178.553,
+                "http_ms": 7908.8456,
+                "adaptive_ms": 7573.9117,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "223f69d72f19545a5606f874e5e9f0f579ee2fe7e0460e0c1151838ac11b1b91",
+                  "actions": "2265beaf1588ad39034081618aa5a9e73e39ffdd783fb2505ee234851840d068",
+                  "table": "4300182fb9984a574fc66b61794654be6eb22708d034e3c4c3e78e61d60c435c"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 16178.5584,
+                "end_ms": 24037.2243,
+                "http_ms": 7857.4535,
+                "adaptive_ms": 7532.732400000001,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "336bf2d5af13646cfb857bd77d91d24a473ad86bdeab5a22bc1a9d254587e3d7",
+                  "actions": "ad9b1ad6379c43944c414d3b8d95bc774fc0b8c7a612b116ea164ff52eadf452",
+                  "table": "88a18fa5db0bb669f3213a31dbb592fb2c257d8c91dfa951541e0c693da7b9ac"
+                }
+              }
+            ]
+          }
+        },
+        "after": {
+          "D10": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 23
+              },
+              {
+                "action": "raise_to",
+                "to": 33
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 26
+                  },
+                  "table": true
+                },
+                "start_ms": 0.8921,
+                "end_ms": 2870.5323,
+                "http_ms": 2867.761,
+                "adaptive_ms": 2527.3034000000002,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "85317383d1c92e16d2f53a328c94e02313e90650249917a4386a68e2a4dcff58",
+                  "actions": "c3393ca8cea379b2336131531eaf3b537eae2cec86e0dd40b86291b1a3a7a763",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 2870.5383,
+                "end_ms": 3533.8498,
+                "http_ms": 662.2461,
+                "adaptive_ms": 28.106099999999998,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "93038e12112317653c26602aafa86c652c755f6e3e17fad01770cee8fe9ac430",
+                  "actions": "8d6beab55114b8893140da8a6260e38c013e17be3f3ef014a005f1d9ab52bbf7",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 3533.8552,
+                "end_ms": 6405.8548,
+                "http_ms": 2870.2673,
+                "adaptive_ms": 2501.3804,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "223f69d72f19545a5606f874e5e9f0f579ee2fe7e0460e0c1151838ac11b1b91",
+                  "actions": "2265beaf1588ad39034081618aa5a9e73e39ffdd783fb2505ee234851840d068",
+                  "table": "4300182fb9984a574fc66b61794654be6eb22708d034e3c4c3e78e61d60c435c"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 6405.8604,
+                "end_ms": 9310.9977,
+                "http_ms": 2903.889,
+                "adaptive_ms": 2521.0497,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "336bf2d5af13646cfb857bd77d91d24a473ad86bdeab5a22bc1a9d254587e3d7",
+                  "actions": "ad9b1ad6379c43944c414d3b8d95bc774fc0b8c7a612b116ea164ff52eadf452",
+                  "table": "88a18fa5db0bb669f3213a31dbb592fb2c257d8c91dfa951541e0c693da7b9ac"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "concurrent": {
+        "after": {
+          "D10": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 23
+              },
+              {
+                "action": "raise_to",
+                "to": 33
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 26
+                  },
+                  "table": true
+                },
+                "start_ms": 1.2146,
+                "end_ms": 3357.3299,
+                "http_ms": 3353.9139,
+                "adaptive_ms": 3043.5238999999997,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "85317383d1c92e16d2f53a328c94e02313e90650249917a4386a68e2a4dcff58",
+                  "actions": "c3393ca8cea379b2336131531eaf3b537eae2cec86e0dd40b86291b1a3a7a763",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 3357.3352,
+                "end_ms": 3963.6295,
+                "http_ms": 605.1679,
+                "adaptive_ms": 42.310100000000006,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "93038e12112317653c26602aafa86c652c755f6e3e17fad01770cee8fe9ac430",
+                  "actions": "8d6beab55114b8893140da8a6260e38c013e17be3f3ef014a005f1d9ab52bbf7",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 3963.6359,
+                "end_ms": 8635.547,
+                "http_ms": 4670.673,
+                "adaptive_ms": 4201.7085,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "223f69d72f19545a5606f874e5e9f0f579ee2fe7e0460e0c1151838ac11b1b91",
+                  "actions": "2265beaf1588ad39034081618aa5a9e73e39ffdd783fb2505ee234851840d068",
+                  "table": "4300182fb9984a574fc66b61794654be6eb22708d034e3c4c3e78e61d60c435c"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 8635.5526,
+                "end_ms": 14055.1115,
+                "http_ms": 5418.318,
+                "adaptive_ms": 4993.0278,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "336bf2d5af13646cfb857bd77d91d24a473ad86bdeab5a22bc1a9d254587e3d7",
+                  "actions": "ad9b1ad6379c43944c414d3b8d95bc774fc0b8c7a612b116ea164ff52eadf452",
+                  "table": "88a18fa5db0bb669f3213a31dbb592fb2c257d8c91dfa951541e0c693da7b9ac"
+                }
+              }
+            ]
+          },
+          "P09": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 133
+              },
+              {
+                "action": "raise_to",
+                "to": 209
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 38
+                  },
+                  "table": true
+                },
+                "start_ms": 1.0424,
+                "end_ms": 4787.8109,
+                "http_ms": 4784.9479,
+                "adaptive_ms": 4257.615000000001,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "d5bd013710f74b572f99766565d27f6c55a5e39a65bdbfa9e49a8dc981653502",
+                  "actions": "b9125e17554b98dc3bc21756fd654326cd37a70186509aaeebbe3b6c1ea06b45",
+                  "table": "a2ee95b03655e3655d851ea6c21f14b8b9eedd47d122318cf94ef37b411ab60b"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 4787.8173,
+                "end_ms": 5582.2928,
+                "http_ms": 793.2938,
+                "adaptive_ms": 67.4589,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "4d748ad6d629ea98418f1f27564e8eea72c6c97097bf5354997496d1a436a15e",
+                  "actions": "ac3251a6e47cc414272f53aef541c49a4b800cabddfccc7988f2b1a3e67e0dc2",
+                  "table": "a2ee95b03655e3655d851ea6c21f14b8b9eedd47d122318cf94ef37b411ab60b"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 5582.2996,
+                "end_ms": 9578.928,
+                "http_ms": 3995.3533,
+                "adaptive_ms": 3501.0926,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "cb47464477ac4179c2a566b816fe1c327d9e5cd263dc6d40814f6e1e49b3adae",
+                  "actions": "52cbd9dae1f400a904c97c37eb20b75df302ccf752d77c05537d3010d2d5c9fe",
+                  "table": "562bf8868c6687c0c9552b30e0f86ca21ed993936cc55e2feaac201c3433c7d1"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 9578.9356,
+                "end_ms": 13653.6284,
+                "http_ms": 4073.5717,
+                "adaptive_ms": 3621.6026,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "df16b236230a0b0ff9d4b986fd379dcfc89896da2fca24243a9e04312018fbb8",
+                  "actions": "308ff0352d49e605c382137def0ad8986e773a97430b41ca20885b3932db86a8",
+                  "table": "110f0678e002b8acd8018a9328c5fe690f4c5408cf8113abb0ba2da6315d828f"
+                }
+              }
+            ]
+          }
+        },
+        "before": {
+          "D10": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 23
+              },
+              {
+                "action": "raise_to",
+                "to": 33
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 26
+                  },
+                  "table": true
+                },
+                "start_ms": 1.0486,
+                "end_ms": 7967.0616,
+                "http_ms": 7964.0017,
+                "adaptive_ms": 7659.5223,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "85317383d1c92e16d2f53a328c94e02313e90650249917a4386a68e2a4dcff58",
+                  "actions": "c3393ca8cea379b2336131531eaf3b537eae2cec86e0dd40b86291b1a3a7a763",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 7967.0673,
+                "end_ms": 8547.4968,
+                "http_ms": 579.3451,
+                "adaptive_ms": 42.3755,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "93038e12112317653c26602aafa86c652c755f6e3e17fad01770cee8fe9ac430",
+                  "actions": "8d6beab55114b8893140da8a6260e38c013e17be3f3ef014a005f1d9ab52bbf7",
+                  "table": "f430e6c9b7f7d28ba87ded31d99db0d36d0de84f95afc1e3a354b0198c4493ff"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 8547.5017,
+                "end_ms": 16603.6662,
+                "http_ms": 8055.1097,
+                "adaptive_ms": 7739.3899,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "223f69d72f19545a5606f874e5e9f0f579ee2fe7e0460e0c1151838ac11b1b91",
+                  "actions": "2265beaf1588ad39034081618aa5a9e73e39ffdd783fb2505ee234851840d068",
+                  "table": "4300182fb9984a574fc66b61794654be6eb22708d034e3c4c3e78e61d60c435c"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 5,
+                  "bb": 10,
+                  "ante": 1,
+                  "buy_in": 2250,
+                  "hero": "JsJc",
+                  "history": [],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 26,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 16603.6712,
+                "end_ms": 24772.9345,
+                "http_ms": 8168.1985,
+                "adaptive_ms": 7815.8747,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "17b670222767bb544df053252cd5eb38619e1eb4a85d8afea632bc95190f4831",
+                  "adaptive": "336bf2d5af13646cfb857bd77d91d24a473ad86bdeab5a22bc1a9d254587e3d7",
+                  "actions": "ad9b1ad6379c43944c414d3b8d95bc774fc0b8c7a612b116ea164ff52eadf452",
+                  "table": "88a18fa5db0bb669f3213a31dbb592fb2c257d8c91dfa951541e0c693da7b9ac"
+                }
+              }
+            ]
+          },
+          "P09": {
+            "blind_choices": [
+              {
+                "action": "fold",
+                "to": 0
+              },
+              {
+                "action": "call",
+                "to": 0
+              },
+              {
+                "action": "raise_to",
+                "to": 133
+              },
+              {
+                "action": "raise_to",
+                "to": 209
+              },
+              {
+                "action": "all_in",
+                "to": 0
+              }
+            ],
+            "phases": [
+              {
+                "phase": "answer",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "answer": {
+                    "action": "raise_to",
+                    "to": 38
+                  },
+                  "table": true
+                },
+                "start_ms": 0.8872,
+                "end_ms": 5685.807,
+                "http_ms": 5683.2217,
+                "adaptive_ms": 5213.502,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "d5bd013710f74b572f99766565d27f6c55a5e39a65bdbfa9e49a8dc981653502",
+                  "actions": "b9125e17554b98dc3bc21756fd654326cd37a70186509aaeebbe3b6c1ea06b45",
+                  "table": "a2ee95b03655e3655d851ea6c21f14b8b9eedd47d122318cf94ef37b411ab60b"
+                }
+              },
+              {
+                "phase": "redraw",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 3668340053,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 42,
+                  "inspect": true
+                },
+                "start_ms": 5685.8126,
+                "end_ms": 6484.4281,
+                "http_ms": 797.3743,
+                "adaptive_ms": 63.77589999999999,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "4d748ad6d629ea98418f1f27564e8eea72c6c97097bf5354997496d1a436a15e",
+                  "actions": "ac3251a6e47cc414272f53aef541c49a4b800cabddfccc7988f2b1a3e67e0dc2",
+                  "table": "a2ee95b03655e3655d851ea6c21f14b8b9eedd47d122318cf94ef37b411ab60b"
+                }
+              },
+              {
+                "phase": "refit_1",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 2654435811,
+                  "inspect": true
+                },
+                "start_ms": 6484.4349,
+                "end_ms": 12152.3907,
+                "http_ms": 5666.8321,
+                "adaptive_ms": 5196.888000000001,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "cb47464477ac4179c2a566b816fe1c327d9e5cd263dc6d40814f6e1e49b3adae",
+                  "actions": "52cbd9dae1f400a904c97c37eb20b75df302ccf752d77c05537d3010d2d5c9fe",
+                  "table": "562bf8868c6687c0c9552b30e0f86ca21ed993936cc55e2feaac201c3433c7d1"
+                }
+              },
+              {
+                "phase": "refit_2",
+                "request": {
+                  "players": 9,
+                  "sb": 2,
+                  "bb": 7,
+                  "ante": 1,
+                  "stacks": [
+                    428,
+                    449,
+                    470,
+                    491,
+                    512,
+                    533,
+                    365,
+                    386,
+                    407
+                  ],
+                  "hero": "Ah6s",
+                  "history": [
+                    {
+                      "action": "fold",
+                      "to": 0
+                    },
+                    {
+                      "action": "raise_to",
+                      "to": 22
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    },
+                    {
+                      "action": "call",
+                      "to": 0
+                    }
+                  ],
+                  "seed": 42,
+                  "adaptive": true,
+                  "stress": true,
+                  "max_samples": 2000,
+                  "budget_ms": 2000,
+                  "include_to": 38,
+                  "training_seed": 1013904284,
+                  "inspect": true
+                },
+                "start_ms": 12152.3961,
+                "end_ms": 17970.5311,
+                "http_ms": 5816.9935,
+                "adaptive_ms": 5332.165800000001,
+                "samples": 2000,
+                "baseline_samples": 2000,
+                "train_samples": 65536,
+                "adjustment_per_class": 256,
+                "sha256": {
+                  "position": "68b8528097c9970521ea0062059889a08fd7a0eb59db5631fa625d8f14106d9d",
+                  "adaptive": "df16b236230a0b0ff9d4b986fd379dcfc89896da2fca24243a9e04312018fbb8",
+                  "actions": "308ff0352d49e605c382137def0ad8986e773a97430b41ca20885b3932db86a8",
+                  "table": "110f0678e002b8acd8018a9328c5fe690f4c5408cf8113abb0ba2da6315d828f"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "method": "Fresh loopback process for each build and load. Simultaneous clients share one server. HTTP only, no rendering. Time answer and the three consecutive checks separately, plus total. Only adaptive.elapsed_ms is omitted from adaptive hashes.",
+    "binaries": {
+      "before": "8190e0904889b351546cc71a64e2d2cb824f9d1234ca9b8d66712374e3324656",
+      "after": "6fdc3501dac8d24b9066df1dd4e53ef50b0426808e9d5aaa689161d8b079d3ba"
+    }
+  },
+  "summary": {
+    "timings": {
+      "solo": {
+        "before": {
+          "D10": {
+            "answer_ms": 7647.7377,
+            "verification_ms": 16388.7301,
+            "all_four_ms": 24036.4678,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": false
+          }
+        },
+        "after": {
+          "D10": {
+            "answer_ms": 2869.6402,
+            "verification_ms": 6440.4654,
+            "all_four_ms": 9310.105599999999,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": true
+          }
+        }
+      },
+      "concurrent": {
+        "before": {
+          "D10": {
+            "answer_ms": 7966.013,
+            "verification_ms": 16805.8729,
+            "all_four_ms": 24771.885899999997,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": false,
+            "overlap_ms": 17969.449099999998
+          },
+          "P09": {
+            "answer_ms": 5684.9198,
+            "verification_ms": 12284.7241,
+            "all_four_ms": 17969.6439,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": true
+          }
+        },
+        "after": {
+          "D10": {
+            "answer_ms": 3356.1153000000004,
+            "verification_ms": 10697.7816,
+            "all_four_ms": 14053.8969,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": true,
+            "overlap_ms": 13652.375699999999
+          },
+          "P09": {
+            "answer_ms": 4786.7685,
+            "verification_ms": 8865.8175,
+            "all_four_ms": 13652.586,
+            "answer_within_24s": true,
+            "verification_within_24s": true,
+            "all_four_within_24s": true
+          }
+        }
+      }
+    },
+    "mismatches": [],
+    "identical": true,
+    "all_clients_met_both_waits": {
+      "before": true,
+      "after": true
+    }
+  }
+}

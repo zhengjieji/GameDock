@@ -1,0 +1,7 @@
+{
+  "stacks": [200, 30, 180, 150], "button": 0,
+  "sb": 1, "bb": 2, "ante": 1, "rake_bps": 500, "rake_cap": 6,
+  "viewer": 3, "hole": ["Jd", "As"], "board": [], "history": [],
+  "include_to": [7, 9], "seed": 42, "max_samples": 256,
+  "budget_ms": 1250, "adaptive": true
+}

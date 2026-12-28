@@ -1,0 +1,12 @@
+[workspace]
+members = ["crates/arena-core", "crates/arena-bots", "crates/river-solver",
+           "crates/postflop-solver", "crates/strategy-engine", "apps/arena-server"]
+resolver = "2"
+
+[workspace.package]
+license = "MIT"
+rust-version = "1.87"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

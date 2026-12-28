@@ -1,0 +1,16 @@
+[package]
+name = "arena-core"
+version = "0.1.0"
+edition = "2021"
+description = "Single-hand no-limit Texas hold'em rules and showdown evaluation"
+publish = false
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+rand = "0.8.5"
+serde_json = "1"

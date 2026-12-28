@@ -1,0 +1,20 @@
+# Overlay on compose.yaml. Only the backend can access the state key.
+services:
+  pokerlab:
+    user: "${ROOM_UID:-65532}:${ROOM_GID:-65532}"
+    environment:
+      POKERLAB_ACCOUNTS: /run/pokerlab/accounts.json
+      POKERLAB_STATE_KEY_FILE: /run/pokerlab/state.key
+      POKERLAB_STATE: /state
+    volumes:
+      - type: bind
+        source: "${ROOM_PRIVATE_DIR:?Supply an absolute private directory}/server"
+        target: /run/pokerlab
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ROOM_PRIVATE_DIR:?Supply an absolute private directory}/state"
+        target: /state
+        bind:
+          create_host_path: false

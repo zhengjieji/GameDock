@@ -1,0 +1,9 @@
+{
+  "stacks": [32, 125, 28], "button": 0,
+  "sb": 1, "bb": 2, "ante": 1, "rake_bps": 500, "rake_cap": 6,
+  "viewer": 1, "hole": ["Kh", "Qc"], "board": [],
+  "history": [{"street": "preflop", "seat": 0, "action": "raise_to", "to": 4}],
+  "include_to": [7, 9, 13, 17, 37, 39], "seed": 109, "training_seed": 42,
+  "max_samples": 128, "budget_ms": 1500,
+  "explain": true, "adaptive": true, "robust": true
+}

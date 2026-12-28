@@ -1,0 +1,171 @@
+{
+  "version": "0.42.0",
+  "baseline": "0.41.0 layered river",
+  "opponents": "uniform disjoint, no rake",
+  "short_stack": 20,
+  "deep_stack": 80,
+  "call": 60,
+  "overall": {
+    "decisions": 38916,
+    "changed_after_counting": 418,
+    "changed_final": 876,
+    "old_minus_new_bias_chips": 2.74088464,
+    "old_minus_new_rmse_chips": 5.24864426,
+    "max_abs_delta_chips": 37.08666763,
+    "old_opportunity_cost_chips": 0.15050063,
+    "counted_opportunity_cost_chips": 0.29356053,
+    "final_opportunity_cost_chips": 0.0
+  },
+  "by_opponents": {
+    "3": {
+      "decisions": 6486,
+      "changed_after_counting": 12,
+      "changed_final": 261,
+      "old_minus_new_bias_chips": 0.41188637,
+      "old_minus_new_rmse_chips": 0.5781841,
+      "max_abs_delta_chips": 1.46312206,
+      "old_opportunity_cost_chips": 0.36735909,
+      "counted_opportunity_cost_chips": 0.4033125,
+      "final_opportunity_cost_chips": 0.0
+    },
+    "4": {
+      "decisions": 6486,
+      "changed_after_counting": 51,
+      "changed_final": 303,
+      "old_minus_new_bias_chips": 1.83928281,
+      "old_minus_new_rmse_chips": 2.62750325,
+      "max_abs_delta_chips": 6.94783872,
+      "old_opportunity_cost_chips": 0.2981273,
+      "counted_opportunity_cost_chips": 0.43587779,
+      "final_opportunity_cost_chips": 0.0
+    },
+    "5": {
+      "decisions": 6486,
+      "changed_after_counting": 32,
+      "changed_final": 103,
+      "old_minus_new_bias_chips": 2.58717705,
+      "old_minus_new_rmse_chips": 3.96645137,
+      "max_abs_delta_chips": 12.66949946,
+      "old_opportunity_cost_chips": 0.08839686,
+      "counted_opportunity_cost_chips": 0.16790145,
+      "final_opportunity_cost_chips": 0.0
+    },
+    "6": {
+      "decisions": 6486,
+      "changed_after_counting": 70,
+      "changed_final": 107,
+      "old_minus_new_bias_chips": 3.26611544,
+      "old_minus_new_rmse_chips": 5.34918069,
+      "max_abs_delta_chips": 19.09872224,
+      "old_opportunity_cost_chips": 0.0913094,
+      "counted_opportunity_cost_chips": 0.26220109,
+      "final_opportunity_cost_chips": 0.0
+    },
+    "7": {
+      "decisions": 6486,
+      "changed_after_counting": 180,
+      "changed_final": 64,
+      "old_minus_new_bias_chips": 3.88504313,
+      "old_minus_new_rmse_chips": 6.77108242,
+      "max_abs_delta_chips": 25.58321555,
+      "old_opportunity_cost_chips": 0.0295907,
+      "counted_opportunity_cost_chips": 0.29334624,
+      "final_opportunity_cost_chips": 0.0
+    },
+    "8": {
+      "decisions": 6486,
+      "changed_after_counting": 73,
+      "changed_final": 38,
+      "old_minus_new_bias_chips": 4.45580301,
+      "old_minus_new_rmse_chips": 8.23756649,
+      "max_abs_delta_chips": 37.08666763,
+      "old_opportunity_cost_chips": 0.02822042,
+      "counted_opportunity_cost_chips": 0.19872412,
+      "final_opportunity_cost_chips": 0.0
+    }
+  },
+  "direct_ordered_deals": [
+    {
+      "board": "Kh 8s 3c 6d 2h",
+      "holes": [
+        "4c 7h",
+        "4d 7h",
+        "4h 7s",
+        "5c 9d",
+        "5s 9s",
+        "6h 6s"
+      ]
+    },
+    {
+      "board": "2c 2d 8c Qh As",
+      "holes": [
+        "2h 2s",
+        "3d Qd",
+        "5c Qd",
+        "6h Qd",
+        "8h Qd",
+        "Tc Qd"
+      ]
+    },
+    {
+      "board": "4h 7h 9h Jd Ks",
+      "holes": [
+        "2h Kh",
+        "3h Ah",
+        "8h Kh",
+        "Tc Qh"
+      ]
+    },
+    {
+      "board": "Th Js 8h 3d 2h",
+      "holes": [
+        "4h 7h",
+        "5h Jh",
+        "7h Ah",
+        "9h Jh"
+      ]
+    },
+    {
+      "board": "4c 5c 8c 9d Ts",
+      "holes": [
+        "2c 6c",
+        "3c Qc"
+      ]
+    },
+    {
+      "board": "Tc Jc Qc Kc Ac",
+      "holes": [
+        "2c 2d",
+        "2c 5h",
+        "2c 8s",
+        "2c Qs",
+        "2d 4c",
+        "2d 7d"
+      ]
+    }
+  ],
+  "direct_share_checks": 168,
+  "symmetric_average_checks": 36,
+  "old_max_abs_symmetry_error": 0.013901382006,
+  "new_max_abs_share_error_rounded_12dp": 0.0,
+  "counting_only_worst_new_missed_call": {
+    "board": "4c 5c 8c 9d Ts",
+    "hole": "7c 8d",
+    "opponents": 3,
+    "old_ev": 20.90432077,
+    "new_ev": 19.951009,
+    "chips_ev": 19.951009,
+    "old_call": true,
+    "counted_call": false
+  },
+  "sensitivity_to_nonuniform_deep_rival": {
+    "board": "Kh 8s 3c 6d 2h",
+    "hole": "3d 9c",
+    "opponents": 3,
+    "uniform_ev": 0.07213403,
+    "fixed_deep_rival": "2c 2d",
+    "fixed_rival_ev": -60,
+    "old_call": false,
+    "final_call": true
+  }
+}

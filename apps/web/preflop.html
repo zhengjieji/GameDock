@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>翻前练习 · PokerLab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/table.css">
+<link rel="stylesheet" href="/preflop.css">
+<script src="/session.js"></script>
+<script defer src="/chips.js"></script>
+<script defer src="/table.js"></script>
+<script defer src="/preflop.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="emblem" viewBox="0 0 40 40">
+      <path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/>
+      <path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="coin" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2v3.4M12 18.6V22M2 12h3.4M18.6 12H22M5 5l2.3 2.3M16.7 16.7 19 19M19 5l-2.3 2.3M7.3 16.7 5 19"/></g>
+    </symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5V4q0-1-1-1H5Q3 3 3 5v9q0 2 2 2"/></g>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 24 24">
+      <path d="M3 12h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="bot" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 0h4M2 12v3m20-3v3m-13-3v2m6-2v2"/></g>
+    </symbol>
+    <symbol id="person" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4.2"/><path d="M4 21a8 7 0 0 1 16 0"/></g>
+    </symbol>
+  </svg>
+<header><div class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/><path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/></svg>PokerLab</a>
+  <span class="tagline">德州扑克训练室</span><div class="space"></div>
+  <nav class="links"><a href="/">牌桌</a><a class="active" href="/practice" aria-current="page">练习</a><a href="/lab">范围分析</a><a href="/?history=1">牌谱回放</a><a href="/tools">策略工具</a></nav>
+</div></header>
+<main id="pf">
+  <div class="pf-bar">
+    <h1>决策练习</h1>
+    <nav class="tabs" aria-label="练习起始街">
+      <a href="/practice/preflop" aria-current="page">翻前</a>
+      <a href="/practice?street=3">翻牌</a><a href="/practice?street=4">转牌</a><a href="/practice?street=5">河牌</a>
+    </nav>
+    <button id="pf-library" aria-haspopup="dialog" hidden>策略库</button>
+    <div class="space"></div>
+    <div class="tabs" role="group" aria-label="题型">
+      <button data-game="cash" aria-pressed="true">常规桌</button>
+      <button data-game="jam" aria-pressed="false">双人全压</button>
+    </div>
+    <button id="pf-config" aria-haspopup="dialog">牌局设置</button>
+    <button id="pf-misses" disabled>错题复练 · 0</button>
+    <button id="pf-saved" hidden aria-haspopup="dialog">复练本</button>
+  </div>
+  <div id="pf-content">
+    <section id="pf-view" class="table-area">
+      <div class="pf-head"><span id="pf-stakes"></span><button id="pf-unit">BB</button></div>
+      <div class="stage"><div class="rail"><div class="felt"></div></div><div class="replay-center"></div><div class="replay-seats"></div></div>
+      <div id="pf-line"></div>
+    </section>
+    <section id="pf-prompt" aria-live="polite" aria-atomic="true">准备牌局…</section>
+  </div>
+  <div id="pf-foot"><div id="pf-stats"></div><div class="pf-save"><small id="pf-storage"></small><button id="pf-clear">清空记录</button></div></div>
+</main>
+<dialog id="pf-catalog" aria-labelledby="pf-catalog-title">
+  <div class="row"><h2 id="pf-catalog-title">翻前策略库</h2><button data-close aria-label="关闭策略库">×</button></div>
+  <p>局面和金额匹配时复用训练，EV 独立估算。</p>
+  <div class="pf-search" hidden>
+    <select id="pf-seats" aria-label="开局人数"></select>
+    <input id="pf-search" type="search" aria-label="搜索策略库" placeholder="位置、深度或行动" autocomplete="off">
+  </div>
+  <div id="pf-found" role="status"></div>
+  <div id="pf-entries"></div>
+</dialog>
+<dialog id="pf-editor" aria-labelledby="pf-editor-title">
+  <form id="pf-form">
+    <div class="row"><h2 id="pf-editor-title">牌局设置</h2><button type="button" data-close aria-label="关闭设置">×</button></div>
+    <div id="pf-fixed" hidden><strong></strong><button type="button" class="pf-link" id="pf-manual">切回自定局面</button></div>
+    <fieldset id="pf-settings">
+    <div class="pf-grid">
+      <label id="pf-count">开局人数<select id="pf-n"></select></label>
+      <label>练习局面<select id="pf-spot"></select></label>
+      <label id="pf-hero-label">我的位置<select id="pf-hero"></select></label>
+      <label id="pf-rival-label">对手位置<select id="pf-rival"></select></label>
+      <label>小盲注<input id="pf-sb" type="number" inputmode="numeric" min="1" required></label>
+      <label>大盲注<input id="pf-bb" type="number" inputmode="numeric" min="1" required></label>
+      <label>每人前注<input id="pf-ante" type="number" inputmode="numeric" min="0" required></label>
+      <label>每人买入<input id="pf-buy" type="number" inputmode="numeric" min="2" max="1000000000" required></label>
+      <label id="pf-open-label">首加注到<input id="pf-open" type="number" inputmode="numeric" min="1" required></label>
+      <label id="pf-three-label">再加注到<input id="pf-three" type="number" inputmode="numeric" min="1" required></label>
+    </div>
+    <div class="pf-depths"><span id="pf-depth"></span><button type="button" data-depth="10">10 BB</button><button type="button" data-depth="20">20 BB</button><button type="button" data-depth="50">50 BB</button><button type="button" data-depth="100">100 BB</button></div>
+    <label class="pf-check"><input type="checkbox" id="pf-custom"> 分别设置各席起始筹码</label>
+    <div id="pf-stacks" class="pf-grid" hidden></div>
+    </fieldset>
+    <div id="pf-preview"></div>
+    <div class="pf-draw" id="pf-draw">
+      <label for="pf-method">随机出题</label>
+      <select id="pf-method" aria-describedby="pf-method-help">
+        <option value="reach">按前序行动发牌</option>
+        <option value="uniform">所有组合等概率</option>
+      </select>
+      <small id="pf-method-help"></small>
+    </div>
+    <div class="pf-hand-edit">
+      <label>起手牌 <input id="pf-cards" placeholder="随机发牌" autocomplete="off" spellcheck="false" maxlength="9"></label>
+      <div id="pf-picked"></div>
+      <button type="button" id="pf-random">随机发牌</button>
+    </div>
+    <div id="pf-deck" role="group" aria-label="选择两张底牌"></div>
+    <p id="pf-err" role="alert"></p>
+    <div class="row pf-board-footer"><small>买入含盲注和前注 · 无抽水</small><button class="pf-green" type="submit">开始练习 →</button></div>
+  </form>
+</dialog>
+<dialog id="pf-chart" aria-labelledby="pf-chart-title">
+  <div class="row"><h2 id="pf-chart-title">翻前范围</h2><button id="pf-chart-library" aria-haspopup="dialog" hidden>策略库</button><button data-close aria-label="关闭范围">×</button></div>
+  <div id="pf-chart-bar"></div>
+  <div id="pf-contrast" hidden></div>
+  <div id="pf-chart-body">
+    <div><div id="pf-grid" role="group" aria-label="169 类起手牌"></div><div id="pf-legend"></div></div>
+    <aside id="pf-info"></aside>
+  </div>
+</dialog>
+<dialog id="pf-notebook" aria-labelledby="pf-notes-title">
+  <div class="row"><h2 id="pf-notes-title">复练本</h2><button data-close aria-label="关闭复练本">×</button></div>
+  <p>选一手重新作答。沿用原来的筹码和金额，答完再比较 EV。复练不改成绩。</p>
+  <ul id="pf-notes"></ul>
+</dialog>
+<dialog id="pf-reset" aria-labelledby="pf-reset-title">
+  <h2 id="pf-reset-title">清空翻前练习记录？</h2>
+  <p>会清空当前浏览器中你的两种翻前练习统计、错题和复练本。翻后练习和牌谱不受影响。</p>
+  <div class="row"><button data-close>取消</button><button id="pf-forget">确认清空</button></div>
+</dialog>
+</body>
+</html>
