@@ -20,7 +20,9 @@ cargo run --release --locked -p pokerlab
 
 Open [localhost:8787](http://127.0.0.1:8787/). The web interface is in Simplified Chinese. Choose **人机对战** (play against bots), set the blinds and buy-in, then select **开始对战** (start). You can enter the buy-in in chips or big blinds (BB).
 
-At the table, open the keyboard menu to enable or change shortcuts. **F** selects fold, **C** checks or calls, and **R** selects bet or raise. Use **1–4** to choose a preset size. Press **Enter** to confirm or **Esc** to cancel. All-in bets have a separate confirmation.
+Select **BB** at the table to enter bets in big blinds. PokerLab rounds to whole chips and shows the amount before you act. At blinds of 7/13, a raise to 2.25 BB commits a total of 29 chips. Switching units keeps that total.
+
+Open the keyboard menu to enable or change shortcuts. **F** selects fold, **C** checks or calls, and **R** selects bet or raise. Use **1–4** to choose a preset size. Press **Enter** to confirm or **Esc** to cancel. All-in bets have a separate confirmation.
 
 If you prefer Docker, run `docker compose up --build` from the repository root. Both options listen on localhost by default. To invite friends, follow the [private table guide](deploy/README.md).
 

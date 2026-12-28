@@ -136,6 +136,7 @@ jobs:
           node tests/chip-values.cjs --browser
           node tests/runout.cjs
           node tests/table-sizing.cjs
+          node tests/table-recovery.cjs
           node tests/table-showdown.cjs
           node tests/showdown-tools.cjs
           node tests/call-tools.cjs
@@ -218,7 +219,11 @@ jobs:
         run: |
           target="$(rustc -vV | awk '/^host:/ {print $2}')"
           cargo build --release --locked -p pokerlab --target "$target"
+          # Expand the 32 test positions to the same 256 shipped on Windows and Linux.
+          python scripts/build_preflop_library.py --tier standard --output target/standard.json
+          "target/$target/release/pokerlab" --build-preflop-library target/standard.json --preflop-library target/preflop-library
           "target/$target/release/pokerlab" --verify-preflop-library target/preflop-library
+          python scripts/build_preflop_library.py --tier standard --check-manifest target/preflop-library/library.json
           python packaging/release.py "$target"
           python packaging/verify.py "$target"
           tar -xzf dist/*macOS*.tar.gz -C dist

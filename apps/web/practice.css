@@ -330,8 +330,17 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
 #feedback .pr-prompt h2 { margin:0 }
 #feedback .pr-prompt { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap }
 #feedback .pr-prompt .eyebrow { order:1; font-size:13px; letter-spacing:0; color:var(--muted) }
-#feedback .pr-summary>small { margin-left:8px }
-#feedback .pr-summary>strong { font-size:14px }
+#feedback .pr-summary>small { display:block; margin-top:4px }
+.pr-verdict { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 14px; align-items:start }
+.pr-verdict strong { font-size:14px; font-weight:600 }
+#feedback .pr-verdict h2 { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 8px; margin:4px 0 0 }
+.pr-verdict h2 small { color:var(--muted); font-weight:500; font-size:12px; letter-spacing:0 }
+.pr-loss { color:var(--muted); font-size:12px; text-align:right; line-height:1.5; font-variant-numeric:tabular-nums }
+.pr-loss [data-loss] { font-size:18px; font-weight:600; line-height:30px }
+#feedback .pr-miss [data-loss] { color:var(--alert) }
+#feedback .pr-retry-compare { display:flex; flex-wrap:wrap; gap:0 14px; margin-top:6px; font-variant-numeric:tabular-nums }
+.pr-retry-compare>span { white-space:nowrap }
+.pr-chosen,.pr-policy,.pr-retry-compare { color:var(--muted) }
 #feedback .pr-summary p { font-size:13px }
 #feedback .pr-summary b { color:var(--ink) }
 .pr-open-study { margin-bottom:12px; padding:9px 12px; color:var(--sand); background:#fff7ea; border-radius:9px; font-size:13px; line-height:1.6 }
@@ -375,14 +384,14 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
 .pr-miss strong,#pr-alert { color:var(--alert) }
 .pr-warning,.pr-warning strong { color:var(--sand) }
 #pr-alert:empty { display:none }
-.pr-results { display:grid; border-top:1px solid var(--line) }
+.pr-results { display:grid; border-top:1px solid var(--line); font-variant-numeric:tabular-nums }
 .pr-result {
   display:grid; grid-template-columns:1.24fr 1fr 1.04fr 1fr; align-items:center; gap:6px;
   text-align:right; font-size:14px; border-bottom:1px solid var(--line); padding:9px 0;
 }
 .pr-result>span:first-child { text-align:left }
 .pr-result i { display:block; border-radius:2px; height:4px; background:linear-gradient(90deg,#677890 var(--fill),var(--line) var(--fill)); margin-top:3px }
-.pr-result.is-best b,.pr-result.is-best small:last-child { color:var(--mint) }
+.pr-result.is-best b,.pr-result.is-best:not(.is-choice) small:first-child { color:var(--mint) }
 .pr-result.is-best i { background:linear-gradient(90deg,var(--mint) var(--fill),var(--line) var(--fill)) }
 .pr-warning + .pr-results .is-best :is(small,b) { color:var(--ink) }
 .pr-warning + .pr-results .is-best i { background:linear-gradient(90deg,#677890 var(--fill),var(--line) var(--fill)) }
@@ -401,23 +410,25 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
 .pr-river-table small { color:var(--muted); font-size:12px }
 .pr-river-table b { color:var(--ink) }
 #feedback p.pr-margin { font-size:13px;line-height:1.55;color:var(--ink);padding-left:10px;border-left:2px solid var(--mint) }
-.pr-result.is-choice small:first-child { color:var(--sand) }
+.pr-result.is-choice small:first-child { color:var(--ink) }
 .pr-result small { display:inline-block; margin-left:5px; font-size:11px }
 .pr-result.is-best { background:#f0f7ff }
 .pr-result { padding:9px 6px }
-.pr-result.is-choice { box-shadow:inset 2px 0 var(--sand) }
+.pr-result.is-choice:not(.is-best) { background:var(--page) }
 .pr-head { color:var(--muted); font-size:12px }
 #feedback .pr-reason { color:var(--ink); font-size:14px }
 .pr-controls { gap:8px }
 .pr-controls button { min-height:40px }
 .pr-controls #next:not(.primary),.pr-controls #study-spot { color:var(--mint) }
-#feedback .pr-short { display:flex; gap:3px 12px; flex-wrap:wrap; margin-top:6px }
-#feedback .pr-short b { font-size:14px }
 #pr-skip { color:var(--mint); padding-inline:0; margin-left:auto }
 .pr-controls button { font-size:14px; padding:10px; white-space:nowrap }
 #session-board .pr-controls :is(#retry,#study-spot) { background:transparent; border-color:transparent; color:var(--mint); padding-inline:5px }
 #session-board .pr-controls :is(#retry,#study-spot):hover { background:var(--selection) }
-#session-board #feedback:has(.pr-results)>.pr-exercise { order:1; margin-top:12px }
+#session-board #feedback:has(.pr-results)>.pr-exercise { order:1 }
+#feedback:has(.pr-results) { row-gap:11px }
+.pr-range-tools { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 8px; border-top:1px solid var(--line); padding-top:6px }
+.pr-range-tools .pr-ranges { border:0; padding-top:0 }
+.pr-range-tools .pr-ranges[open] { width:100% }
 #session-board #feedback>.pr-river { margin:0; padding-top:10px; border-top:1px solid var(--line) }
 #session-board #feedback>.pr-river summary { font-weight:500; color:var(--muted) }
 #session-board #feedback>.pr-river[open] summary { color:var(--ink) }
@@ -458,8 +469,7 @@ span.pr-scope { display:inline-flex;vertical-align:top;flex-direction:column;max
 #pr-use-line:hover { text-decoration:underline }
 #feedback .pr-caution { margin-top:8px; padding:7px 10px; background:#fff7ea; border-radius:7px; color:var(--sand) }
 .pr-uncommon strong { color:var(--sand) }
-.pr-hit strong,[data-policy-main] { color:var(--mint) }
-[data-policy-main] { white-space:nowrap; font-size:.85em }
+.pr-hit strong { color:var(--mint) }
 .pr-compare { color:var(--sand); font-size:13px }
 .pr-recap { display:none }
 #previous-stats { flex-basis:100%; color:var(--muted) }
@@ -602,6 +612,10 @@ span.pr-scope { display:inline-flex;vertical-align:top;flex-direction:column;max
   #session-board .pr-controls:has(#advance) #advance { grid-area:1/1 }
   #session-board .pr-controls:has(#advance) #next { grid-area:1/2 }
   .pr-result { gap:4px; font-size:12px }
+  #feedback .pr-verdict h2 { font-size:18px }
+  .pr-verdict { column-gap:8px }
+  .pr-verdict strong { font-size:13px }
+  .pr-loss [data-loss] { font-size:16px }
 }
 @media(max-width:420px) {
   #drill-suits { gap:5px }

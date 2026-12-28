@@ -25,7 +25,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
       assert.equal(response.status,200,endpoint+' '+(data.error||response.status));
       return data;
     }
-    const hero=await api('create',{name:'Nora',capacity:2,bots:0,sb:10,bb:20,ante:4,
+    let hero=await api('create',{name:'Nora',capacity:2,bots:0,sb:10,bb:20,ante:4,
       min_buy_in:500,buy_in:1984,max_buy_in:5000});
     const villain=await api('join',{name:'Alex',room:hero.room,buy_in:2000});
     const snapshot=()=>api('state',null,hero);
@@ -41,7 +41,8 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
         r.fulfill({path:path.join('apps/web',new URL(r.request().url()).pathname.slice(1))}));
     }
     await p.addInitScript(({room,token})=>{
-      sessionStorage.setItem('pokerlab.seat.v1',JSON.stringify({room,token}));
+      if(!sessionStorage.getItem('pokerlab.seat.v1'))
+        sessionStorage.setItem('pokerlab.seat.v1',JSON.stringify({room,token}));
     },hero);
     async function wait(){
       await p.waitForFunction(seq=>state?.seq===seq&&!tableMotion&&!working,game.seq);
@@ -82,6 +83,16 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
           if(r.left < -1 || r.right > innerWidth+1 || el.scrollWidth>el.clientWidth+1)
             list.push((el.id||el.innerText)+' overflow');
           if(!dialog&&el.matches('.moves button')&&r.bottom>innerHeight+1)list.push('actions below viewport');
+        }
+        if(!dialog&&innerWidth===320){
+          const units=[...document.querySelectorAll('.quick .preset-unit')].map(s=>s.getBoundingClientRect().top);
+          if(units.length>=3&&Math.max(...units)-Math.min(...units)>1)list.push('misaligned preset units');
+          for(const amount of document.querySelectorAll('.moves button small span')){
+            if(!amount.getBoundingClientRect().width)continue;
+            const range=document.createRange();
+            range.selectNodeContents(amount);
+            if(range.getClientRects().length>1)list.push('wrapped extra amount '+amount.innerText);
+          }
         }
         return list;
       });
@@ -151,6 +162,16 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.match(await p.innerText('[data-target="45"]'),/2\.25\s*BB/);
     await target(45);
     assert.equal(await p.innerText('#raise-extra'),'再投入 35');
+    const toggleUnit=()=>p.click('[data-ui=bb]');
+    await toggleUnit();
+    assert.equal(await p.innerText('.sizing .target span'),'BB');
+    assert.equal(await p.inputValue('#raise'),'2.25');
+    assert.equal(await p.innerText('#raise-bb'),'加至 45 筹码');
+    await p.fill('#raise','2.85');
+    assert.equal(await p.inputValue('#slider'),'57');
+    assert.equal(await p.innerText('#raise-extra'),'再投入 2.35 BB');
+    await toggleUnit();
+    assert.equal(await p.inputValue('#raise'),'57');
     await p.fill('#raise','57');
     await p.setViewportSize({width:320,height:844});
     await edit(custom);
@@ -183,8 +204,13 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     await openJam('[data-cmd=all_in]');
     await p.keyboard.press('Enter');
     assert.equal(await p.inputValue('#raise'),'45');
+    const callBounds=()=>p.locator('[data-cmd=call]').boundingBox();
+    const beforeJam=await callBounds();
     await p.click('[data-target="1980"]');
     assert.equal(await p.innerText('#raise-verb'),'全压至');
+    assert.ok(await p.isHidden('[data-cmd=all_in]'));
+    assert.deepEqual(await callBounds(),beforeJam,'selecting all-in moved Call');
+    await shot('selected-jam-320');
     await openJam('[data-cmd=raise_to]');
     await shot('confirm-320');
     await p.keyboard.press('Escape');
@@ -196,6 +222,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     await openJam('[data-cmd=raise_to]');
     await p.click('#cancel-all-in');
     await p.fill('#raise','45');
+    assert.ok(await p.isVisible('[data-cmd=all_in]'));
     assert.equal(await p.innerText('#raise-verb'),'加注到');
     assert.equal(await p.getAttribute('[data-cmd=raise_to]','aria-haspopup'),null);
     assert.deepEqual(commands,['start']);
@@ -245,14 +272,67 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.equal(game.hand.seats[0].bet,145);
     assert.deepEqual(commands,['start','raise_to','raise_to','raise_to']);
     await other('raise_to',400);
-    await p.fill('#raise','1767');
+    await toggleUnit();
+    await p.fill('#raise','88.35');
+    assert.equal(await p.innerText('#raise-bb'),'加至 1,767 筹码');
+    assert.ok(await p.isHidden('[data-cmd=all_in]'));
     await mine('raise_to',1767,true);
     assert.equal(game.hand.seats[0].stack,0);
     assert.equal(game.hand.events.at(-1).all_in,true);
     assert.equal(game.hand.events.at(-1).amount,1622);
     assert.equal(commands.length,5);
+    // Start new hands with blinds that require actual chip rounding.
+    async function freshHand(sb,bb,buy_in){
+      hero=await api('create',{name:'Nora',capacity:2,bots:0,sb,bb,ante:0,
+        min_buy_in:buy_in,buy_in,max_buy_in:buy_in});
+      await api('join',{name:'Alex',room:hero.room,buy_in});
+      game=await snapshot();
+      await p.evaluate(({room,token})=>sessionStorage.setItem('pokerlab.seat.v1',JSON.stringify({room,token})),hero);
+      await p.reload();await wait();
+      await mine('start');
+      assert.equal(await p.innerText('.sizing .target span'),'BB');
+    }
+    await freshHand(7,13,1300);
+    await edit(defaults);
+    await set(custom);
+    await save();
+    await p.click('[data-target="29"]');
+    assert.equal(await p.innerText('[data-target="29"]'),'≈2.23 BB');
+    assert.equal(await p.inputValue('#raise'),'2.23');
+    assert.equal(await p.innerText('#raise-bb'),'加至 29 筹码');
+    await p.setViewportSize({width:320,height:740});
+    await shot('odd-bb-320');
+    for(const invalid of ['','1','101','3.0000000001']){
+      await p.fill('#raise',invalid);
+      assert.ok(await p.isDisabled('[data-cmd=raise_to]'));
+      await toggleUnit();
+      assert.equal(await p.inputValue('#raise'),'');
+      assert.ok(await p.isDisabled('[data-cmd=raise_to]'));
+      await toggleUnit();
+      assert.equal(await p.inputValue('#raise'),invalid);
+    }
+    await p.fill('#raise','2.25');
+    assert.equal(await p.innerText('#raise-label'),'≈2.23 BB');
+    assert.equal(await p.innerText('#raise-bb'),'加至 29 筹码');
+    assert.equal(await p.getAttribute('[data-target="29"]','aria-pressed'),'true');
+    await toggleUnit();
+    assert.equal(await p.inputValue('#raise'),'29');
+    await toggleUnit();
+    assert.equal(await p.inputValue('#raise'),'2.25');
+    await mine('raise_to',29);
+    await freshHand(5,10,1000);
+    await p.fill('#raise','2.05');
+    assert.equal(await p.innerText('#raise-bb'),'加至 21 筹码');
+    await mine('raise_to',21);
+    await freshHand(1000,2500,250000);
+    await toggleUnit();
+    await p.fill('#raise','5101');
+    await toggleUnit();
+    assert.equal(await p.inputValue('#raise'),'2.0404');
+    assert.equal(await p.innerText('#raise-bb'),'加至 5,101 筹码');
+    await mine('raise_to',5101);
     assert.deepEqual(errors,[]);
-    console.log('PASS real heads-up 10/20 ante 4, 2.25 BB, 45% after call, exact thirds, invalid/empty, defaults, reload, draft, 320/1360');
+    console.log('PASS heads-up 10/20 ante 4, BB entry, 7/13 and half-chip rounding, deep stacks, all-in, 45% after call, exact thirds, draft, 320/1360');
   }finally{
     await browser?.close();server.kill();
   }

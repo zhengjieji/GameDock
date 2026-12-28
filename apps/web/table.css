@@ -109,13 +109,16 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 #size-presets .size-actions { display:grid;grid-template-columns:1fr 1.5fr;gap:10px }
 .sizing { gap:6px }
 .sizing .target { flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px }
-.sizing input[type=number] { width:106px;height:34px;text-align:right }
+.sizing #raise { width:106px;height:34px;text-align:right;font-variant-numeric:tabular-nums }
 .action-dock .moves { flex:1.35 }
+/* A selected shove takes both betting slots so Fold and Call stay put. */
+#below .moves [data-cmd=raise_to][aria-haspopup=dialog] { grid-column:span 2!important }
 .moves button { min-height:74px;display:flex;flex-direction:column;gap:1px;font-size:16px }
 .moves b { font-size:17px }
 .moves .jam { background:#fff1ef;color:#a51f29;border-color:#efc4c4 }
 .action-dock .moves button:has(small) { padding-block:4px }
 .moves button small { font-size:12px;font-weight:500 }
+.moves button small span { display:inline-block;max-width:100% }
 .moves .jam small { color:#a51f29 }
 .moves #raise-extra { color:white }
 .call-pool { color:var(--ink);line-height:1.45;font-size:14px }
@@ -218,20 +221,23 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .your-turn h3 { font-size:14px }
   .sizing .target span { white-space:nowrap;font-size:11px }
   .sizing input[type=range] { flex:1;min-width:0 }
-  .sizing input[type=number] { width:82px }
+  .sizing #raise { width:clamp(86px,26cqw,106px);padding-inline:5px }
   .your-turn { max-width:29cqw;overflow-wrap:anywhere }
   .action-dock .moves { gap:4px }
   .action-dock .moves button { padding:5px 2px;font-size:13px;min-width:0;overflow-wrap:anywhere }
-  .action-dock .moves button small { font-size:11px }
+  .action-dock .moves button small { font-size:clamp(10px,3cqw,11px);line-height:1.3;letter-spacing:-.15px }
   .call-pool { text-align:right;font-size:13px }
   .call-pool small { font-size:11px }
-  .action-dock .moves b { font-size:13px }
+  .action-dock .moves b { font-size:clamp(11px,3.6cqw,13px);letter-spacing:-.2px }
   #stage[data-large-stacks] ~ #below .moves b { font-size:clamp(10px,3.2cqw,13px);letter-spacing:-.4px }
   #stage[data-large-stacks] ~ #below .moves small { font-size:clamp(10px,3cqw,11px);letter-spacing:-.2px }
   #stage[data-large-stacks] ~ #below .sizing input[type=number] { font-size:13px;padding-inline:3px }
   .at-table .hand-info h2,.at-table .hand-info .status { white-space:nowrap }
   .action-dock .quick button { font-size:12px;padding:5px 2px }
   .next-hand .primary { width:100% }
+}
+@container(max-width:425px) {
+  .action-dock .quick:has(button:nth-child(4)) .preset-unit { display:block }
 }
 @media(max-width:900px) {
   main.at-table #stage { height:clamp(435px,calc(100dvh - 362px),620px);margin-bottom:9px }

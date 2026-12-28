@@ -71,7 +71,7 @@ const {chromium}=require('playwright');
     assert.ok(await p.isVisible('#confirm-all-in'));
     await reconnect();
     assert.equal(await p.locator('#all-in-preview').count(),0);
-    assert.equal(await p.inputValue('#raise'),'13');
+    assert.equal(await p.inputValue('#raise'),'6.5');
     assert.equal(await p.inputValue('#slider'),'13');
     assert.equal(await p.innerText('#raise-label'),'6.5 BB');
     assert.equal(commands.length,1,'reconnection must never submit the draft');
@@ -80,7 +80,7 @@ const {chromium}=require('playwright');
     await reconnect();
     assert.equal(await p.inputValue('#raise'),'');
     assert.ok(await p.isDisabled(submit),'partial input must not become a valid minimum raise');
-    await p.fill('#raise','13');
+    await p.fill('#raise','6.5');
     await p.click(submit);
     await p.waitForSelector('#below .waiting:has-text("Theo")');
     assert.equal(commands.length,2);
@@ -91,11 +91,13 @@ const {chromium}=require('playwright');
     await act(bb,'call');
     await act(bb,'check');
     await p.waitForSelector('#raise:enabled');
-    assert.equal(await p.inputValue('#raise'),'2','new decision must not carry the previous amount');
+    assert.equal(await p.inputValue('#raise'),'1','new decision must not carry the previous amount');
+    assert.equal(await p.inputValue('#slider'),'2');
     assert.equal(await p.innerText('#raise-label'),'1 BB');
-    await p.fill('#raise','7');
+    await p.fill('#raise','3.5');
     await p.click(submit);
     await p.waitForSelector('#below .waiting:has-text("Mira")');
+    assert.equal(commands[2].to,7);
     // Mira's shove is smaller than our stack. Calling leaves 120 behind
     // and must stay a one-click action even though the hand will end.
     await act(bb,'all_in');
@@ -116,6 +118,9 @@ const {chromium}=require('playwright');
     await p.click('#jump');
     assert.equal(await p.inputValue('#seek'),'0','the next distinct decision wraps to the first');
     await p.click('#close-history');
+    // The dialog's asynchronous close handler clears the old controls and
+    // cancels outstanding reads. Finish that close before importing a file.
+    await p.waitForSelector('#jump',{state:'detached'});
 
     // The small blind acted exactly once. Same-frame navigation must neither
     // discard the response nor submit another study request.

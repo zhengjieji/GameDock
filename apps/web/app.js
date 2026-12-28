@@ -602,8 +602,10 @@ function wagerTargets(h,bb,lo,hi,includeAllIn=false){
   for(const size of opening?sizeChoice.open:sizeChoice.pot){
     if(!size)continue;
     const fraction=size==='1/3'?1/3:size==='2/3'?2/3:Number(size)/100;
-    const to=opening?Math.round(bb*Math.round(Number(size)*100)/100):potRaiseTo(h,fraction);
-    const label=opening?size+' BB':({'1/3':'⅓ 池','2/3':'⅔ 池','50':'半池','75':'¾ 池','100':'满池'}[size]||size+'%');
+    const hundredths=opening?bb*Math.round(Number(size)*100):0;
+    const to=opening?Math.round(hundredths/100):potRaiseTo(h,fraction);
+    const label=opening?(to*100===hundredths?size+' BB':'≈'+inBigBlinds(to,bb)):
+      ({'1/3':'⅓ 池','2/3':'⅔ 池','50':'半池','75':'¾ 池','100':'满池'}[size]||size+'%');
     if(to>=lo&&(to<hi||includeAllIn&&to===hi)&&!targets.has(to))targets.set(to,label);
   }
   if(!targets.size)targets.set(lo,'最小');
@@ -639,9 +641,8 @@ function editSizes(){
     // change the current player or submit a command when saving a preference.
     const controls=document.querySelector('#below .bet-controls');
     if(controls&&state?.hand?.legal){
-      const amount=el('raise').value;
       controls.outerHTML=sizing(state.hand);
-      raiseAmount(amount);
+      showRaise();
       document.querySelector('#below [data-ui=sizing]')?.focus();
     }
     if(!saved)message('浏览器无法保存设置，刷新前有效。');
@@ -652,14 +653,37 @@ function sizing(h) {
   if(!canSizeRaise(h.legal))return '';
   const targets=wagerTargets(h,state.bb,lo,hi,h.legal.all_in);
   return `<div class="bet-controls">
-    <div class="quick">${[...targets].map(([v,label])=>`<button type="button" data-target="${v}" title="${v} 筹码" aria-pressed="${v===lo}">${label}</button>`).join('')}
+    <div class="quick">${[...targets].map(([v,label])=>`<button type="button" data-target="${v}" title="${v} 筹码" aria-pressed="${v===lo}"><span>${label.replace(' BB',' <span class="preset-unit">BB</span>')}</span></button>`).join('')}
     <button type="button" data-ui="sizing" aria-label="设置快捷下注" title="设置快捷下注"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg></button></div>
     <div class="sizing"><input type="range" aria-label="目标金额" min="${lo}" max="${hi}" value="${lo}" id="slider">
-    <label class="target"><span>筹码</span><input type="number" aria-label="下注至总筹码" id="raise" min="${lo}" max="${hi}" required value="${lo}" inputmode="numeric"></label></div>
+    <label class="target"><span>${tableSettings.bb?'BB':'筹码'}</span><input type="number" id="raise" required
+      aria-label="下注至总额（${tableSettings.bb?'大盲':'筹码'}）" aria-describedby="raise-bb"
+      ${tableSettings.bb?'inputmode="decimal" step="any"':'inputmode="numeric" min="'+lo+'" max="'+hi+'"'}>
+    </label></div>
   </div>`;
 }
+// The slider, presets and wire protocol use chips. Only typed BB amounts
+// need conversion. Round decimal half chips up, including e.g. 2.05 × 10.
+function bbToChips(raw,bb){
+  if(raw.length>24||!/^(?:\d+|\d*\.\d{1,9})$/.test(raw))return null;
+  const [whole,part='']=raw.split('.');
+  const scale=10n**BigInt(part.length);
+  return Number((BigInt(whole+part)*BigInt(bb)+scale/2n)/scale);
+}
+function raiseText(chips){
+  if(!tableSettings.bb)return String(chips);
+  // Enough decimal places to distinguish adjacent chips at large blinds.
+  return String(Number((chips/state.bb).toFixed(Math.max(2,String(state.bb-1).length))));
+}
+function wagerBB(chips){
+  const rounded=chips*100>=state.bb&&chips*100%state.bb!==0;
+  return (rounded?'≈':'')+inBigBlinds(chips,state.bb);
+}
+function wagerMoney(chips){
+  return tableSettings.bb?wagerBB(chips):fmt(chips);
+}
 function wagerPreview(total, live) {
-  const amount = tableSettings.bb ? fmt(total)+' 筹码' : inBigBlinds(total,state.bb);
+  const amount = tableSettings.bb ? fmt(total)+' 筹码' : wagerBB(total);
   return (live?'加至 ':'下注 ')+amount;
 }
 // The dock and the training dialog must quote the same commitment, even
@@ -785,16 +809,16 @@ function dock(h) {
   const live=h.seats.some(p=>p.bet>0);
   return `<div class="action-dock">
     <div class="your-turn"><h3>轮到你了</h3>
-      <small>${l.check?'可以过牌':'跟注需 '+money(l.call_add,state.bb)}</small>
+      <small>${l.check?'可以过牌':'跟注需 '+wagerMoney(l.call_add)}</small>
       ${raise?`<small id="raise-bb">${esc(wagerPreview(l.min_raise_to,live))}</small>`:''}
     </div>
     ${contestableAfterCall(quote)}
     ${sizing(h)}
     <div class="moves">
     ${!l.check?'<button class="danger" data-cmd="fold">弃牌</button>':''}
-    <button data-cmd="${l.check?'check':'call'}" class="${raise?'':'primary'}"${allInCall?' aria-haspopup="dialog"':''}>${quote.title}${quote.add?'<b>'+money(quote.add,state.bb)+'</b>':''}</button>
-    ${raise?`<button class="primary" data-cmd="raise_to"><span id="raise-verb">${live?'加注到':'下注'}</span><b id="raise-label">${money(l.min_raise_to,state.bb)}</b>${actor.bet?`<small id="raise-extra">再投入 ${money(l.min_raise_to-actor.bet,state.bb)}</small>`:''}</button>`:''}
-    ${l.all_in&&!allInCall?`<button class="jam" data-cmd="all_in" aria-haspopup="dialog">${actor.bet?'全压至':'全压'}<b>${money(actor.bet+actor.stack,state.bb)}</b>${actor.bet?'<small>再投入 '+money(actor.stack,state.bb)+'</small>':''}</button>`:''}
+    <button data-cmd="${l.check?'check':'call'}" class="${raise?'':'primary'}"${allInCall?' aria-haspopup="dialog"':''}>${quote.title}${quote.add?'<b>'+wagerMoney(quote.add)+'</b>':''}</button>
+    ${raise?`<button class="primary" data-cmd="raise_to"><span id="raise-verb"></span><b id="raise-label"></b>${actor.bet?'<small id="raise-extra">再投入 <span></span></small>':''}</button>`:''}
+    ${l.all_in&&!allInCall?`<button class="jam" data-cmd="all_in" aria-haspopup="dialog">${actor.bet?'全压至':'全压'}<b>${wagerMoney(actor.bet+actor.stack)}</b>${actor.bet?'<small>再投入 <span>'+wagerMoney(actor.stack)+'</span></small>':''}</button>`:''}
     </div></div>`;
 }
 function soloRoom() {
@@ -897,7 +921,7 @@ function tableTools(h) {
     ${!h||h.street==='finished'?'<button data-ui="sizing" title="设置快捷下注">快捷下注</button>':''}
     ${soloRoom()?toggle('coach','答后点评','提交行动后查看各选项的模拟 EV'):''}
     ${h?.legal&&!h.timeout_ready?'<button data-ui="hint">提示</button>':''}
-    ${toggle('bb','BB','按大盲或筹码显示金额')}
+    ${toggle('bb','BB','切换大盲与筹码输入和显示')}
     ${motionPreference.matches?'':toggle('motion','动画','发牌、下注、收池和派奖动画')}
     ${h?'<button data-ui="log">记录</button>':''}
     <button data-ui="shortcuts" title="牌桌快捷键" aria-label="牌桌快捷键" aria-haspopup="dialog">
@@ -936,7 +960,7 @@ function render() {
   }
   el('below').innerHTML=settling?'<div class="waiting settlement-clock"><span id="settlement-step" role="status">本手结算</span><button type="button" class="plain" id="skip-result">直接看结果</button></div>':h?dock(h):'';
   if(settling)el('skip-result').onclick=skipTableMotion;
-  if(raiseDraft!==null&&el('raise'))raiseAmount(raiseDraft);
+  if(el('raise'))showRaise();
   labelTableKeys();
   if(h?.street==='finished'&&!settling)
     window.riverShowdown?.mount(el('below').querySelector('.hand-actions'),h,state.me);
@@ -964,23 +988,38 @@ function showLog() {
 function raiseAmount(n) {
   const input=el('raise');
   if(!input)return;
-  if(n!=null)input.value=n;
-  raiseDraft=input.value;
-  el('slider').value=input.value;
-  const valid=input.validity.valid;
+  if(n!=null)raiseDraft={chips:Number(n)};
+  else{
+    const raw=input.value,bb=tableSettings.bb;
+    raiseDraft={raw,bb,chips:bb?bbToChips(raw,state.bb):input.valueAsNumber};
+  }
+  showRaise(n==null);
+}
+function showRaise(typing=false){
+  const input=el('raise'),slider=el('slider');
+  const lo=Number(slider.min),hi=Number(slider.max);
+  const {chips,raw,bb}=raiseDraft??{chips:lo};
+  const valid=Number.isSafeInteger(chips)&&chips>=lo&&chips<=hi;
+  // Keep unfinished text in its original unit across redraws. In the other
+  // unit an invalid draft stays blank and can never become a legal wager.
+  if(!typing)input.value=bb===tableSettings.bb?raw:valid?raiseText(chips):'';
+  const limits=raiseText(lo)+' – '+raiseText(hi)+(tableSettings.bb?' BB':' 筹码');
+  input.setCustomValidity(valid?'':limits);
+  if(valid)slider.value=chips;
+  slider.setAttribute('aria-valuetext',wagerMoney(Number(slider.value)));
   const h=state.hand,actor=h.seats[h.actor],live=h.seats.some(p=>p.bet>0);
-  const jam=valid&&input.valueAsNumber===actor.bet+actor.stack;
+  const jam=valid&&chips===actor.bet+actor.stack;
   const submit=document.querySelector('[data-cmd=raise_to]');
+  const shove=document.querySelector('#below .moves [data-cmd=all_in]');
+  if(shove)shove.hidden=jam;
   if(jam)submit.setAttribute('aria-haspopup','dialog');
   else submit.removeAttribute('aria-haspopup');
   el('raise-verb').textContent=jam?'全压至':live?'加注到':'下注';
-  el('raise-bb').textContent=valid?wagerPreview(input.valueAsNumber,live):input.min+' – '+input.max+' 筹码';
-  el('raise-label').textContent=valid?money(input.valueAsNumber,state.bb):'—';
-  const extra=el('raise-extra');
-  if(extra){
-    extra.textContent=valid?'再投入 '+money(input.valueAsNumber-actor.bet,state.bb):'再投入 —';
-  }
-  document.querySelectorAll('[data-target]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.target===input.value));
+  el('raise-bb').textContent=valid?wagerPreview(chips,live):limits;
+  el('raise-label').textContent=valid?wagerMoney(chips):'—';
+  const extra=document.querySelector('#raise-extra span');
+  if(extra)extra.textContent=valid?wagerMoney(chips-actor.bet):'—';
+  document.querySelectorAll('#below [data-target]').forEach(b=>b.setAttribute('aria-pressed',valid&&Number(b.dataset.target)===chips));
   submit.disabled=!valid||working;
 }
 
@@ -1103,7 +1142,8 @@ function roomTool(ui,seat) {
   }
 }
 el('help').onclick=()=>modal('使用说明',`<p><b>人机对战</b>　选择座位数与 AI 数量，入座后点击「开始发牌」。AI 采用练习策略，不代表 GTO 解。</p>
-  <p><b>练习与分析</b>　「练习」按所设范围和行动树计算各选项 EV。单人桌开启「答后点评」后，行动完成时会暂停牌局，读完可继续。点评模拟后续打法，包含抽样误差。结束后点「整手复盘」，可以逐步重练，或比较每次行动的预期收益（EV）。金额输入始终以筹码计，BB 切换显示单位。</p>
+  <p><b>下注</b>　点击「BB」可按大盲输入金额。实际下注四舍五入到整筹码，切换单位保留下注总额。</p>
+  <p><b>练习与分析</b>　「练习」按所设范围和行动树计算各选项 EV。单人桌开启「答后点评」后，行动完成时会暂停牌局，读完可继续。点评模拟后续打法，包含抽样误差。结束后点「整手复盘」，可以逐步重练，或比较每次行动的预期收益（EV）。</p>
   <p><b>大桌混合</b>　${hybridRule}</p>
   <p><b>多人对战</b>　由一人创建房间。好友须能访问同一台服务器，在另一浏览器或全新标签页输入房间码。仅本机运行的服务器不能从其他设备访问。</p>
   <p><b>牌桌规则</b>　无限注德州扑克，以整数虚拟筹码计。加注框表示本街总额。常规桌两手之间可补充筹码、调整 AI 或离桌。锦标赛开赛后锁定席位，直至只剩一人持有筹码。</p>
@@ -1127,7 +1167,7 @@ document.addEventListener('click',ev=>{
   else if (d.target) raiseAmount(d.target);
   else if (d.ui) roomTool(d.ui,Number(d.seat));
   else if (d.cmd==='raise_to') {
-    if (el('raise').reportValidity()) command(d.cmd,{to:value('raise')});
+    if (el('raise').reportValidity()) command(d.cmd,{to:raiseDraft?.chips??state.hand.legal.min_raise_to});
   } else if (d.cmd) command(d.cmd);
 });
 document.addEventListener('input',ev=>{

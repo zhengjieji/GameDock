@@ -93,6 +93,14 @@ const path=require('node:path');
       await page.click(`[data-answer="${choice}"]`);
       assert.equal(await page.locator('[data-result]').count(),node.actions.length);
       assert.equal(+await page.getAttribute('.pr-result.is-choice','data-result'),choice);
+      const winners=await page.locator('.pr-result.is-best>span:first-child').evaluateAll(
+        rows=>rows.map(el=>el.firstChild.textContent));
+      assert.deepEqual(await page.locator('.pr-result.is-best').evaluateAll(rows=>rows.map(el=>+el.dataset.result)),
+        row.action_ev.flatMap((v,i)=>v===top?[i]:[]));
+      assert.equal(await page.innerText('[data-best-action]'),winners.join(' / '));
+      const common=row.strategy.indexOf(Math.max(...row.strategy));
+      assert.equal(+await page.getAttribute('[data-result]:has([data-policy-main])','data-result'),common);
+      assert.equal(+await page.getAttribute('[data-result]:has([data-choice-share])','data-result'),choice);
       const loss=top-row.action_ev[choice];
       assert.ok(Math.abs(Number(await page.innerText('[data-loss]'))-loss)<.000051);
       if(keepRoot){

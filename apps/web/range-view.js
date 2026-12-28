@@ -150,7 +150,7 @@ const rangeView=(()=>{
   const prob=v=>v>0&&v<.0005?'&lt;0.05%':v<1&&v>.9995?'&gt;99.95%':pct(v);
   const compactProb=v=>v>0&&v<.001?'&lt;.1%':v<1&&v>.995?'&gt;99%':+(100*v).toFixed(v>.1?0:1)+'%';
   const relative=c=>totalReach?c.reach/totalReach:null;
-  const signed=v=>finite(v)&&v>0?'+'+num(v):num(v);
+  const signed=v=>finite(v)&&v!==0?(v>0?'+':'-')+gap(Math.abs(v)):num(v);
   function short(v){
     if(!finite(v))return '—';
     const abs=Math.abs(v);
@@ -173,6 +173,17 @@ const rangeView=(()=>{
       return finite(left)&&finite(right)?left-right:null;
     }
     return focus===null?null:row.strategy[focus];
+  }
+  function suitValue(row){
+    const v=value(row);
+    const text=mode==='compare'?signed(v):num(v);
+    const tone=finite(v)&&v!==0?(v>0?'rv-win':'rv-loss'):'';
+    return `<small class="rv-value ${tone}">${text}</small>`;
+  }
+  function suitColumns(count){
+    // Keep rows even as board cards and filters remove individual suits.
+    const fit=limit=>Math.ceil(count/Math.ceil(count/limit));
+    return `--wide:${fit(6)};--medium:${fit(4)};--narrow:${fit(3)}`;
   }
   const leg=(i,text)=>`<span><i class="dot" style="--hue:${colors[i]}"></i>${text}</span>`;
   function selection(id,title,current,allowMix=false) {
@@ -289,18 +300,32 @@ const rangeView=(()=>{
     const openOnly=playable&&(c||g.live.every(r=>!canTest(r)||disclosed(r)));
     const title=openOnly?'明牌复习':combo?'练这手':'练 '+name;
     const train=preview?'':`<button id="train-selected" ${playable?'':'disabled'}>${title}</button>`;
-    const heading=`<div class="row wrap rv-heading"><h2>${hand}</h2>
+    // A class and its only suit still have distinct pinning and lock semantics.
+    const compact=g.rows.length===1&&!absent;
+    const scope=compact?`<div class="tabs rv-scope" role="group" aria-label="${name} 花色组合">
+      <button data-suit="" aria-label="整组 ${name}" aria-pressed="${!combo}">${name}</button>
+      <button data-suit="${g.rows[0].combo}" aria-pressed="${!!c}">${comboHtml(g.rows[0].combo)}</button>
+    </div>`:`<h2>${hand}</h2>`;
+    const heading=`<div class="row wrap rv-heading">${scope}
       <small>${node.actor.toUpperCase()} · ${preview?'预览 · ':''}${c?categoryName+' · ':''}${absent?'组合不可用':'占比 '+prob(relative(row))}</small>
-      <div class="space"></div>${train}${lock}</div>`;
-    // The per-suit bars are the actual answers. Keep a fresh group blind
-    // until a suit is inspected or the player asks to compare them all.
+      <div class="rv-controls">${train}${lock}</div></div>`;
+    // A suit's EV and its mix are both answers. Changing modes must never
+    // disclose a fresh suit or consume it as a blind practice target.
+    const compare=mode==='compare',values=compare||mode==='ev';
+    const caption=compare?action(a)+' − '+action(b):metric===-1?'混合策略 EV':action(metric)+' EV';
     const reveal=!preview&&g.live.length>1&&!g.live.every(disclosed)?
-      '<button id="reveal-suits">对照花色频率<small>本组转为明牌复习</small></button>':'';
-    const combos=g.rows.length?`<div class="rv-combos" role="group" aria-label="${name} 花色组合">
-      <button data-suit="" aria-pressed="${!combo}">整组 ${name}</button>
-      ${g.rows.map(r=>`<button data-suit="${r.combo}" aria-pressed="${c===r}">
-        ${comboHtml(r.combo)}${!r.reach?'<small>未到达</small>':disclosed(r)?'<i class="range-mix">'+mix(r)+'</i>':''}</button>`).join('')}
-      ${reveal}
+      `<button id="reveal-suits">${values?'对照花色 EV':'对照花色频率'}<small>本组转为明牌复习</small></button>`:'';
+    const combos=g.rows.length&&!compact?`<div class="rv-combos" role="group" aria-label="${name} 花色组合">
+      <div class="rv-combo-head">
+        <button data-suit="" aria-pressed="${!combo}">整组 ${name}${values?suitValue(g):''}</button>
+        ${values?`<small class="rv-caption">${caption} · 筹码</small>`:''}
+        ${reveal}
+      </div>
+      <div class="rv-suits" style="${suitColumns(g.rows.length)}">
+        ${g.rows.map(r=>`<button data-suit="${r.combo}" aria-pressed="${c===r}">
+          ${comboHtml(r.combo)}${!r.reach?'<small>未到达</small>':!disclosed(r)?'':
+            values?suitValue(r):'<i class="range-mix">'+mix(r)+'</i>'}</button>`).join('')}
+      </div>
     </div>`:'';
     const explanation=[
       g.blocked.length?'公共牌阻断 '+g.blocked.map(comboHtml).join('、'):'',
@@ -327,7 +352,7 @@ const rangeView=(()=>{
             <span class="${finite(best)&&v===best&&!quality?.uncertain?'rv-win':''}">${num(basis.value(v,node.actions[i]))}</span>
             <span class="${loss>0&&!quality?.uncertain?'rv-loss':''}">${finite(loss)?loss===0?'最高':gap(loss):'—'}</span>`;
         }).join('')}</div>
-        ${mode==='compare'?`<p>${action(a)} − ${action(b)}　<strong>${signed(value(row))}</strong> 筹码</p>`:''}
+        ${compare&&compact?`<p>${caption}　<strong>${signed(value(row))}</strong> 筹码</p>`:''}
         ${basis.available?'':'<small>'+basis.note+'</small>'}`;
     }else{
       body='<p class="rv-empty">'+(g.rows.length?'该组合在当前路线的权重为零。':

@@ -32,6 +32,8 @@ const {mkdir,readFile}=require('node:fs/promises');
     const mode=name=>p.click('#range-modes [data-mode="'+name+'"]');
     const current=()=>p.evaluate(()=>rangeView.selection());
     const suit=combo=>on('#range-hand [data-suit="'+combo+'"]');
+    const suitValue=combo=>suit(combo).locator('.rv-value');
+    const rounded=v=>String(+v.toFixed(4));
     const reason=on('#range-hand .rv-quality');
     const summary=()=>p.evaluate(()=>['range-summary','actions'].map(id=>document.getElementById(id).innerText));
     async function pick({group,combo}){
@@ -102,12 +104,20 @@ const {mkdir,readFile}=require('node:fs/promises');
     const suitBars=on('#range-hand [data-suit] .range-mix');
     assert.equal(await suitBars.count(),0,'a group should not reveal individual frequencies');
     assert.ok(await p.isVisible('#reveal-suits'));
+    await mode('ev');
+    assert.equal(await suitValue('KdJd').count(),0);
+    assert.equal(await suitValue('KcJc').count(),0);
+    await mode('strategy');
     await p.click('#range-hand details summary');
     assert.match(await p.innerText('#range-hand details'),/K♠ J♠.*K♥ J♥/);
     await p.click('[data-suit="KdJd"]');
     assert.equal(await suitBars.count(),1);
     assert.equal(await suit('KcJc').locator('.range-mix').count(),0);
     const kd=root.combos.find(x=>x.combo==='KdJd');
+    await mode('compare');
+    assert.equal(await suitValue('KdJd').innerText(),rounded(kd.action_ev[1]-kd.action_ev[0]));
+    assert.equal(await suitValue('KcJc').count(),0,'changing the metric must not disclose other suits');
+    await mode('strategy');
     assert.match(await p.innerText('.rv-heading'),/两对/);
     assert.equal(await p.innerText('.rv-grid span:nth-child(7)'),String(+kd.action_ev[0].toFixed(4)));
     // The global gap is small but this suit's material bet trails checking.
@@ -138,7 +148,21 @@ const {mkdir,readFile}=require('node:fs/promises');
     assert.equal(await p.getAttribute('#drill .pr-table','data-hand'),'KcJc');
     assert.equal(await on('#drill .pr-open-study').count(),0);
     await p.click('#close');
+    await mode('ev');
+    assert.equal(await suitValue('KcJc').count(),0);
     await p.click('#reveal-suits');
+    assert.equal(await p.innerText('#train-selected'),'明牌复习');
+    for(const combo of suits.slice(1)){
+      const c=root.combos.find(x=>x.combo===combo);
+      assert.equal(await suitValue(combo).innerText(),rounded(c.ev));
+    }
+    await p.selectOption('#range-ev','1');
+    assert.match(await p.innerText('.rv-caption'),/下注 33 EV/);
+    for(const combo of suits.slice(1)){
+      const c=root.combos.find(x=>x.combo===combo);
+      assert.equal(await suitValue(combo).innerText(),rounded(c.action_ev[1]));
+    }
+    await mode('strategy');
     assert.equal(await suitBars.count(),2);
     for(const combo of suits.slice(1)){
       const displayed=await suit(combo).locator('.range-mix i').evaluateAll(xs=>xs.map(x=>Number(x.style.flexGrow)));
@@ -157,6 +181,12 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.selectOption('#range-category','2');
     await p.selectOption('#range-suit','d');
     assert.equal(await on('#range-hand [data-suit]').count(),2);
+    assert.equal(await on('#range-hand .rv-combos').count(),0);
+    assert.equal(await on('.rv-scope [data-suit="KdJd"]').getAttribute('aria-pressed'),'true');
+    await suit('').click();
+    assert.equal(await on('#range-hand [data-lock]').count(),0);
+    await suit('KdJd').click();
+    assert.equal(await on('#range-hand [data-lock]').count(),1);
     assert.match(await p.innerText('#range-summary'),/占节点/);
     assert.ok(await on('#range-grid .live').count()<10);
     await p.selectOption('#range-suit','c');
@@ -184,6 +214,7 @@ const {mkdir,readFile}=require('node:fs/promises');
     await mode('compare');
     await p.selectOption('#range-a','0');
     assert.equal(await p.inputValue('#range-b'),'1');
+    assert.equal(await suitValue('KdJd').innerText(),'+'+rounded(kdGap));
     assert.ok(await reason.isVisible());
     await shot('ev-comparison');
     for(const width of [960,820,580,390,320])await fit(width);
@@ -247,7 +278,6 @@ const {mkdir,readFile}=require('node:fs/promises');
       return {c,index,group,fold:n.actions.findIndex(a=>a.label==='Fold'),
         raw:n.combos.reduce((s,c)=>s+c.reach*c.ev,0)/mass};
     });
-    const rounded=v=>String(+v.toFixed(4));
     assert.equal(state.c.action_ev[state.fold].toFixed(4),'-33.0000');
     assert.equal(await p.getAttribute('#ev-current','aria-pressed'),'true');
     assert.equal(await p.innerText('#ev-paid'),'OOP 已投 33');
@@ -257,6 +287,7 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.click('#combo-report summary');
     const details=async offset=>{
       assert.equal(await p.innerText('#range-summary strong'),rounded(state.raw+offset));
+      assert.equal(await suitValue(state.c.combo).innerText(),rounded(state.c.ev+offset));
       assert.ok((await p.innerText('.rv-ev strong')).includes('EV　'+rounded(state.c.ev+offset)));
       const row=on('#strategy tbody tr').nth(state.index);
       assert.equal(await row.locator('td').nth(3).innerText(),rounded(state.c.ev+offset));
@@ -280,6 +311,7 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.selectOption('#range-ev',String(state.fold));
     assert.equal(await p.innerText('#range-summary strong'),'0');
     assert.equal(await cell(state.group).locator('small').innerText(),'0');
+    assert.equal(await suitValue(state.c.combo).innerText(),'0');
     const saved=p.waitForEvent('download');
     await p.click('#save-all');
     const snapshot=JSON.parse(await readFile(await (await saved).path(),'utf8'));
@@ -295,6 +327,26 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.waitForFunction(()=>rangeView.wasRevealed(solved.result.nodes[0].combos[180]));
     assert.equal(await exposed(350),false,'offscreen hands remain eligible for a blind exercise');
     await p.click('#combo-report summary');
+    await mode('ev');
+    await cell('AQo').click();
+    await p.click('#reveal-suits');
+    const offsuit=on('.rv-suits [data-suit]');
+    assert.equal(await offsuit.count(),12);
+    for(const width of [1360,1024,820,390,320]){
+      await fit(width);
+      const rows=await offsuit.evaluateAll(buttons=>{
+        const counts={};
+        for(const btn of buttons){
+          const v=btn.querySelector('.rv-value');
+          if(!v||v.scrollWidth>v.clientWidth+1)throw Error('missing or clipped suit EV');
+          counts[btn.offsetTop]=(counts[btn.offsetTop]||0)+1;
+        }
+        return Object.values(counts);
+      });
+      assert.ok(rows[0]>=3&&rows.every(n=>n===rows[0]),width+'px: '+rows);
+    }
+    await fit(1360);
+    await shot('suit-ev');
 
     // Real turn tree. Both players check and the selected river removes AsAd.
     const request={board:['2c','5d','8s','Jh'],oop:['AsAd','7h6h'],ip:['QcQd','8h8d','AhTs'],
@@ -362,11 +414,16 @@ const {mkdir,readFile}=require('node:fs/promises');
     assert.equal(await p.innerText('.rv-grid span:nth-child(11)'),'14.5');
     await mode('compare');
     assert.equal(await cell('AA').locator('small').innerText(),'9');
+    assert.equal(await suitValue('').innerText(),'+9');
     assert.equal(await reason.count(),0);
     await suit('AsAd').click();
     assert.equal(await p.innerText('#train-selected'),'明牌复习');
     assert.equal(await on('#refine-selected').count(),0);
     await suit('AhAs').click();
+    assert.equal(await suitValue('AsAd').innerText(),'+6');
+    assert.equal(await suitValue('AhAs').innerText(),'+10');
+    assert.equal(await suitValue('AcAs').count(),0);
+    assert.match(await suit('AcAs').innerText(),/未到达/);
     assert.match(await reason.innerText(),/旧存档.*河牌/);
     assert.equal(await p.innerText('#train-selected'),'明牌复习');
     await p.click('[data-suit="AcAs"]');
@@ -381,6 +438,8 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.waitForSelector('#range-grid [data-hand="AA"] .range-mix i');
     await mode('compare');
     assert.equal(await cell('AA').locator('small').innerText(),'—');
+    await suit('AsAd').click();
+    assert.equal(await suitValue('AsAd').innerText(),'—');
     fixture.result.nodes[0].combos.splice(0,2);
     await upload(fixture);
     await p.waitForSelector('#range-summary .unreachable');

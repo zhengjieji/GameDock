@@ -401,6 +401,10 @@
   function routeLink(q){
     return q.deck&&!q.origin?.pre?'<button type="button" id="pr-use-line" aria-haspopup="dialog">练习加权范围</button>':'';
   }
+  function reviewedRanges(q){
+    const link=routeLink(q);
+    return link?`<div class="pr-range-tools">${ranges(q)}${link}</div>`:ranges(q);
+  }
   function prompt(q){
     const {n,doc}=q;
     const pos=n.actor==='oop'?'先手 OOP':'后手 IP';
@@ -485,7 +489,12 @@
     const {n,c}=q,ev=c.action_ev;
     const f=n.actions.findIndex(fold),k=n.actions.findIndex(call);
     const sentences=[];
-    if(k>=0&&f>=0){
+    if(k>=0&&f>=0&&g.chosen!==k&&g.chosen!==f){
+      const raise=n.actions[g.chosen],folds=foldFrequency(q,g.chosen);
+      const extra=raise.to-q.context.bets[n.actor];
+      sentences.push(`${action(raise)} 需再投入 ${extra} 筹码。`);
+      if(folds!==null)sentences.push(`对手会用 ${pct(folds)} 的范围弃牌。`);
+    }else if(k>=0&&f>=0){
       const due=n.actions[k].to-q.context.bets[n.actor],finalPot=n.pot+due;
       const edge=ev[k]-ev[f];
       if(n.board.length===5||q.context.left[n.actor]===due){
@@ -590,9 +599,17 @@
     const freq=c.strategy[g.chosen],main=c.strategy.indexOf(Math.max(...c.strategy));
     const uncommon=!g.uncertain&&!g.missed&&freq<.01;
     const title=q.openStudy&&!g.uncertain?'行动对比':uncommon?'EV 可接受 · '+(freq?'极少使用':'策略未采用'):g.title;
-    const headline=g.uncertain?(g.flip?'后续打法会改变最优选择':'当前最高 EV · '+top):
-      (g.significant.length>1?'混合策略 · ':uncommon?'常用打法 · ':'')+action(n.actions[main])+
-        ' <span data-policy-main>'+pct(c.strategy[main])+'</span>';
+    // Policy frequency describes how often to play an action. The loss
+    // and the action named in the verdict use the very same EV maximum.
+    const mixed=g.significant.length>1;
+    const policy=[];
+    if(!g.uncertain){
+      if(mixed&&!title.includes('混合策略'))policy.push('混合策略');
+      if(!g.best.includes(main)||uncommon&&g.best.length>1)policy.push('常用打法 · '+action(n.actions[main]));
+    }
+    const bestLabel=g.uncertain?'当前最高 EV':g.best.length>1?'并列最高 EV':
+      uncommon&&g.best.includes(main)?'最高 EV · 常用打法':'最高 EV';
+    const choice=action(n.actions[g.chosen]);
     const prior=q.original;
     const delta=prior==null?0:c.action_ev[g.chosen]-c.action_ev[prior];
     const record=q.originalNote?esc(q.originalNote):'牌谱中你选择了';
@@ -600,8 +617,8 @@
     const rows=n.actions.map((a,i)=>{
       const v=c.action_ev[i],best=g.best.includes(i),selected=i===g.chosen;
       return `<div class="pr-result ${best?'is-best':''} ${selected?'is-choice':''}" data-result="${i}">
-        <span>${action(a)}${selected?'<small>你选的</small>':''}${best?'<small>最高</small>':''}${prior===i?'<small>牌谱原行动</small>':''}</span>
-        <span>${pct(c.strategy[i])}<i style="--fill:${Math.min(1,c.strategy[i])*100}%"></i></span>
+        <span>${action(a)}${selected?'<small>你选的</small>':best?'<small>最高</small>':''}${prior===i?'<small>牌谱原行动</small>':''}</span>
+        <span${selected?' data-choice-share':''}${i===main?' data-policy-main':''}>${pct(c.strategy[i])}<i style="--fill:${Math.min(1,c.strategy[i])*100}%"></i></span>
         <b></b><span>${number(g.top-v)}</span>
       </div>`;
     }).join('');
@@ -609,12 +626,22 @@
     const proceed=q.deck&&!fold(n.actions[g.chosen])&&!packedEnd;
     return `<div class="pr-summary ${g.uncertain?'pr-warning':g.missed?'pr-miss':uncommon?'pr-uncommon':'pr-hit'}">
       <div class="pr-recap"><span>你的手牌 ${parts(c.combo).map(inlineCard).join(' ')}</span><span>${streets[n.board.length]} ${n.board.map(inlineCard).join(' ')}</span></div>
-      <strong>${title}</strong>
+      <div class="pr-verdict">
+        <div><strong>${title}</strong>
+          <h2><span data-best-action>${top}</span> <small>${bestLabel}</small></h2>
+          ${g.loss>0?`<p class="pr-chosen">你选了 <b>${choice}</b></p>`:''}
+        </div>
+        <div class="pr-loss">
+          <span>${g.uncertain?'距当前最高 EV':'EV 损失'}</span>
+          <div><b data-loss>${number(g.loss)}</b> 筹码</div>
+          <span>底池的 <span data-ratio>${pct(g.ratio)}</span></span>
+        </div>
+      </div>
+      ${policy.length?`<p class="pr-policy">${policy.join(' · ')}</p>`:''}
+      ${g.flip?'<p class="pr-compare">后续打法会改变最优选择</p>':''}
       ${q.followUp?'<small>同手续练 · 不计入首答和错题</small>':''}
       ${repeatedInSet?'<small>本组首答 · 不重复计入个人首答记录</small>':''}
-      <h2>${headline}</h2>
-      <p class="pr-short"><span>你选了 <b>${action(n.actions[g.chosen])}</b> · <b data-choice-share>${pct(freq)}</b></span>
-        <span>${g.uncertain?'距当前最高 EV':'EV 损失'} <b data-loss>${number(g.loss)}</b>（底池 <span data-ratio>${pct(g.ratio)}</span>）</span></p>
+      ${retryComparison(q,g)}
       ${comparison}
     </div>
     <div class="pr-results">
@@ -630,7 +657,6 @@
     <small role="alert" id="pr-alert"></small>
     ${riverDetails(n,c,g)}
     ${sampleNote(q)}
-    ${routeLink(q)}
     ${session}
     ${responseComparison(q)}
     ${conditionalRange(q)}
@@ -640,7 +666,7 @@
       ${q.openStudy||q.followUp?'':'<p>首答损失在当前底池的 0.5% 以内计为可接受。若任一策略频率至少 1% 的行动超出容差，某步频率低于百万分之一，或整体平均可利用度超过起始底池的 0.5%，本题所有答案都不计分。复练只更新错题队列。</p>'}
       <p>${result.iterations} 轮 · 平均可利用度为起始底池的 ${pct(.5*result.gap/request.pot)}，不能代表单手牌的误差上界。${result.lock_count||request.locks?.length?'解受锁定频率约束。':''}</p>
     </details>
-    ${ranges(q)}`;
+    ${reviewedRanges(q)}`;
   }
 
   // Frequencies entered as hundredths of a percent. Validate with integers
@@ -754,6 +780,7 @@
       <span class="${g.uncertain?'pr-warning':'eyebrow'}">${q.openStudy?'明牌复习 · 未计分':g.uncertain?'仅供比较 · 未计分':q.followUp?'同手续练 · 未计分':first?'频率首答':repeatedInSet?'本组首答 · 不重复计入个人首答记录':'重复练习 · 不重复计分'}</span>
       <h2>频率偏差 <span data-deviation>${points(g.deviation)}</span></h2>
       <p>${g.uncertain?'距当前最高 EV':'距最高 EV 损失'} <b data-loss>${number(g.loss)}</b> 筹码，占底池 <b data-ratio>${pct(g.ratio)}</b></p>
+      ${retryComparison(q,g)}
     </div>
     <div class="pr-mix-values"><span>你的 EV<b data-mine-ev></b></span><span>求解策略 EV<b data-policy-ev></b></span><span>最高 EV<b data-top-ev></b></span></div>
     <div class="pr-results">
@@ -770,12 +797,12 @@
     ${finished?'':'<button id="advance">按你的比例抽取行动 →</button>'}
     <div id="pr-finish" role="status">${finish}</div><small role="alert" id="pr-alert"></small>
     ${riverDetails(n,c,g)}
-    ${sampleNote(q)}${routeLink(q)}
+    ${sampleNote(q)}
     <details class="pr-note"><summary>频率偏差与 EV 怎么算？</summary>
       <p>频率偏差（总变差距离，TV）是各行动频率差的绝对值之和的一半，也就是匹配参考策略至少要重新分配的比例。不同的混合策略可能收益相近，频率差本身不记作错题。${g.packed?'翻牌专项中，可计分的分配损失超过决策前底池的 0.5% 时，加入频率复练。':''}</p>
       <p>两个策略的 EV 都按各自频率加权。损失是最高单项 EV 减去你的加权 EV。起点 EV 计入本题求解开始后的投入，此刻 EV 只算新增收益。后续默认双方沿用求解策略，抽取行动继续玩不会更改本题成绩。</p>
       <p>只计可评分局面的频率首答。${doc.result.iterations} 轮 · 平均可利用度为起始底池的 ${pct(.5*doc.result.gap/doc.request.pot)}，不能代表单手牌的误差上界。</p>
-    </details>${responseComparison(q)}${conditionalRange(q)}${ranges(q)}`;
+    </details>${responseComparison(q)}${conditionalRange(q)}${reviewedRanges(q)}`;
   }
 
   function createSession(frequency=false){
@@ -868,7 +895,22 @@
     return {record,report,missed,attempted,snapshot,restore,changed,packRefs,reviewLosses};
   }
 
-  function present(q,session,options,immediateRetry=false){
+  function retryComparison(q,g){
+    const first=g.retryBaseline;
+    if(!first)return '';
+    const change=(value,places,unit)=>{
+      const amount=number(Math.abs(value),places);
+      return amount==='0'?'不变':(value>0?'+':'−')+amount+unit;
+    };
+    const ev=change(first.loss-g.loss,4,' 筹码');
+    const context=g.weights?'较首次':first.chosen===g.chosen?'与首次选择相同':
+      '与首次<b>'+action(q.n.actions[first.chosen])+'</b>相比';
+    const mix=g.weights?'<span>频率偏差 <b data-retry-deviation>'+change((g.deviation-first.deviation)*100,2,' 个百分点')+'</b></span>':'';
+    return '<p class="pr-retry-compare" data-retry-compare><span>'+context+'</span> <span>EV <b data-retry-ev>'+ev+'</b></span> '+mix+'</p>';
+  }
+
+  function present(q,session,options,retryBaseline=null){
+    const immediateRetry=retryBaseline!==null;
     q.context=trace(q.doc,q.n,q.links);
     q.quality=assessment(q);
     const question=$('question'),panel=$('feedback');
@@ -912,7 +954,6 @@
       };
     });
     const next=()=>options.next(q);
-    const retry=()=>present({...q,villain:undefined},session,{...options,title:'本题重试 · 不计分'},true);
     let answered=false;
     // A comparison in another tab may reveal an already dealt hand. Keep
     // partially entered weights intact and recheck before recording either mode.
@@ -923,9 +964,12 @@
       answered=true;
       return true;
     }
-    function controls(){
+    function controls(g){
       $('next').onclick=next;
-      $('retry').onclick=retry;
+      // Keep the first submission only for this chain of retries, separate
+      // from the imported hand and the player's scored answer history.
+      const baseline=retryBaseline??{chosen:g.chosen,loss:g.loss,deviation:g.deviation};
+      $('retry').onclick=()=>present({...q,villain:undefined},session,{...options,title:'本题重试 · 不计分'},baseline);
       $('study-spot').onclick=()=>options.review(q);
       if(q.n.board.length>q.doc.request.board.length&&options.compareStreet){
         const more=document.createElement('button');
@@ -959,7 +1003,7 @@
         if(!q.openStudy)session.record(q,g);
         options.graded?.(q,g);
       }
-      render(mixFeedback(q,g,first,!immediateRetry&&options.graded&&!first),true);
+      render(mixFeedback(q,{...g,retryBaseline},first,!immediateRetry&&options.graded&&!first),true);
       if(g.packed&&!q.openStudy){
         if(q.review)$('next').textContent='回专项训练';
         const queued=session.missed.has(key(q));
@@ -991,7 +1035,7 @@
         }
         options.advance(q,state);
       };
-      controls();
+      controls(g);
     });
     else panel.onclick=e=>{
       const btn=e.target.closest('[data-answer]');
@@ -1003,7 +1047,7 @@
         options.graded?.(q,g);
       }
       const state=commit(q,g.chosen,g);
-      render(feedback(q,g,options.embedStats?session.report():'',repeatedInSet),true);
+      render(feedback(q,{...g,retryBaseline},options.embedStats?session.report():'',repeatedInSet),true);
       if(immediateRetry&&!q.followUp&&session.missed.has(key(q))){
         const note=document.createElement('p');
         note.className='pr-caution';
@@ -1022,7 +1066,7 @@
         handReview(state,options.replayStep);
       }
       bindEV(q,g,panel);
-      controls();
+      controls(g);
     };
     if($('drill')?.open)$('drill').scrollTop=0;
     else if(options.scroll){

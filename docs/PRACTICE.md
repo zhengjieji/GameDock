@@ -25,11 +25,13 @@ For these ranges and bet sizes, checking earns about **4.57 chips** more on aver
 
 Open **如果改变后续打法** to see how much you could earn by playing later decisions optimally against the same opponent strategy. Here, even the better continuation after betting earns only 92.16 chips. If the ranking is too uncertain, PokerLab shows the comparison without assigning a grade.
 
+Select **重试** to try another line. After you answer, PokerLab compares the new EV with your first attempt on this question. In a frequency drill, you also see the change in frequency deviation. Retrying leaves your first score and mistake queue intact.
+
 Choose **高损失优先** when reviewing mistakes to retry the most costly decisions first. PokerLab ranks each mistake by its latest EV loss as a fraction of the pot before you acted. This keeps results comparable across stakes.
 
 ## Explore the range
 
-Select **范围分析** to follow the same hand into the range grid. Compare A♠ K♠ with another suited ace-king. Change one suit at a time and look at how it affects the opponent’s available combinations and your draws.
+Select **范围分析** and choose AKs in the grid. Switch to **EV** to compare A♠ K♠ with the other suited combinations, or use **行动 EV 差** to see how the gap between two actions changes with the suits.
 
 For hands you played, use [hand review](http://127.0.0.1:8787/#hand-review). Multiway estimates depend on the simulated opponents and sample size. Check the uncertainty before drawing conclusions from a small EV difference.
 
