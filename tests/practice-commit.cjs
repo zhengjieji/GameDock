@@ -90,8 +90,11 @@ function reply(spot,bet,kind,exclude=[]){
             if(el.scrollWidth>el.clientWidth+1)errors.push('overflow '+s);
           }
           const rect=s=>document.querySelector(s).getBoundingClientRect();
-          const middle=rect('.pr-middle');
-          if(rect('.pr-opponent').bottom>middle.top||rect('.pr-hero').top<middle.bottom)errors.push('board overlaps a seat');
+          const middle=rect('.pr-middle'),table=rect('.pr-table');
+          const opponent=rect('.pr-opponent'),hero=rect('.pr-hero');
+          if(middle.top-opponent.bottom<8||hero.top-middle.bottom<8)errors.push('insufficient clearance around board');
+          if(opponent.top<table.top||hero.bottom>table.bottom)errors.push('seat outside table');
+          if(Math.abs((middle.top+middle.bottom-table.top-table.bottom)/2)>1)errors.push('board off center');
           for(const stack of document.querySelectorAll('.pr-stack')){
             const box=stack.getBoundingClientRect();
             const pocket=stack.closest('.pr-seat').querySelector('.pr-pocket').getBoundingClientRect();
@@ -193,9 +196,9 @@ function reply(spot,bet,kind,exclude=[]){
     assert.ok(await p.evaluate(()=>window.chipFlights>0),'missing wager animation');
     assert.equal(+await p.innerText('.pr-hero .pr-out'),50);
     assert.match(await p.innerText('.pr-price'),/50/);
-    await fit(320,360,390);
+    await fit(320,360,375,390);
     await shot('mobile');
-    await fit(768,1024,1360);
+    await fit(412,480,740,741,768,900,1024,1360);
     await shot('bet');
     const stats=await p.innerText('#session-stats');
     await p.click('#retry');

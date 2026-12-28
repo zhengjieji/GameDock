@@ -24,8 +24,8 @@ const path=require('node:path');
       assert.equal(response.status,200,endpoint+' '+(data.error||response.status));
       return data;
     }
-    async function view(ticket){
-      const page=await browser.newPage({viewport:{width:1360,height:850}});
+    async function view(ticket,reducedMotion="no-preference"){
+      const page=await browser.newPage({reducedMotion,viewport:{width:1360,height:850}});
       page.setDefaultTimeout(6000);
       page.on('pageerror',e=>errors.push(e.message));
       if(process.env.POKERLAB_WEB_OVERLAY){
@@ -54,7 +54,7 @@ const path=require('node:path');
         await page.waitForFunction(seq=>state?.seq===seq&&!tableMotion,state.seq);
       }
       await act('start');
-      return {owner,act,wait};
+      return {owner,act,wait,current:()=>state.hand};
     }
     async function shot(p,name){
       if(!process.env.SHOTS)return;
@@ -68,37 +68,49 @@ const path=require('node:path');
       }));
       assert.deepEqual(current,i==null?{seat:[],bet:[]}:{seat:[i],bet:[[i,to]]});
     }
-    async function geometry(p,width,height){
+    async function geometry(p,width,height,phase=null){
       await p.setViewportSize({width,height});
-      const issues=await p.evaluate(()=>{
+      const issues=await p.evaluate(phase=>{
         const results=[];
         const rect=el=>el.getBoundingClientRect();
         const cross=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&
           Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
         const stage=document.getElementById('stage');
         const all=sel=>[...stage.querySelectorAll(sel)];
+        const bounds=rect(stage);
+        for(const part of all('.hole .card,.board .card,.seat,.seat-flag,.dealer,.blind,.rank,.stack .chip-pile i,.wager b')){
+          const r=rect(part);
+          if(!r.width||!r.height)continue;
+          const clearance=Math.min(r.left-bounds.left,bounds.right-r.right,r.top-bounds.top,bounds.bottom-r.bottom);
+          if(clearance<0)results.push(part.className+' outside table by '+(-clearance)+'px');
+        }
         for(const card of all('.hole .card')){
-          for(const label of all('.seat-flag,.wager b,.pot,.board .face')){
+          for(const label of all('.seat-flag,.wager b,.pot,.board .face,.pot-pile>span:last-child')){
             if(cross(rect(card),rect(label)))results.push('covered '+label.className+' '+label.innerText+' by seat '+card.closest('.seat').dataset.player);
           }
         }
-        for(const bet of all('.wager b')){
-          for(const other of all('.seat,.wager b,.pot,.board .face,.seat-flag,.blind,.dealer')){
-            if(bet!==other&&cross(rect(bet),rect(other)))results.push('bet '+bet.parentNode.dataset.bet+' on '+other.className+' '+other.innerText);
+        const obstacles=all('.seat,.wager b,.pot,.board .face,.hole .card,.seat-flag,.blind,.dealer');
+        for(const part of all('.wager b,.wager .chip-pile i')){
+          const wager=part.closest('.wager');
+          for(const other of obstacles){
+            if(!wager.contains(other)&&cross(rect(part),rect(other)))
+              results.push('bet '+wager.dataset.slot+' on '+other.className+' '+other.innerText);
           }
         }
         const moves=document.querySelector('.moves');
-        if(rect(moves).bottom>innerHeight+1)results.push('buttons below viewport by '+(rect(moves).bottom-innerHeight));
+        if(!phase&&!moves)results.push('missing action buttons');
+        if(moves&&rect(moves).bottom>innerHeight+1)results.push('buttons below viewport by '+(rect(moves).bottom-innerHeight));
         if(document.documentElement.scrollWidth>innerWidth)results.push('horizontal overflow');
         for(const seat of all('.seat')){
           const value=Number(seat.querySelector('.stack').title.split(' ')[0].replaceAll(',',''));
           const disks=[...seat.querySelectorAll('.chip-pile i')];
           const shown=disks.reduce((acc,d)=>acc+Number(d.parentNode.dataset.denom),0);
-          if(shown>value||disks.length<=2)results.push('wrong chip representation '+shown+'/'+value);
+          if(shown!==value||!phase&&disks.length<=2)results.push('wrong chip representation '+shown+'/'+value);
         }
         return results;
-      });
-      assert.deepEqual(issues,[],width+'px '+issues.join(', '));
+      },phase);
+      if(issues.length)await shot(p,'collision-'+(phase||'raise')+'-'+width);
+      assert.deepEqual(issues,[],(phase||'raise')+' '+width+'px '+issues.join(', '));
     }
     for(const count of [6,9]){
       const {owner,act,wait}=await deal(count);
@@ -169,8 +181,34 @@ const path=require('node:path');
       }
       await p.close();
     }
+    // Compare the same real game at ten widths. On each street all but
+    // the final caller have bet, so even the interior lanes are occupied.
+    for(let n=2;n<=9;n++){
+      const {owner,act,wait,current}=await deal(n);
+      const p=await view(owner,'reduce');
+      async function checkStreet(label){
+        await wait(p);
+        for(const [width,height] of [[1440,900],[1366,696],[1280,720],[1024,768],[900,790],[768,844],
+                                     [700,800],[600,680],[590,850],[576,720],[550,710],[414,896],[390,844],[375,667],[320,690]]){
+          await geometry(p,width,height,n+'-'+label);
+        }
+      }
+      await checkStreet('blinds');
+      await act('raise_to',80);
+      for(let i=1;i<n;i++)await act('call');
+      for(const street of ['flop','turn','river']){
+        assert.equal(current().street,street);
+        await act('raise_to',100);
+        for(let i=0;i<n-2;i++)await act('call');
+        await checkStreet(street);
+        await act('call');
+      }
+      assert.equal(current().street,'finished');
+      await checkStreet('showdown');
+      await p.close();
+    }
     assert.deepEqual(errors,[]);
-    console.log('TABLE CLARITY OK · 6/9 seats, re-raises and calls, chip/BB geometry, new seat between hands');
+    console.log('TABLE CLARITY OK · 600 layouts, 2–9 seats, re-raises and calls, chip/BB geometry, new seat between hands');
   }finally{
     if(browser)await browser.close();
     server.kill();

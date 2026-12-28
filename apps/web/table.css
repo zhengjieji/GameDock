@@ -22,7 +22,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 .stage.playing :is(#center,.replay-center):has(.board:empty) .pot { transform:translateY(50%);bottom:0 }
 .stage.playing :is(#center,.replay-center):has(.board:empty) .bank { margin-top:14px }
 .stage .bank { display:flex;position:absolute;top:calc(100% + 12px);min-height:18px;min-width:16px;justify-content:center }
-.stage .seat { width:clamp(112px,15.8cqw,179px);padding:8px 12px;gap:12px;font-variant-numeric:tabular-nums }
+.stage .seat { top:max(56px,var(--y));width:clamp(112px,15.8cqw,179px);padding:8px 12px;gap:12px;font-variant-numeric:tabular-nums }
 .stage .seat-info { flex:1;line-height:1.35 }
 .stage .seat-money { color:white;font-size:clamp(13px,1.6cqw,18px);font-weight:650;letter-spacing:0 }
 .stage .seat-name { color:var(--player-label);font-size:clamp(12px,1.23cqw,14px);font-weight:500 }
@@ -51,7 +51,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 .stage .blind { background:#344e69;color:white;font-size:10px;border:1px solid #7a94b0 }
 .stage .dealer + .blind { top:auto;bottom:-5px }
 .stage .rank { position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#102237;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap }
-.stage .mine .rank { top:100%;bottom:auto;left:104%;transform:none }
+.stage .mine .rank { top:50%;bottom:auto;left:calc(100% + 14px);transform:translateY(-50%) }
 .stage [data-player][role=button] { cursor:pointer }
 .stage [data-player][aria-pressed=true] { outline:2px solid var(--mint);outline-offset:3px }
 .stage .card.unused { filter:brightness(.63) }
@@ -189,6 +189,9 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .stage.playing .wager[data-slot="0"]:has(.wide-value) { flex-direction:column;gap:4px;left:36%;top:78% }
   .at-table .action-dock { padding:9px 12px }
 }
+@container(min-width:551px) and (max-width:675px) {
+  .stage .wager { top:max(115px,var(--y)) }
+}
 @container(max-width:550px) {
   .stage .seat { width:23cqw;left:var(--mx);top:var(--my);padding:4px 3px;border-radius:10px }
   .stage .seat-name { font-size:11px }
@@ -196,23 +199,18 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .stage .seat.mine .hole { --card:clamp(36px,11cqw,47px) }
   .stage .seat .seat-flag { padding:0 6px;font-size:10px }
   .stage .seat .rank { font-size:10px }
-  .stage .board { gap:2px }
+  .stage .board { --card:min(8.4cqw,8.4cqh);gap:2px }
   .wager { left:var(--mx);top:var(--my);gap:2px;flex-direction:var(--toward,row) }
   .wager b { font-size:11px;line-height:1.15 }
   .flight b { font-size:11px;padding-inline:4px }
-  .stage.playing .wager[data-slot="0"] { left:24%;top:85.5% }
+  .stage.playing .wager[data-slot="0"] { left:23%;top:88% }
   .stage .wager.price-setter::before { inset:-3px -4px }
   .stage .seat.mine .dealer,.stage .seat.mine .blind { right:-8px;top:-12px }
   .stage .seat.mine .dealer+.blind { top:auto;bottom:-3px }
   .stage .face span { font-size:1.16em }
   .stage.playing[data-handed="9"] .seat:not(.mine) .hole { margin-bottom:0 }
-  /* Leave space below the previous player's action before the next stack. */
-  .stage.playing[data-handed="9"] .wager:is([data-slot="2"],[data-slot="7"]) { top:42.2% }
-  .stage.playing[data-handed="9"] .wager[data-slot="2"] { left:33% }
-  .stage.playing[data-handed="9"] .wager[data-slot="7"] { left:67% }
-  .stage.playing[data-handed="9"] .wager[data-slot="3"] { left:38% }
-  .stage.playing[data-handed="9"] .wager[data-slot="6"] { left:62% }
-  .stage .pot { bottom:calc(100% + 4px);padding:1px 5px }
+  .stage .pot { bottom:calc(100% + 4px);padding:0;gap:4px;font-size:11px }
+  .stage .pot b { font-size:14px }
   .stage .bank { top:calc(100% + 10px) }
   .action-dock { padding:8px;column-gap:8px }
   .your-turn { min-width:0 }
@@ -278,7 +276,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 @container(max-width:675px) {
   .stage .seat:has(.wide-value) .stack { left:0;--disk:10px }
   .stage .seat-money.wide-value,.stage .wager b.wide-value { font-size:10px;letter-spacing:-.35px }
-  .stage .wager:has(.wide-value) { --disk:12px }
+  .stage .wager:has(.wide-value) { --disk:11px;gap:2px }
   .stage .wager:has(.wide-value) .chips { --lift:1.35px }
   .stage .pot:has(.wide-value) { font-size:10px;gap:3px;padding-inline:3px;letter-spacing:0 }
   .stage .pot b.wide-value { font-size:11px;letter-spacing:-.35px }
@@ -286,6 +284,8 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 .stage.settled .bank { top:calc(100% + 18px) }
 .stage.playing :is(#center,.replay-center):has(.pot-stop):has(.board:not(:empty)) { top:46% }
 @container (min-width:676px) and (max-height:540px) {
+  .stage .seat { padding-block:5px }
+  .stage .wager { top:max(129px,var(--y)) }
   .stage .board { --card:min(5.6cqw,9.4cqh) }
   .stage .seat.mine .hole { --card:min(6cqw,9.6cqh) }
 }
@@ -366,7 +366,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .stage .stack { --disk:12px;--lift:1.6px;left:4px }
   .stage .seat:not(.mine) .hole { bottom:98% }
   .stage .seat:not(.mine) .hole .back { --card:15px }
-  .stage .seat:not(.mine) .hole .face { --card:22px }
+  .stage .seat:not(.mine) .hole .face { --card:19px }
 }
 #turn-clock { display:inline-block;min-width:21px;text-align:center;margin-left:3px }
 #turn-clock.urgent { border-radius:10px;background:#a53833;color:white }
@@ -389,7 +389,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   #recent-list button { padding:8px 5px;font-size:13px;grid-template-columns:1fr auto 1.6fr }
   #recent-list small { font-size:12px }
 }
-@media(max-height:770px) and (max-width:575px) {
+@media(max-height:770px) and (max-width:705px) {
   body:has(.at-table) header .bar { padding-block:0 }
   body:has(.at-table) .bar .links { display:none }
   main.at-table .table-head { margin-top:0 }
