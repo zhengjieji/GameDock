@@ -245,6 +245,7 @@ class Security(unittest.TestCase):
                            ("/showdown.js", "text/javascript"),
                            ("/call-equity.js", "text/javascript"),
                            ("/call-equity.css", "text/css"),
+                           ("/range-spec.js", "text/javascript"),
                            ("/call-tools.js", "text/javascript"),
                            ("/call-tools.css", "text/css"),
                            ("/showdown-tools.js", "text/javascript"),

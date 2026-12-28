@@ -19,10 +19,20 @@
 #trail button { background:transparent;border:0;padding:4px 7px;color:var(--muted) }
 #trail button:hover:not(:disabled) { background:var(--fill) }
 #trail button:last-child { color:var(--mint);opacity:1;cursor:default }
-.workspace { display:grid;grid-template-columns:minmax(0,1.23fr) minmax(350px,1fr);grid-template-rows:auto 1fr;gap:14px;align-items:start }
+.workspace { display:grid;grid-template-columns:minmax(0,1.23fr) minmax(350px,1fr);grid-template-rows:auto 1fr;gap:14px;align-items:stretch }
 .workspace .panel { padding:16px 18px }
 .workspace h2 { font-size:17px }
 #range-panel { grid-row:1 / span 2;grid-column:1 }
+@media (min-width:811px) {
+  #range-panel,#range-scroll,#range-hand { display:flex;flex-direction:column }
+  #range-scroll { flex:1 }
+  #range-grid { flex:1;grid-template-rows:repeat(13,1fr) }
+  #range-grid button.range-cell { aspect-ratio:auto;min-height:max(35px,5.7cqw) }
+  #range-hand>.rv-grid { flex:auto;align-items:stretch;grid-auto-rows:minmax(min-content,auto) }
+  #range-hand>.rv-grid>* { align-content:center }
+  #range-hand>details:first-of-type { margin-top:auto }
+  #range-hand>.rv-ev { margin:4px 0 }
+}
 #range-modes { padding:3px }
 #range-modes button { padding:5px 12px;line-height:1.6 }
 #range-options,#range-filters { margin-top:9px;gap:6px }
@@ -55,9 +65,11 @@
 #range-key .dot { width:11px;height:11px;border-radius:3px }
 #range-reset { padding:1px 7px;color:var(--mint) }
 #actions { display:grid;gap:7px;margin-top:10px }
-.range-action { display:grid;grid-template-columns:minmax(0,1fr) 98px;gap:10px;align-items:center }
-.range-action>button,.range-action>select { font-size:13px;padding:6px;height:36px;margin:0;border-radius:8px }
+.range-action { display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:center }
+.range-action>button,.range-action>select { font-size:13px;padding:6px;height:40px;margin:0;border-radius:8px }
 .range-action>small { text-align:center }
+#actions:not(:has(.range-action>:not([data-focus],.rv-next))) .range-action { grid-template-columns:minmax(0,1fr) 44px }
+.range-action>.rv-next { color:var(--accent);font-size:20px;line-height:1 }
 .range-action [data-focus] { position:relative;justify-content:space-between;padding:7px 12px 10px;overflow:hidden;height:auto;min-height:40px;background:var(--fill);border:1px solid transparent;font-size:14px }
 .range-action [data-focus]:is(:hover,[aria-pressed=true]) { border-color:var(--hue);color:var(--ink);background:color-mix(in srgb,var(--hue) 23%,var(--fill)) }
 .range-action b { font-size:15px }
@@ -80,7 +92,13 @@
 .rv-grid { display:grid;grid-template-columns:1.25fr .82fr 1fr 1fr;font-size:14px;margin:4px 0 8px;overflow-wrap:anywhere }
 .rv-grid>* { padding:6px 2px;border-bottom:1px solid var(--line);text-align:right;min-width:0 }
 .rv-grid>:nth-child(4n+1) { text-align:left }
-#range-hand details { margin-top:12px;padding-top:8px }
+.rv-grid>:nth-last-child(-n+4) { border-bottom:0 }
+#range-hand { font-variant-numeric:tabular-nums }
+#range-hand>details { margin:0;padding:10px 0 }
+#range-hand>details:last-child { padding-bottom:0 }
+#range-hand>details>summary { line-height:22px }
+#range-hand>details[open]>summary { margin-bottom:8px }
+#range-hand details details { margin-top:12px;padding-top:8px }
 #range-hand details p { font-size:13px }
 .rv-empty { margin-top:12px }
 #analysis-footer { color:var(--muted);font-size:13px;margin:16px 0 }

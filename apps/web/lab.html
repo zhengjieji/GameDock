@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/street-report.css">
 <link rel="stylesheet" href="/practice.css">
 <script src="/session.js"></script>
+<script defer src="/range-spec.js"></script>
 <script defer src="/range-view.js"></script>
 <script defer src="/range-equity.js"></script>
 <script defer src="/chips.js"></script>
@@ -127,16 +128,16 @@
         <label>加注 <small>跟注后底池 %</small><input id="raises" placeholder="无常规加注"></label>
       </div>
       <div class="split">
-        <label>加注上限 <small>次 / 街</small><input id="max_raises" type="number" min="0" max="8" required></label>
-        <label>最小下注 <small>筹码</small><input id="min_bet" type="number" min="1" max="1000000000" required></label>
-      </div>
-      <div class="split">
         <label>迭代上限<input id="iterations" type="number" min="1" max="20000" required></label>
         <label class="tick"><input type="checkbox" id="all_in">允许全压</label>
       </div>
       <details id="street-menus">
-        <summary>分街下注 <small id="menu-summary"></small></summary>
-        <small>多个尺寸用逗号分隔，每项最多 8 个。</small>
+        <summary>下注限制与分街设置 <small id="menu-summary"></small></summary>
+      <div class="split">
+        <label>加注上限 <small>次 / 街</small><input id="max_raises" type="number" min="0" max="8" required></label>
+        <label>最小下注 <small>筹码</small><input id="min_bet" type="number" min="1" max="1000000000" required></label>
+      </div>
+        <small>下注比例用逗号分隔，最多 8 项。</small>
         <div id="menu-options"></div>
         <small id="menu-paused" hidden>起始街之前的设置暂时停用，不会保存。调回较早的牌面即可恢复。</small>
       </details>
@@ -166,9 +167,9 @@
         <small>调整牌面、范围、筹码或下注树前请解除锁定。</small>
       </div>
       <div id="large-controls" hidden>
-        <label class="tick"><input type="checkbox" id="large_tree" aria-describedby="large-summary"><span id="large-mode">大树求解 · 本机工作站</span></label>
-        <small id="large-summary"></small>
-        <details><summary>资源要求与存档上限</summary>
+        <label class="tick"><input type="checkbox" id="large_tree" aria-describedby="large-summary"><span id="large-mode">大树求解</span></label>
+        <details><summary>资源上限</summary>
+          <small id="large-summary"></small>
           <small id="large-budget">同时只支持一个大树任务，包括暂停和读取。树预算 3.3 GB，另需运算缓冲区、导出和存档空间。最大树建议至少留出 24 GiB 可用内存。使用 CUDA 时工作区最多 10 GiB 显存。</small>
           <small>最多 30 万个决策节点，预计导出量上限 <span id="large-export-limit">96 MB</span>。分街浏览可缩小导出量，仍需计算完整下注树。大树检查点最多 <span id="large-file-limit">3,456 MiB</span>。</small>
         </details>
@@ -230,10 +231,10 @@
       </div>
       <details class="entry" id="range-entry">
         <summary>范围文本</summary>
-        <div class="row"><label for="raw-range">当前范围文本</label><button id="apply" type="button">应用文本</button></div>
-        <textarea id="raw-range" spellcheck="false" rows="4" placeholder="AsAd AhAc:0.5 AKs" aria-describedby="range-format range-error"></textarea>
+        <div class="row"><label for="raw-range">手牌与权重</label><button id="apply" type="button">应用文本</button></div>
+        <textarea id="raw-range" spellcheck="false" rows="4" placeholder="QQ+ AK A5s-A2s:50%" aria-describedby="range-format range-error"></textarea>
         <p id="range-error" role="alert" hidden></p>
-        <small id="range-format">空格或逗号分隔。支持 AA、AKs、AKo 和 AsKd:0.5。c ♣　d ♦　h ♥　s ♠</small>
+        <small id="range-format">QQ+　A5s-A2s　AK:50%　AsKd:0.5　* 全范围</small>
       </details>
     </section>
     <details id="lab-presets" open>

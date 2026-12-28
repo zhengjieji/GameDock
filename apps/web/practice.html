@@ -84,7 +84,13 @@
   </div>
   <div id="session-summary" hidden>
     <div id="session-stats" aria-label="累计练习统计"></div>
-    <button id="mistakes" disabled>错题复练 · 0</button>
+    <div class="pr-reviews">
+      <select id="review-order" hidden aria-label="错题复练顺序">
+        <option value="normal">默认顺序</option>
+        <option value="loss">高损失优先</option>
+      </select>
+      <button id="mistakes" disabled>错题复练 · 0</button>
+    </div>
     <div><small id="persistence" role="status"></small><button id="restart" class="plain">清空记录</button></div>
     <details id="previous-stats" class="pr-note" hidden>
       <summary>查看旧版成绩 · 错题已保留</summary>

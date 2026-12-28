@@ -8,6 +8,8 @@ PokerLab solves a no-rake game for two weighted ranges, an effective stack and a
 
 [Open the range editor](http://127.0.0.1:8787/lab). Pick a board and choose the player to edit. Set a weight, then drag across the grid to paint several hands. Use **查看** to inspect suited combinations without changing them. Undo a stroke with Ctrl+Z or ⌘Z.
 
+To enter a range directly, expand **范围文本**. Try `QQ+ A5s-A2s:50% AK AsKd:0.25`. This selects queens or better, half of each suited wheel ace and every ace-king combination. The final entry changes A♠ K♦ to 25%. Later entries take precedence. The solver excludes hands blocked by the board.
+
 ![The board, bet sizes and weighted hand grid in the range editor](media/ranges.png)
 
 ## How often should you bluff?

@@ -9,7 +9,7 @@ const controls=new Map();
 function el(id){
   if(!controls.has(id)){
     const styles=new Set();
-    controls.set(id,{addEventListener(){},setAttribute(){},scrollIntoView(){},showModal(){this.open=true;},
+    controls.set(id,{addEventListener(){},setAttribute(){},before(){},scrollIntoView(){},showModal(){this.open=true;},
       querySelector:()=>null,querySelectorAll:()=>[],style:{setProperty(){}},value:'',dataset:{},
       classList:{
         toggle(name,force=!styles.has(name)){
@@ -34,6 +34,7 @@ class Channel {
 }
 const document={getElementById:el,querySelectorAll:()=>[],addEventListener(){}};
 const env={URLSearchParams,el,document,crypto:webcrypto,location:{hash:''},history:{replaceState(){}},
+  matchMedia:()=>({matches:false,addEventListener(){}}),
   AbortSignal,fetch:async path=>{
     assert.equal(path,'/api/health');
     return {ok:true,json:async()=>({workstation:false})};

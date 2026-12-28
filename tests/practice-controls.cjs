@@ -138,8 +138,48 @@ const bin = process.env.POKERLAB_BIN || 'target/release/pokerlab' + (process.pla
     const ev = (await p.locator('[data-result] b').allInnerTexts()).map(Number);
     assert.ok(ev.length >= 2 && ev.every(Number.isFinite));
     assert.ok(Math.abs(Number(await read('[data-loss]')) - (Math.max(...ev) - ev.at(-1))) < 0.0002);
+
+    // Rank two actual missed calls by loss relative to the pot. Force the
+    // ordinary random picker to prefer the other hand on the following load.
+    await p.click('#restart');
+    await p.click('#restart-dialog [value="clear"]');
+    await p.waitForFunction(() => !localStorage.getItem('pokerlab.practice.v2.local'));
+    await p.goto(url);
+    await blind();
+    await p.click('#practice-settings');
+    await p.selectOption('#entry', 'respond');
+    await p.click('#practice-settings');
+    const mistakes = [];
+    for (let i = 0; i < 2; i++) {
+      if (i) await p.click('#next');
+      const question = await blind();
+      const pot = Number(await read('.pr-pot b'));
+      await actions.last().click();
+      const ratio = Number(await read('[data-loss]')) / pot;
+      assert.ok(ratio > .005);
+      mistakes.push({question, ratio});
+    }
+    const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('pokerlab.practice.v2.local')));
+    const before = await saved();
+    const initialScore = await score();
+    assert.equal(before.missed.length, 2);
+    before.missed.forEach((id, i) => assert.ok(Math.abs(before.reviewLosses[id] - mistakes[i].ratio) < 1e-6));
+    const expensive = mistakes[0].ratio > mistakes[1].ratio ? 0 : 1;
+    await p.reload();
+    await blind();
+    await draw(expensive ? 0 : .99);
+    await p.selectOption('#review-order', 'loss');
+    await p.click('#mistakes');
+    assert.deepEqual(await blind(), mistakes[expensive].question);
+    assert.equal(await p.locator('.pr-open-study, #pr-skip').count(), 0);
+    await actions.first().tap();
+    const after = await saved();
+    assert.deepEqual(after.missed, [before.missed[1 - expensive]]);
+    assert.deepEqual(Object.keys(after.reviewLosses), after.missed);
+    assert.equal(await score(), initialScore);
+    assert.ok(await p.isHidden('#review-order'));
     assert.deepEqual(errors, []);
-    console.log('Practice controls passed: blind skips, scoring, keyboard, hand classes and mobile decisions.');
+    console.log('Practice controls passed: blind skips, scoring, keyboard, hand classes, mobile decisions and EV-prioritized review.');
   } finally {
     await browser?.close();
     server.kill();

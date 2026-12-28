@@ -39,28 +39,7 @@ window.riverCallTool=(()=>{
     }
     classes.set(cls,combos);
   }
-  const shape=/^([AKQJT98765432])([AKQJT98765432])([so]?)$/;
-  function readClass(token){
-    const m=shape.exec(token);
-    if(!m)throw Error('牌类格式错误，请用 QQ、AK、AKs 或 AKo。');
-    const high=ranks.indexOf(m[1]),low=ranks.indexOf(m[2]),suffix=m[3];
-    if(high>low||high===low&&suffix)throw Error('高点在前，对子不用写 s 或 o。');
-    return {high,low,suffix,pair:high===low};
-  }
-  function expand(segment){
-    const plus=segment.endsWith('+'),terms=(plus?segment.slice(0,-1):segment).split('-');
-    if(terms.length>2||plus&&terms.length!==1)throw Error('每一段只能使用一个 + 或连字符。');
-    const first=readClass(terms[0]),last=terms.length===2?readClass(terms[1]):first;
-    if(first.pair!==last.pair||!first.pair&&first.high!==last.high||first.suffix!==last.suffix)
-      throw Error('两端须同为对子，或保持高牌与花色类型相同。');
-    const end=plus?(first.pair?0:first.high+1):last.low,result=[];
-    for(let k=Math.min(first.low,end);k<=Math.max(first.low,end);k++){
-      const n=ranks[first.pair?k:first.high]+ranks[k];
-      if(first.pair||first.suffix)result.push(n+first.suffix);
-      else result.push(n+'s',n+'o');
-    }
-    return result;
-  }
+  const expand=window.expandPokerClasses;
   function parseRange(value){
     const line=value.trim(),entries=new Map();
     if(!line)return entries;

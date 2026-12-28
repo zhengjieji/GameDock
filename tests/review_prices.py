@@ -6,6 +6,7 @@ No real accounts, histories or online games are required.
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -19,6 +20,52 @@ def query(stacks, **options):
                      sb=1, bb=2, ante=0, rake_bps=500, rake_cap=5, history=[],
                      board=[], hole=["As", "Kd"], seed=17, budget_ms=2000,
                      max_samples=256, include_to=[]), **options)
+
+
+def verify_explanation(name, detail, weights, expected_hash):
+    """Check the archived fingerprint with only independently verified masses restored."""
+    # The model uses exp and log, then subtracts adjacent cumulative masses.
+    # An ULP of the total probability can span many ULPs of a small combo.
+    # Bound each difference and also bound drift across the whole seat.
+    unit = math.ulp(1.0)
+    ranges = []
+    check(len(detail["ranges"]) == len(weights), f"{name}: range count changed")
+    for row, baseline in zip(detail["ranges"], weights, strict=True):
+        seat = row["seat"]
+        check(len(row["combos"]) == len(baseline), f"{name}: seat {seat} range size changed")
+        errors, combos = [], []
+        for (cards, actual), expected in zip(row["combos"], baseline, strict=True):
+            error = abs(actual - expected)
+            check(type(actual) is float and error <= unit,
+                  f"{name}: seat {seat} {cards} probability changed from {expected} to {actual}")
+            errors.append(error)
+            combos.append([cards, expected])
+        check(math.fsum(errors) <= 32 * unit, f"{name}: seat {seat} range drift")
+        ranges.append(dict(row, combos=combos))
+    # Keep seat and card order, every response count, branch EV and all other
+    # metadata from the live solver. The original binary's SHA covers them all.
+    raw = json.dumps(dict(detail, ranges=ranges), sort_keys=True, separators=(",", ":"),
+                     allow_nan=False).encode()
+    check(hashlib.sha256(raw).hexdigest() == expected_hash,
+          f"{name}: range structure or reply frequencies changed")
+    return ranges
+
+
+def check_range_guard(detail, weights, expected_hash):
+    """Shift probability between two combos without changing a seat's total."""
+    def shifted(delta):
+        first, *others = detail["ranges"]
+        (a, x), (b, y), *rest = first["combos"]
+        row = dict(first, combos=[[a, x + delta], [b, y - delta], *rest])
+        return dict(detail, ranges=[row, *others])
+
+    verify_explanation("roundoff", shifted(math.ulp(1.0) / 2), weights, expected_hash)
+    try:
+        verify_explanation("drift", shifted(1e-12), weights, expected_hash)
+    except AssertionError as error:
+        check("probability changed" in str(error), str(error))
+    else:
+        raise AssertionError("redistributing combo mass bypassed the range check")
 
 
 def run(port):
@@ -97,20 +144,25 @@ def run(port):
     # observation, require the original ranges, and check a control with
     # equal stacks against the actual pre-change binary's full fixed menu.
     controls = json.loads(Path(__file__).with_name("review-prices-layers.json").read_bytes())
-    def verify_control(name, stacks):
+    def verify_control(name, stacks, weights):
         reference = controls[name]
-        got = post(port, dict(demo["q"], stacks=stacks, budget_ms=2000))
+        q = dict(demo["q"], stacks=stacks, budget_ms=2000)
+        got = post(port, q)
         check(comparison(reference, got)["exact"] and reference["actions"] == got["actions"],
               f"{name}: EV, paired errors or action order changed")
-        raw = json.dumps(got["explanation"], sort_keys=True, separators=(",", ":")).encode()
-        check(hashlib.sha256(raw).hexdigest() == reference["explanation_sha256"],
-              f"{name}: range or reply frequencies changed")
-        return got
-    verify_control("equal_200_v040", [200]*4)
-    short = verify_control("short_v041", [200, 30, 180, 150])
+        check_ranges(q, got)
+        ranges = verify_explanation(name, got["explanation"], weights, reference["explanation_sha256"])
+        return got, ranges
+    verify_control("equal_200_v040", [200]*4, controls["equal_200_v040"]["range_weights"])
+    original = demo["result"]["explanation"]["ranges"]
+    weights = [[mass for _, mass in row["combos"]] for row in original]
+    short, archived = verify_control("short_v041", [200, 30, 180, 150], weights)
     check(comparison(short, r)["exact"], "search changed fixed-price results")
-    check(demo["result"]["explanation"]["ranges"] == r["explanation"]["ranges"],
-          "starting ranges changed since 0.14.0")
+    check(original == archived, "starting ranges changed since 0.14.0")
+    check(short["explanation"]["ranges"] == r["explanation"]["ranges"],
+          "search changed the starting ranges")
+    check_range_guard(dict(short["explanation"], ranges=archived), weights,
+                      controls["short_v041"]["explanation_sha256"])
     old_replies = demo["result"]["explanation"]["responses"]
     new_replies = short["explanation"]["responses"]
     for action, old, new in zip(short["actions"], old_replies, new_replies, strict=True):

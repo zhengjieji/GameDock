@@ -1,5 +1,6 @@
 main.at-table { width:min(96%,1190px);max-width:none;display:block;padding:6px 0 10px }
-main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px));margin:0 0 6px;--card:clamp(35px,min(5.6cqw,7vh),74px) }
+main.at-table:has(#stage[data-handed="2"]):not(:has(#coach-panel)) { width:min(96%,1024px) }
+main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px));margin:0 0 10px;--card:clamp(35px,min(5.6cqw,7vh),74px) }
 .table-head { justify-content:space-between;flex-wrap:wrap;gap:6px }
 .hand-info,.table-tools { display:flex;align-items:center;gap:12px }
 .hand-info h2 { font-size:17px }
@@ -9,45 +10,47 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
 .table-tools { gap:5px }
 .table-tools [aria-pressed=true],.action-dock .quick button[aria-pressed=true] { color:var(--mint);background:var(--selection);border-color:#b4d4f6 }
 .table-tools [data-ui=hint] { color:var(--sand) }
-.stage { --disk:clamp(15px,2.12cqw,25px);--lift:clamp(2px,.28cqw,3px) }
-.stage .rail { inset:8% 5.5% 9%;background:linear-gradient(#3c4a50,#121e24 18%,#12232a 75%,#29393f);box-shadow:inset 0 2px 2px #ffffff40,0 5px 0 #0e1a1c,0 16px 24px #111b242b }
-.stage .felt { background:radial-gradient(ellipse at 50% 43%,#218168,#0e5a4d 58%,#053730 95%);box-shadow:0 0 0 2px #122b2e,0 0 0 3px #d4b36c88,inset 0 0 48px #001a18b8 }
-.stage .felt:after { inset:14% 11%;border-color:#aeeac438;box-shadow:none }
+.stage { container-type:size;--disk:clamp(15px,2.12cqw,25px);--lift:clamp(2px,.28cqw,3px) }
+.stage { --mint:#a8cfff;--sand:#ffe3a8;--muted:#c5d6ec;--subtle:#adc8e9 }
+.stage .felt { border-radius:45% / 50% }
 .stage .card.face { animation:none }
 .stage.playing :is(#center,.replay-center) { top:50%;gap:0;z-index:1 }
 .stage .board { min-height:calc(var(--card)*1.41);gap:clamp(2px,.5cqw,6px) }
-.stage .pot { position:absolute;bottom:calc(100% + 7px);padding:3px 13px;gap:8px;background:#061d1d9c;color:#c4e1d8;font-size:clamp(12px,1.5cqw,16px);font-weight:500 }
-.stage .pot b { color:#ffe2a8;font-size:1.18em }
+.stage .pot { position:absolute;bottom:calc(100% + 7px);padding:3px 12px;gap:9px;color:#d0e0f3;font-size:clamp(12px,1.32cqw,15px);font-weight:500;letter-spacing:0 }
+.stage .pot b { color:#fff;font-size:1.32em;font-weight:650 }
+.stage .board:empty { display:none }
+.stage.playing :is(#center,.replay-center):has(.board:empty) .pot { transform:translateY(50%);bottom:0 }
+.stage.playing :is(#center,.replay-center):has(.board:empty) .bank { margin-top:14px }
 .stage .bank { display:flex;position:absolute;top:calc(100% + 12px);min-height:18px;min-width:16px;justify-content:center }
-.stage .seat { width:clamp(112px,15.8cqw,179px);border-radius:14px;padding:7px 11px;background:#17272c;border:1px solid #506068;box-shadow:0 3px 7px #041d223d;gap:9px }
-.stage .seat.mine { border-color:#64c4a4 }
-.stage .seat.turn,.stage .seat.won { box-shadow:0 4px 0 #071414,0 0 0 3px #68e2b55c,0 0 25px #70e4b85c;border-color:var(--mint) }
-.stage .seat.won { border-color:#fce594;box-shadow:0 0 0 3px #f5c77450,0 0 26px #efc04a5e }
-.stage .seat.folded { opacity:1;background:#374447;border-color:#58686a;box-shadow:none }
-.stage .seat.folded :is(.avatar,.stack) { opacity:.55 }
-.stage .seat.folded .seat-money { color:#c0c9cb }
+.stage .seat { width:clamp(112px,15.8cqw,179px);padding:8px 12px;gap:12px;font-variant-numeric:tabular-nums }
 .stage .seat-info { flex:1;line-height:1.35 }
-.stage .seat-money { font-size:clamp(13px,1.55cqw,17px);font-weight:700;letter-spacing:.1px }
-.stage .seat-name { font-size:clamp(12px,1.27cqw,14px) }
-.stage .seat .seat-flag { white-space:nowrap;padding:1px 10px;color:#d4e3df;background:#12292d;border:1px solid #465f60;top:calc(100% - 2px);font-size:12px }
-.stage .seat.turn .seat-flag { color:#043b2e;background:#69e0b6;border-color:transparent;font-weight:700 }
-.stage .seat.price-setter:not(.turn) .seat-flag { color:#361f09;background:#ffd490;border-color:#ffe5af;font-weight:750 }
-.stage .wager.price-setter b { color:#ffdf9c;text-shadow:0 1px 3px #342505 }
-.stage .wager.my-wager:not(.price-setter) b { color:#93ffda }
-.stage .wager.my-wager:not(.price-setter):not([data-value="0"])::before { content:'';position:absolute;inset:-3px -5px;z-index:-1;border-radius:15px;border:1px solid #75ebc794;background:#0b342dce }
-.stage .wager.price-setter::before { content:'';position:absolute;inset:-5px -9px;z-index:-1;border:1px solid #eab66fbd;border-radius:18px;background:#332817b3;box-shadow:0 2px 6px #061c183d }
-.stage .seat.turn:has(#turn-clock)::before { content:'';position:absolute;bottom:1px;left:12%;width:76%;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--timer-color,#85f2c3) var(--clock-left),#2d4a4d var(--clock-left)) }
-.stage .seat.turn.short-time { --timer-color:#ff987c;border-color:#ff987c;box-shadow:0 4px 0 #071414,0 0 0 3px #ff87674a,0 0 20px #ff87673b }
-.stage .seat .seat-flag.win { color:#462b10;background:#f9ce7f;border-color:transparent }
+.stage .seat-money { color:white;font-size:clamp(13px,1.6cqw,18px);font-weight:650;letter-spacing:0 }
+.stage .seat-name { color:var(--player-label);font-size:clamp(12px,1.23cqw,14px);font-weight:500 }
+.stage .seat:is(.mine,:not(.dealt)) .seat-info { text-align:center }
+.stage.playing .seat .avatar { display:none }
+.stage .seat.turn { border-color:white;box-shadow:0 0 0 3px #81bfff55,0 3px 5px #0e203522 }
+.stage .seat.turn .seat-money { color:#10243f }
+.stage .seat.turn .seat-name { color:#17569e }
+.stage .seat.won { border-color:#ffd483;background:#172839 }
+.stage .seat.folded { opacity:1;background:#1c3249;border-color:transparent;box-shadow:none }
+.stage .seat.folded :is(.avatar,.stack) { opacity:.58 }
+.stage .seat.folded :is(.seat-money,.seat-name) { color:#adbed2 }
+.stage .seat .seat-flag { top:calc(100% + 4px);padding:0 5px;line-height:1.35;color:#d0e1f4;font-size:12px;background:none;font-weight:500 }
+.stage .seat.turn .seat-flag { font-weight:600;color:#dcecff }
+.stage .seat.price-setter:not(.turn) .seat-flag,.stage .seat .seat-flag.win { color:var(--sand);font-weight:650 }
+.stage .wager.price-setter b { color:var(--sand) }
+.stage .wager.price-setter::before { content:'';position:absolute;inset:-4px -8px;z-index:-1;border:1px solid #ffcf773d;border-radius:18px;background:#12243d80 }
+.stage .seat.turn:has(#turn-clock)::before { content:'';position:absolute;bottom:2px;left:12%;width:76%;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--timer-color,#2587f1) var(--clock-left),#d7e2f0 var(--clock-left)) }
+.stage .seat.turn.short-time { --timer-color:#dc3d47;border-color:#ff8f84;box-shadow:0 0 0 3px #ff87674a }
 .stage .seat .seat-flag[hidden] { display:none }
 .stage .seat .hole[hidden] { display:none }
 /* Keep the dock's space, but do not announce a future decision or price. */
 #stage[aria-busy=true]:not(.settled) ~ #below { visibility:hidden }
-.stage .dealer,.blind { border-radius:50%;width:23px;height:23px;text-align:center;font:800 12px/21px system-ui;position:absolute;top:-9px;right:-9px;box-shadow:0 2px 2px #0007 }
-.stage .dealer { background:linear-gradient(#fff,#f1d79b);border:1px solid white }
-.blind { background:#2f5263;color:#eefbff;font-size:10px;border:1px solid #97b6bc }
-.dealer + .blind { top:auto;bottom:-6px }
-.stage .rank { position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#0e2026ee;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap }
+.stage .dealer,.stage .blind { display:grid;place-items:center;border-radius:50%;width:21px;height:21px;font:700 11px/1 system-ui;position:absolute;top:-6px;right:-7px;box-shadow:0 1px 3px #111a2926 }
+.stage .dealer { background:#fdfdff;color:#142a41;border:1px solid #b7cfe7 }
+.stage .blind { background:#344e69;color:white;font-size:10px;border:1px solid #7a94b0 }
+.stage .dealer + .blind { top:auto;bottom:-5px }
+.stage .rank { position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#102237;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap }
 .stage .mine .rank { top:100%;bottom:auto;left:104%;transform:none }
 .stage [data-player][role=button] { cursor:pointer }
 .stage [data-player][aria-pressed=true] { outline:2px solid var(--mint);outline-offset:3px }
@@ -68,23 +71,22 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
 }
 .stage .dealt:not(.mine) .avatar { display:none }
 .stage .seat:not(.mine) .hole { --card:clamp(22px,2.7cqw,31px);position:relative;transform:none;left:auto;bottom:auto;gap:1px;margin:0 }
-.stage .hole .back { --card:clamp(18px,2.3cqw,28px);margin-inline:-4px;border-color:#cbe0e7;background:repeating-linear-gradient(45deg,#a6c8f247 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,#a6c8f247 0 1px,transparent 1px 4px),#285183 }
-.stage .seat.mine .hole { --card:clamp(42px,min(6cqw,7.3vh),79px);gap:3px;margin-bottom:-2px }
-.stage .mine .hole .card:first-child { transform:rotate(-4deg) }
-.stage .mine .hole .card:last-child { transform:rotate(4deg) }
-.stage .face b { font-size:.79em }
-.stage .face span { transform:translate(14%,22%);font-size:1.45em }
-.stage .stack { position:absolute;left:-8px;bottom:-3px;display:flex;--disk:clamp(12px,1.56cqw,18px);--lift:2px;transform:translateX(-55%) }
-.stage .stack .chip-pile i:not(:last-child) { filter:brightness(.86) }
-.stage .chip-pile i:last-child { background-image:linear-gradient(145deg,#fff5,transparent 40%,#0003),repeating-conic-gradient(from -10deg,#fff6db 0deg 20deg,var(--tone) 20deg 60deg) }
-.stage .chip-pile i:last-child::after { inset:19%;box-shadow:inset 0 0 0 1px #fff9,inset 0 1px 2px #fff4,0 0 0 1px #0002 }
+.stage .hole .back { --card:clamp(18px,2.3cqw,28px);margin-inline:-3px }
+.stage .seat.mine .hole { --card:clamp(42px,min(6cqw,7.3vh),79px);gap:4px;margin-bottom:6px }
+.stage .face { display:grid;align-content:center;justify-items:center;gap:calc(var(--card)*.025);font-size:calc(var(--card)*.5);line-height:1;letter-spacing:-.04em }
+.stage .face b { position:static;font-size:.94em;font-weight:700 }
+.stage .face span { transform:none;font-size:1.1em }
+.stage .face.red { color:#d5384a }
+.stage .stack { position:absolute;display:flex;align-items:end;min-height:calc(var(--disk)*.67);left:0;bottom:-3px;--disk:clamp(14px,1.75cqw,21px);--lift:2.5px;transform:translateX(-55%) }
+.stage .stack .chip-pile i:not(:last-child) { filter:brightness(.91) }
+.stage .chip-pile i:last-child::after { inset:18%;box-shadow:inset 0 0 0 1px #fffc }
 .wager,.flight { display:flex;align-items:center;position:absolute;transform:translate(-50%,-50%);left:var(--x);top:var(--y);gap:5px;white-space:nowrap }
 .flight { pointer-events:none }
-.wager b,.flight b { color:#fff8df;font-size:clamp(12px,1.4cqw,16px);font-weight:650;text-shadow:0 1px 4px #0009 }
+.wager b,.flight b { color:white;font-size:clamp(12px,1.4cqw,16px);font-weight:650 }
 .flights { position:absolute;inset:0;pointer-events:none;z-index:8 }
 .flight { --card:24px;gap:1px }
 .flight .back+.back { margin-left:-12px;transform:rotate(14deg) }
-.flight b { position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);padding:1px 6px;background:#102323e6;border-radius:12px }
+.flight b { position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);padding:1px 6px;background:#102237;border-radius:12px }
 .flight b.own-transfer { bottom:auto;left:auto;right:calc(100% + 3px);transform:none }
 .flight[data-kind=fold] { transform-style:preserve-3d }
 .stage .stack:empty { width:var(--disk);height:calc(var(--disk)*.7) }
@@ -153,12 +155,11 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
 .waiting-seats b { margin-left:5px;color:var(--sand);font-variant-numeric:tabular-nums }
 @container(max-width:840px) {
   .stage .seat { padding:6px 7px;gap:5px }
-  .stage .stack { left:2px }
   .stage .hole .back { --card:18px }
   .stage .seat:not(.mine) .hole { --card:20px }
   .stage .seat.mine .hole { --card:min(6.5cqw,48px) }
-  .stage .seat .seat-flag { font-size:11px }
-  .stage .dealer,.blind { width:19px;height:19px;line-height:17px;font-size:10px;right:-3px }
+  .stage .seat .seat-flag { font-size:11px;top:calc(100% + 2px) }
+  .stage .dealer,.stage .blind { width:17px;height:17px;font-size:9px;right:-3px }
   .action-dock { display:grid;grid-template-columns:auto 1fr;gap:8px 20px }
   .action-dock .moves { grid-column:1/-1;grid-auto-flow:column;grid-template-columns:none }
   .action-dock .moves button { grid-column:auto!important;min-height:46px;font-size:14px }
@@ -171,9 +172,9 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   .stage .seat:not(.mine) .hole { --card:18px;position:absolute;bottom:82%;left:50%;transform:translateX(-50%) }
   .stage .seat:not(.mine) .hole .back { --card:13px }
   .stage.settled .seat:not(.mine) .rank { display:none }
+  .table-head { padding-bottom:7px }
   .hand-info,.table-tools { width:100%;justify-content:space-between }
   .table-tools button { flex:1;white-space:nowrap;font-size:12px;padding:4px 7px }
-  .stage .stack { --disk:11px;left:6px }
   .stage :is(.stack,.wager,.flight) .chips { --chip-column:1 }
   .stage :is(.wager,.flight) .chips { --lift:1.7px }
   .stage :is(.stack,.wager,.flight) .chip-pile i { transform:translateY(calc(-1 * var(--joined) * var(--lift))) }
@@ -185,8 +186,7 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   .stage.playing .wager[data-slot="0"] { left:35%;top:75% }
 }
 @container(min-width:551px) and (max-width:780px) {
-  .stage.playing[data-handed="9"] .wager[data-slot="2"] { left:25% }
-  .stage.playing[data-handed="9"] .wager[data-slot="7"] { left:75% }
+  .stage.playing .wager[data-slot="0"]:has(.wide-value) { flex-direction:column;gap:4px;left:36%;top:78% }
   .at-table .action-dock { padding:9px 12px }
 }
 @container(max-width:550px) {
@@ -200,18 +200,18 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   .wager { left:var(--mx);top:var(--my);gap:2px;flex-direction:var(--toward,row) }
   .wager b { font-size:11px;line-height:1.15 }
   .flight b { font-size:11px;padding-inline:4px }
-  .stage.playing .wager[data-slot="0"] { left:26%;top:85.5% }
+  .stage.playing .wager[data-slot="0"] { left:24%;top:85.5% }
   .stage .wager.price-setter::before { inset:-3px -4px }
   .stage .seat.mine .dealer,.stage .seat.mine .blind { right:-8px;top:-12px }
   .stage .seat.mine .dealer+.blind { top:auto;bottom:-3px }
-  .stage .face b { font-size:.94em }
-  .stage .face span { font-size:1.52em }
+  .stage .face span { font-size:1.16em }
   .stage.playing[data-handed="9"] .seat:not(.mine) .hole { margin-bottom:0 }
   /* Leave space below the previous player's action before the next stack. */
   .stage.playing[data-handed="9"] .wager:is([data-slot="2"],[data-slot="7"]) { top:42.2% }
+  .stage.playing[data-handed="9"] .wager[data-slot="2"] { left:33% }
+  .stage.playing[data-handed="9"] .wager[data-slot="7"] { left:67% }
   .stage.playing[data-handed="9"] .wager[data-slot="3"] { left:38% }
   .stage.playing[data-handed="9"] .wager[data-slot="6"] { left:62% }
-  .stage .rail { inset-inline:4% }
   .stage .pot { bottom:calc(100% + 4px);padding:1px 5px }
   .stage .bank { top:calc(100% + 10px) }
   .action-dock { padding:8px;column-gap:8px }
@@ -240,13 +240,34 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   main.at-table .table-head { margin-top:6px }
 }
 @media(max-width:575px) {
-  main.at-table #stage { --card:8.4cqw;height:clamp(415px,calc(100dvh - 362px),590px) }
+  main.at-table #stage { --card:8.4cqw;height:clamp(375px,calc(100dvh - 400px),590px) }
   main.at-table { width:96% }
   .hand-info h2 { font-size:15px }
   .hand-info .copy-button { padding:2px 0 }
   #history .stage { --card:8.4cqw }
 }
-.stage .stack { left:0;--disk:clamp(14px,1.75cqw,21px);--lift:2.5px }
+/* Sit the stacks beside the balances. Transfers to the viewer arrive
+   from the left so the cards stay visible during an award. */
+@container(min-width:676px) {
+  .stage .seat:not(.mine) .stack { left:auto;right:8px;bottom:11px;transform:none;--disk:clamp(12px,1.48cqw,17px);--lift:2px }
+  .stage .seat:not(.mine) .seat-info { margin-right:clamp(14px,1.65cqw,22px) }
+  .stage .seat:not(.mine) .stack .chips { --chip-column:1 }
+  .stage .seat:not(.mine) .stack .chip-pile i { transform:translateY(calc(-1 * var(--joined) * var(--lift))) }
+  .stage .mine .stack { left:calc(12px + var(--disk));bottom:11px;transform:translateX(-50%);--disk:clamp(12px,1.44cqw,16px);--lift:2px }
+  .stage .mine .seat-info { margin-inline:18% }
+  .stage .mine .wide-value { font-size:clamp(10px,1.1cqw,13px) }
+  .stage .seat:not(.mine):has(.wide-value) .hole .back { --card:clamp(14px,1.8cqw,24px) }
+  .stage .seat:not(.mine):has(.wide-value) { gap:6px;padding-inline:8px }
+  .stage .seat:not(.mine):has(.wide-value) .seat-money { font-size:clamp(10px,1.07cqw,13px);letter-spacing:-.2px }
+}
+@container(min-width:676px) and (max-width:990px) {
+  .stage .seat:not(.mine) .stack { right:5px;bottom:9px;--lift:1.5px }
+  .stage .seat:not(.mine) .seat-info { margin-right:14px }
+  .stage .seat:not(.mine) { gap:6px;padding-inline:7px }
+  .stage .mine .stack { left:14px;--chip-column:1 }
+  .stage .mine .stack .chip-pile i { transform:translateY(calc(-1 * var(--joined) * var(--lift))) }
+  .stage .mine .seat-info { margin-inline:9% }
+}
 /* Keep all significant digits at high stakes. One column uses the same
    chip layers as a two-column wager, including during a unit change. */
 .stage .wager:has(.wide-value) .chips { --chip-column:1;--lift:1.8px }
@@ -262,7 +283,12 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   .stage .pot:has(.wide-value) { font-size:10px;gap:3px;padding-inline:3px;letter-spacing:0 }
   .stage .pot b.wide-value { font-size:11px;letter-spacing:-.35px }
 }
-.stage.settled .bank { top:calc(100% + 22px) }
+.stage.settled .bank { top:calc(100% + 18px) }
+.stage.playing :is(#center,.replay-center):has(.pot-stop):has(.board:not(:empty)) { top:46% }
+@container (min-width:676px) and (max-height:540px) {
+  .stage .board { --card:min(5.6cqw,9.4cqh) }
+  .stage .seat.mine .hole { --card:min(6cqw,9.6cqh) }
+}
 /* Absolute targets keep the last stack from sliding to the centre as
    chips leave the other pots. Their amounts include the posted bets. */
 .stage .pot-stop {
@@ -274,11 +300,11 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
 .stage .pot-pile { display:flex;align-items:center;justify-content:center;position:relative;height:16px;--disk:18px;--lift:2px }
 .stage .pot-pile>span:last-child {
   position:absolute;top:calc(100% + 1px);font-size:12px;line-height:17px;
-  color:#f4dbac;background:#062b26d6;border-radius:9px;padding:0 5px;font-variant-numeric:tabular-nums
+  color:white;background:#102237;border-radius:9px;padding:0 5px;font-variant-numeric:tabular-nums
 }
 .stage .bank:not(:has(.chips)) .pot-pile>span:last-child { top:0 }
 .stage .pot-pile.distributing>span:last-child { background:#ffe1a4;color:#452b0b }
-.stage .pot-stop:not([data-pot-index="0"]) .pot-pile:not(.distributing)>span:last-child { color:#b6f4df }
+.stage .pot-stop:not([data-pot-index="0"]) .pot-pile:not(.distributing)>span:last-child { color:#c5ddff }
 .pot-tray {
   display:flex;align-items:stretch;flex-wrap:wrap;gap:6px 10px;margin:3px 0 10px;
   font-size:13px;line-height:1.4;min-width:0;font-variant-numeric:tabular-nums
@@ -367,13 +393,13 @@ main.at-table #stage { height:clamp(432px,calc(100dvh - 262px),min(63cqw,785px))
   body:has(.at-table) header .bar { padding-block:0 }
   body:has(.at-table) .bar .links { display:none }
   main.at-table .table-head { margin-top:0 }
-  main.at-table #stage { height:clamp(390px,calc(100dvh - 294px),465px) }
+  main.at-table #stage { height:clamp(366px,calc(100dvh - 302px),465px) }
   .stage .mine .hole { --card:34px }
   .at-table .hand-info .copy-button { min-height:26px }
   .at-table .action-dock .moves button small { line-height:1.1 }
 }
 @container(max-width:550px) {
-  .stage .seat.turn .seat-flag { gap:0;padding-inline:5px }
+  .stage .seat.turn .seat-flag { gap:2px;padding-inline:5px }
   #history .transport { gap:4px }
   #history .transport button { padding:6px;font-size:12px }
 }

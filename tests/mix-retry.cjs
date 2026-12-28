@@ -148,6 +148,7 @@ async function exercise(browser, base) {
   const id = ['3/deep', target.line, node.source_id ?? node.id, q.combo].join('/');
   assert.deepEqual(first.attempted, [id]);
   assert.deepEqual(first.missed, [id]);
+  assert.ok(first.reviewLosses[id] > .005);
   assert.deepEqual(first.packRefs, {[id]: target.entry});
   assert.ok(first.references[id].startsWith(doc.result.iterations + '@'));
   assert.doesNotMatch(JSON.stringify(first), /action_ev|strategy|session|token|password/);
@@ -215,6 +216,7 @@ async function exercise(browser, base) {
   assert.match(await p.innerText('[data-mix-review]'), /移出频率复练/);
   const solved = await stored();
   assert.deepEqual(solved.missed, []);
+  assert.equal(solved.reviewLosses, undefined);
   assert.equal(solved.packRefs, undefined);
   assert.equal(solved.references, undefined);
   for (const k of ['attempted', 'total', 'ratios', 'deviation']) assert.deepEqual(solved[k], first[k]);

@@ -3,12 +3,12 @@
 // eligible. Catalog metadata never contains frequencies, EV or hole cards.
 (() => {
   const scenes=[
-    ['any','综合练习','随机练习不同位置和下注局面。'],
-    ['cbet','持续下注','翻前最后加注的是你。翻牌还没人下注，过牌还是持续下注（C-bet）？'],
-    ['face','面对持续下注','对手翻前最后加注，翻牌又率先下注。现在轮到你。'],
-    ['raised','面对加注','对手刚刚加注，包括过牌加注。'],
-    ['oop','先手 OOP','先手决策，包括应对下注和加注。'],
-    ['ip','后手 IP','后手决策，包括对手过牌和下注后的选择。']
+    ['any','综合','随机练习不同位置和下注局面。'],
+    ['cbet','持续下注','你是翻前最后一位加注者，翻牌还没人下注。'],
+    ['face','面对持续下注','对手翻前最后加注，翻牌率先下注。'],
+    ['raised','面对加注','对手加注或过牌加注。'],
+    ['oop','先手 OOP','你在本街先行动。'],
+    ['ip','后手 IP','你在本街后行动。']
   ];
   const hands=[
     ['any','不限手牌'],['exact','指定起手牌'],['top','顶对'],['over','超对'],
@@ -163,7 +163,11 @@
     dialog.id='pack-dialog';
     dialog.setAttribute('aria-labelledby','pack-title');
     dialog.innerHTML=`
-      <div class="pk-heading"><h2 id="pack-title">翻牌专项训练</h2><button class="circle" id="pack-close" aria-label="关闭专项训练">×</button></div>
+      <div class="pk-heading">
+        <h2 id="pack-title">翻牌专项</h2>
+        <button id="pack-example" hidden>试练 A♠ K♠</button>
+        <button class="circle" id="pack-close" aria-label="关闭专项训练">×</button>
+      </div>
       <div class="pk-scroll">
         <section class="pk-controls">
           <details id="pack-reviews" hidden>
@@ -175,16 +179,13 @@
             <small>原手牌、原决策。复练不改变首答成绩。</small>
           </details>
           <div class="pk-scenes" role="group" aria-label="练习场景">
-            ${scenes.map(([id,label])=>'<button data-pack-scene="'+id+'">'+label+'</button>').join('')}
+            ${scenes.map(([id,label,help])=>'<button title="'+help+'" data-pack-scene="'+id+'">'+label+'</button>').join('')}
           </div>
-          <div class="pk-description"><p id="pack-explain"></p>
-            <button id="pack-example" hidden>拿 A♠ K♠ 练四种 10–9–8 翻牌 →</button>
-          </div>
-          <div class="pk-fields">
-            <label>手牌条件<select id="pack-hand"></select></label>
+          <p id="pack-explain" hidden></p>
+          <div class="pk-fields pk-main">
+            <label>手牌<select id="pack-hand"></select></label>
             <label id="pack-exact" hidden>起手牌类型<select id="pack-pocket"></select></label>
             <label id="pack-specific" hidden>具体花色<select id="pack-combo"></select></label>
-            <label>练习方式<select id="pack-mode"><option value="action">选行动</option><option value="frequency">配频率</option></select></label>
             <div class="pk-by-rank">
               <label for="pack-ranks">翻牌点数</label>
               <input id="pack-ranks" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false"
@@ -192,7 +193,7 @@
               <button class="plain" id="pack-ranks-clear" aria-label="清除翻牌点数" hidden>×</button>
             </div>
           </div>
-          <details id="pack-filters"><summary>位置、盲注与牌面 <span id="pack-filter-count"></span></summary>
+          <details id="pack-filters"><summary>更多筛选<span id="pack-filter-count"></span></summary>
             <div class="pk-fields">${fields.map(([id,title])=>'<label>'+title+'<select id="pack-'+id+'"></select></label>').join('')}</div>
           </details>
           <label id="pack-through-control" hidden><input type="checkbox" id="pack-through">
@@ -205,18 +206,19 @@
         <div class="pk-line">
           <div class="pk-tools">
             <label><input id="pack-all" type="checkbox">全选</label>
-            <button class="plain" id="pack-reset">重置条件</button>
-            <button id="pack-compare">对比翻牌</button>
+            <button class="plain" id="pack-reset">重置</button>
+            <button id="pack-compare" class="plain">对比翻牌</button>
           </div>
           <div class="pk-progress"><span id="pack-status" role="status"></span>
             <button id="pack-cancel" hidden>取消</button><button id="pack-retry" hidden>重试</button>
           </div>
         </div>
-        <small id="pack-reveal" hidden>对比会展示所选手牌的答案。看过的具体组合只供复习，不计分。</small>
+        <small id="pack-reveal" hidden>对比会显示答案，看过的手牌不计分。</small>
         <div id="pack-list"></div>
       </div>
       <div class="pk-footer">
-        <label><span>练习长度</span><select id="pack-count" aria-label="练习长度"></select></label>
+        <select id="pack-mode" aria-label="练习方式"><option value="action">选行动</option><option value="frequency">配频率</option></select>
+        <select id="pack-count" aria-label="练习长度"></select>
         <button id="pack-start" class="primary" disabled>开始练习</button>
       </div>`;
     document.body.append(dialog);
@@ -339,7 +341,7 @@
       $('compare').disabled=!canCompare;
       $('reveal').hidden=!canCompare||$('hand').value==='any';
       $('compare').title=canCompare?'按相同翻前设置和下注树分组':'请选择同一设置下至少两张不同翻牌。未作答牌面不参加对比。';
-      if(updated)status.textContent=visible.length?'已选 '+total+' / '+visible.length+' 个局面 · 每手只计首次决策。':
+      if(updated)status.textContent=visible.length?'已选 '+total+' / '+visible.length:
         points(query.value)?'没有符合筛选的翻牌。可清除点数或放宽其他条件。':
         '暂无符合条件的局面。请放宽场景或手牌条件。';
     }
@@ -417,12 +419,12 @@
         const card=row.board.map(c=>'<b class="pk-'+c[1]+'">'+(c[0]==='T'?'10':c[0])+glyph[c[1]]+'</b>').join('');
         const title=face(row.board)+' '+pre.title;
         const panel=document.createElement('article');
-        const flop=menu.split(' · ')[0];
         panel.innerHTML='<label><input type="checkbox" data-pack-include="'+row.entry+'">'+
-          '<span class="pk-cards">'+card+'</span><span class="pk-kind">'+item.suits+' · '+item.pair+'</span>'+
-          '<strong>'+esc(pre.title)+'</strong><small>'+esc(pre.stakes)+' · 底池 '+row.pot+'</small>'+
-          '<small class="pk-menu" title="'+esc(menu)+'">'+esc(flop)+
-          (item.through?' <span data-pack-through="'+row.entry+'">可打至河牌</span>':'')+'</small></label>'+
+          '<span class="pk-cards">'+card+'</span></label>'+
+          '<details><summary><strong>'+esc(pre.title)+'</strong>'+
+          '<small>'+esc(pre.stakes)+(item.through?' <span data-pack-through="'+row.entry+'">至河牌</span>':'')+'</small></summary>'+
+          '<small>'+item.suits+' · '+item.pair+' · 底池 '+row.pot+'</small>'+
+          '<small class="pk-menu">'+esc(menu)+'</small></details>'+
           '<div class="pk-actions">'+(!group&&groupSize>1?
             '<button class="plain" data-pack-related="'+row.entry+'">同组 '+groupSize+'</button>':'')+
           '<button data-pack-single="'+row.entry+'">单练</button></div>';
@@ -456,6 +458,7 @@
       scene=next;
       for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.packScene===scene));
       $('explain').textContent=scenes.find(([id])=>id===scene)[2];
+      $('explain').hidden=scene==='any';
     }
     // Preflight only when a hand constraint needs actual cards. Keep sets
     // of available types, not the solution documents, once a row is checked.
@@ -466,7 +469,7 @@
       const params=settings(),key=handKey(params);
       $('exact').hidden=$('specific').hidden=params.hand!=='exact';
       const n=fields.filter(([field])=>$(field).value!=='any').length;
-      $('filter-count').textContent=n?'已选 '+n+' 项':'更多筛选';
+      $('filter-count').textContent=n?'已选 '+n+' 项':'';
       const anchor=group&&catalog.find(item=>item.row.entry===group.entry);
       if(!anchor)group=null;
       $('group').hidden=!anchor;

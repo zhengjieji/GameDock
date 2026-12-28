@@ -16,14 +16,14 @@ function card(code) {
 // Seats and their wagers have separate anchors. In portrait, keep the middle
 // clear for the board even on a nine-handed table. Start at the viewer, clockwise.
 const positions = {
-  2:[[50,89,40,72],[50,10,50,23]],
-  3:[[50,89,40,72],[19,23,29,34],[81,23,71,34]],
-  4:[[50,89,40,72],[10,48,23,48],[50,10,50,23],[90,48,77,48]],
-  5:[[50,89,40,72],[10,57,23,57],[28,13,33,29],[72,13,67,29],[90,57,77,57]],
-  6:[[50,89,40,72],[15,73,27,65],[15,25,27,34],[50,10,50,23],[85,25,73,34],[85,73,73,65]],
-  7:[[50,89,40,72],[18,78,28,66],[10,42,23,43],[31,13,35,27],[69,13,65,27],[90,42,77,43],[82,78,72,66]],
-  8:[[50,89,40,72],[20,79,28,66],[10,49,23,49],[19,20,28,32],[50,10,50,23],[81,20,72,32],[90,49,77,49],[80,79,72,66]],
-  9:[[50,89,40,72],[20,79,28,66],[9,50,22,50],[13,25,25,34],[35,11,36,25],[65,11,64,25],[87,25,75,34],[91,50,78,50],[80,79,72,66]],
+  2:[[50,88,36,74],[50,11,50,25]],
+  3:[[50,88,36,74],[19,23,29,34],[81,23,71,34]],
+  4:[[50,88,36,74],[10,48,23,48],[50,11,50,25],[90,48,77,48]],
+  5:[[50,88,36,74],[10,57,23,57],[28,13,33,29],[72,13,67,29],[90,57,77,57]],
+  6:[[50,88,36,74],[15,73,27,65],[15,25,27,34],[50,11,50,25],[85,25,73,34],[85,73,73,65]],
+  7:[[50,88,36,74],[18,78,28,66],[10,42,23,43],[31,13,35,27],[69,13,65,27],[90,42,77,43],[82,78,72,66]],
+  8:[[50,88,36,74],[20,79,28,66],[10,49,23,49],[19,20,28,32],[50,11,50,25],[81,20,72,32],[90,49,77,49],[80,79,72,66]],
+  9:[[50,88,36,74],[20,79,28,66],[9,50,25,50],[13,25,28,34],[35,11,36,25],[65,11,64,25],[87,25,72,34],[91,50,75,50],[80,79,72,66]],
 };
 const narrowPositions = {
   2:[[50,90,27,77],[50,12,50,25]],
@@ -36,6 +36,8 @@ const narrowPositions = {
   9:[[50,90,30,80],[14,74,33,66],[13,52.5,22,41],[14,31,34,34],[32,12,35,24],[68,12,65,24],[86,31,66,34],[87,52.5,78,41],[86,74,67,66]],
 };
 const actionsZh = {small_blind:'小盲',big_blind:'大盲',call:'跟注',check:'过牌',raise:'加注',bet:'下注',fold:'弃牌'};
+// Blind badges already identify the forced bets.
+const seatAction=kind=>kind==='small_blind'||kind==='big_blind'?'':actionsZh[kind]||'';
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
 const tableSettings={bb:false,motion:true,coach:false,conditioned:false};
 try {
@@ -389,7 +391,7 @@ function showTable(seats,hand,me,root=null,forward=false) {
     const mucked=!root&&folded&&!(timeline&&changes.some(e=>e.kind==='fold'&&e.seat===i));
     const shown=mucked?[]:covered?['?','?']:s.cards?.length?s.cards:(hand&&!folded&&!over?['?','?']:[]);
     const action=last.get(i);
-    const flag=payout?'分得 '+money(payout,bb):folded?'弃牌':over?(pending&&!stack?'全压':''):s.state==='all_in'?'全压':actor&&hand.timeout_ready?'已超时':turn?'行动中':action?actionsZh[action.kind]:'';
+    const flag=payout?'分得 '+money(payout,bb):folded?'弃牌':over?(pending&&!stack?'全压':''):s.state==='all_in'?'全压':actor&&hand.timeout_ready?'已超时':turn?'行动中':seatAction(action?.kind);
     const label=blind.get(i)||'';
     const rank=handName(s.rank);
     const bet=timeline?timeline.start.bets[i]:(!over&&s.bet)||0;
@@ -399,7 +401,7 @@ function showTable(seats,hand,me,root=null,forward=false) {
       <div class="seat-money${balance.length>6?' wide-value':''}" title="${fmt(stack)} 筹码">${esc(balance)}</div></div>
       <div class="stack" title="${fmt(stack)} 筹码">${seatChips(stack)}</div>
       ${hand?.button===i?'<span class="dealer" title="庄家">D</span>':''}
-      ${label?`<span class="blind">${label}</span>`:''}
+      ${label?`<span class="blind" title="${label==='BB'?'大盲':'小盲'}">${label}</span>`:''}
       ${rank?`<span class="rank">${rank}</span>`:''}
       ${flag?`<span class="seat-flag ${payout?'win':''}">${flag}${turn&&!root&&hand.turn_deadline_ms?'<time id="turn-clock"></time>':''}</span>`:''}
     </div>
@@ -597,7 +599,7 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
         front.title=fmt(bet)+' 筹码';
         front.innerHTML=wagerChips(bet,bb);
       }
-      const text=payout?'分得 '+money(payout,bb):row.folded?'弃牌':!stack?'全压':actionsZh[row.action]||'';
+      const text=payout?'分得 '+money(payout,bb):row.folded?'弃牌':!stack?'全压':seatAction(row.action);
       label.hidden=!text;
       if(label.textContent!==text)label.textContent=text;
       label.classList.toggle('win',!!payout);

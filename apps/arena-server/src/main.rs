@@ -579,6 +579,7 @@ fn app(rooms: Directory) -> Router {
         )
         .route("/practice.js", asset!("practice.js", "text/javascript"))
         .route("/practice.css", asset!("practice.css", "text/css"))
+        .route("/range-spec.js", asset!("range-spec.js", "text/javascript"))
         .route("/range-view.js", asset!("range-view.js", "text/javascript"))
         .route(
             "/street-report.js",

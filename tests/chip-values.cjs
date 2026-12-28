@@ -127,7 +127,7 @@ async function browserChecks(){
       },owner);
       await p.goto(url);
       await p.waitForSelector('#stage.playing .my-wager[data-value="'+90*unit+'"]');
-      for(const width of [320,390,590,768,1360]){
+      for(const width of [320,390,590,768,820,900,1024,1190,1360]){
         await p.setViewportSize({width,height:width===320?740:850});
         if(bb!==2)await shot(p,'9-'+width+'-'+unit);
         await verify(p);
@@ -161,7 +161,7 @@ async function browserChecks(){
       await p.close();
     }
     assert.deepEqual(errors,[]);
-    console.log('Live 9-handed wagers, BB units, flights, post-collection stacks at 320/390/590/768/1360 passed');
+    console.log('Live 9-handed wagers, BB units, flights, post-collection stacks at nine widths from 320 to 1360 passed');
   }finally{
     await browser?.close();
     server.kill();

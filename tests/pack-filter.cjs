@@ -77,9 +77,12 @@ const attr=(name,row=target)=>'[data-pack-'+name+'="'+row.entry+'"]';
         }
         for(const a of document.querySelectorAll('#pack-list article')){
           const rect=s=>a.querySelector(s).getBoundingClientRect();
-          const cards=rect('.pk-cards'),actions=rect('.pk-actions');
-          if(cards.bottom>actions.top&&cards.right>actions.left)errors.push('actions cover board');
-          if(actions.bottom>rect('strong').top&&actions.top<rect('strong').bottom)errors.push('actions cover title');
+          const actions=rect('.pk-actions');
+          // Desktop actions are beside the description, phone actions above it.
+          const overlaps=r=>actions.left<r.right&&actions.right>r.left&&actions.top<r.bottom&&actions.bottom>r.top;
+          if(overlaps(rect('.pk-cards')))errors.push('actions cover board');
+          if(overlaps(rect('strong')))errors.push('actions cover title');
+          if(overlaps(rect('summary')))errors.push('actions cover details');
         }
         return errors;
       }),[],'overlap at '+width+'px');

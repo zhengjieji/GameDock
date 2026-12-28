@@ -3,7 +3,7 @@
 // Replay navigation is local. Separate study tools require a user action.
 (()=>{
   const dialog=el('history'), content=el('history-body'), upload=el('history-file');
-  let frames=[],pos=0,hero=-1,playback,exampleRequest,fileRequest,playSpeed=1;
+  let frames=[],pos=0,hero=-1,playback,exampleRequest,fileRequest,playSpeed=1,pauseOnTurn=false;
   function cancelRead(){
     fileRequest=null;
     exampleRequest?.abort();
@@ -446,16 +446,31 @@
   }
   function play(){
     if(playback)return stop();
-    if(pos===frames.length-1)step(0);
+    const pause=()=>pauseOnTurn&&canRetry(frames[pos]);
+    if(pos===frames.length-1){
+      step(0);
+      if(pause())return stop();
+    }
     el('autoplay').textContent='暂停';
     function advance(){
       if(!dialog.open)return stop();
       step(pos+1);
-      if(pos===frames.length-1)return stop();
+      if(pos===frames.length-1||pause())return stop();
       playback=setTimeout(advance,(frames[pos].events?.some(e=>e.kind==='collect')?1550:1050)/playSpeed);
     }
     playback=setTimeout(advance,900/playSpeed);
   }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  dialog.addEventListener('keydown',e=>{
+    if(!dialog.open||!frames.length||!el('hand-report').hidden||e.defaultPrevented||e.isComposing||
+       e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.isContentEditable||
+       e.target.closest('input,select,textarea,#review,#study-frame,[role=button]'))return;
+    const target={ArrowLeft:pos-1,ArrowRight:pos+1,Home:0,End:frames.length-1}[e.key];
+    if(!Number.isInteger(target))return;
+    e.preventDefault();
+    stop();
+    if(!e.repeat&&target!==pos&&target>=0&&target<frames.length)step(target);
+  });
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
     window.riverShowdown?.reset();
@@ -515,6 +530,7 @@
     const moves=decisions({replay:frames,me:hero});
     const back=`<div class="recent-nav">
       <button class="plain" data-replay="recent-back">← ${archived?'最近牌局':'选择牌谱'}</button>
+      <button class="plain" data-replay="upload" aria-label="导入 JSON 牌谱">导入</button>
       ${moves.length>1?`<select id="recent-move" aria-label="跳到我的决策">
         <option value="" disabled>我的决策</option>
         ${moves.map((i,n)=>`<option value="${i}">${street[frames[i].street]} · 第 ${n+1} 次决策</option>`).join('')}
@@ -528,12 +544,13 @@
       </div></div></div>
       <div class="rr-decision">${back}
       <div class="replay-streets" role="group" aria-label="跳转牌局阶段">${chapters}</div>
-      <div class="transport"><button data-replay="play" id="autoplay" ${frames.length===1?'disabled':''}>播放</button><button data-replay="prev" id="rewind">上一步</button>
+      <div class="transport"><button data-replay="play" id="autoplay" ${frames.length===1?'disabled':''}>播放</button><button data-replay="prev" id="rewind" aria-keyshortcuts="ArrowLeft" title="上一步 ←">上一步</button>
        <input id="seek" aria-label="回放进度" type="range" min="0" max="${frames.length-1}" step="1">
-       <button data-replay="next" id="forward">下一步</button>
+       <button data-replay="next" id="forward" aria-keyshortcuts="ArrowRight" title="下一步 →">下一步</button>
        <select id="replay-speed" aria-label="回放速度">${[0.5,1,1.5,2].map(s=>`<option value="${s}" ${s===playSpeed?'selected':''}>${s}×</option>`).join('')}</select></div>
-      <div class="row"><small id="counter"></small><button class="plain" data-replay="decision" id="jump">跳到我的决策 →</button>
-        <button class="plain" data-replay="upload">导入 JSON</button></div>
+      <div class="row"><small id="counter"></small>
+        ${moves.length?`<label class="pause-turn"><input id="pause-turn" type="checkbox" ${pauseOnTurn?'checked':''}>轮到我时暂停</label>`:''}
+        <button class="plain" data-replay="decision" id="jump">下个决策 →</button></div>
       <div id="delta" aria-live="polite"></div>
       <div id="review"></div>
       <aside id="study-frame" hidden><div class="transport">
@@ -544,6 +561,7 @@
       <small id="study-note"></small></aside><small id="study-unavailable" hidden></small></div>`;
     el('seek').oninput=e=>{stop();if(e.target.valueAsNumber!==pos)step(e.target.valueAsNumber);};
     el('replay-speed').onchange=e=>{playSpeed=Number(e.target.value);};
+    if(el('pause-turn'))el('pause-turn').onchange=e=>{pauseOnTurn=e.target.checked;};
     if(el('recent-move'))el('recent-move').onchange=e=>{
       const i=Number(e.target.value);
       if(moves.includes(i)){stop();step(i);}

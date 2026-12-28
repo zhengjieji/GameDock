@@ -23,31 +23,27 @@
 #cd-alert { color:var(--alert) }
 #cd-hand { display:grid;grid-template-columns:minmax(0,1.5fr) minmax(360px,1fr);gap:20px;align-items:start }
 #cd-felt { height:clamp(394px,39vw,470px);color:#fff;--sand:#f8d8a5;position:relative;isolation:isolate;container-type:inline-size;font-weight:600 }
-.cd-oval { position:absolute;inset:8% 2% 10%;background:#146450;border-radius:50% / 60%;
-  border:12px solid #203532;box-shadow:0 2px 0 #556864 inset,0 3px 0 #102221,0 7px 16px #10272822 }
-.cd-oval:before { content:"";position:absolute;inset:8% 6%;border:1px solid #dff8c02b;border-radius:inherit }
+.cd-oval { position:absolute;inset:0;background:var(--cloth);border-radius:16px }
+.cd-oval:before { content:"";position:absolute;inset:10% 6%;border:var(--orbit);border-radius:46% / 50% }
 .cd-seats,.cd-center,.cd-hero,.cd-bet { position:absolute;left:50%;transform:translateX(-50%) }
-.cd-seats { top:0;display:flex;gap:clamp(14px,13cqw,120px) }
-.cd-seat { width:clamp(106px,27cqw,145px);text-align:center;padding:6px;background:#1c3434;
-  border:1px solid #496562;border-radius:16px;box-shadow:0 5px 10px #05181866;font-size:14px;line-height:1.4 }
+.cd-seats { top:2%;display:flex;gap:clamp(14px,13cqw,120px) }
+.cd-seat { width:clamp(106px,27cqw,145px);text-align:center;padding:6px;background:var(--player);
+  border:var(--player-edge);border-radius:12px;box-shadow:0 2px 4px #06132120;font-size:14px;line-height:1.4 }
 .cd-seat b { margin-right:8px }
 .cd-seat>span:last-child { color:var(--sand);white-space:nowrap }
 .cd-backs { --card:clamp(24px,6cqw,32px);display:flex;justify-content:center;margin:2px 0 7px }
-.cd-backs i { background-color:#324d68 }
 .cd-backs i:first-child { transform:rotate(-9deg);margin-right:-6px }
 .cd-backs i:last-child { transform:rotate(9deg) }
 .cd-center { top:47%;transform:translate(-50%,-50%) }
 .cd-pot,.cd-board,.cd-cards,.cd-hero>div,.cd-mini { display:flex;align-items:center;justify-content:center;gap:6px }
-.cd-pot { gap:10px;font-size:17px;color:#f4f6e8;margin-bottom:10px;text-shadow:0 2px 3px #071c17 }
+.cd-pot { gap:10px;font-size:17px;color:white;margin-bottom:10px }
 .cd-board { --card:clamp(36px,11.8cqw,62px) }
-.cd-dead { height:22px;text-align:center;font-size:13px;color:#d1eee4;line-height:22px }
-.cd-hero { bottom:0;text-align:center }
-.cd-cards { --card:clamp(46px,13cqw,70px);margin-bottom:-6px }
-.cd-hero .cd-cards span.card:first-child { transform:rotate(-6deg) }
-.cd-hero .cd-cards span.card:last-child { transform:rotate(6deg) }
-.cd-hero>div:last-child { position:relative;border:1px solid #7bceae;border-radius:16px;padding:7px 14px;
-  background:#1c3434;box-shadow:0 4px 8px #0004;white-space:nowrap }
-.cd-hero i { background:#f4e8c8;color:#1a2a29;width:21px;height:21px;border-radius:50%;font:800 13px/21px system-ui }
+.cd-dead { height:22px;text-align:center;font-size:13px;color:#cfdef5;line-height:22px }
+.cd-hero { bottom:3%;text-align:center }
+.cd-cards { --card:clamp(46px,13cqw,70px);margin-bottom:6px }
+.cd-hero>div:last-child { position:relative;border:1px solid white;border-radius:12px;padding:7px 14px;
+  background:#f5faff;color:#122942;box-shadow:0 0 0 3px #83baff50;white-space:nowrap }
+.cd-hero i { background:#203952;color:white;width:21px;height:21px;border-radius:50%;font:700 13px/21px system-ui }
 .cd-panel { min-width:0;background:var(--panel);border:1px solid var(--line);
   padding:clamp(18px,2vw,24px);border-radius:12px }
 .cd-panel small { display:block;font-size:13px;color:var(--muted) }

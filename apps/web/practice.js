@@ -593,7 +593,6 @@
     const headline=g.uncertain?(g.flip?'后续打法会改变最优选择':'当前最高 EV · '+top):
       (g.significant.length>1?'混合策略 · ':uncommon?'常用打法 · ':'')+action(n.actions[main])+
         ' <span data-policy-main>'+pct(c.strategy[main])+'</span>';
-    const lesson=uncommon?`<p class="pr-caution">损失未超过底池的 0.5%，但策略很少选择${action(n.actions[g.chosen])}。</p>`:'';
     const prior=q.original;
     const delta=prior==null?0:c.action_ev[g.chosen]-c.action_ev[prior];
     const record=q.originalNote?esc(q.originalNote):'牌谱中你选择了';
@@ -616,7 +615,6 @@
       <h2>${headline}</h2>
       <p class="pr-short"><span>你选了 <b>${action(n.actions[g.chosen])}</b> · <b data-choice-share>${pct(freq)}</b></span>
         <span>${g.uncertain?'距当前最高 EV':'EV 损失'} <b data-loss>${number(g.loss)}</b>（底池 <span data-ratio>${pct(g.ratio)}</span>）</span></p>
-      ${lesson}
       ${comparison}
     </div>
     <div class="pr-results">
@@ -636,7 +634,8 @@
     ${session}
     ${responseComparison(q)}
     ${conditionalRange(q)}
-    <details class="pr-note"><summary>EV 与判分规则</summary>
+    <details class="pr-note pr-grading"><summary>EV 与判分规则</summary>
+      ${uncommon?`<p class="pr-tolerance">${action(n.actions[g.chosen])}的策略频率低于 1%，但 EV 损失只占底池的 ${pct(g.ratio)}，在 0.5% 容差内。</p>`:''}
       <p>选择该行动后，双方沿用求解策略。起点 EV 包含求解开始后的投入。此刻 EV 只算当前决策起的新增收益。两种算法的损失相同，均为最高 EV 减去所选 EV。百分比以作答前的总底池为准。</p>
       ${q.openStudy||q.followUp?'':'<p>首答损失在当前底池的 0.5% 以内计为可接受。若任一策略频率至少 1% 的行动超出容差，某步频率低于百万分之一，或整体平均可利用度超过起始底池的 0.5%，本题所有答案都不计分。复练只更新错题队列。</p>'}
       <p>${result.iterations} 轮 · 平均可利用度为起始底池的 ${pct(.5*result.gap/request.pot)}，不能代表单手牌的误差上界。${result.lock_count||request.locks?.length?'解受锁定频率约束。':''}</p>
@@ -781,6 +780,9 @@
 
   function createSession(frequency=false){
     const missed=new Map(),attempted=new Set(),references=new Map(),packRefs=new Map();
+    // Only retain the latest graded loss as a fraction of that decision's pot.
+    // Older records can still be reviewed without assigning them a made-up loss.
+    const reviewLosses=new Map();
     // First answers belong to the decision. Remember the solve quality
     // separately so replacing a file cannot silently retire a mistake.
     const reference=q=>q.origin?.pre?.exact?
@@ -792,6 +794,7 @@
     // imported hands, job ids, credentials and answer keys never enter storage.
     function snapshot(){
       return {attempted:[...attempted],missed:[...missed.keys()],hits,total,ratios,...(frequency?{deviation}:{}),
+        ...(reviewLosses.size?{reviewLosses:Object.fromEntries(reviewLosses)}:{}),
         ...(packRefs.size?{packRefs:Object.fromEntries(packRefs)}:{}),
         ...(references.size?{references:Object.fromEntries(references)}:{})};
     }
@@ -806,7 +809,7 @@
       const ids=new Set(data?.attempted);
       const legacy=new Set(carried);
       if(data&&(ids.size!==data.attempted.length||!data.missed.every(id=>ids.has(id)||legacy.has(id))))throw Error('错题记录格式不符。');
-      attempted.clear();missed.clear();references.clear();packRefs.clear();
+      attempted.clear();missed.clear();references.clear();packRefs.clear();reviewLosses.clear();
       for(const id of ids)attempted.add(id);
       for(const id of data?.missed||legacy)missed.set(id,null);
       let invalid=false;
@@ -820,7 +823,10 @@
         if(frequency&&(!id.startsWith('3/deep/b2-')||id.split('/').length!==5||
           !packRefs.has(id)||!references.has(id))){
           missed.delete(id);packRefs.delete(id);references.delete(id);invalid=true;
+          continue;
         }
+        const ratio=data?.reviewLosses?.[id];
+        if(Number.isFinite(ratio)&&ratio>tolerance)reviewLosses.set(id,ratio);
       }
       scored=attempted.size;hits=data?.hits||0;total=data?.total||0;ratios=data?.ratios||0;
       deviation=frequency?data?.deviation||0:0;
@@ -844,8 +850,12 @@
       else references.delete(id);
       // The generated board key fully describes a review. Do not retain
       // unbounded copies of large solution trees as the user plays new boards.
-      if(g.missed)missed.set(id,q.deck?.match(/\/(?:g1|b[12]-)/)?null:q.deck?{...q,villain:undefined}:q);
-      else missed.delete(id);
+      if(g.missed){
+        missed.set(id,q.deck?.match(/\/(?:g1|b[12]-)/)?null:q.deck?{...q,villain:undefined}:q);
+        reviewLosses.set(id,g.ratio);
+      }else{
+        missed.delete(id);reviewLosses.delete(id);
+      }
     }
     function report(){
       return `<div class="pr-stats">
@@ -855,7 +865,7 @@
         <span title="每题先用 EV 损失除以决策前底池，再对首答取平均">平均 EV 损失（占底池） <b data-average-loss>${scored?pct(ratios/scored):'—'}</b></span>
       </div>`;
     }
-    return {record,report,missed,attempted,snapshot,restore,changed,packRefs};
+    return {record,report,missed,attempted,snapshot,restore,changed,packRefs,reviewLosses};
   }
 
   function present(q,session,options,immediateRetry=false){
@@ -2963,6 +2973,7 @@
       const queue=frequency&&mixSession.missed.size?mixSession:session;
       $('mistakes').textContent=(queue===mixSession?'频率复练':frequency?'行动错题':'错题复练')+' · '+queue.missed.size;
       $('mistakes').disabled=!queue.missed.size;
+      $('review-order').hidden=queue.missed.size<2||!queue.reviewLosses.size;
       trainerPack.refreshReviews();
       summary.hidden=false;
     }
@@ -3404,7 +3415,7 @@
               restoring=true;
               throw Error('题库中的求解无法核对原手牌或决策节点。');
             }
-            session.missed.delete(repeat);save();
+            session.missed.delete(repeat);session.reviewLosses.delete(repeat);save();
             loading.textContent='原题的节点或手牌已不可用，已从错题列表移除。';
             const button=document.createElement('button');
             button.textContent='继续练习';
@@ -3531,8 +3542,20 @@
     $('entry').onchange=()=>next();
     $('difficulty').onchange=e=>{advanced=e.target.value==='advanced';next();};
     $('mistakes').onclick=()=>{
-      if(frequency&&mixSession.missed.size)return next(mixSession.missed.keys().next().value);
-      const id=pick([...session.missed.keys()]),q=session.missed.get(id);
+      const queue=frequency&&mixSession.missed.size?mixSession:session;
+      const ids=[...queue.missed.keys()];
+      if(!ids.length)return;
+      // A lab disclosure may arrive in another tab after the menu was rendered.
+      // Prefer blind, gradable repeats, preserving ordinary access to all reviews.
+      loadViews();
+      const priority=$('review-order').value==='loss';
+      const blind=priority?ids.filter(id=>!viewed.has(id)):[];
+      const candidates=blind.length?blind:ids;
+      const loss=id=>queue.reviewLosses.get(id)??0;
+      const id=priority?candidates.reduce((a,b)=>loss(b)>loss(a)?b:a):
+        queue===mixSession?candidates[0]:pick(candidates);
+      if(queue===mixSession)return next(id);
+      const q=session.missed.get(id);
       if(frequency)setExercise(false);
       if(q)show(q,true);
       else if(id)next(id);

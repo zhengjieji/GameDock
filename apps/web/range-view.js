@@ -236,7 +236,7 @@ const rangeView=(()=>{
   function drawActions(rootOnly,canDeal){
     html('actions',node.actions.map((step,i)=>{
       const p=overall.strategy[i];
-      const next=step.child!=null?`<button data-child="${step.child}" aria-label="沿${action(i)}进入下一步">下一步 →</button>`:
+      const next=step.child!=null?`<button data-child="${step.child}" class="rv-next" title="沿${action(i)}进入下一步" aria-label="沿${action(i)}进入下一步">→</button>`:
         step.runouts?.length===1&&node.source_id!=null?`<button data-child="${step.runouts[0].child}">${esc(step.runouts[0].card)} ${glyph[step.runouts[0].card[1]]} →</button>`:
         step.runouts?.length?`<select aria-label="${action(i)} 后的发牌"><option value="">下一张牌</option>${step.runouts.map(r=>
           `<option value="${r.child}">${esc(r.card)} ${glyph[r.card[1]]}</option>`).join('')}</select>`:

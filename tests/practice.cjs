@@ -120,9 +120,25 @@ const path=require('node:path');
     }
     await p.goto(url+'/practice');
     let first=await decision(5);
+    async function checkPanels(){
+      const layout=await p.evaluate(()=>{
+        const [table,feedback]=['question','feedback'].map(id=>document.getElementById(id).getBoundingClientRect());
+        const cards=[...document.querySelectorAll('#question .pr-pocket .pr-card')];
+        return {
+          aligned:Math.abs(table.bottom-feedback.bottom)<1&&Math.abs(table.top-feedback.top)<1,
+          contained:cards.length===4&&cards.every(c=>{
+            const owner=c.closest('.pr-player').getBoundingClientRect(),face=c.getBoundingClientRect();
+            return owner.top<=face.top&&owner.bottom>=face.bottom;
+          })
+        };
+      });
+      assert.deepEqual(layout,{aligned:true,contained:true});
+    }
+    await checkPanels();
     await shot('before');
     await width(p,360);await shot('phone-before');await width(p,1360);
     await answer(first,false);
+    await checkPanels();
     await shot('after');
     await width(p,360);await shot('phone-after');await width(p,1360);
     for(let i=0;i<6&&!await p.isEnabled('#mistakes');i++){
@@ -135,8 +151,10 @@ const path=require('node:path');
     const slot='pokerlab.practice.v2.local';
     const read=async page=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),slot);
     const progress=await read(p);
-    assert.deepEqual(Object.keys(progress).sort(),['attempted','hits','missed','ratios','total']);
+    assert.deepEqual(Object.keys(progress).sort(),['attempted','hits','missed','ratios','reviewLosses','total']);
     assert.equal(progress.missed.length,1);
+    assert.deepEqual(Object.keys(progress.reviewLosses),progress.missed);
+    assert.ok(progress.reviewLosses[progress.missed[0]]>.005);
     assert.ok(progress.missed[0].endsWith('/'+first.node.id+'/'+first.row.combo));
     const avg=await p.innerText('#session-stats [data-average-loss]');
     assert.match(stats,/平均 EV 损失（占底池）/);

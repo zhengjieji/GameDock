@@ -109,6 +109,61 @@ async function checkInvite(host, guest, base) {
   assert.equal(await host.locator('#stage [data-player]').count(), 2);
 }
 
+async function checkShortcuts(host) {
+  const sent = [];
+  host.on('request', req => {
+    if (new URL(req.url()).pathname === '/api/command') sent.push(req.postDataJSON());
+  });
+  const focus = () => host.evaluate(() => document.activeElement.dataset.cmd);
+  const press = key => host.keyboard.press(key);
+  await host.bringToFront();
+  await press('f');
+  assert.equal(await focus(), undefined);
+  await host.click('[data-ui=shortcuts]');
+  await host.check('#table-keys [name=enabled]');
+  await host.fill('#table-keys [name=fold]', 'c');
+  await host.click('#table-keys .primary');
+  await host.waitForSelector('#table-keys [role=alert]:visible');
+  await host.fill('#table-keys [name=fold]', 'x');
+  await host.click('#table-keys .primary');
+  await host.reload();
+  await host.waitForSelector('[data-cmd=fold][aria-keyshortcuts=X]');
+  await press('f');
+  await press('Shift+x');
+  assert.equal(await focus(), undefined);
+  await press('x');
+  assert.equal(await focus(), 'fold');
+  await press('Escape');
+  assert.equal(await focus(), undefined);
+  await host.fill('#raise', '100');
+  await press('1');
+  assert.equal(await host.inputValue('#raise'), '1001');
+  await host.click('[data-ui=log]');
+  await press('x');
+  assert.equal(await focus(), undefined);
+  await host.click('#dismiss');
+  await press('2');
+  assert.equal(await focus(), 'raise_to');
+  assert.equal(await host.inputValue('#raise'), await host.locator('.quick [data-target]').nth(1).getAttribute('data-target'));
+  await host.fill('#raise', '1050');
+  await host.locator('#raise').blur();
+  await press('r');
+  await press('Enter');
+  await host.waitForSelector('#confirm-all-in');
+  await press('Escape');
+  await host.waitForSelector('#confirm-all-in', {state: 'detached'});
+  assert.deepEqual(sent, [], 'editing, choosing and canceling must not submit a wager');
+  await press('c');
+  assert.equal(await focus(), 'call');
+  const applied = host.waitForResponse(r => new URL(r.url()).pathname === '/api/command');
+  await press('Enter');
+  assert.ok((await applied).ok());
+  await host.waitForSelector('#below .waiting');
+  await press('x');
+  assert.equal(await focus(), undefined);
+  assert.deepEqual(sent.map(cmd => cmd.action), ['call']);
+}
+
 async function checkReplay(page, base) {
   const file = 'docs/examples/multiway.json';
   const {me, replay} = JSON.parse(await readFile(file, 'utf8'));
@@ -135,6 +190,12 @@ async function checkReplay(page, base) {
   await page.clock.install({time: now});
   await page.clock.pauseAt(new Date(now.getTime() + 60000));
   await chapters.first().click();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.inputValue('#seek'), '1');
+  await page.keyboard.press('End');
+  assert.equal(Number(await page.inputValue('#seek')), replay.length - 1);
+  await page.keyboard.press('Home');
+  assert.equal(await page.inputValue('#seek'), '0');
   for (const speed of [0.5, 2]) {
     await page.selectOption('#replay-speed', String(speed));
     await page.click('#autoplay');
@@ -146,6 +207,14 @@ async function checkReplay(page, base) {
     await page.clock.runFor(3000);
     assert.equal(await page.inputValue('#seek'), '0', 'manual navigation stops playback');
   }
+  await page.check('#pause-turn');
+  const next = decisions.find(i => i > 0);
+  assert.ok(next);
+  await page.click('#autoplay');
+  await page.clock.runFor(replay.length * 2000);
+  assert.equal(await page.inputValue('#seek'), String(next));
+  assert.equal(await page.innerText('#autoplay'), '播放');
+  assert.ok(await page.isHidden('#rr-loss'), 'pause before revealing the decision outcome');
 }
 
 (async () => {
@@ -171,9 +240,10 @@ async function checkReplay(page, base) {
     await host.waitForSelector('#quick-seat:enabled');
     await checkSetup(host);
     await checkInvite(host, await newPage(320, 640), base);
+    await checkShortcuts(host);
     await checkReplay(await newPage(320, 844), base);
     assert.deepEqual(errors, []);
-    console.log('PASS table setup, exact buy-ins, invitation privacy, street navigation and replay speed');
+    console.log('PASS table setup, exact buy-ins, invitation privacy, guarded shortcuts, navigation and decision pauses');
   } finally {
     await browser?.close();
     server.kill();

@@ -6,7 +6,7 @@ const {once}=require('node:events');
 const {chromium}=require('playwright');
 const path=require('node:path');
 (async()=>{
-  const server=spawn(process.env.POKERLAB_BIN||'target/release/pokerlab',['--bind','127.0.0.1:0'],{windowsHide:true});
+  const server=spawn(process.env.POKERLAB_BIN||'target/release/pokerlab',['--bind','127.0.0.1:0','--workstation'],{windowsHide:true});
   let browser;
   try{
     const url=String((await once(server.stdout,'data'))[0]).trim().split(/\s+/)[1];
@@ -21,21 +21,37 @@ const path=require('node:path');
     const shot=async name=>{
       if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,'editor-'+name+'.png'),fullPage:true});
     };
-    for(const width of [1360,1280,1024,860,768,390,320]){
-      const height=width>=1024?800:844;
+    await page.waitForSelector('#large_tree');
+    for(const width of [1440,1360,1280,1101,1024,900,861,860,768,390,320]){
+      const height=width>=1024?768:844;
       await page.setViewportSize({width,height});
       const frame=await page.evaluate(()=>({
         page:document.documentElement.scrollWidth,
         bottom:document.getElementById('run').getBoundingClientRect().bottom,
-        cells:document.querySelectorAll('#matrix button').length
+        cells:document.querySelectorAll('#matrix button').length,
+        aligned:['.config','.ranges'].map(selector=>document.querySelector(selector).getBoundingClientRect().bottom)
       }));
       console.log(width,frame);
       await shot(width);
       assert.equal(frame.cells,169);
+      if(width>860)assert.ok(Math.abs(frame.aligned[0]-frame.aligned[1])<1,'editor columns at '+width);
       assert.ok(frame.page<=width,'horizontal overflow at '+width);
-      if(width>=1024)assert.ok(frame.bottom<=height,'solve action below fold at '+width);
+      assert.ok(frame.bottom<=height,'solve action below fold at '+width);
     }
+    await page.locator('#combos').scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('#run').evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b;
+    }),'run action unreachable while editing on mobile');
     await page.setViewportSize({width:1360,height:850});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await click('#street-menus summary');
+    await page.fill('#min_bet','0');
+    await click('#street-menus summary');
+    await click('#run');
+    assert.ok(await page.isVisible('#min_bet'),'invalid field must be disclosed');
+    await page.fill('#min_bet','1');
+    await click('#street-menus summary');
     const initial=await range();
     await click('#erase');
     const start=await page.locator('[data-class="AKs"]').boundingBox();
@@ -94,6 +110,31 @@ const path=require('node:path');
     assert.ok(await page.isDisabled('#undo-range'));
     const preset=await range();
     await click('#range-entry summary');
+    const apply=async spec=>{
+      await page.fill('#raw-range',spec);
+      await click('#apply');
+    };
+    await apply('QQ+ 77-99 A5s-A2s:50% AJo+:25% AsAd:0.125');
+    const weighted=await page.evaluate(()=>build().oop);
+    // Kc, 8s, 5d, 2c and Jh are on the board.
+    assert.equal(weighted.length,15+15+14+30);
+    assert.equal(weighted.filter(h=>h.weight===.5).length,14);
+    assert.equal(weighted.filter(h=>h.weight===.25).length,30);
+    assert.deepEqual(weighted.find(h=>h.combo==='AsAd'),{combo:'AsAd',weight:.125});
+    for(const spec of ['A5s-A2o','QQ-AT','AKs:105%','AsAs','KK+ 88-77+']){
+      await apply(spec);
+      assert.ok(await page.isVisible('#range-error'));
+      assert.equal(await range(),spec);
+    }
+    await apply('AK');
+    assert.equal(await page.evaluate(()=>build().oop.length),12);
+    await click('#undo-range');
+    assert.deepEqual(await page.evaluate(()=>build().oop),weighted);
+    await click('#undo-range');
+    assert.equal(await range(),preset);
+    await apply('*');
+    assert.equal(await page.evaluate(()=>build().oop.length),1081);
+    await click('#undo-range');
     await page.fill('#raw-range','AsAd:0.25 7h6h');
     await click('#apply');
     const edited=await range();
@@ -107,7 +148,30 @@ const path=require('node:path');
     assert.equal(input.oop.length,2);
     assert.equal(input.oop[0].weight,.25);
     await page.waitForSelector('#range-grid .live');
+    await page.click('#range-grid [data-hand="AA"]');
+    await page.click('#range-hand [data-suit="AsAd"]');
+    await page.mouse.move(0,0);
+    const aligned=async()=>{
+      const boxes=await page.evaluate(()=>['range-panel','branches','range-hand'].map(id=>{
+        const {top,bottom}=document.getElementById(id).getBoundingClientRect();
+        return {top,bottom};
+      }));
+      const [matrix,actions,hand]=boxes;
+      assert.ok(Math.abs(matrix.top-actions.top)<1,JSON.stringify(boxes));
+      assert.ok(Math.abs(matrix.bottom-hand.bottom)<1,JSON.stringify(boxes));
+      assert.ok(actions.bottom<hand.top);
+    };
+    for(const width of [1680,1440,1360,1280,1100,1024,960,820]){
+      await page.setViewportSize({width,height:920});
+      await aligned();
+    }
+    await page.setViewportSize({width:1360,height:920});
+    await page.evaluate(()=>window.scrollTo(0,0));
     await shot('solved');
+    await page.locator('#range-hand details summary').first().click();
+    await aligned();
+    await page.click('#range-grid [data-hand="76s"]');
+    await aligned();
     assert.deepEqual(errors,[]);
     console.log('PASS matrix, board, keyboard, undo/redo, weighted solve');
   }finally{await browser?.close();server.kill();}

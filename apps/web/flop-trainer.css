@@ -1,5 +1,5 @@
 #pack-dialog {
-  width:min(96vw,900px); max-width:none; max-height:94dvh;
+  width:min(96vw,840px); max-width:none; max-height:94dvh;
   padding:0; overflow:hidden; color:var(--ink); font-variant-numeric:tabular-nums;
   --pk-pad:clamp(14px,2.5vw,24px);
 }
@@ -7,19 +7,18 @@
 #pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-line,#pack-dialog .pk-progress {
   display:flex; align-items:center; gap:12px; flex-wrap:wrap;
 }
-#pack-dialog .pk-heading { justify-content:space-between; padding:15px var(--pk-pad); border-bottom:1px solid var(--line) }
-#pack-title { font-size:20px; margin:0 }
+#pack-dialog .pk-heading { padding:15px var(--pk-pad); border-bottom:1px solid var(--line) }
+#pack-title { font-size:20px; margin:0 auto 0 0 }
 #pack-dialog .pk-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px var(--pk-pad) }
 #pack-dialog p,#pack-dialog small { font-size:13px; line-height:1.5; margin:0; color:var(--muted); overflow-wrap:anywhere }
 #pack-dialog button:not(.circle) { min-height:38px; padding:7px 12px; font-size:14px }
 #pack-dialog .pk-scenes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; background:#eff0f3; border-radius:10px; padding:3px }
 #pack-dialog .pk-scenes button { min-width:0; padding-inline:3px; font-weight:500; border:0; color:var(--muted); background:none }
 #pack-dialog .pk-scenes button[aria-pressed=true] { background:var(--panel); color:var(--ink); box-shadow:0 1px 4px #0002 }
-#pack-dialog #pack-explain { margin:8px 0 12px; font-size:13px }
-#pack-dialog .pk-description { display:flex; align-items:center; gap:5px 12px; flex-wrap:wrap; margin-block:5px 9px }
-#pack-dialog .pk-description #pack-explain { flex:auto; margin:0 }
+#pack-dialog #pack-explain { margin:9px 0 0; font-size:13px }
 #pack-dialog #pack-example { margin:0; background:none; border:none; color:var(--mint); font-size:13px; font-weight:500; min-height:30px; padding:4px 0 }
 #pack-dialog #pack-example:hover { text-decoration:underline }
+#pack-dialog:has(.pk-controls[hidden]) :is(#pack-example,.pk-footer) { display:none }
 #pack-reviews { margin:0 0 14px; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--selection) }
 #pack-reviews summary { color:var(--sand); font-size:14px }
 #pack-reviews .pk-review-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin:8px 0 }
@@ -27,10 +26,11 @@
 #pack-dialog #pack-review-start { color:var(--mint); padding:5px 8px }
 @media(max-width:420px) { #pack-reviews .pk-review-controls { grid-template-columns:1fr } }
 #pack-dialog select { width:100%; min-width:0; margin-top:4px; height:40px; font-size:14px; padding:7px; text-overflow:ellipsis }
-#pack-dialog .pk-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,184px),1fr)); gap:10px }
+#pack-dialog .pk-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr)); gap:10px }
 @media(min-width:761px){
-  #pack-dialog .pk-fields:has(#pack-exact:not([hidden])) { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  #pack-dialog .pk-main:has(#pack-exact:not([hidden])) { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
+#pack-dialog .pk-main { margin-top:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
 #pack-dialog .pk-by-rank { min-width:0; position:relative }
 #pack-dialog #pack-ranks { margin-top:4px; height:40px; padding:7px 38px 7px 10px; font-size:16px }
 #pack-ranks::-webkit-search-cancel-button { display:none }
@@ -44,7 +44,7 @@
 #pack-filters { padding:10px 0; border:0; margin:4px 0 0; border-bottom:1px solid var(--line) }
 #pack-filters summary { font-size:14px }
 #pack-filter-count { color:var(--mint); font-size:13px }
-#pack-dialog .pk-line { padding:12px 0 6px }
+#pack-dialog .pk-line { padding:4px 0; gap:6px }
 #pack-dialog .pk-tools { display:contents }
 #pack-dialog .pk-tools label { display:flex; align-items:center; gap:6px; cursor:pointer }
 #pack-dialog input[type=checkbox] { width:18px; height:18px; margin:0; cursor:pointer; accent-color:var(--mint) }
@@ -52,77 +52,75 @@
   font-size:14px; color:var(--ink); cursor:pointer; min-height:32px }
 #pack-through-count { margin-left:auto }
 #pack-list [data-pack-through] { display:inline-block; margin-left:6px; color:var(--mint) }
-#pack-dialog #pack-compare { margin-left:auto; color:var(--mint); order:1 }
+#pack-dialog #pack-compare { margin-left:auto; padding-right:0; color:var(--mint); order:2 }
+#pack-dialog #pack-reset { order:1; color:var(--muted) }
+#pack-dialog #pack-reveal { display:block; margin-bottom:8px }
 #pack-dialog .pk-progress { font-size:13px; color:var(--muted); flex:1 1 auto }
 #pack-dialog .pk-progress:has(#pack-cancel:not([hidden]),#pack-retry:not([hidden])) { flex-basis:100% }
 #pack-status { flex:auto }
-#pack-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px }
-#pack-list article { position:relative; border-radius:12px; background:var(--panel); border:1px solid var(--line); overflow-wrap:anywhere;
-  container-type:inline-size }
-#pack-list article:not(:has(:checked)) { background:var(--page) }
-#pack-list article:hover { border-color:var(--control) }
-#pack-list article:focus-within { border-color:var(--mint) }
-#pack-list label { display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:center; gap:5px 10px; padding:14px; cursor:pointer }
-#pack-list strong,#pack-list small { grid-column:1/-1 }
-#pack-list strong { font-size:14px; color:var(--ink); font-weight:550 }
-#pack-list .pk-menu { color:var(--muted) }
-#pack-list .pk-cards { display:flex; gap:4px }
-#pack-list .pk-cards b { font-size:15px; color:#18252d; background:var(--fill); padding:5px 3px; min-width:32px; text-align:center; border-radius:5px }
+#pack-list article {
+  display:grid; align-items:center; gap:16px;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  border-top:1px solid var(--line); padding:12px 0;
+}
+#pack-list label,#pack-list .pk-actions,#pack-list .pk-cards { display:flex; align-items:center; gap:4px }
+#pack-list label { cursor:pointer; gap:12px; min-height:40px }
+#pack-list details { border:0; padding:0 }
+#pack-list summary { position:relative; list-style:none; padding-right:20px; margin:0 }
+#pack-list summary::-webkit-details-marker { display:none }
+#pack-list summary::after {
+  content:''; position:absolute; width:6px; height:6px; right:4px; top:calc(50% - 5px);
+  border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg)
+}
+#pack-list details[open] summary::after { transform:rotate(225deg); top:calc(50% - 1px) }
+#pack-list strong { font-size:14px; font-weight:550; color:var(--ink); overflow-wrap:anywhere }
+#pack-list summary:hover strong { color:var(--mint) }
+#pack-list small { display:block; margin-top:3px; line-height:1.5 }
+#pack-list .pk-cards b { font-size:16px; color:#18252d; background:var(--fill); padding:9px 3px; min-width:38px; text-align:center; border-radius:6px }
 #pack-list .pk-cards .pk-h { color:#b12243 }
 #pack-list .pk-cards .pk-d { color:#15549f }
 #pack-list .pk-cards .pk-c { color:#147247 }
-#pack-list .pk-kind { margin-right:58px; color:var(--muted); font-weight:400; font-size:12px }
-#pack-list .pk-actions { position:absolute; display:flex; align-items:center; gap:4px; right:11px; top:11px }
-#pack-dialog [data-pack-related] { padding-inline:7px; font-weight:550; color:var(--mint) }
-#pack-list article:has([data-pack-related]) .pk-kind { margin-right:134px }
-@container (max-width:370px) {
-  #pack-list article:has([data-pack-related]) .pk-kind { display:none }
-}
-@container (max-width:300px) {
-  #pack-list .pk-cards { gap:3px }
-  #pack-list .pk-cards b { min-width:27px; padding-inline:2px; font-size:14px }
-  #pack-list .pk-actions { gap:0; right:7px }
-  #pack-dialog .pk-actions button:not(.circle) { padding-inline:6px; font-size:13px }
-}
-@container (max-width:240px) {
-  #pack-list .pk-actions { position:static; justify-content:flex-end; padding:0 8px 8px }
-}
-#pack-dialog .pk-footer { padding:12px var(--pk-pad); justify-content:space-between; border-top:1px solid var(--line) }
-#pack-dialog .pk-footer label { display:flex; align-items:center; gap:10px }
-#pack-dialog #pack-count { width:auto; margin:0; min-width:116px }
-#pack-dialog #pack-start { width:auto; min-width:196px; min-height:44px; font-size:15px }
+#pack-list .pk-actions { justify-content:flex-end }
+#pack-dialog .pk-actions button:not(.circle) { padding-inline:10px; font-size:13px; color:var(--mint); font-weight:500 }
+#pack-dialog .pk-footer { padding:12px var(--pk-pad); border-top:1px solid var(--line); background:var(--panel) }
+#pack-dialog .pk-footer select { width:auto; margin:0; min-width:112px }
+#pack-dialog #pack-start { width:auto; margin-left:auto; min-width:176px; min-height:42px; font-size:15px }
 @media(max-width:760px){
   #pack-dialog .pk-scenes { grid-template-columns:repeat(3,minmax(0,1fr)) }
-  #pack-list .pk-kind { display:none }
+  #pack-dialog .pk-scenes button { padding-inline:2px; font-size:13px; min-height:35px }
   #pack-dialog .pk-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .pk-by-rank { grid-column:1/-1 }
+  #pack-list article { gap:9px }
 }
 @media(max-width:600px){
   #pack-dialog { max-height:96dvh; border-radius:15px }
   #pack-dialog .pk-heading { padding-block:10px }
   #pack-title { font-size:19px }
   #pack-dialog .pk-scroll { padding-block:12px }
-  #pack-list { grid-template-columns:minmax(0,1fr) }
-  #pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-line { gap:6px }
-  #pack-dialog button:not(.circle) { padding-inline:7px; font-size:13px }
-  #pack-dialog .pk-scenes button { font-size:12px; padding-inline:1px }
-  #pack-dialog .pk-footer label span { display:none }
+  #pack-dialog .pk-heading,#pack-dialog .pk-footer { gap:6px }
+  #pack-dialog button:not(.circle) { padding-inline:6px; font-size:13px }
   #pack-dialog .pk-footer { padding-block:10px }
-  #pack-dialog #pack-start { min-width:0; flex:auto }
-  #pack-dialog .pk-description { display:block; margin-block:8px }
-  #pack-dialog #pack-explain { font-size:13px; line-height:1.35 }
-  #pack-dialog .pk-progress { order:2; flex-basis:100% }
+  #pack-dialog .pk-footer select { min-width:0; padding-left:5px }
+  #pack-dialog #pack-start { min-width:0; flex:auto; font-size:14px }
+  #pack-dialog #pack-explain { font-size:13px; line-height:1.4 }
+  #pack-dialog .pk-line { gap:4px }
+  #pack-dialog .pk-progress { font-size:12px }
   #pack-dialog .pk-fields { gap:6px }
   #pack-dialog select { font-size:13px; padding:5px; height:38px }
-  #pack-dialog #pack-count { min-width:100px }
-  #pack-list label { padding:11px }
   #pack-dialog #pack-ranks { height:38px }
   #pack-dialog #pack-ranks-clear { min-height:36px }
   #pack-group { padding:8px }
   #pack-group b { font-size:14px }
   #pack-group small { font-size:12px }
-  #pack-list .pk-actions { top:9px; right:9px }
+  #pack-list article { grid-template-columns:minmax(0,1fr) auto; gap:8px 3px }
+  #pack-list details { grid-column:1/-1; grid-row:2; min-width:0 }
+  #pack-list .pk-actions { grid-area:1/2; gap:0 }
+  #pack-list .pk-cards b { min-width:34px; font-size:15px }
+  #pack-dialog .pk-actions button:not(.circle) { padding-inline:7px }
 }
-@media(min-width:390px) and (max-width:600px){
-  #pack-list .pk-kind { display:block }
+@media(max-width:365px){
+  #pack-dialog { --pk-pad:11px }
+  #pack-list label { gap:8px }
+  #pack-list .pk-cards b { min-width:30px; padding-inline:2px }
+  #pack-dialog .pk-scenes button { font-size:12px }
+  #pack-dialog .pk-footer select { padding-inline:3px }
 }

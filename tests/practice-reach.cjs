@@ -206,14 +206,17 @@ if(large)args.push('--workstation');
     assert.deepEqual(retry.row,rowOf(miss,result).row);
     assert.equal(await p.locator('.pr-open-study').count(),0);
     await answer(retry.row.action_ev.indexOf(Math.max(...retry.row.action_ev)),retry);
-    assert.deepEqual(await records(),{...progress,missed:[]});
+    const {reviewLosses,...cleared}=progress;
+    assert.deepEqual(Object.keys(reviewLosses),progress.missed);
+    cleared.missed=[];
+    assert.deepEqual(await records(),cleared);
 
     // The lab exposes this exact solution across tabs. Open it only after
     // the independent retry, since a disclosed answer cannot clear a miss.
     await checkSampleLab(body,config);
     const viewed=await p.evaluate(()=>JSON.parse(localStorage.getItem('pokerlab.practice.views.v1.local')));
     assert.ok(viewed.includes(progress.missed[0]));
-    assert.deepEqual(await records(),{...progress,missed:[]});
+    assert.deepEqual(await records(),cleared);
 
     // A projected open with custom blind and stack amounts. These amounts
     // must remain exact even if the book uses another size for frequencies.

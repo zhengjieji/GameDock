@@ -117,6 +117,30 @@ function parseRange(rows){
   }
   return map;
 }
+function parseRangeText(value){
+  const tokens=split(value),map=new Map();
+  // Bound repeated expansion before allocating any combinations.
+  if(tokens.length>4096)fail('范围文本最多可填 4096 项。');
+  for(const token of tokens){
+    const [spec,w,...rest]=token.split(':');
+    if(rest.length)fail('无法识别权重 '+token);
+    const percent=w?.endsWith('%');
+    const weight=w===undefined?1:percent?Number(w.slice(0,-1))/100:Number(w);
+    if(!Number.isFinite(weight)||weight<=0||percent&&weight>1)fail('无法识别权重 '+token);
+    if(spec==='*'){
+      if(tokens.length!==1)fail('全范围 * 不能和其他范围混用。');
+      for(const keys of classMap.values())for(const hand of keys)map.set(hand,weight);
+    }else if(/^(?:[AKQJT2-9][shdc]){2}$/.test(spec)){
+      map.set(sortHand(spec),weight);
+    }else{
+      let names;
+      try{names=window.expandPokerClasses(spec);}
+      catch(e){fail('无法识别手牌 '+spec+'。'+e.message);}
+      for(const name of names)for(const hand of classMap.get(name))map.set(hand,weight);
+    }
+  }
+  return map;
+}
 // Each editor draft has its own history. Preserve insertion order for locked ranges.
 const draftEdits=new WeakMap();
 let brush='paint';
@@ -162,7 +186,7 @@ document.addEventListener('keydown',e=>{
 });
 function capture(){
   if(!dirty)return;
-  try{replaceRange(parseRange(split($('raw-range').value)));}
+  try{replaceRange(parseRangeText($('raw-range').value));}
   catch(e){throw new RangeInputError(e.message);}
   dirty=false;
   updateHistoryButtons();
@@ -516,7 +540,7 @@ function updateProfile(){
   $('large-file-limit').textContent=fileBudget;
   $('large-export-limit').textContent=highMemory?'256 MB':'96 MB';
   if(highMemory){
-    $('large-mode').textContent='大树求解 · 高内存工作站';
+    $('large-mode').textContent='大树求解 · 高内存';
     $('large-budget').textContent='同时只支持一个大树任务，包括暂停和读取。树预算 10 GB，另需运算缓冲、导出和存档空间。最大树建议预留 48 GiB 可用内存。CUDA 工作区上限 21 GiB，建议 24 GiB 以上显存。';
   }
   $('large-summary').textContent=large?
@@ -871,6 +895,17 @@ function sizeResult(report,q){
   block.hidden=false;
   block.scrollIntoView({block:'nearest'});
 }
+$('builder').addEventListener('invalid',e=>{
+  for(let group=e.target.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+},true);
+const compactEditor=matchMedia('(max-width:860px)');
+function positionActions(){
+  const actions=$('run-actions');
+  if(compactEditor.matches)$('builder').append(actions);
+  else $('size-result').before(actions);
+}
+compactEditor.addEventListener('change',positionActions);
+positionActions();
 $('builder').addEventListener('input',()=>{$('size-result').hidden=true;});
 $('builder').addEventListener('click',e=>{
   if(e.target.closest('button')&&!e.target.closest('#size-result'))$('size-result').hidden=true;

@@ -800,6 +800,97 @@ function dock(h) {
 function soloRoom() {
   return state.players.every((p,i)=>i===state.me||p.kind!=='human');
 }
+// Shortcuts only move focus. Native activation takes the normal command path,
+// including the seat, turn, amount and all-in checks.
+const defaultKeys={enabled:false,fold:'F',call:'C',raise_to:'R'};
+const keyLabels={fold:'弃牌',call:'过牌 / 跟注',raise_to:'下注 / 加注'};
+const keyPref='pokerlab.table.keys.v1';
+function parseKeys(raw){
+  const result={enabled:raw.enabled===true};
+  const seen=new Set();
+  for(const name of Object.keys(keyLabels)){
+    const letter=raw[name];
+    if(typeof letter!=='string'||!/^[a-z]$/i.test(letter))throw Error('每项请输入一个英文字母');
+    if(seen.has(letter.toUpperCase()))throw Error('每个动作需要不同的按键');
+    result[name]=letter.toUpperCase();
+    seen.add(result[name]);
+  }
+  return result;
+}
+let tableKeys=defaultKeys;
+try{const saved=localStorage.getItem(keyPref);if(saved)tableKeys=parseKeys(JSON.parse(saved));}catch{}
+function labelTableKeys(){
+  const tool=document.querySelector('[data-ui=shortcuts]');
+  if(tool)tool.dataset.enabled=String(tableKeys.enabled);
+  for(const b of document.querySelectorAll('#below .moves [data-cmd]')){
+    const cmd=b.dataset.cmd;
+    const key=tableKeys[cmd==='check'?'call':cmd];
+    if(tableKeys.enabled&&key)b.setAttribute('aria-keyshortcuts',key);
+    else b.removeAttribute('aria-keyshortcuts');
+  }
+}
+function editTableKeys(){
+  const options=Object.entries(keyLabels).map(([name,label])=>
+    `<label>${label}<input name="${name}" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`).join('');
+  modal('牌桌快捷键',`<form id="table-keys">
+    <label>启用快捷键<input type="checkbox" name="enabled" role="switch"></label>
+    <fieldset>${options}</fieldset>
+    <small>字母选中动作，数字 1–4 选择快捷金额。按 Enter 确认，Esc 取消选择。全压需再次确认。</small>
+    <div role="alert"></div>
+    <div class="key-buttons"><button type="button" id="key-defaults">恢复默认</button><button class="primary">保存</button></div>
+  </form>`);
+  const form=el('table-keys'),fields=form.elements,issue=form.querySelector('[role=alert]');
+  let original=tableKeys;
+  const refresh=()=>{
+    form.querySelector('fieldset').disabled=!fields.enabled.checked;
+    issue.textContent='';
+  };
+  const fill=keys=>{
+    fields.enabled.checked=keys.enabled;
+    for(const name of Object.keys(keyLabels))fields[name].value=keys[name];
+    refresh();
+  };
+  fill(tableKeys);
+  form.oninput=refresh;
+  form.onfocusin=e=>{if(e.target.type==='text')e.target.select();};
+  el('key-defaults').onclick=()=>{original=defaultKeys;fill(original);};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    try{
+      tableKeys=fields.enabled.checked?parseKeys({...Object.fromEntries(new FormData(form)),enabled:true}):{...original,enabled:false};
+    }catch(err){issue.textContent=err.message;return;}
+    try{localStorage.setItem(keyPref,JSON.stringify(tableKeys));}catch{message('当前设置仅在刷新前有效');}
+    labelTableKeys();
+    el('dialog').close();
+  };
+}
+function clearTableKey(){
+  if(document.activeElement?.matches('#below .moves [aria-keyshortcuts]'))document.activeElement.blur();
+}
+window.addEventListener('blur',clearTableKey);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTableKey();});
+document.addEventListener('keydown',e=>{
+  if(!tableKeys.enabled||!e.isTrusted||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
+     e.isComposing||document.hidden||!document.hasFocus()||document.querySelector('dialog[open]')||
+     e.target.isContentEditable||e.target.closest('input,textarea,select,[role=textbox]'))return;
+  if(e.key==='Escape'){clearTableKey();return;}
+  const h=state?.hand;
+  if(!ticket||working||!connected||tableMotion||!h?.legal||h.timeout_ready||h.review_paused||
+     h.seats[h.actor]?.roster_index!==state.me||h.turn_deadline_ms&&h.turn_deadline_ms<=Date.now()+serverOffset)return;
+  const key=e.key.toUpperCase();
+  const preset=/^[1-4]$/.test(key);
+  if(!preset&&!Object.values(tableKeys).includes(key))return;
+  e.preventDefault();
+  if(e.repeat)return;
+  clearTableKey();
+  if(preset){
+    const size=document.querySelectorAll('#below .quick [data-target]')[Number(key)-1];
+    if(!size||size.disabled)return;
+    raiseAmount(size.dataset.target);
+  }
+  const action=preset?tableKeys.raise_to:key;
+  document.querySelector(`#below .moves [aria-keyshortcuts="${action}"]:enabled`)?.focus();
+});
 function tableTools(h) {
   const toggle=(key,label,hint)=>`<button data-ui="${key}" title="${hint}" aria-pressed="${tableSettings[key]}">${label}</button>`;
   return `<div class="table-tools">
@@ -809,6 +900,9 @@ function tableTools(h) {
     ${toggle('bb','BB','按大盲或筹码显示金额')}
     ${motionPreference.matches?'':toggle('motion','动画','发牌、下注、收池和派奖动画')}
     ${h?'<button data-ui="log">记录</button>':''}
+    <button data-ui="shortcuts" title="牌桌快捷键" aria-label="牌桌快捷键" aria-haspopup="dialog">
+      <svg width="19" height="16" viewBox="0 0 22 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="1" y="1" width="20" height="14" rx="3"/><path d="M5 5h.2 M9 5h.2 M13 5h.2 M17 5h.2 M5 8h.2 M9 8h.2 M13 8h.2 M17 8h.2 M7 11h8"/></svg>
+    </button>
     </div>`;
 }
 function render() {
@@ -843,6 +937,7 @@ function render() {
   el('below').innerHTML=settling?'<div class="waiting settlement-clock"><span id="settlement-step" role="status">本手结算</span><button type="button" class="plain" id="skip-result">直接看结果</button></div>':h?dock(h):'';
   if(settling)el('skip-result').onclick=skipTableMotion;
   if(raiseDraft!==null&&el('raise'))raiseAmount(raiseDraft);
+  labelTableKeys();
   if(h?.street==='finished'&&!settling)
     window.riverShowdown?.mount(el('below').querySelector('.hand-actions'),h,state.me);
   updateTurnClock();
@@ -932,6 +1027,7 @@ function exportHand({hand_no,sb,bb,ante,me,hand,replay}) {
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 function roomTool(ui,seat) {
+  if (ui==='shortcuts'&&state)return editTableKeys();
   if (ui==='sizing'&&state) return editSizes();
   if (ui==='log')return showLog();
   if (['bb','motion','coach'].includes(ui)){
