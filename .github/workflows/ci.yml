@@ -1,0 +1,240 @@
+name: Rust and HTTP tests
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install 1.87.0 --profile minimal --component rustfmt,clippy
+      - run: rustup default 1.87.0
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --release --locked
+      - run: cargo test --workspace --release --locked --examples
+      - run: cargo build --workspace --release --locked
+      - name: Verify source distribution and documentation
+        run: |
+          python packaging/release.py source
+          python packaging/verify.py source
+      - run: python tests/rooms.py -v
+      - run: python tests/table_events.py
+      - run: python tests/room-bots.py
+      - run: python tests/acceptance.py
+      - run: python tests/decisions.py
+      - run: python tests/table_study.py
+      - run: python tests/cache.py
+      - run: python -m pip install ./sdk
+      - run: python tests/view_latency.py --output target/view-proof.json
+      - run: python tests/open_latency.py --comparison target/view-proof.json --output target/open-proof.json
+      - name: Account isolation, recovery, checkpoints and API contracts
+        env:
+          POKERLAB_BIN: ${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}
+        run: |
+          python tests/contracts.py
+          python tests/showdown.py
+          python tests/call_equity.py
+          python tests/checkpoints.py
+          python tests/checkpoint_backend.py --cpu-only
+          python tests/security.py
+          python tests/deploy_recovery.py
+          python tests/workstation_guard.py
+          python tests/size_estimate.py
+          python tests/replay_solver.py
+          python tests/review_api.py
+          python tests/response_check.py --binary "${{ env.POKERLAB_BIN }}"
+          python tests/decision_deadline.py --binary "${{ env.POKERLAB_BIN }}"
+          python tests/hu_values.py --output target/hu-values.json
+          python tests/preflop_drill.py --replay docs/examples/preflop-positions.json --samples 64 --stress
+          python tests/preflop_policy.py --cases H02,H03,H06,P09 --samples 128 --repeat 1
+          python tests/preflop_reliability.py --cases AQO,R01 --samples 128 --repeat 2
+          python tests/preflop_openings.py --report docs/benchmarks/preflop-openings-0210.json
+          python tests/review_explanation.py --output target/review-explanation.json
+          python tests/review_prices.py --output target/review-prices.json
+          python tests/contestable.py --output target/contestable.json
+          python tests/test_audit_longrun.py
+          python tests/connected_tables.py
+          python tests/longrun.py target/longrun-quick.json --seconds 10 --interval 0.25
+      - name: Exact range equity over HTTP
+        env:
+          POKERLAB_BIN: ${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}
+        run: python tests/range_equity.py
+      - name: Embedded flop practice library
+        env:
+          POKERLAB_BIN: ${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}
+        run: |
+          python scripts/build-flop-pack.py --check
+          python tests/pack_flops.py
+      - name: Next-card strategy and conditional probability
+        run: python tests/sweep_integrity.py --binary "${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}" --report target/sweep.json
+      - name: SDK and local WebSocket
+        env:
+          POKERLAB_BIN: ${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}
+        run: |
+          python sdk/test_sdk.py -v
+          python sdk/test_replay.py -v
+      - name: Offline preflop policy storage and live comparison
+        env:
+          POKERLAB_BIN: ${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}
+        run: |
+          python tests/library_storage.py --binary "$env:POKERLAB_BIN"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:POKERLAB_BIN --build-preflop-library docs/examples/preflop-library.json --preflop-library target/preflop-library
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:POKERLAB_BIN --verify-preflop-library target/preflop-library
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/library_parity.py --binary "$env:POKERLAB_BIN" --library target/preflop-library --output target/library-report.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/library_parity.py --verify target/library-report.json --binary "$env:POKERLAB_BIN" --library target/preflop-library
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/library_coverage.py --binary "$env:POKERLAB_BIN" --library target/preflop-library --output target/library-coverage.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/library_coverage.py --verify target/library-coverage.json
+        shell: pwsh
+      - name: Desktop and mobile smoke tests
+        if: runner.os == 'Linux'
+        run: |
+          python tests/calendar_test.py
+          python tests/preflop_load.py --verify docs/benchmarks/preflop-load-0270.json --panels docs/benchmarks
+          python -B tests/refit_positions.py --verify docs/examples/refit-positions.json
+          python -B tests/refit_quality.py --verify docs/benchmarks/refit-main-0320.json
+          python -B tests/refit_quality.py --verify docs/benchmarks/refit-holdout-0320.json
+          python -B tests/refit_quality.py --verify docs/benchmarks/refit-broadway-0320.json
+          python -B tests/branch_quality.py --verify docs/benchmarks/branch-check-0340.json
+          python -B tests/river_quality.py --binary target/release/pokerlab
+          python -B tests/turn_quality.py --binary target/release/pokerlab
+          python -B tests/flop_quality.py --binary target/release/pokerlab
+          python -B tests/multi_layers.py --verify
+          python -B tests/river_matching.py --verify
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node tests/browser.cjs
+          POKERLAB_BIN=target/release/pokerlab node tests/street-report.cjs
+          node tests/table-pots.cjs
+          node tests/chip-values.cjs --browser
+          node tests/runout.cjs
+          node tests/table-sizing.cjs
+          node tests/table-showdown.cjs
+          node tests/showdown-tools.cjs
+          node tests/call-tools.cjs
+          node tests/call-practice.cjs
+          node tests/review-call-equity.cjs
+          node tests/report-model.cjs
+          node tests/report-edge.cjs
+          node tests/hand-review.cjs
+          node tests/replay-import.cjs
+          node tests/table-settlement.cjs
+          node tests/river-quality.cjs
+          node tests/turn-coach.cjs
+          node tests/flop-coach.cjs
+          node tests/table.cjs
+          node tests/table-compare.cjs
+          node tests/room-refill.cjs
+          node tests/room-timeout.cjs
+          node tests/table-clarity.cjs
+          node tests/hint-price.cjs
+          node tests/hint-study.cjs
+          node tests/active-timing.cjs
+          node tests/practice.cjs
+          node tests/practice-coach.cjs
+          node tests/deep-line.cjs
+          node tests/recent-hands.cjs
+          node tests/insight-comparison.cjs
+          node tests/practice-street.cjs
+          node tests/preflop-practice.cjs
+          POKERLAB_LIBRARY="$PWD/target/preflop-library" node tests/preflop-library.cjs
+          POKERLAB_LIBRARY="$PWD/target/preflop-library" node tests/preflop-precision.cjs
+          POKERLAB_LIBRARY="$PWD/target/preflop-library" node tests/preflop-robust.cjs
+          POKERLAB_LIBRARY="$PWD/target/preflop-library" node tests/preflop-notebook.cjs
+          POKERLAB_LIBRARY="$PWD/target/preflop-library" node tests/preflop-branches.cjs
+          node tests/review-robust.cjs
+          node tests/preflop-resume.cjs
+          node tests/preflop-covered.cjs
+          node tests/preflop-matrix.cjs
+          node tests/practice-mix.cjs
+          node tests/practice-commit.cjs
+          node tests/practice-boards.cjs
+          node tests/practice-reach.cjs
+          node tests/practice-library.cjs
+          node tests/practice-menus.cjs
+          node tests/estimate.cjs
+          node tests/target-hand.cjs
+          node tests/xl-transport.cjs
+          node tests/replay-reach.cjs
+          node tests/replay-streets.cjs
+          node tests/replay-cover.cjs
+          node tests/history-study.cjs
+          node tests/replay-review.cjs
+          node tests/review-equivalence.cjs
+          node tests/review-sizes.cjs
+          node tests/review-response.cjs
+          node tests/quick-seat.cjs
+          node tests/mix-retry.cjs
+          node tests/review-practice.cjs
+          node tests/lab-reach.cjs
+          node tests/lab-device.cjs
+          node tests/range-view.cjs
+          node tests/range-equity.cjs
+          node tests/flop-trainer.cjs
+          node tests/pack-filter.cjs --require-pairs
+          node tests/paired-study.cjs
+          node tests/paired-context.cjs
+          node tests/paired-paths.cjs
+          node tests/pack-accounts.cjs
+          node tests/lab-advanced.cjs
+          node tests/lines.cjs
+          node tests/replay-lab.cjs
+          node tests/hybrid.cjs
+          python tests/browser_secure.py
+          node tests/active.cjs 160
+      - run: cargo run --release --locked -p arena-bots --example self_play -- 6 100
+      - name: Package native macOS build
+        if: runner.os == 'macOS'
+        run: |
+          target="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo build --release --locked -p pokerlab --target "$target"
+          "target/$target/release/pokerlab" --verify-preflop-library target/preflop-library
+          python packaging/release.py "$target"
+          python packaging/verify.py "$target"
+          tar -xzf dist/*macOS*.tar.gz -C dist
+          export POKERLAB_BIN="$(echo dist/*macOS*/pokerlab)"
+          python tests/rooms.py -v
+          python tests/decisions.py
+          python tests/table_study.py
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: PokerLab-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*macOS*.tar.gz
+          if-no-files-found: error
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build --detach
+      - run: curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:8787/ | grep -q PokerLab
+      - name: Exercise the packaged service
+        env:
+          POKERLAB_URL: http://127.0.0.1:8787
+        run: |
+          python3 tests/rooms.py -v
+          python3 tests/acceptance.py
+          python3 tests/decisions.py
+          python3 tests/table_study.py
+      - if: always()
+        run: docker compose down
