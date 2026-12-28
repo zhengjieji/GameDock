@@ -8,6 +8,8 @@
 
 启动 PokerLab 后[打开练习](http://127.0.0.1:8787/practice?players=6&scene=cbet&hand=AsKs&ranks=T98#flops)，选 100 BB 的 T♠ 9♥ 8♦，先做决定。想练混合策略，可以切到「配频率」，把 100% 分配给两种行动。
 
+用方向键切换行动，按回车确认。单题练习时，点「换一手」可以跳题，不影响成绩。
+
 ## 看懂点评
 
 ![PokerLab 比较黑桃 AK 过牌和下注的收益](media/flop.png)

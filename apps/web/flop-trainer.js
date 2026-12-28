@@ -3,12 +3,12 @@
 // eligible. Catalog metadata never contains frequencies, EV or hole cards.
 (() => {
   const scenes=[
-    ['any','综合练习','从所有可达的翻牌决策中抽题。'],
+    ['any','综合练习','随机练习不同位置和下注局面。'],
     ['cbet','持续下注','翻前最后加注的是你。翻牌还没人下注，过牌还是持续下注（C-bet）？'],
     ['face','面对持续下注','对手翻前最后加注，翻牌又率先下注。现在轮到你。'],
     ['raised','面对加注','对手刚刚加注，包括过牌加注。'],
-    ['oop','先手 OOP','你在翻牌圈先行动，也会练到对手下注或加注后的决策。'],
-    ['ip','后手 IP','你在翻牌圈后行动，包括对手过牌或下注后的决策。']
+    ['oop','先手 OOP','先手决策，包括应对下注和加注。'],
+    ['ip','后手 IP','后手决策，包括对手过牌和下注后的选择。']
   ];
   const hands=[
     ['any','不限手牌'],['exact','指定起手牌'],['top','顶对'],['over','超对'],
@@ -177,8 +177,9 @@
           <div class="pk-scenes" role="group" aria-label="练习场景">
             ${scenes.map(([id,label])=>'<button data-pack-scene="'+id+'">'+label+'</button>').join('')}
           </div>
-          <p id="pack-explain"></p>
-          <button id="pack-example" hidden>拿 A♠ K♠ 练四种 10–9–8 翻牌 →</button>
+          <div class="pk-description"><p id="pack-explain"></p>
+            <button id="pack-example" hidden>拿 A♠ K♠ 练四种 10–9–8 翻牌 →</button>
+          </div>
           <div class="pk-fields">
             <label>手牌条件<select id="pack-hand"></select></label>
             <label id="pack-exact" hidden>起手牌类型<select id="pack-pocket"></select></label>
@@ -201,15 +202,17 @@
           <div><b id="pack-group-title"></b><small>翻前、筹码及三街下注设置相同</small></div>
           <button id="pack-ungroup">返回筛选</button>
         </div>
-        <div class="pk-tools">
-          <label><input id="pack-all" type="checkbox">全选</label>
-          <button class="plain" id="pack-reset">重置条件</button>
-          <button id="pack-compare">对比翻牌</button>
+        <div class="pk-line">
+          <div class="pk-tools">
+            <label><input id="pack-all" type="checkbox">全选</label>
+            <button class="plain" id="pack-reset">重置条件</button>
+            <button id="pack-compare">对比翻牌</button>
+          </div>
+          <div class="pk-progress"><span id="pack-status" role="status"></span>
+            <button id="pack-cancel" hidden>取消</button><button id="pack-retry" hidden>重试</button>
+          </div>
         </div>
         <small id="pack-reveal" hidden>对比会展示所选手牌的答案。看过的具体组合只供复习，不计分。</small>
-        <div class="pk-progress"><span id="pack-status" role="status"></span>
-          <button id="pack-cancel" hidden>取消</button><button id="pack-retry" hidden>重试</button>
-        </div>
         <div id="pack-list"></div>
       </div>
       <div class="pk-footer">

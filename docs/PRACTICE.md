@@ -8,6 +8,8 @@ Would you check back or bet 60?
 
 [Open the exercise](http://127.0.0.1:8787/practice?players=6&scene=cbet&hand=AsKs&ranks=T98#flops) after starting PokerLab. Select T♠ 9♥ 8♦ at 100 BB and choose an action. To practice a mixed strategy, switch to **配频率** and divide 100% between the actions.
 
+Use the arrow keys to move between actions and press Enter to choose one. In individual drills, **换一手** skips the hand without affecting your score.
+
 ## Read the feedback
 
 ![PokerLab compares checking and betting with ace-king of spades](media/flop.png)

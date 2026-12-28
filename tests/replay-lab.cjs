@@ -9,7 +9,8 @@ const controls=new Map();
 function el(id){
   if(!controls.has(id)){
     const styles=new Set();
-    controls.set(id,{addEventListener(){},setAttribute(){},scrollIntoView(){},showModal(){this.open=true;},value:'',dataset:{},
+    controls.set(id,{addEventListener(){},setAttribute(){},scrollIntoView(){},showModal(){this.open=true;},
+      querySelector:()=>null,querySelectorAll:()=>[],style:{setProperty(){}},value:'',dataset:{},
       classList:{
         toggle(name,force=!styles.has(name)){
           if(force)styles.add(name);else styles.delete(name);

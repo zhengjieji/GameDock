@@ -362,18 +362,27 @@ function stableAlternatives(position,runs){
     const pot=call+pos.seats.reduce((a,s)=>a+Math.min(s.paid,hero.paid+call),0);
     prompt.innerHTML='<div class="pf-role">'+(t.drill?'自主复练 · 不计分 · ':t.repeat?'错题复练 · ':t.study?'范围复练 · 不计分 · ':'')+identity(t)+' · '+(jam(c)?'双人全压或弃牌':'常规桌')+
       (jam(c)||t.study||t.repeat?'':' · '+t.source)+'</div>'+
-      '<h2>你会怎么打？</h2>'+
-      (call?'<div class="pf-price"><span>跟注需补 <b>'+money(call,c.bb)+'</b></span><span>回本所需份额 <b>'+pc(call/pot)+'</b></span></div>':'')+
+      '<h2>'+handLabel(t.hero)+'</h2>'+
+      (call?'<div class="pf-price"><span>跟注需补 <b>'+money(call,c.bb)+'</b></span><span>回本需要 <b>'+pc(call/pot)+'</b></span></div>':'')+
       '<div class="pf-options">'+displayRows(options,(a,i)=>pbtn(name(t,a),colors[a.action],'data-pf-act="'+i+'" data-action="'+a.action+'" data-to="'+a.to+'"')).join('')+'</div>'+
-      (allow?'<label class="pf-convert" for="pf-to">自选本街总额（筹码）<b id="pf-equiv"></b></label><div class="pf-custom"><input type="number" id="pf-to" inputmode="numeric" min="'+l.min_raise_to+'" max="'+l.max_raise_to+'" step="1" required placeholder="'+fmt(l.min_raise_to)+' – '+fmt(l.max_raise_to)+'" aria-label="自选加注总额"><button id="pf-bet" disabled>自选加注</button></div>':'')+
-      '<div class="pf-detail">'+(jam(c)?'只比较全压、跟注全压与弃牌。按完整发牌计数求解。':'作答后比较每个行动的预计收益和出手频率。')+'</div>'+
-      '<div class="pf-nav"><button class="pf-link" id="pf-deal">换一手牌 →</button>'+
-      (t.repeat||t.drill?'':'<button class="pf-link" id="pf-study">直接看范围 · 本手不计分</button>')+'</div>';
+      (allow?'<label class="pf-convert" for="pf-to">加注到（筹码）<b id="pf-equiv"></b></label><div class="pf-custom"><input type="number" id="pf-to" inputmode="numeric" min="'+l.min_raise_to+'" max="'+l.max_raise_to+'" step="1" required placeholder="'+fmt(l.min_raise_to)+' – '+fmt(l.max_raise_to)+'" aria-label="自选加注总额"><button id="pf-bet" disabled>自选加注</button></div>':'')+
+      (t.drill?'<div class="pf-detail">按原下注重练，答完可比较两次 EV。</div>':'')+
+      '<div class="pf-nav"><button class="pf-link" id="pf-deal">换一手</button>'+
+      (t.repeat||t.drill?'':'<button class="pf-link" id="pf-study">看范围 · 本手不计分</button>')+'</div>';
     if(jam(c)&&!t.repeat)mixTabs(t);
     if($('pf-study'))$('pf-study').onclick=()=>studyRange(t);
     if(c.spot==='push')prompt.querySelector('.pf-price')?.remove();
-    if(t.drill)prompt.querySelector('.pf-detail').textContent='沿用收藏时的金额，选完再看两次选择的 EV 差。';
-    prompt.querySelectorAll('[data-pf-act]').forEach(b=>b.onclick=()=>submit(t,options[+b.dataset.pfAct]));
+    const buttons=[...prompt.querySelectorAll('[data-pf-act]')];
+    buttons.forEach((b,i)=>{
+      b.onclick=()=>submit(t,options[+b.dataset.pfAct]);
+      b.onkeydown=e=>{
+        if(e.altKey||e.metaKey||e.shiftKey||e.ctrlKey)return;
+        const step={ArrowLeft:-1,ArrowRight:1}[e.key];
+        if(!step)return;
+        e.preventDefault();
+        buttons[(i+step+buttons.length)%buttons.length].focus();
+      };
+    });
     if(allow){
       const field=$('pf-to'),bet=$('pf-bet');
       field.oninput=()=>{
@@ -391,7 +400,7 @@ function stableAlternatives(position,runs){
   function mixTabs(t){
     const tabs=document.createElement('div');
     tabs.className='tabs pf-format';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','作答方式');
-    tabs.innerHTML=['选行动','练频率'].map((label,i)=>'<button data-format="'+i+'" aria-pressed="'+(!!i===t.mix)+'">'+label+'</button>').join('');
+    tabs.innerHTML=['选行动','配频率'].map((label,i)=>'<button data-format="'+i+'" aria-pressed="'+(!!i===t.mix)+'">'+label+'</button>').join('');
     prompt.prepend(tabs);
     tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const mix=b.dataset.format==='1';
@@ -629,7 +638,7 @@ function stableAlternatives(position,runs){
     const owner=window.riverAccount.username;
     t.choice=a;
     if(!again)table(t,a,true);
-    prompt.innerHTML='<div class="pf-role">'+identity(t)+' · '+name(t,a)+'</div><h2>'+(jam(t.c)?'求解双方策略…':'计算各项收益…')+'</h2><p>正在比较不同打法，随后用新发的牌验证估值。</p>';
+    prompt.innerHTML='<div class="pf-role">'+identity(t)+' · '+name(t,a)+'</div><h2>'+(jam(t.c)?'求解双方策略…':'计算各项收益…')+'</h2><p>比较行动 EV 并验证估值…</p>';
     if(t.drill){
       const stop=document.createElement('button');
       stop.id='pf-note-stop';stop.textContent='停止等待';

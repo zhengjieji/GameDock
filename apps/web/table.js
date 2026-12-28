@@ -311,13 +311,12 @@ function drawPots(stage,frame,bb,view=null){
   return true;
 }
 function showBoard(hand,bb) {
-  if (!hand) return `<div class="motif" aria-hidden="true">${['Kd','As','Qh'].map(card).join('')}</div><div class="watermark">POKERLAB</div>`;
+  if (!hand) return '';
   const over=hand.street==='finished';
   const bank=over?0:hand.pot-hand.seats.reduce((sum,s)=>sum+s.bet,0);
   return `<div class="bank" title="已收池 ${fmt(bank)}">${chips(bank)}</div>
     <div class="pot" title="${fmt(hand.pot)} 筹码">${over?'本手底池':'总底池'} ${feltLabel(hand.pot,bb)}</div>
-    <div class="board">${hand.board.map(card).join('')}</div>
-    ${!hand.board.length?'<div class="felt-mark" aria-hidden="true">POKERLAB</div>':''}`;
+    <div class="board">${hand.board.map(card).join('')}</div>`;
 }
 function avatar(kind) {
   return `<span class="avatar" aria-label="${typeName[kind]}">${icon(kind==='human'?'person':'bot')}</span>`;

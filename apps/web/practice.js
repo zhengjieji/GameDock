@@ -164,8 +164,8 @@
   function marginNote(actions,ev,margin){
     if(margin==null)return '';
     const best=actions[ev.indexOf(Math.max(...ev))];
-    const other=actions.length===2?'「'+action(actions[1-actions.indexOf(best)])+'」':'其他行动';
-    return '对手保持原策略。即使'+other+'后每一步都选最优，「'+action(best)+'」按原策略打也至少领先 <b data-br-margin>'+number(margin)+'</b> 筹码。';
+    const other=actions.length===2?action(actions[1-actions.indexOf(best)]):'其他行动';
+    return '即使'+other+'后每一步都选最优，原策略下的'+action(best)+'仍至少领先 <b data-br-margin>'+number(margin)+'</b> 筹码。';
   }
   function reversal(actions,base,optimized,pot){
     const before=base.indexOf(Math.max(...base)),after=optimized.indexOf(Math.max(...optimized));
@@ -255,18 +255,17 @@
     const e=g.example;
     const line=e?'<p data-river-example>例如，你'+action(e.first)+'，对手'+action(e.reply)+
       '。这时 <b>'+action(e.choice)+'</b> 的 EV 最高，原策略选它的频率为 '+pct(e.frequency)+
-      '。若之后都按最佳回应打，单改这一步比保留原频率多 '+number(e.gain)+' 筹码。</p>':'';
-    const note=n.board.length===3?'翻牌时还看不到转牌和河牌，发出下一张后才能按新牌面调整。':
-      n.board.length===4?'先按转牌所见作决定，发出河牌后再按实际牌面选择。':'';
+      '。后续都按最佳回应打时，这一步改为总选它，平均收益多 '+number(e.gain)+' 筹码。</p>':'';
+    const margin=g.margin==null?'':'<p class="pr-margin">'+marginNote(n.actions,c.action_ev,g.margin)+'</p>';
     const show=n.board.length<5&&g.flip;
+    const cards=n.board.length===3?'转牌和河牌逐张发出。':'';
     return '<details class="pr-river pr-response"'+(show?' open':'')+'><summary>如果改变后续打法</summary>'+
       (g.flip?'<p data-br-reversal>'+g.flip+'</p>':'')+
-      '<p>对手保持原策略。你从下一次行动起，每次都选 EV 最高的打法。'+note+context+
-      '这些结果仅针对固定对手，不能保证双方达到均衡。</p>'+
+      '<p>对手保持原策略。'+cards+'后续每步都选当时 EV 最高的行动，不能保证双方达到均衡。'+context+'</p>'+
       '<div class="pr-river-table"><small>行动</small><small>原策略 EV</small><small>后续最佳 EV</small>'+
       n.actions.map((a,i)=>'<div data-br-action="'+i+'"><span>'+action(a)+'</span><span data-river-original="'+i+'">'+number(value(c.action_ev[i],a))+
         '</span><b data-br-ev data-river-best="'+i+'">'+number(value(g.continuation[i],a))+'</b></div>').join('')+
-      '</div>'+line+'<p>按此处双方的全部手牌计算，各自改进打法可提高的 EV 平均为底池的 '+pct(g.localRatio)+'。</p></details>';
+      '</div>'+margin+line+'<p>双方各自改进策略，整个范围的平均 EV 增幅占底池的 '+pct(g.localRatio)+'。</p></details>';
   }
   function grade(q,chosen){
     const {n,c,quality}=q;
@@ -307,8 +306,8 @@
     const last=line.at(-1);
     if(!last)return '';
     const start=streets[doc.request.board.length]+'起始 · 底池 '+doc.request.pot;
-    const summary=last.actor?move(last):'发出 '+inlineCard(last.draw);
-    return '<details class="pr-history"><summary><span>'+streets[n.board.length]+' · '+summary+
+    const summary=streets[n.board.length];
+    return '<details class="pr-history"><summary><span>'+summary+
       '</span><span>本手路线</span></summary><div><span>'+start+'</span>'+
       line.map(a=>a.actor?'<span>'+move(a)+'</span>':'<b>'+streets[a.street]+' '+inlineCard(a.draw)+'</b>').join('')+
       '</div></details>';
@@ -319,7 +318,7 @@
     const middle=n.pot-bets.oop-bets.ip;
     const extra=bets[other(n.actor)]-bets[n.actor];
     return `<div class="pr-caption">
-        <strong>${streets[n.board.length]} <span>· ${idx}</span></strong>
+        <strong>${streets[n.board.length]}${idx?' <span>· '+idx+'</span>':''}</strong>
         <small>${pre?pre.stakes:'双人无限注 · 筹码'}</small></div>
       ${pre?`<div class="pr-line-context">${pre.title}</div>`:''}
       <div class="pr-table" data-node="${n.id}" data-hand="${esc(c.combo)}">
@@ -400,20 +399,20 @@
       <span>${menu}${limit?' · '+limit:''}</span></div>`;
   }
   function routeLink(q){
-    return q.deck&&!q.origin?.pre?'<button type="button" id="pr-use-line" aria-haspopup="dialog">用同一翻牌练加权范围 →</button>':'';
+    return q.deck&&!q.origin?.pre?'<button type="button" id="pr-use-line" aria-haspopup="dialog">用此翻牌练加权范围</button>':'';
   }
   function prompt(q){
     const {n,doc}=q;
     const pos=n.actor==='oop'?'先手 OOP':'后手 IP';
     const lock=doc.result.lock_count||doc.request.locks?.length;
     const notice=q.quality.uncertain?'<span class="pr-compare"> · 本题不计分</span>':'';
-    return `<div class="pr-summary pr-prompt"><span class="eyebrow">${pos}${notice}</span><h2>你会怎么打？</h2></div>
-      ${assumptions(q)}
-      <div class="pr-options">${n.actions.map((a,i)=>{
+    return `<div class="pr-summary pr-prompt"><span class="eyebrow">${pos}${notice}</span><h2>${handLabel(n.board,q.c.combo)}</h2></div>
+      <div class="pr-options" role="group" aria-label="选择行动">${n.actions.map((a,i)=>{
         const ratio=a.to&&!call(a)?fraction(a.to-Math.max(...Object.values(q.context.bets)),n.pot+Math.abs(q.context.bets.ip-q.context.bets.oop)):'';
         return `<button class="pr-${tone(a)}" data-answer="${i}">${action(a)}${ratio?`<span>${ratio}${n.actions.some(fold)?' 跟注后底池':' 底池'}</span>`:''}</button>`;
       }).join('')}</div>
-      <div class="pr-decision-hint">作答后查看 EV 和策略频率。${routeLink(q)}</div>
+      ${assumptions(q)}
+      <div class="pr-decision-hint">${routeLink(q)}</div>
       ${sampleNote(q)}
       ${lock?'<small class="pr-warning">本题含策略锁定，比较结果受锁定约束。</small>':''}
       ${ranges(q)}`;
@@ -492,17 +491,16 @@
       if(n.board.length===5||q.context.left[n.actor]===due){
         // Fold includes any sunk chips from earlier actions at the same root.
         const equity=(edge+due)/finalPot;
-        sentences.push(`跟 ${due} 争夺 ${finalPot}，需要 ${pct(due/finalPot)} 的底池权益。按对手此时的范围，你的权益约为 ${pct(Math.min(1,Math.max(0,equity)))}（平分按一半算）。`);
+        sentences.push(`跟注需要 ${pct(due/finalPot)} 的权益，你有 ${pct(Math.min(1,Math.max(0,equity)))}。`);
       }else{
-        sentences.push(`跟注 ${due} 后底池变为 ${finalPot}。后面还有下注机会，跟注 EV 已包含后续发牌和行动。`);
+        sentences.push(`跟注 ${due} 后，底池增至 ${finalPot}。`);
       }
-      sentences.push(edge?`跟注的期望比弃牌${edge>0?'高':'低'} ${number(Math.abs(edge))} 筹码。`:'跟注和弃牌的收益相同。');
+      if(n.board.length<5&&q.context.left[n.actor]!==due)sentences.push(edge?`跟注的期望比弃牌${edge>0?'高':'低'} ${number(Math.abs(edge))} 筹码。`:'跟注和弃牌的收益相同。');
       const raise=g.best.find(i=>i!==k&&i!==f);
       if(raise!=null){
         const folds=foldFrequency(q,raise);
-        if(folds!==null)sentences.push(`${action(n.actions[raise])} 后，对手约有 ${pct(folds)} 的频率弃牌。`);
+        if(folds!==null)sentences.push(`${action(n.actions[raise])} 后，对手弃牌率为 ${pct(folds)}。`);
       }
-      if(ev[f]<0)sentences.push(`此前投入的 ${number(-ev[f])} 已经进池。从当前决策算起，弃牌的新增收益是 0。`);
     }else{
       const checkIndex=n.actions.findIndex(check);
       const betIndex=ev.reduce((i,v,j)=>j!==checkIndex&&(i<0||v>ev[i])?j:i,-1);
@@ -511,18 +509,19 @@
         const gain=ev[focus]-ev[checkIndex],bet=n.actions[focus];
         const folds=foldFrequency(q,focus);
         if(folds!==null){
-          sentences.push(`排除你手牌阻断的组合后，${action(bet)} 会让对手约 ${pct(folds)} 的范围弃牌。`);
+          sentences.push(`${action(bet)} 后，对手弃牌率为 ${pct(folds)}。`);
           if(n.board.length===5&&n.actor==='ip'&&Math.abs(ev[checkIndex]+q.doc.request.stack-q.context.left[n.actor])<.0001){
             sentences.push(`过牌摊牌几乎没有胜算。纯诈唬需要对手弃牌 ${pct(bet.to/(bet.to+n.pot))} 才能保本。`);
           }
         }
         if(n.board.length<5){
           const size=bet.to;
-          if(size===q.context.left[n.actor])sentences.push(`全下被跟后将争夺 ${n.pot+2*size} 筹码，所有剩余公共牌都已计入 EV。`);
+          if(n.actor==='ip'&&gain<0)sentences.push(`过牌可以免费看${n.board.length===3?'转牌':'河牌'}。`);
+          else if(size===q.context.left[n.actor])sentences.push(`全下被跟后，底池为 ${n.pot+2*size}。`);
           else sentences.push(`若对手跟注 ${size}，下街底池为 ${n.pot+2*size}，双方各剩 ${q.context.left[n.actor]-size} 筹码。`);
         }
         const comparison=gain?`${action(bet)} 的期望比过牌${gain>0?'高':'低'} ${number(Math.abs(gain))} 筹码。`:`${action(bet)} 和过牌的 EV 相同。`;
-        sentences.push((g.changed?'按原策略，':'')+comparison);
+        if(!sentences.length)sentences.push(comparison);
       }
     }
     if(g.chop)sentences.unshift('与对手所有可能手牌摊牌都会平分底池。过牌和下注的策略 EV 差来自后续弃牌，本题不计成绩。');
@@ -531,9 +530,6 @@
     else if(g.rare)sentences.unshift('几乎不会到达这条分支，策略频率不够可靠，本题不计成绩。');
     else if(g.conflict)sentences.unshift('有策略频率至少 1% 的行动，EV 仍落后最高值超过底池的 0.5%。本题所有选项均不计成绩。'+
       (q.origin?.checkpoint&&q.doc.result.stop_reason!=='target'?'可在「范围分析」中续算后复核。':'建议增加求解轮数后复核。'));
-    else if(g.significant.length>1){
-      sentences.push('策略会混用'+g.significant.map(i=>action(n.actions[i])+' '+pct(c.strategy[i])).join('、')+'。');
-    }
     return sentences.join('');
   }
 
@@ -560,7 +556,7 @@
       const current=known&&!q.rootEV;
       const offset=current?paid:0;
       const basis=!known?'起点 EV · 无法核对已投入的筹码':
-        !paid?'此刻 EV 与起点 EV 相同':
+        !paid?'此刻 EV':
         current?'此刻 EV · 不计已投 '+paid:'起点 EV · 扣除已投 '+paid;
       caption.textContent='决策前底池 '+n.pot+' 筹码 · '+basis;
       if(toggle){
@@ -595,9 +591,9 @@
     const uncommon=!g.uncertain&&!g.missed&&freq<.01;
     const title=q.openStudy&&!g.uncertain?'行动对比':uncommon?'EV 可接受 · '+(freq?'极少使用':'策略未采用'):g.title;
     const headline=g.uncertain?(g.flip?'后续打法会改变最优选择':'当前最高 EV · '+top):
-      (g.significant.length>1?'混合策略 · ':'常用打法 · ')+action(n.actions[main])+
+      (g.significant.length>1?'混合策略 · ':uncommon?'常用打法 · ':'')+action(n.actions[main])+
         ' <span data-policy-main>'+pct(c.strategy[main])+'</span>';
-    const lesson=uncommon?`<p class="pr-caution">损失在底池的 0.5% 以内${q.openStudy?'':'，计为可接受'}。练习时别把${action(n.actions[g.chosen])}当作常规打法。</p>`:'';
+    const lesson=uncommon?`<p class="pr-caution">损失未超过底池的 0.5%，但策略很少选择${action(n.actions[g.chosen])}。</p>`:'';
     const prior=q.original;
     const delta=prior==null?0:c.action_ev[g.chosen]-c.action_ev[prior];
     const record=q.originalNote?esc(q.originalNote):'牌谱中你选择了';
@@ -618,7 +614,8 @@
       ${q.followUp?'<small>同手续练 · 不计入首答和错题</small>':''}
       ${repeatedInSet?'<small>本组首答 · 不重复计入个人首答记录</small>':''}
       <h2>${headline}</h2>
-      <p>你选了 <b>${action(n.actions[g.chosen])}</b>（策略频率 <b data-choice-share>${pct(freq)}</b>）<br>${g.uncertain?'距当前最高 EV':'EV 损失'} <b data-loss>${number(g.loss)}</b> 筹码（底池 <span data-ratio>${pct(g.ratio)}</span>）</p>
+      <p class="pr-short"><span>你选了 <b>${action(n.actions[g.chosen])}</b> · <b data-choice-share>${pct(freq)}</b></span>
+        <span>${g.uncertain?'距当前最高 EV':'EV 损失'} <b data-loss>${number(g.loss)}</b>（底池 <span data-ratio>${pct(g.ratio)}</span>）</span></p>
       ${lesson}
       ${comparison}
     </div>
@@ -628,14 +625,13 @@
       ${rows}
     </div>
     <p class="pr-reason">${explanation(q,g)}</p>
-    ${g.margin!=null?'<p class="pr-margin">'+marginNote(n.actions,c.action_ev,g.margin)+'</p>':''}
+    <div id="pr-finish" role="status">${packedEnd?'翻牌结束。EV 已计入后续行动。':''}</div>
+    <div class="pr-controls"><button id="retry">重试</button><button id="study-spot">范围分析</button>
+      ${proceed?`<button id="advance" class="primary">${isShowdown(n.actions[g.chosen])?'查看摊牌':flopLimited(q.origin)?'继续翻牌':'继续本手'}</button>`:''}
+      <button id="next" class="${proceed?'':'primary'}">下一题</button></div>
+    <small role="alert" id="pr-alert"></small>
     ${riverDetails(n,c,g)}
     ${sampleNote(q)}
-    <div id="pr-finish" role="status">${packedEnd?'翻牌结束。内置题保留本街决策，EV 已计入后续行动。':''}</div>
-    <div class="pr-controls"><button id="retry">重试</button><button id="study-spot">范围分析 ↗</button>
-      ${proceed?`<button id="advance" class="primary">${isShowdown(n.actions[g.chosen])?'查看摊牌':flopLimited(q.origin)?'继续翻牌':'继续本手'} →</button>`:''}
-      <button id="next" class="${proceed?'':'primary'}">下一题 →</button></div>
-    <small role="alert" id="pr-alert"></small>
     ${routeLink(q)}
     ${session}
     ${responseComparison(q)}
@@ -657,9 +653,8 @@
     const price=Math.max(context.bets.ip,context.bets.oop);
     const pot=n.pot+Math.abs(context.bets.ip-context.bets.oop);
     return `<div class="pr-summary"><span class="eyebrow">${n.actor==='oop'?'先手 OOP':'后手 IP'}</span>
-      <h2>你会怎么分配频率？</h2><p>给每个行动分配百分比，合计 100%。留空按 0% 计算。</p>
+      <h2>分配行动频率</h2><p>合计 100%，留空按 0% 计算。</p>
       ${q.quality.uncertain?'<span class="pr-compare">本题不计分</span>':''}</div>
-      ${assumptions(q)}
       <form class="pr-mix-form" novalidate>
       ${n.actions.map((a,i)=>{
         const size=a.to&&!call(a)?fraction(a.to-price,pot)+(raised?' 跟注后底池':' 底池'):'';
@@ -674,7 +669,7 @@
       <div class="pr-mix-meter"><span role="status" id="mix-total"></span>
         <button type="button" id="mix-even">均分</button><button type="button" id="mix-clear">清零</button>
       </div><button type="submit" class="primary" id="mix-submit" disabled>提交分配</button>
-      </form>${routeLink(q)}${sampleNote(q)}${ranges(q)}`;
+      </form>${assumptions(q)}<div class="pr-decision-hint">${routeLink(q)}</div>${sampleNote(q)}${ranges(q)}`;
   }
 
   function bindDistribution(panel,onSubmit){
@@ -746,7 +741,7 @@
     const flopOnly=flopLimited(q.origin);
     const selected=n.actions.filter((a,i)=>g.weights[i]>0);
     const finished=flopOnly&&selected.every(a=>fold(a)||a.needs_card);
-    const finish=finished?(selected.every(fold)?'弃牌，本手结束。':'翻牌结束。内置题保留本街决策，EV 已计入后续行动。'):'';
+    const finish=finished?(selected.every(fold)?'弃牌，本手结束。':'翻牌结束。EV 已计入后续行动。'):'';
     const from=g.deltas.indexOf(Math.max(...g.deltas)),to=g.deltas.indexOf(Math.min(...g.deltas));
     const adjust=Math.min(g.deltas[from],-g.deltas[to]);
     let guidance=adjust>.00005?`想更接近这次求解，可从「${action(n.actions[from])}」挪 ${points(adjust)} 给「${action(n.actions[to])}」。`:'按当前输入精度，你的分配已经很接近。';
@@ -772,11 +767,10 @@
         <b></b></div>`).join('')}
     </div>
     <p class="pr-reason">${guidance}</p>
-    ${g.margin!=null?'<p class="pr-margin">'+marginNote(n.actions,c.action_ev,g.margin)+'</p>':''}
-    ${riverDetails(n,c,g)}
-    <div class="pr-controls"><button id="retry">重试</button><button id="study-spot">范围分析 ↗</button><button id="next" class="primary">下一题 →</button></div>
+    <div class="pr-controls"><button id="retry">重试</button><button id="study-spot">范围分析</button><button id="next" class="primary">下一题</button></div>
     ${finished?'':'<button id="advance">按你的比例抽取行动 →</button>'}
     <div id="pr-finish" role="status">${finish}</div><small role="alert" id="pr-alert"></small>
+    ${riverDetails(n,c,g)}
     ${sampleNote(q)}${routeLink(q)}
     <details class="pr-note"><summary>频率偏差与 EV 怎么算？</summary>
       <p>频率偏差（总变差距离，TV）是各行动频率差的绝对值之和的一半，也就是匹配参考策略至少要重新分配的比例。不同的混合策略可能收益相近，频率差本身不记作错题。${g.packed?'翻牌专项中，可计分的分配损失超过决策前底池的 0.5% 时，加入频率复练。':''}</p>
@@ -879,6 +873,16 @@
       const line=panel.querySelector('#pr-use-line');
       if(line)line.onclick=()=>options.useLine(q.n.board.slice(0,3));
       if(!options.switchMode)return;
+      if(!answered&&!immediateRetry&&!q.review&&!q.pastSteps?.length&&!q.followUp){
+        const skip=document.createElement('button');
+        skip.id='pr-skip';
+        skip.type='button';
+        skip.className='plain';
+        skip.textContent='换一手';
+        skip.title='跳过本题，不计入成绩';
+        skip.onclick=()=>options.next(q);
+        panel.querySelector('.pr-decision-hint').append(skip);
+      }
       panel.prepend($('practice-mode').content.cloneNode(true));
       for(const button of panel.querySelectorAll('[data-exercise]')){
         const mix=button.dataset.exercise==='frequency';
@@ -887,6 +891,16 @@
       }
     };
     render(options.frequency?mixPrompt(q):prompt(q),false);
+    const choices=[...panel.querySelectorAll('[data-answer]')];
+    choices.forEach((button,i)=>{
+      button.onkeydown=e=>{
+        if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
+        const step={ArrowUp:-1,ArrowLeft:-1,ArrowDown:1,ArrowRight:1}[e.key];
+        if(!step)return;
+        e.preventDefault();
+        choices[(i+step+choices.length)%choices.length].focus();
+      };
+    });
     const next=()=>options.next(q);
     const retry=()=>present({...q,villain:undefined},session,{...options,title:'本题重试 · 不计分'},true);
     let answered=false;
@@ -1960,8 +1974,8 @@
     const used=new Set([...board,...parts(hero),...parts(villain)]);
     return pick(pack.filter(c=>!used.has(c)));
   }
-  // For the optional end-of-hand reveal only. Compare the 21 five-card hands
-  // lexicographically. No sampled hand or dealt board affects any EV.
+  // Only the cards visible in the current question enter the hand label.
+  // The same five-card ordering resolves showdowns, independently of solver EV.
   function bestFive(cards){
     const rank=hand=>{
       const values=hand.map(c=>ranks.indexOf(c[0])+2).sort((a,b)=>b-a);
@@ -1974,14 +1988,24 @@
       const type=straight&&flush?8:group==='41'?7:group==='32'?6:flush?5:straight?4:
         group==='311'?3:group==='221'?2:group==='2111'?1:0;
       const order=straight?[wheel?5:values[0]]:groups.map(([,v])=>v);
-      return {type,score:order.concat(0,0,0,0).slice(0,5).reduce((s,n)=>s*15+n,type)};
+      return {type,order,score:order.concat(0,0,0,0).slice(0,5).reduce((s,n)=>s*15+n,type)};
     };
+    if(cards.length===5)return rank(cards);
     let best;
-    for(let i=0;i<6;i++)for(let j=i+1;j<7;j++){
-      const value=rank(cards.filter((_,k)=>k!==i&&k!==j));
-      if(!best||value.score>best.score)best=value;
+    for(let i=0;i<cards.length;i++){
+      const omit=cards.length===6?[i]:Array.from({length:cards.length-i-1},(_,k)=>i+k+1);
+      for(const j of omit){
+        const value=rank(cards.filter((_,k)=>k!==i&&k!==j));
+        if(!best||value.score>best.score)best=value;
+      }
     }
     return best;
+  }
+  function handLabel(board,combo){
+    const {type,order}=bestFive(board.concat(parts(combo)));
+    const [a,b]=order.map(v=>v===10?'10':ranks[v-2]);
+    return [a+' 高牌','一对 '+a,'两对 '+a+' 和 '+b,'三条 '+a,a+' 高顺子',a+' 高同花',
+      a+' 葫芦 '+b,'四条 '+a,a==='A'?'皇家同花顺':a+' 高同花顺'][type];
   }
   function showdown(board,hero,villain,pot){
     const names=['高牌','一对','两对','三条','顺子','同花','葫芦','四条','同花顺'];
@@ -2030,7 +2054,7 @@
   function drawState(q,s,label,reveal,settled=false){
     const table=$('question');
     table.innerHTML=scene({...q,context:s.context,n:{...q.n,board:s.board,pot:s.pot},settled},
-      '本手进程',label,reveal);
+      '',label,reveal);
     return markers();
   }
   function pauseMotion(ms=410){
@@ -3170,7 +3194,9 @@
         graded:continued?null:gradeSet,next:nextSetRow,switchMode:null,
         changed:()=>{
           if(!continued||!q.origin?.packRow)save();
-          $('next').textContent=practiceSet.answers.length===practiceSet.rows.length?'本组成绩 →':'下一题 →';
+          const finished=practiceSet.answers.length===practiceSet.rows.length;
+          $('next').toggleAttribute('data-finish',finished);
+          $('next').textContent=finished?'本组成绩':'下一题';
         }
       }:{};
       const fromPack=!!q.origin?.packRow;

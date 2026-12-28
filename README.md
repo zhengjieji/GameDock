@@ -18,7 +18,7 @@ cd PokerLab
 cargo run --release --locked -p pokerlab
 ```
 
-Open [localhost:8787](http://127.0.0.1:8787/). The web interface is in Simplified Chinese. Choose **人机对战** (play against bots), set the blinds and buy-in, then select **开始对战** (start).
+Open [localhost:8787](http://127.0.0.1:8787/). The web interface is in Simplified Chinese. Choose **人机对战** (play against bots), set the blinds and buy-in, then select **开始对战** (start). You can enter the buy-in in chips or big blinds (BB).
 
 If you prefer Docker, run `docker compose up --build` from the repository root. Both options listen on localhost by default. To invite friends, follow the [private table guide](deploy/README.md).
 

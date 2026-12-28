@@ -143,11 +143,13 @@ async function test(browser,large,prior){
       for(const n of [390,320,1360])await width(n);
       // Advancing the initial board suspends earlier overrides and makes
       // them ineligible for export. Returning restores the exact draft.
+      await page.click('#board-mode');
       await page.fill('#board',board.join(' ')+' 2s');
       assert.ok(await page.isVisible('#menu-paused'));
       assert.ok(await page.isHidden('#reach-dual'));
       assert.ok(!await page.evaluate(()=>build().street_menus));
       await page.fill('#board',board.join(' '));
+      await page.click('#board-mode');
       assert.deepEqual(await page.evaluate(()=>build()),configured);
       await page.check('#menu-river-on');
       await page.fill('#menu-river-bets','');

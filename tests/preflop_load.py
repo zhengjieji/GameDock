@@ -214,8 +214,11 @@ def summarize(raw, evidence=None):
             clocks = {t: timing(t, groups[t]) for t in tags}
             if len(tags) > 1:
                 a, b = (groups[t]["phases"] for t in tags)
-                overlap = sum(max(0, min(x["end_ms"], y["end_ms"]) - max(x["start_ms"], y["start_ms"]))
-                              for x in a for y in b)
+                # Python 3.12 changed how sum accumulates floats. Keep the
+                # archived timing reproducible on earlier interpreters too.
+                overlap = math.fsum(
+                    max(0, min(x["end_ms"], y["end_ms"]) - max(x["start_ms"], y["start_ms"]))
+                    for x in a for y in b)
                 check(overlap > 0, "no actual request overlap")
                 clocks["D10"]["overlap_ms"] = overlap
             rows[mode][side] = clocks

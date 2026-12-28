@@ -3,7 +3,7 @@
 #analysis-switch button { padding:5px 11px;min-height:30px;font-size:13px }
 #browser.show-equity #analysis-switch { margin-left:auto }
 #browser.show-equity :is(#combo-report,#job-details,#analysis-footer,#library-usage) { display:none }
-#range-duel { --oop:#70e4b8;--ip:#f0bc77;margin-bottom:16px }
+#range-duel { --oop:#007269;--ip:#9a580e;margin-bottom:16px }
 #range-duel button { min-height:34px;font-size:13px }
 #range-duel .panel { margin:0;padding:16px;border-radius:14px }
 #range-duel .eq-pending {margin-top:16px}
@@ -12,11 +12,11 @@
 .eq-tools label { color:var(--ink);font-weight:600 }
 .eq-tools select { width:auto;height:36px;max-width:100%;padding:4px 28px 4px 10px }
 .eq-card { color:var(--ink);font-weight:700 }
-.eq-card.warm { color:#ff998e }
-#range-duel .eq-hero { display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:center;gap:18px;padding:14px 20px;background:linear-gradient(108deg,#173932,#152329 45%,#152329 55%,#332d26) }
+.eq-card.warm { color:var(--alert) }
+#range-duel .eq-hero { display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:center;gap:18px;padding:14px 20px;background:var(--panel) }
 .eq-seat { display:flex;gap:0 12px;align-items:baseline;flex-wrap:wrap;font-weight:600;font-size:14px }
 .eq-seat b { font-size:clamp(19px,2vw,27px);font-variant-numeric:tabular-nums }
-.eq-seat small { display:block;width:100%;color:#c0cfd1;font-weight:400;font-size:12px }
+.eq-seat small { display:block;width:100%;color:var(--muted);font-weight:400;font-size:12px }
 .eq-oop { color:var(--oop) }
 .eq-ip { color:var(--ip);justify-content:flex-end;text-align:right }
 .eq-rail { background:var(--ip);border-radius:20px;height:9px;overflow:hidden }
@@ -31,13 +31,13 @@
 }
 #range-duel {font-variant-numeric:tabular-nums}
 #range-duel h3 {font-size:15px;margin:0;line-height:1.45}
-#range-duel p {font-size:13px;color:#b4c8c8;line-height:1.6;margin:.5em 0 1em}
+#range-duel p {font-size:13px;color:var(--muted);line-height:1.6;margin:.5em 0 1em}
 .eq-nav,.eq-grid-controls,.eq-legend,.eq-strategy,.eq-strategy label,.eq-axis,#eq-impact {
   display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between
 }
 .eq-nav { margin:16px 0 12px }
 .eq-grid-controls { margin-bottom:8px }
-.eq-legend { font-size:12px;gap:5px;color:#c4d1d3;margin-left:auto }
+.eq-legend { font-size:12px;gap:5px;color:var(--muted);margin-left:auto }
 .eq-legend i { width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#67393f,#354352,#0b7256) }
 .eq-grid-controls .eq-side-tabs { display:none }
 .eq-pair,.eq-chart-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -48,7 +48,7 @@
   border-radius:4px;display:flex;flex-flow:column;align-items:center;justify-content:center;
   gap:1px;font-size:clamp(10px,3.1cqw,13px);color:#fff;font-weight:600;letter-spacing:-.015em
 }
-#range-duel .eq-cells .eq-blank {color:#73848b;background:#1b2b32;font-weight:400}
+#range-duel .eq-cells .eq-blank {color:var(--subtle);background:var(--fill);font-weight:400}
 .eq-cells button > span { font-size:.96em;font-weight:400;color:#e7f0f0 }
 #range-duel .eq-cells button:is(:hover,:focus-visible,[aria-pressed=true]),#eq-deals button.preview {
   outline:2px solid #fff;outline-offset:-2px;box-shadow:0 0 0 1px #102125
@@ -61,7 +61,7 @@
 .eq-holdings td:last-child {padding-right:0}
 .eq-holdings tbody th {color:var(--ink)}
 .eq-holdings td b {color:var(--mint)}
-#range-duel .eq-holdings td button {padding:3px 4px;font-size:inherit;min-height:29px;color:#c5e4ee}
+#range-duel .eq-holdings td button {padding:3px 4px;font-size:inherit;min-height:29px;color:var(--accent)}
 .eq-strategy {margin-top:11px;font-size:13px}
 .eq-strategy select {width:auto;padding:5px 10px;height:35px}
 .eq-strategy button {color:var(--mint)}
@@ -75,8 +75,8 @@
 .eq-chart-grid {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}
 .eq-graph {
   height:clamp(190px,26vw,360px);margin:30px 10px 0 44px;position:relative;
-  background:linear-gradient(to bottom,#31464b 1px,transparent 1px) 0 0/100% 25%,
-    linear-gradient(to right,#253c43 1px,transparent 1px) 0 0/20% 100%;border-bottom:1px solid #31464b
+  background:linear-gradient(to bottom,var(--line) 1px,transparent 1px) 0 0/100% 25%,
+    linear-gradient(to right,var(--line) 1px,transparent 1px) 0 0/20% 100%;border-bottom:1px solid var(--line)
 }
 .eq-graph > span {position:absolute;right:calc(100% + 7px);font-size:12px;transform:translateY(-50%);color:var(--muted)}
 .eq-graph > span:nth-child(2) {top:50%}
@@ -85,15 +85,15 @@
 #range-duel #eq-percentile {opacity:0;cursor:crosshair;margin:0;padding:0}
 .eq-graph:has(:focus-visible){outline:2px solid var(--mint);outline-offset:2px}
 #eq-guide {position:absolute;top:0;height:100%;width:1px;border-left:1px dashed #c3d3d6}
-#eq-guide i {position:absolute;left:-1px;transform:translate(-50%,50%);width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px #0d191c}
+#eq-guide i {position:absolute;left:-1px;transform:translate(-50%,50%);width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px var(--panel)}
 .eq-axis {margin:11px 10px 18px 44px;font-size:13px}
 #eq-readout {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 #eq-readout button {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;padding:10px}
-#eq-readout b {color:#fff}
+#eq-readout b {color:var(--ink)}
 .eq-bands {margin:0 0 16px}
 .eq-bands .row {margin-bottom:6px}
 #range-duel .eq-bands button {display:grid;grid-template-columns:1fr 5.6em 1fr;align-items:center;width:100%;padding:0 4px;gap:3px;background:transparent;border-color:transparent}
-#range-duel .eq-bands button:hover {background:#21343a}
+#range-duel .eq-bands button:hover {background:var(--fill)}
 .eq-bands button > strong {font-size:13px;font-weight:500}
 .eq-bands button > span {display:flex;flex-direction:column;gap:1px;align-items:flex-end}
 .eq-bands button > span.eq-ip {align-items:flex-start}
@@ -104,7 +104,7 @@
 #eq-deals .eq-card {font-size:17px;color:#fff}
 #eq-deals .eq-card.warm {color:#ffb6af}
 #eq-deals small {color:#ebf4f6;font-size:12px}
-#eq-deals .eq-dead {border-radius:6px;color:#788990;background:#1c2c31}
+#eq-deals .eq-dead {border-radius:6px;color:var(--subtle);background:var(--fill)}
 #eq-impact {justify-content:flex-start;gap:5px 24px;font-size:14px;margin:12px 0 6px}
 @media(max-width:950px){
   #eq-readout button {justify-content:center}

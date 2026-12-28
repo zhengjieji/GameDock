@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PokerLab",
-    "version": "0.52.0",
+    "version": "0.53.0",
     "license": {"name": "MIT", "identifier": "MIT"},
     "description": "PokerLab 自建训练桌与独立研究 API。浏览器请求须同源。配置 POKERLAB_ACCOUNTS 后必须按操作的 x-roles 使用 X-Session，座位操作另需 X-Room 和 X-Token。安全模式中不含 Session 的选项仅适用于未启用账户的服务，公开、会话和 WebSocket 接口除外。"
   },

@@ -57,24 +57,34 @@ const {mkdir}=require('node:fs/promises');
       const {p,sends}=await lobby(width,height);
       const area=await footprint(p);
       assert.ok(area.first&&area.actions.every(a=>a.usable));
-      assert.equal(area.seats,6);
-      assert.equal(await p.innerText('#quick-players'),'6 人');
-      assert.equal(await p.innerText('#quick-blinds'),'10 / 20');
-      assert.equal(await p.innerText('#quick-buyin'),'2,000');
+      assert.equal(area.seats,0);
+      assert.ok(await p.isHidden('#stage'));
+      assert.deepEqual(await Promise.all(['capacity','bots','sb','bb','buyin','buyin-bb'].map(id=>p.inputValue('#'+id))),['6','5','10','20','2000','100']);
+      assert.ok(await p.isHidden('#presets') && await p.isHidden('#blind-presets'));
+      assert.ok(await p.isHidden('#nickname') && await p.isHidden('#ante'));
+      const bounds=await p.locator('#entry .setting-pair:visible').evaluateAll(rows=>rows.map(row=>
+        [...row.children].map(c=>{const {x,width,y,height}=c.getBoundingClientRect();return [x,width,y,height];})));
+      assert.equal(bounds.length,4);
+      for(const row of bounds)for(let i=0;i<2;i++){
+        const [x,w,y,h]=row[i];
+        assert.ok(Math.abs(x-bounds[0][i][0])<1&&Math.abs(w-bounds[0][i][1])<1);
+        assert.equal(y,row[0][2]);
+        assert.equal(h,row[0][3]);
+      }
       assert.ok(!await p.getByRole('checkbox',{name:'答后点评',exact:true}).isChecked());
       const coach=await p.locator('#quick-coach-option').boundingBox();
-      assert.ok(coach.height>=44&&coach.y>=area.actions[0].bottom&&coach.y+coach.height<=height);
+      assert.ok(coach.height>=44&&coach.y>0&&coach.y+coach.height<=area.actions[0].top);
       await shot(p,'lobby-'+width);
       if(width===320){
         await p.selectOption('#capacity','9');
         await p.selectOption('#bots','3');
         await p.selectOption('#game-mode','tournament');
-        await p.fill('#sb','2');await p.fill('#bb','5');await p.fill('#ante','1');
+        await p.fill('#sb','2');await p.fill('#bb','5');await p.click('#limits summary');await p.fill('#ante','1');
+        await p.click('#stack-menu');
         await p.click('[data-bb="150"]');
         await p.selectOption('#bot-kind','tight');
-        assert.equal(await p.innerText('#quick-players'),'4 人');
-        assert.equal(await p.innerText('#quick-blinds'),'2 / 5');
-        assert.equal(await p.innerText('#quick-buyin'),'750');
+        assert.deepEqual(await Promise.all(['capacity','bots','sb','bb','buyin','buyin-bb'].map(id=>p.inputValue('#'+id))),['9','3','2','5','750','150']);
+        assert.ok(await p.isHidden('#presets'));
         // Rapid clicks, an alternate submit and a form submission made
         // before the first response must not reserve extra seats.
         await p.evaluate(()=>{
@@ -86,6 +96,7 @@ const {mkdir}=require('node:fs/promises');
       }else if(width===390){
         await p.emulateMedia({reducedMotion:'no-preference'});
         await p.selectOption('#capacity','2');
+        await p.click('#limits summary');
         await p.fill('#nickname','Mica');
         await p.click('#quick-seat');
       }else await p.click('#quick-seat');
@@ -138,7 +149,7 @@ const {mkdir}=require('node:fs/promises');
     const {p:solo,sends:soloSent}=await lobby(320,640);
     const reviews=[];
     solo.on('request',r=>{if(r.url()===url+'/api/decisions')reviews.push(r.postDataJSON());});
-    await solo.click('#quick-coach-note');
+    await solo.click('#quick-coach-label');
     assert.ok(await solo.isChecked('#quick-coach'));
     await solo.reload();
     await solo.waitForSelector('#quick-coach:enabled:checked');
@@ -173,14 +184,16 @@ const {mkdir}=require('node:fs/promises');
 
     // Permissions and form errors are handled before any deal request.
     const {p:check,sends:tries}=await lobby(390,844);
+    await check.click('#limits summary');
     await check.fill('#nickname','');
+    await check.click('#limits summary');
     await check.click('#quick-seat');
     assert.equal(await check.evaluate(()=>document.activeElement.id),'nickname');
     await check.fill('#nickname','Tester');
     await check.fill('#sb','30');await check.click('#quick-seat');
     assert.match(await check.innerText('#form-error'),/小盲/);
     await check.fill('#sb','10');
-    await check.click('#limits summary');await check.fill('#rake','2');
+    await check.fill('#rake','2');
     await check.click('#quick-seat');
     assert.match(await check.innerText('#form-error'),/抽水/);
     assert.equal(tries.length,0);

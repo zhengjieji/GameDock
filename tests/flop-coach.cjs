@@ -206,6 +206,7 @@ async function practice(p,url,mode){
     near(await amount(p.locator('#feedback [data-mine-ev]')),ev[1],.000051);
   }else await clickAnswer(p,1);
   near(await amount(p.locator('#feedback [data-loss]')),ev[0]-ev[1],.000051);
+  await shot(p,'default-'+mode);
   const detailBox=await detail(p,'#feedback',ev,br);
   await detailBox.scrollIntoViewIfNeeded();
   await shot(p,'pack-'+mode);

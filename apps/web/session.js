@@ -58,12 +58,10 @@
     forgetRecent();
     const el=document.createElement('dialog');
     el.id='accountLogin';
-    el.style.cssText='width:min(370px,92vw);background:#122327;color:#edf8f5;padding:26px;border:1px solid #335052;border-radius:20px;margin:auto';
-    el.innerHTML=`<form style="display:grid;gap:17px"><span class="eyebrow">♠ PokerLab</span>
-      <h2>登录训练室</h2><label>账号<input id="accountName" name="username" autocomplete="username" required maxlength="80"></label>
+    el.innerHTML=`<form><h2>登录 PokerLab</h2><label>账号<input id="accountName" name="username" autocomplete="username" required maxlength="80"></label>
       <label>访问密钥<input id="accountKey" name="key" type="password" autocomplete="current-password" required maxlength="512"></label>
-      <small>从这里打开的分析页沿用当前登录。在公共设备上请先离桌再退出账号。退出会清除本标签页的座位凭据，不会自动离桌。</small>
-      <span role="alert" style="color:#ffc291"></span>
+      <small>使用公共设备时，请先离桌再退出账号。</small>
+      <span role="alert" class="error"></span>
       <button class="primary" type="submit">登录</button></form>`;
     const form=el.querySelector('form'), notice=el.querySelector('[role=alert]'), submit=form.querySelector('button');
     notice.textContent=message;
@@ -86,13 +84,12 @@
   }
   function activate(data) {
     const bar=document.createElement('div');
-    bar.style.cssText='display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:5px 5%;font-size:13px;background:#132b2d;color:#b2d5cc;overflow-wrap:anywhere';
     bar.id='accountBar';
     const roles={member:'全功能',player:'对战',analyst:'研究'};
     const label=document.createElement('span');
     label.textContent=data.username+' · '+(roles[data.role]||data.role);
     const out=document.createElement('button');
-    out.textContent='退出账号';out.style.cssText='padding:6px 10px;font-size:12px';
+    out.textContent='退出账号';out.className='plain';
     out.title='请先离桌。退出账号会清除本标签页的座位凭据，不会自动离桌。';
     out.onclick=async()=>{
       out.disabled=true;
@@ -100,7 +97,7 @@
       catch {label.textContent='未能撤销会话，请检查网络并重试'; out.disabled=false;}
     };
     bar.append(label,out);document.body.prepend(bar);
-    for(const link of document.querySelectorAll('.links a,.study-links a')) {
+    for(const link of document.querySelectorAll('.links a')) {
       const desk=new URL(link.href).pathname==='/';
       if((data.role==='player'&&!desk)||(data.role==='analyst'&&desk)) link.hidden=true;
     }

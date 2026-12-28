@@ -2,11 +2,12 @@
 """Build two independent 40-board flop curricula from public inputs.
 
 Run with --binary PATH --work DIR to solve, retaining validated individual
-flops in DIR for interruption recovery. --publish writes the projections
-and build report after all 80 have been verified. No imported hand history,
-external strategies, sampled ranges or per-board suit substitutions.
+flops in DIR for interruption recovery. --publish reproduces the frozen
+projection and catalog after all 80 have been verified. The current build
+report goes in DIR so the original solver provenance stays intact.
 """
 import argparse
+from functools import cache
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,12 +15,12 @@ import time
 
 from build_practice_library import api, exercise, scoring
 from build_preflop_library import local_server, require
+from curriculum import PAIRED, PAIRED_INDEX, checked_profile, verify_quality
 from practice_catalog import CATALOG, definition, public_line
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "apps/arena-server/src/jobs/practice/pack"
-REPORT = ROOT / "docs/benchmarks/paired-flops-0480.json"
 BOOK = "rrbook-1-8d736a0c7c6cbf62"
 BOARDS = """
 AsKh7d AsKs7d AsKh7h AsKs7s
@@ -73,11 +74,42 @@ def solve(c, name):
         time.sleep(.12)
     result = api(c, path)["result"]
     elapsed = round(time.monotonic() - start, 3)
-    return encode([digest(line.encode())[:32], request, result]), elapsed
+    data, _ = projection(name, references()[name], request, result)
+    return data, elapsed
+
+
+def projection(name, original, request, result):
+    key, expected, old = original
+    require(request == expected and key == digest(public_line(name, BOOK, CASES).encode())[:32],
+            f"{name}: request or lesson changed")
+    # Rebuild the public projection from the new solve. The vector table
+    # pins its exact SHA-256 and the response gains and action EVs separately.
+    data = encode([key, request, checked_profile(name, old, result)])
+    return data, verify_quality(name, data, result)
+
+
+@cache
+def references():
+    views = {}
+    data = (PACK / "pairs.bin").read_bytes()
+    index = (PACK / "pairs.json").read_bytes()
+    require(digest(data) == PAIRED and digest(index) == PAIRED_INDEX, "invalid paired release")
+    at = 0
+    catalog = json.loads(index)
+    require(len(catalog) == len(CASES), "invalid reference count")
+    for key, item in zip(CASES, catalog):
+        stop = at + item["info"]["bytes"]
+        raw = data[at:stop]
+        require(item == check(key, raw), f"{key}: unexpected reference")
+        views[key] = json.loads(raw)
+        at = stop
+    require(at == len(data), "invalid reference length")
+    return views
 
 
 def check(name, raw):
     key, request, result = json.loads(raw)
+    require("flop_quality" not in result, f"{name}: response vectors must be stored separately")
     line = public_line(name, BOOK, CASES)
     _, board, menu = definition(name, CASES)
     require(key == digest(line.encode())[:32] and request["board"] == board
@@ -166,9 +198,14 @@ def publish(work):
                   seconds=round(sum(r["seconds"] for r in rows), 3),
                   max_mean_gap_pct=max(r["mean_gap_pct"] for r in rows),
                   entries=rows)
-    (PACK / "pairs.bin").write_bytes(data)
-    (PACK / "pairs.json").write_bytes(index)
-    REPORT.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    require(report["sha256"] == PAIRED and report["index_sha256"] == PAIRED_INDEX,
+            "regenerated assets differ from the published curriculum")
+    for name, payload in (("pairs.bin", data), ("pairs.json", index)):
+        path = PACK / name
+        if not path.exists() or path.read_bytes() != payload:
+            path.write_bytes(payload)
+    (work / "reproduction.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n",
+                                            encoding="utf-8")
     print("Paired projections", digest(data), len(data), "manifest", digest(index))
 
 

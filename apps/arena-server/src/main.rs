@@ -553,6 +553,8 @@ fn app(rooms: Directory) -> Router {
             asset!("showdown-tools.css", "text/css"),
         )
         .route("/table.css", asset!("table.css", "text/css"))
+        .route("/lobby.css", asset!("lobby.css", "text/css"))
+        .route("/tools.css", asset!("tools.css", "text/css"))
         .route("/practice", asset!("practice.html", "text/html"))
         .route("/practice/calls", asset!("call-practice.html", "text/html"))
         .route(

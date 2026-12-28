@@ -10,36 +10,17 @@ import json
 from pathlib import Path
 import shutil
 
-from build_paired_flops import BOOK, CASES, PACK, check, digest, encode
+from build_paired_flops import BOOK, CASES, PACK, digest, encode, projection, references
 from build_practice_library import LIB, api, exercise, job
 from build_preflop_library import local_server, require
 from practice_catalog import public_line
 
 
-def references():
-    views = {}
-    data = (PACK / "pairs.bin").read_bytes()
-    at = 0
-    catalog = json.loads((PACK / "pairs.json").read_bytes())
-    require(len(catalog) == len(CASES), "invalid reference count")
-    for key, item in zip(CASES, catalog):
-        stop = at + item["info"]["bytes"]
-        raw = data[at:stop]
-        require(item == check(key, raw), f"{key}: unexpected reference")
-        views[key] = json.loads(raw)
-        at = stop
-    require(at == len(data), "invalid reference length")
-    return views
-
-
 def identical(name, original, req, result):
-    _, expected, old = original
-    require(req == dict(expected, save_checkpoint=True), f"{name}: request changed")
-    # GPU wall times are not solver state. All other fields, including
-    # backend, stop criterion, convergence samples and every hand, must match.
-    fields = {k for k in set(old) | set(result) if k != "gpu"}
-    changed = sorted(k for k in fields if k not in result or k not in old or result[k] != old[k])
-    require(not changed, f"{name}: different solution {changed}")
+    request = req.copy()
+    require(request.pop("save_checkpoint", None) is True, f"{name}: checkpoint required")
+    _, archive = projection(name, original, request, result)
+    return archive
 
 
 def generate(binary, work, subset):

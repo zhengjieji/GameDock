@@ -3,7 +3,7 @@
 // Replay navigation is local. Separate study tools require a user action.
 (()=>{
   const dialog=el('history'), content=el('history-body'), upload=el('history-file');
-  let frames=[],pos=0,hero=-1,playback,exampleRequest,fileRequest;
+  let frames=[],pos=0,hero=-1,playback,exampleRequest,fileRequest,playSpeed=1;
   function cancelRead(){
     fileRequest=null;
     exampleRequest?.abort();
@@ -452,9 +452,9 @@
       if(!dialog.open)return stop();
       step(pos+1);
       if(pos===frames.length-1)return stop();
-      playback=setTimeout(advance,frames[pos].events?.some(e=>e.kind==='collect')?1550:1050);
+      playback=setTimeout(advance,(frames[pos].events?.some(e=>e.kind==='collect')?1550:1050)/playSpeed);
     }
-    playback=setTimeout(advance,900);
+    playback=setTimeout(advance,900/playSpeed);
   }
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
@@ -470,13 +470,18 @@
     el('history-title').textContent='牌谱回放';
     frames=[];hero=-1;
     content.innerHTML=`<section id="recent-controls"></section>
-      <p>导入已结束的牌谱，跳到你的决策重新选择。文件在本地读取。练习时只把局面、此前公开行动和必要的本人信息发送给当前训练服务器。</p>
-      <p class="error">${esc(error)}</p>
-      <div class="transport"><button class="primary" data-replay="upload">导入 JSON</button>
-        <button data-replay="hand-review">整手复盘示例</button>
-        <button data-replay="example">试练四人底池</button>
-        <button data-replay="river-response">试练河牌下注</button>
-        ${state?.replay?.length?'<button data-replay="current">回放本手</button>':''}</div>`;
+      <div class="replay-menu">
+        ${state?.replay?.length?'<button data-replay="current">回放本手</button>':''}
+        <button class="primary" data-replay="upload">导入 JSON 牌谱</button>
+        <p class="error" role="alert">${esc(error)}</p>
+        <p>牌谱在本地读取，练习时向当前服务器发送你的手牌和公开局面。</p>
+        <div class="replay-examples">
+          <h3>示例牌局</h3>
+          <button data-replay="hand-review">整手复盘示例</button>
+          <button data-replay="example">试练四人底池</button>
+          <button data-replay="river-response">试练河牌下注</button>
+        </div>
+      </div>`;
     renderRecent();
     open();
   }
@@ -507,20 +512,26 @@
     frames=history.map(h=>h.street==='finished'?h:{...h,seats:h.seats.map(s=>
       s.roster_index===hero&&hero>=0?s:{...s,cards:[],rank:null})});
     el('history-title').textContent='牌谱回放'+(Number.isInteger(doc.hand_no)?' · 第 '+doc.hand_no+' 手':'');
-    const moves=archived?decisions(doc):[];
-    const back=archived?`<div class="recent-nav">
-      <button class="plain" data-replay="recent-back">← 最近牌局</button>
+    const moves=decisions({replay:frames,me:hero});
+    const back=`<div class="recent-nav">
+      <button class="plain" data-replay="recent-back">← ${archived?'最近牌局':'选择牌谱'}</button>
       ${moves.length>1?`<select id="recent-move" aria-label="跳到我的决策">
         <option value="" disabled>我的决策</option>
         ${moves.map((i,n)=>`<option value="${i}">${street[frames[i].street]} · 第 ${n+1} 次决策</option>`).join('')}
-      </select>`:''}</div>`:'';
-    content.innerHTML=back+`<div class="rr-board"><div class="table-area"><div class="stage">
+      </select>`:''}</div>`;
+    const chapters=Object.keys(street).map(name=>{
+      const index=frames.findIndex(h=>h.street===name);
+      return index<0?'':`<button data-replay="street" data-start="${index}">${name==='finished'?'结算':street[name]}</button>`;
+    }).join('');
+    content.innerHTML=`<div class="rr-board"><div class="table-area"><div class="stage">
         <div class="rail"><div class="felt"></div></div><div class="replay-center"></div><div class="replay-seats"></div>
       </div></div></div>
-      <div class="rr-decision">
+      <div class="rr-decision">${back}
+      <div class="replay-streets" role="group" aria-label="跳转牌局阶段">${chapters}</div>
       <div class="transport"><button data-replay="play" id="autoplay" ${frames.length===1?'disabled':''}>播放</button><button data-replay="prev" id="rewind">上一步</button>
        <input id="seek" aria-label="回放进度" type="range" min="0" max="${frames.length-1}" step="1">
-       <button data-replay="next" id="forward">下一步</button></div>
+       <button data-replay="next" id="forward">下一步</button>
+       <select id="replay-speed" aria-label="回放速度">${[0.5,1,1.5,2].map(s=>`<option value="${s}" ${s===playSpeed?'selected':''}>${s}×</option>`).join('')}</select></div>
       <div class="row"><small id="counter"></small><button class="plain" data-replay="decision" id="jump">跳到我的决策 →</button>
         <button class="plain" data-replay="upload">导入 JSON</button></div>
       <div id="delta" aria-live="polite"></div>
@@ -532,6 +543,7 @@
       <button data-replay="study">带入翻后求解 →</button></div>
       <small id="study-note"></small></aside><small id="study-unavailable" hidden></small></div>`;
     el('seek').oninput=e=>{stop();if(e.target.valueAsNumber!==pos)step(e.target.valueAsNumber);};
+    el('replay-speed').onchange=e=>{playSpeed=Number(e.target.value);};
     if(el('recent-move'))el('recent-move').onchange=e=>{
       const i=Number(e.target.value);
       if(moves.includes(i)){stop();step(i);}
@@ -574,6 +586,9 @@
     showTable(h.seats,{...h,events},hero,content,!answered&&pos===before+1&&before>=0);
     el('counter').textContent=street[h.street]+' · '+(pos+1)+' / '+frames.length;
     el('seek').value=pos;
+    content.querySelectorAll('[data-replay=street]').forEach(button=>{
+      button.setAttribute('aria-pressed',frames[Number(button.dataset.start)].street===h.street);
+    });
     if(el('recent-move'))el('recent-move').value=canRetry(h)?String(pos):'';
     el('rewind').disabled=!pos;
     el('forward').disabled=pos===frames.length-1;
@@ -591,10 +606,9 @@
     el('replay-drill').textContent=tryCall?'用求解器重练':'重练这一手';
     el('replay-drill').classList.toggle('primary',!tryCall);
     el('study-note').textContent=drill?
-      (tryCall?'也可以求解双方范围，查看不同手牌的策略频率。':'根据公开行动估算双方范围，作答后再看原行动和各项 EV。'):source?.prior?
-      '可从翻牌开始，按原下注金额重走到当前决策。仅带入自己的手牌和此时已知的公开信息。':source?.book?
-      '可用翻前公开行动生成双方范围。仅带入自己的手牌、当前决策和此前的公开行动。':
-      '带入本街牌面、筹码、已发生的行动和自己的手牌，手动填写范围。';
+      (tryCall?'求解双方范围可查看策略频率。':'作答后可对照原行动和各项 EV。'):source?.prior?
+      '从翻牌开始，按原下注金额还原局面。':source?.book?
+      '可用翻前公开行动生成双方范围。':'带入当前局面，手动填写范围。';
     el('study-unavailable').hidden=!!source||!canRetry(h)||!['flop','turn','river'].includes(h.street);
     el('study-unavailable').textContent=authorized?'仅支持本街从两位可行动玩家开始、无边池的决策。请检查牌谱的筹码与行动记录是否完整。':'当前账号仅能对战与回放，求解和重练需要研究权限。';
     el('replay-quick').hidden=true;
@@ -655,6 +669,7 @@
       case 'study':sendStudy();break;
       case 'call-review':if(!b.hidden)step(pos,true);break;
       case 'drill':sendStudy(true);break;
+      case 'street':step(Number(b.dataset.start));break;
       case 'prev':step(pos-1);break;
       case 'next':step(pos+1);break;
       case 'decision':{

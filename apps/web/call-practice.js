@@ -68,7 +68,7 @@
   }
   function card(c){
     if(!c)return '<span class="card blank"></span>';
-    return '<span class="card face '+('hd'.includes(c[1])?'red':'')+'" aria-label="'+c+'"><b>'+
+    return '<span class="card face cd-'+c[1]+'" aria-label="'+c+'"><b>'+
       (c[0]==='T'?'10':c[0])+'</b><span>'+({s:'♠',h:'♥',d:'♦',c:'♣'})[c[1]]+'</span></span>';
   }
   const name=i=>'对手 '+String.fromCharCode(64+i);
@@ -88,7 +88,7 @@
     $('assume').innerHTML='<div class="cd-meta">'+street[s.board.length]+' · '+(opp.length+1)+' 人争池'+
       (s.rake_bps?' · 抽水 '+s.rake_bps/100+'% 上限 '+s.rake_cap:' · 无抽水')+'</div>'+
       opp.map((p,k)=>'<div class="cd-range"><span>'+name(k+1)+'</span><b>'+ranges[k+1].replaceAll(':','&nbsp;×')+'</b></div>').join('');
-    $('price').textContent='再付 '+bet+'，你会跟吗？';
+    $('price').textContent='要跟注 '+bet+' 吗？';
     $('call').textContent='跟注 '+bet;
   }
   let set=[],saved=[],batch=[],at=0,revisiting=false,controller=null;
@@ -158,7 +158,12 @@
     const reason=excluded?'你不能争边池里的 '+excluded+'。':r.pots.length>1?
       '主池和边池平均各分得 '+r.pots.map(p=>pretty(p.payout)).join(' 和 ')+'。':
       '平均分得 '+pretty(r.payout)+'，本次再付 '+r.call_add+'。';
-    $('why').textContent=reason+'可争 '+r.contestable+'，回本需要 '+pct(r.required_share)+'，预计拿到 '+pct(r.received_share)+'。';
+    $('share').textContent=pct(r.received_share);
+    $('required').textContent=pct(r.required_share);
+    const meter=$('feedback').querySelector('.cd-meter');
+    meter.style.setProperty('--share',100*r.received_share+'%');
+    meter.style.setProperty('--price',100*r.required_share+'%');
+    $('why').textContent=reason+'你可争夺 '+pretty(r.contestable)+' 筹码。';
     $('next').textContent=at+1<batch.length?'下一题 →':'查看成绩';
     $('feedback').hidden=false;
     const details=document.createElement('details'),label=document.createElement('summary');

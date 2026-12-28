@@ -192,7 +192,6 @@ const rangeView=(()=>{
       btn.disabled=btn.dataset.mode==='compare'&&node.actions.length<2;
     });
     $('range-reset').hidden=focus===null;
-    $('branch-hint').hidden=focus!==null||!overall.reach;
     $('actions').querySelectorAll('[data-focus]').forEach(btn=>btn.setAttribute('aria-pressed',+btn.dataset.focus===focus));
     options();
     grid();
@@ -231,8 +230,8 @@ const rangeView=(()=>{
       mode==='reach'?'颜色越亮，占节点范围的比例越高':
       mode==='compare'?'<span class="rv-win">正值 · '+action(a)+' 更优</span><span class="rv-loss">负值 · '+action(b)+' 更优</span>':
       '<span class="rv-loss">负 EV</span><span class="rv-win">正 EV</span>';
-    const zeros=cells.some(g=>g.rows.length&&!g.reach)?' · 斜纹表示未到达':'';
-    html('range-key',`<div>${legend}</div><small>上三角同花 · 下三角不同花${zeros} · 点击选定查看花色</small>`);
+    const zeros=cells.some(g=>g.rows.length&&!g.reach)?'<small>斜纹 · 未到达</small>':'';
+    html('range-key',`<div>${legend}</div>${zeros}`);
   }
   function drawActions(rootOnly,canDeal){
     html('actions',node.actions.map((step,i)=>{
@@ -291,12 +290,12 @@ const rangeView=(()=>{
     const title=openOnly?'明牌复习':combo?'练这手':'练 '+name;
     const train=preview?'':`<button id="train-selected" ${playable?'':'disabled'}>${title}</button>`;
     const heading=`<div class="row wrap rv-heading"><h2>${hand}</h2>
-      <small>${node.actor.toUpperCase()} · ${preview?'预览 · ':''}${c?categoryName+' · ':''}${absent?'组合不可用':'节点占比 '+prob(relative(row))}</small>
+      <small>${node.actor.toUpperCase()} · ${preview?'预览 · ':''}${c?categoryName+' · ':''}${absent?'组合不可用':'占比 '+prob(relative(row))}</small>
       <div class="space"></div>${train}${lock}</div>`;
     // The per-suit bars are the actual answers. Keep a fresh group blind
     // until a suit is inspected or the player asks to compare them all.
     const reveal=!preview&&g.live.length>1&&!g.live.every(disclosed)?
-      '<button id="reveal-suits">对照花色频率<small>展示后本组仅可明牌复习</small></button>':'';
+      '<button id="reveal-suits">对照花色频率<small>本组转为明牌复习</small></button>':'';
     const combos=g.rows.length?`<div class="rv-combos" role="group" aria-label="${name} 花色组合">
       <button data-suit="" aria-pressed="${!combo}">整组 ${name}</button>
       ${g.rows.map(r=>`<button data-suit="${r.combo}" aria-pressed="${c===r}">
@@ -329,9 +328,9 @@ const rangeView=(()=>{
             <span class="${loss>0&&!quality?.uncertain?'rv-loss':''}">${finite(loss)?loss===0?'最高':gap(loss):'—'}</span>`;
         }).join('')}</div>
         ${mode==='compare'?`<p>${action(a)} − ${action(b)}　<strong>${signed(value(row))}</strong> 筹码</p>`:''}
-        <small>${basis.note}${c?'按本次范围与后续策略计算。':'按本组各组合的节点占比加权。选择花色可查看单手最优行动。'}</small>`;
+        ${basis.available?'':'<small>'+basis.note+'</small>'}`;
     }else{
-      body='<p class="rv-empty">'+(g.rows.length?'该组合在当前路线的权重为零，没有可用策略或 EV。':
+      body='<p class="rv-empty">'+(g.rows.length?'该组合在当前路线的权重为零。':
         g.excluded.length?'这类手牌未通过当前筛选。':g.outside.length?'当前行动者的范围未包含这类手牌。':'此类手牌全部被公共牌阻断。')+'</p>';
     }
     const why=c?.locked?'这手的策略频率已锁定':c?'这手的节点占比过低或行动 EV 不完整':'本组没有未锁定且能可靠估值的组合';

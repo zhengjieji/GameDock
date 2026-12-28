@@ -169,7 +169,12 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     await answer(unstable,2);
     const lead=unstable.row.action_ev[0]-Math.max(...after.slice(3));
     assert.ok(lead>.005*unstable.node.pot);
-    assert.ok(Math.abs(+await p.innerText('[data-br-margin]')-lead)<.000051);
+    const comparison=p.locator('#feedback details.pr-response');
+    assert.equal(await comparison.evaluate(e=>e.open),false);
+    await comparison.locator('summary').click();
+    const margin=comparison.locator('[data-br-margin]');
+    assert.ok(await margin.isVisible());
+    assert.ok(Math.abs(+await margin.innerText()-lead)<.000051);
     assert.match(await p.innerText('.pr-summary'),/需要复练/);
     assert.equal(await p.locator('.pr-stats b').first().innerText(),'1');
     await p.click('#close');

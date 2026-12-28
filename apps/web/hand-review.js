@@ -248,8 +248,19 @@
     const status=state.started?`已算 ${done.length} / ${eligible.length}${job?' · 正在分析第 '+state.current+' 步':errors?' · '+errors+' 步待重试':done.length!==eligible.length?' · 已暂停':''}`:
       list.some(r=>r.solutionId)?'求解结果已收到 · '+list.filter(r=>r.solutionId).length+' 步':eligible.length?'先重练，或分析后查看原选择与各项 EV。':'这手牌缺少可核验的决策。';
     el('hand-report-status').textContent=status;
-    const pick=done.filter(r=>!r.solutionId&&r.result.confirmed&&r.result.gap>0)
-      .sort((a,b)=>b.result.gap-a.result.gap)[0];
+    const revisit=done.filter(r=>!r.solutionId&&r.result.confirmed&&r.result.gap>0)
+      .sort((a,b)=>b.result.gap-a.result.gap);
+    const pick=revisit[0];
+    const filter=el('hr-filter');
+    filter.hidden=!!job||!pick||list.length===revisit.length;
+    if(filter.hidden)state.filtered=false;
+    filter.setAttribute('aria-pressed',!!state.filtered);
+    filter.textContent=state.filtered?'显示全部决策':'只看值得重练的 '+revisit.length+' 步';
+    for(const row of list)row.node.hidden=!!state.filtered&&!revisit.includes(row);
+    const expand=el('hr-expand');
+    expand.hidden=!!job||!list.some(row=>!row.node.hidden&&(row.solutionId||row.result));
+    expand.textContent=state.expanded?'收起 EV':'展开所有 EV';
+    if(state.expanded)panel.querySelectorAll('li details').forEach(d=>d.open=true);
     const lead=el('hr-focus');
     lead.hidden=!!job||!pick;
     if(!lead.hidden){
@@ -317,11 +328,13 @@
       <button id="hand-report-stop" hidden>暂停</button>
     </div>
     <button id="hr-focus" hidden></button>
+    <div class="hr-controls"><button id="hr-filter" class="plain" hidden></button>
+      <button id="hr-expand" class="plain" hidden></button></div>
     <ol>${list.map(fragment).join('')}</ol>
     <details class="hr-info"><summary>怎样读这些结果？</summary>
-      <p>EV 是从做决定这一刻起，按筹码计算的预期净收益。只比较同一步的打法，不能把不同步骤的差额相加。原行动的金额也会参加比较。</p>
-      <p>分析时逐步发送你的牌和当时的公开局面到本训练服务。结果取决于对手范围、后续打法和抽样。差距小或换假设后结论不稳时，先不判对错。</p>
-      <p>重练时先选打法再看估值。可用「求解重练」的双人翻后局面会另开分析页，按公开行动估算双方范围，计算所选下注树内的策略和 EV。保留此页，答后可按同一份解逐步重练。</p>
+      <p>EV 是从当前决策起算的预期净收益，单位为筹码。不同步骤的 EV 差不能相加。</p>
+      <p>服务器根据你的手牌和当时的公开局面模拟后续打法。差距落在误差范围内时，暂不判定优劣。</p>
+      <p>双人翻后可选「求解重练」。在新窗口答题后，回到这里查看策略和 EV。</p>
     </details>`;
     list.forEach(row=>row.node=panel.querySelector('[data-frame="'+row.i+'"]'));
     progress(state);
@@ -343,6 +356,17 @@
     if(b.id==='hand-report-close')return back(state);
     if(b.id==='hand-report-run')return run(state);
     if(b.id==='hand-report-stop')return cancel(state);
+    if(b.id==='hr-filter'){
+      state.filtered=!state.filtered;
+      progress(state);
+      return;
+    }
+    if(b.id==='hr-expand'){
+      state.expanded=!state.expanded;
+      panel.querySelectorAll('li details').forEach(d=>d.open=state.expanded);
+      progress(state);
+      return;
+    }
     const row=state.list.find(r=>String(r.i)===(b.dataset.pick??b.closest('[data-frame]')?.dataset.frame));
     if(!row)return;
     const action=b.hasAttribute('data-hand-jump')?'jump':b.hasAttribute('data-hand-drill')?'drill':'retry';

@@ -132,11 +132,18 @@ const path=require('node:path');
     await answer(restored,0);
     assert.deepEqual((await records()).missed,[]);
     assert.equal((await records()).attempted.length,1);
+    // Sample KhKc and a check, then deal Jd (index 35 in the 45-card deck).
+    // QsTc now makes Broadway. Folding to the turn bet is a clear mistake,
+    // whereas on 2c the two actions fall inside the grading tolerance.
+    assert.equal(restored.row.combo,'QsTc');
+    await p.evaluate(()=>{
+      const picks=[0,0,35.5/45];
+      Math.random=()=>picks.shift()??0;
+    });
     await p.click('#advance');
     const turn=await decision();
     assert.equal(turn.row.combo,opening.row.combo);
-    assert.equal(turn.node.board.length,4);
-    assert.deepEqual(turn.node.board.slice(0,3),config.board);
+    assert.deepEqual(turn.node.board,[...config.board,'Jd']);
     await answer(turn,0);
     const popup=context.waitForEvent('page');
     await p.click('#study-spot');
@@ -151,6 +158,8 @@ const path=require('node:path');
     const turnBet=await decision();
     await p.evaluate(()=>{Math.random=()=>0;});
     const worst=turnBet.row.action_ev.indexOf(Math.min(...turnBet.row.action_ev));
+    assert.equal(turnBet.node.actions[worst].label,'Fold');
+    assert.ok(Math.max(...turnBet.row.action_ev)-turnBet.row.action_ev[worst] > .005*turnBet.node.pot);
     await answer(turnBet,worst);
     const turnHistory=await records();
     assert.ok(turnHistory.missed[0]?.endsWith('/'+turnBet.node.source_id+'/'+turnBet.row.combo+'/'+turnBet.node.board.at(-1)),

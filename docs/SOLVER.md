@@ -4,6 +4,12 @@ English · [简体中文](SOLVER.zh-CN.md)
 
 PokerLab solves a no-rake game for two weighted ranges, an effective stack and a fixed set of bet sizes. Starting on the flop or turn, it evaluates every legal runout. The default is CFR+ on the CPU. Set `algorithm` to `"dcfr"` for discounted CFR.
 
+## Edit a range
+
+[Open the range editor](http://127.0.0.1:8787/lab). Pick a board and choose the player to edit. Set a weight, then drag across the grid to paint several hands. Use **查看** to inspect suited combinations without changing them. Undo a stroke with Ctrl+Z or ⌘Z.
+
+![The board, bet sizes and weighted hand grid in the range editor](media/ranges.png)
+
 ## How often should you bluff?
 
 On A♣ A♥ K♣ K♦ 2♦, the first player (OOP) holds either four aces or 3♣ 4♣ with equal probability. The second player (IP) always holds four kings. Both have 100 chips left in a 100-chip pot. A bet puts the entire stack in.

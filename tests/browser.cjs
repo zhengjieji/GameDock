@@ -31,7 +31,8 @@ try {
  assert.equal(await p.inputValue('#max-buy'),'500');
  await p.fill('#sb','10');await p.fill('#bb','20');
  await shot(p,'lobby');
- await p.click('#lab');await p.click('#compute');
+ await p.goto(url+'/tools');await p.click('[data-key=gpu]');
+ await p.click('a[href="/#river"]');await p.click('#compute');
  await p.waitForSelector('.freq');console.log(await p.locator('#analysis').innerText());
  await shot(p,'study');await p.click('#close-study');
  await p.click('#enter');
@@ -112,7 +113,7 @@ try {
  const solo=await setup(1360,850);
  await solo.click('#load-history');await solo.setInputFiles('#history-file',file);
  await solo.waitForSelector('#rewind');await solo.click('#close-history');
- await solo.selectOption('#game-mode','tournament');await solo.fill('#ante','1');
+ await solo.selectOption('#game-mode','tournament');await solo.click('#limits summary');await solo.fill('#ante','1');
  await solo.click('#enter');await solo.click('[data-cmd=start]');await solo.waitForSelector('[data-ui=log]');
  assert.equal(await solo.locator('.events').count(),0);
  await shot(solo,'tournament');
@@ -142,9 +143,38 @@ try {
  await lab.setViewportSize({width:390,height:844});await shot(lab,'builder-small');
  await lab.setViewportSize({width:1360,height:850});
  await lab.goto(url+'/tools');
- for (let kind of ['equity','icm','preflop','match','gpu']){
+ for (let kind of ['equity','icm','book','preflop','match','gpu']){
    await lab.click('[data-key='+kind+']');
-   await lab.waitForSelector('#export',{timeout:17000});
+   await lab.waitForSelector('#export, #report .tool-error',{timeout:17000});
+   assert.ok(await lab.isVisible('#export'),await lab.innerText('#report'));
+   if(kind==='equity'){
+     await lab.click('#report .tool-footer button:first-child');
+     await lab.waitForSelector('#report tbody tr.active');
+     assert.equal(await lab.locator('#report tbody tr').count(),8);
+     assert.equal(await lab.innerText('#report tbody tr.active td:last-child'),await lab.innerText('.tool-stat'));
+     await lab.click('#equity [data-pick=board]');
+     assert.ok(await lab.isDisabled('#ct-picker [data-ct-card=As]'));
+     await lab.click('#ct-clear');
+     for(const card of ['Ah','8h','2c'])await lab.click('[data-ct-card="'+card+'"]');
+     await lab.click('#ct-apply');
+     assert.equal(await lab.inputValue('#eq-board'),'Ah 8h 2c');
+     assert.equal(await lab.locator('#report tbody').count(),0);
+     await lab.click('#go');
+     await lab.waitForSelector('#export');
+   }else if(kind==='icm'){
+     await lab.selectOption('#report select','4');
+     assert.equal(await lab.locator('#report table').count(),2);
+     const winning=await lab.innerText('#report table:first-of-type tbody tr:last-child td:nth-child(3)');
+     assert.equal(await lab.innerText('#report table:last-of-type tbody tr:first-child td:nth-child(2)'),winning);
+   }else if(kind==='book'||kind==='preflop'){
+     assert.equal(await lab.locator('#bookGrid button').count(),169);
+     await lab.locator('#bookGrid button').first().click();
+     await lab.keyboard.press('ArrowRight');
+     assert.equal(await lab.innerText('#bookActions b'),'AKs');
+   }else if(kind==='gpu'){
+     await lab.locator('.tool-slider input').press('End');
+     assert.match(await lab.innerText('.tool-slider span'),/200%/);
+   }
    console.log(kind,(await lab.locator('#report').innerText()).slice(0,400));
  }
  const result=await lab.evaluate(async()=>{ const {rows,...r}=await riverSweep(2000,true);return r; });

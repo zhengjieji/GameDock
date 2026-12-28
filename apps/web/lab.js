@@ -98,7 +98,8 @@ for(let a=0;a<13;a++) for(let b=0;b<13;b++){
 const unblocked=c=>!comboParts(c).some(k=>blockers.has(k));
 const split=s=>s.trim().split(/[\s,，]+/).filter(Boolean);
 function readBoard(){
-  const board=split($('board').value.replace(/[\s,，]/g,'').replace(/(.{2})/g,'$1 '));
+  const board=split($('board').value.replace(/10/g,'T').replace(/[\s,，]/g,'').replace(/(.{2})/g,'$1 '))
+    .map(c=>c[0].toUpperCase()+c.slice(1).toLowerCase());
   if(board.length<3||board.length>5||!board.every(isCard)||new Set(board).size!==board.length)fail('请填写 3 到 5 张不同的公共牌，例如 As Kd 2h。');
   return board;
 }
@@ -116,11 +117,55 @@ function parseRange(rows){
   }
   return map;
 }
+// Each editor draft has its own history. Preserve insertion order for locked ranges.
+const draftEdits=new WeakMap();
+let brush='paint';
+function edits(){
+  if(!draftEdits.has(ranges))draftEdits.set(ranges,{past:[],future:[]});
+  return draftEdits.get(ranges);
+}
+function updateHistoryButtons(){
+  $('undo-range').disabled=dirty||!edits().past.length;
+  $('redo-range').disabled=dirty||!edits().future.length;
+}
+function replaceRange(next){
+  const before=ranges[player];
+  if(same([...before],[...next]))return;
+  const {past,future}=edits();
+  past.push({side:player,hand:selected,before,after:next});
+  if(past.length>64)past.shift();
+  future.length=0;
+  ranges[player]=next;
+}
+function undoEdit(redo){
+  if(dirty||busy||$('builder').inert||$('builder').hidden)return;
+  const {past,future}=edits();
+  const change=(redo?future:past).pop();
+  if(!change)return;
+  (redo?past:future).push(change);
+  player=change.side;
+  selected=change.hand;
+  ranges[player]=redo?change.after:change.before;
+  matrix();
+}
+$('undo-range').onclick=()=>undoEdit(false);
+$('redo-range').onclick=()=>undoEdit(true);
+document.addEventListener('keydown',e=>{
+  if(stroke||e.defaultPrevented||e.altKey||!(e.ctrlKey||e.metaKey)||e.isComposing||busy||dirty||
+     $('builder').hidden||$('builder').inert||document.querySelector('dialog[open]')||
+     e.target.closest('input,textarea,select,[contenteditable]'))return;
+  const key=e.key.toLowerCase();
+  if(key==='z'||key==='y'){
+    e.preventDefault();
+    undoEdit(key==='y'||e.shiftKey);
+  }
+});
 function capture(){
   if(!dirty)return;
-  try{ranges[player]=parseRange(split($('raw-range').value));}
+  try{replaceRange(parseRange(split($('raw-range').value)));}
   catch(e){throw new RangeInputError(e.message);}
   dirty=false;
+  updateHistoryButtons();
 }
 function clearRangeError(){
   $('raw-range').setAttribute('aria-invalid','false');
@@ -128,13 +173,23 @@ function clearRangeError(){
   $('range-error').textContent='';
 }
 function boardRefresh(){
-  try{blockers=new Set(readBoard());}catch{blockers=new Set();}
+  try{
+    blockers=new Set(readBoard());
+    $('board').removeAttribute('aria-invalid');
+    $('board-error').hidden=true;
+  }catch{
+    blockers=new Set();
+    $('board').setAttribute('aria-invalid','true');
+    $('board-error').textContent='请输入 3 至 5 张不同的牌';
+    $('board-error').hidden=false;
+  }
   updateProfile();
   refreshMenus();
   $('street-option').hidden=![3,4].includes(blockers.size);
-  if(!same(lineBoard,[...blockers]))selectedLine=[];
+  if(blockers.size&&!same(lineBoard,[...blockers]))selectedLine=[];
   updateStreet();
   html('cards',Array.from({length:5},(_,i)=>card([...blockers][i])).join(''));
+  $('cards').setAttribute('aria-label','选择公共牌 '+[...blockers].join(' '));
   matrix();
 }
 function liveEntries(p){return [...ranges[p]].filter(([key])=>unblocked(key));}
@@ -152,6 +207,9 @@ function rangeText(map) {
   return tokens.join(' ');
 }
 function matrix(){
+  updateHistoryButtons();
+  const active=document.activeElement?.closest('#matrix button,#combos button')?.dataset;
+  const ref=active?.class?'[data-class="'+active.class+'"]':active?.combo?'[data-combo="'+active.combo+'"]':null;
   $('size-result').hidden=true;
   const map=ranges[player],cells=[];
   const scale=Math.max(1,...liveEntries(player).map(([,w])=>w));
@@ -160,19 +218,24 @@ function matrix(){
   $('relative-weights').hidden=!relative;
   $('relative-weights').textContent=(draftSample?'载入时为'+window.riverPractice.sampleSummary(draftSample):'')+
     '× 为相对权重，可超过 1。满格为 ×'+gap(scale)+'，点击赋权上限为 ×1，更高权重可用范围文本设置。';
+  $('weight').style.setProperty('--fill-weight',$('weight').value+'%');
   $('weight-out').textContent=relative?'×'+num(Number($('weight').value)/100):$('weight').value+'%';
   for(const [name,combos] of classMap){
     const live=combos.filter(unblocked);
     const level=live.reduce((sum,s)=>sum+(map.get(s)||0)/scale,0)/(live.length||1);
     const cls=name.length===2?'pair':name.endsWith('s')?'suited':'';
     cells.push(`<button type="button" class="${cls} ${level?'chosen':''} ${selected===name?'selected':''}"
-      data-class="${name}" style="--pct:${pct(level)}" title="${name} · ${live.length} 个可用组合 · ${label(level*scale)}" ${live.length?'':'disabled'}>${name}</button>`);
+      data-class="${name}" tabindex="${selected===name?0:-1}" aria-pressed="${level>0}" aria-label="${name} · ${label(level*scale)}" style="--pct:${pct(level)}" title="${name} · ${live.length} 个可用组合 · ${label(level*scale)}" ${live.length?'':'disabled'}>${name}</button>`);
   }
   html('matrix',cells.join(''));
   $('class-title').textContent=selected;
+  if(!$('matrix').querySelector('button[tabindex="0"]:enabled')){
+    const first=$('matrix').querySelector('button:enabled');
+    if(first)first.tabIndex=0;
+  }
   html('combos',classMap.get(selected).map(c=>{
     const enabled=unblocked(c),w=map.get(c)||0;
-    return `<button type="button" class="combo ${w?'chosen':''}" data-combo="${c}" style="--pct:${pct(Math.min(1,w/scale))}" ${enabled?'':'disabled'}>
+    return `<button type="button" class="combo ${w?'chosen':''}" data-combo="${c}" aria-pressed="${!!w}" style="--pct:${pct(Math.min(1,w/scale))}" ${enabled?'':'disabled'}>
       ${comboHtml(c)}<small>${enabled?label(w):'冲突'}</small></button>`;
   }).join(''));
   document.querySelectorAll('[data-player]').forEach(b=>{
@@ -186,12 +249,42 @@ function matrix(){
     clearRangeError();
     $('raw-range').value=rangeText(map);
   }
+  if(ref)$('builder').querySelector(ref)?.focus({preventScroll:true});
 }
 function paint(combos){
-  const map=ranges[player],w=Number($('weight').value)/100;
-  const clear=!w||combos.every(c=>map.get(c)===w);
+  if(brush==='inspect')return;
+  const map=new Map(ranges[player]),w=Number($('weight').value)/100;
+  const clear=brush==='erase'||!w||combos.every(c=>map.get(c)===w);
   for(const c of combos)clear?map.delete(c):map.set(c,w);
+  replaceRange(map);
 }
+function useBrush(mode){
+  brush=mode;
+  for(const [id,value] of [['inspect-range','inspect'],['paint-range','paint'],['erase','erase']])
+    $(id).setAttribute('aria-pressed',mode===value);
+  $('builder').dataset.brush=mode;
+}
+$('paint-range').onclick=()=>useBrush('paint');
+$('inspect-range').onclick=()=>useBrush('inspect');
+$('erase').onclick=()=>useBrush('erase');
+$('weight').addEventListener('input',()=>{
+  $('weight').style.setProperty('--fill-weight',$('weight').value+'%');
+  useBrush('paint');
+});
+$('matrix').onkeydown=e=>{
+  const step={ArrowUp:-13,ArrowDown:13,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(!step||!e.target.dataset.class)return;
+  e.preventDefault();
+  const cells=[...$('matrix').children];
+  let i=cells.indexOf(e.target);
+  while(cells[i+=step]){
+    if(cells[i].disabled)continue;
+    selected=cells[i].dataset.class;
+    matrix();
+    $('matrix').querySelector('[tabindex="0"]').focus();
+    return;
+  }
+};
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const validBoard=b=>Array.isArray(b)&&integer(b.length,3,5)&&b.every(isCard)&&new Set(b).size===b.length;
 const validMix=values=>Array.isArray(values)&&integer(values.length,1,11)&&
@@ -229,7 +322,7 @@ function refreshMenus(){
     if(checked)(available?active:paused).push(streetLabels[street]);
   }
   $('menu-paused').hidden=!paused.length;
-  $('menu-summary').textContent=(active.length?'另设'+active.join('、'):'沿用上方')+(paused.length?' · '+paused.join('、')+'停用':'');
+  $('menu-summary').textContent=(active.length?active.join('、'):'')+(paused.length?' · '+paused.join('、')+'停用':'');
   $('batch-scope').textContent=active.length?'已分街设置，仅替换起始街的下注比例。':'逐个替换下注比例，保留其他参数。';
   $('reach-preset').hidden=!presetEligible||blockers.size!==3;
 }
@@ -481,6 +574,9 @@ function settings(request,retainReview=false,sample=null){
   lineBoard=request.board;
   $('collect_curve').checked=request.collect_curve??true;
   ranges=maps;player='oop';selected='AA';dirty=false;
+  $('weight').value=100;
+  useBrush('paint');
+  boardInput(false);
   draftLocks=request.locks.slice();
   lockedShape=treeKey(request);
   listLocks();
@@ -545,6 +641,34 @@ function build(){
   if(draftLocks.length)req.locks=draftLocks.slice();
   return req;
 }
+function boardInput(open){
+  $('board').hidden=!open;
+  $('board').setAttribute('aria-describedby','board-error');
+  $('cards').hidden=open;
+  $('board-mode').textContent=open?'完成':'键入';
+  $('board-mode').setAttribute('aria-expanded',open);
+}
+let previousBoard='',previousLine=[];
+$('board-mode').onclick=()=>{
+  if($('board').hidden){
+    previousBoard=$('board').value;
+    previousLine=selectedLine.slice();
+    boardInput(true);
+    $('board').focus();
+    $('board').select();
+  }else{
+    if(!blockers.size)return $('board').focus();
+    $('board').value=[...blockers].join(' ');
+    boardInput(false);
+    $('cards').focus();
+  }
+};
+$('board').onkeydown=e=>{
+  if(!['Escape','Enter'].includes(e.key)||e.isComposing)return;
+  e.preventDefault();
+  if(e.key==='Escape'){$('board').value=previousBoard;selectedLine=previousLine;boardRefresh();}
+  $('board-mode').click();
+};
 $('board').oninput=boardRefresh;
 let picked=[],linePicker=null;
 function deckPreview(){
@@ -561,7 +685,7 @@ function openDeck(cards,options=null){
   linePicker=options;
   picked=cards.slice();
   $('board-title').textContent=options?(options.fixed.length===3?'选择转牌与河牌':'选择河牌'):'选择公共牌';
-  $('board-help').textContent=options?'起始牌面已固定。点已选牌会移除该牌及之后的牌。换牌沿用同一次求解。':'按发牌顺序选择 3 到 5 张，点已选牌可移除。';
+  $('board-help').textContent=options?'点选后续牌，再点一次可撤回。':'按发牌顺序选 3 至 5 张牌';
   $('board-clear').textContent=options?'重选后续牌':'清空';
   $('board-apply').textContent=options?'查看这条路线':'使用此牌面';
   html('board-deck',[...suits].map(s=>'<div>'+[...ranks].map(r=>
@@ -595,9 +719,9 @@ $('backend').onchange=()=>{
 };
 $('save-checkpoint').onchange=()=>$('checkpoint-note').hidden=!$('save-checkpoint').checked;
 $('weight').oninput=()=>$('weight-out').textContent=$('relative-weights').hidden?$('weight').value+'%':'×'+num(Number($('weight').value)/100);
-$('erase').onclick=()=>{$('weight').value=0;$('weight').oninput();};
-$('clear').onclick=()=>{dirty=false;ranges[player].clear();matrix();};
-$('raw-range').oninput=()=>{dirty=true;clearRangeError();};
+
+$('clear').onclick=()=>guard(()=>{capture();replaceRange(new Map());matrix();});
+$('raw-range').oninput=()=>{dirty=true;updateHistoryButtons();clearRangeError();};
 $('apply').onclick=()=>guard(()=>{capture();matrix();});
 $('range-entry').ontoggle=()=>{
   if(!$('range-entry').open&&dirty)guard(()=>{capture();matrix();});
@@ -620,6 +744,62 @@ $('builder').addEventListener('click',e=>{
   });
 });
 
+// A stroke edits each class once, then records a single reversible change.
+let stroke=null;
+const grid=$('matrix');
+function endStroke(commit){
+  const drag=stroke;
+  stroke=null;
+  if(!drag?.map)return;
+  if(grid.hasPointerCapture(drag.id))grid.releasePointerCapture(drag.id);
+  if(commit){replaceRange(drag.map);selected=drag.last;}
+  matrix();
+}
+grid.addEventListener('pointerdown',e=>{
+  const cell=e.target.closest('[data-class]:enabled');
+  if(!cell||e.shiftKey||e.button!==0||e.pointerType==='touch'||!e.isPrimary||brush==='inspect')return;
+  stroke={id:e.pointerId,start:cell,previous:cell,seen:new Set()};
+});
+grid.addEventListener('pointermove',e=>{
+  if(!stroke||stroke.id!==e.pointerId)return;
+  if(!(e.buttons&1))return endStroke(false);
+  const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest('#matrix button:enabled');
+  if(!cell){
+    if(!grid.contains(document.elementFromPoint(e.clientX,e.clientY)))stroke.previous=null;
+    return;
+  }
+  if(cell===stroke.previous||(!stroke.map&&cell===stroke.start))return;
+  if(!stroke.map){
+    try{capture();}catch(err){endStroke(false);issue(err);return;}
+    grid.setPointerCapture(e.pointerId);
+    stroke.map=new Map(ranges[player]);
+    const value=Number($('weight').value)/100;
+    const first=classMap.get(stroke.start.dataset.class).filter(unblocked);
+    stroke.weight=brush==='erase'||first.every(c=>stroke.map.get(c)===value)?0:value;
+  }
+  // A fast pointer may jump several classes between delivered events.
+  const cells=grid.children,at=target=>Array.prototype.indexOf.call(cells,target);
+  const from=at(stroke.previous||cell),to=at(cell);
+  const x=from%13,y=Math.floor(from/13),dx=to%13-x,dy=Math.floor(to/13)-y;
+  const steps=Math.max(1,Math.abs(dx),Math.abs(dy));
+  const path=!stroke.seen.size?[stroke.start]:[];
+  for(let i=0;i<=steps;i++)path.push(cells[Math.round(y+dy*i/steps)*13+Math.round(x+dx*i/steps)]);
+  stroke.previous=cell;
+  for(const target of path){
+    if(target.disabled||stroke.seen.has(target))continue;
+    stroke.seen.add(target);
+    stroke.last=target.dataset.class;
+    for(const c of classMap.get(stroke.last).filter(unblocked)){
+      if(stroke.weight)stroke.map.set(c,stroke.weight);
+      else stroke.map.delete(c);
+    }
+    target.classList.toggle('chosen',stroke.weight>0);
+    target.style.setProperty('--pct',pct(stroke.weight));
+  }
+});
+document.addEventListener('pointerup',e=>{if(stroke?.id===e.pointerId)endStroke(true);});
+document.addEventListener('pointercancel',e=>{if(stroke?.id===e.pointerId)endStroke(false);});
+window.addEventListener('blur',()=>endStroke(false));
 $('matrix').oncontextmenu=e=>{
   const cell=e.target.closest('[data-class]');
   if(!cell)return;

@@ -39,7 +39,7 @@ function trainingHint() {
       <label><input type="radio" name="source" value="study"><span>我的求解</span></label>
     </div>`:''}
     <div id="hint-search">
-    <label>搜索时间上限<select id="hint-ms"><option value="100">100 ms</option><option value="250">250 ms</option><option value="1000">1 秒</option></select></label>
+    <label>搜索时限<select id="hint-ms"><option value="100">100 ms</option><option value="250">250 ms</option><option value="1000">1 秒</option></select></label>
     ${hand.street==='preflop'?'<label>翻前策略<select id="hint-mode"><option value="rollout">模拟搜索</option><option value="book">策略库辅助搜索</option></select></label>':''}
     <label>模拟对手范围<select id="hint-range"><option value="legacy">默认范围</option><option value="conditioned_v2">根据本手公开行动推断 · V2 实验</option>${hand.street==='preflop'?'<option value="conditioned_v3">翻前估值 · V3 实验</option>':''}<option value="conditioned_v1">范围推断 · V1</option></select></label>
     </div>
@@ -82,8 +82,8 @@ function trainingHint() {
   function resetAnswer(){
     revision++;
     submit.hidden=false;
-    result.textContent=usesStudy()?'只对照你指定的范围和下注树。查看策略不会下注。':
-      '只使用自己的手牌和公开信息。模拟结果受样本和假设影响，查询不会自动下注。';
+    result.textContent=usesStudy()?'按所选范围和下注树计算，查看策略不会下注。':
+      '按你的手牌和公开信息模拟，查看建议不会下注。';
     submit.disabled=applying||usesStudy()&&!validId(jobId());
     submit.textContent=usesStudy()?'查看策略与 EV':'计算建议';
   }
@@ -176,7 +176,7 @@ function trainingHint() {
     const warning=study?caution(study,actions)||(compare.behind?'这次抽取的 EV 偏低。':''):'';
     const note=study?(unmatched?'对手多投的 '+amount(unmatched)+' 会退回，不计入求解底池。':'')+
       (study.lock_count&&!study.locked?'本树含锁定策略。':'')+(warning?'':'模型估值不保证最优。'):
-      '模拟收益依赖假设的后续打法。频率表示当前模型的动作选择。';
+      '频率和 EV 来自本次模拟。';
     result.innerHTML=`<p class="row"><strong>${esc(source)}</strong><small>${fmt(answer.server_ms)} ms</small></p>
       <div class="hint-line"><small>动作</small><small>频率</small><small>EV（${unit}）</small></div>
       ${actions.map((a,i)=>`<div class="hint-line ${i===answer.selected?(warning?'hint-caution':'accent'):''}"><span>${esc(label(a))}</span><span>${fmt(100*a.frequency)}%</span><span>${esc(ev(a.ev))}</span></div>`).join('')}

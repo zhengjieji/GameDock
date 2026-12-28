@@ -222,7 +222,8 @@ const attr=(name,row=target)=>'[data-pack-'+name+'="'+row.entry+'"]';
     assert.equal(await p.getAttribute('.pr-table','data-node'),'1');
     assert.ok(await p.isVisible('.pr-open-study'));
     await p.click('[data-answer="0"]');
-    await p.click('#set-report');
+    assert.ok(await p.isHidden('#set-report'));
+    await p.click('#next[data-finish]');
     assert.match(await p.innerText('#set-tally'),/计分 0 题/);
 
     // An impossible direct link may not quietly fall back to a random

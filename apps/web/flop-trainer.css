@@ -4,20 +4,23 @@
   --pk-pad:clamp(14px,2.5vw,24px);
 }
 #pack-dialog[open] { display:flex; flex-direction:column }
-#pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-tools,#pack-dialog .pk-progress {
+#pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-line,#pack-dialog .pk-progress {
   display:flex; align-items:center; gap:12px; flex-wrap:wrap;
 }
 #pack-dialog .pk-heading { justify-content:space-between; padding:15px var(--pk-pad); border-bottom:1px solid var(--line) }
-#pack-title { font-size:22px; margin:0 }
+#pack-title { font-size:20px; margin:0 }
 #pack-dialog .pk-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px var(--pk-pad) }
-#pack-dialog p,#pack-dialog small { font-size:13px; line-height:1.5; margin:0; color:#afc3ca; overflow-wrap:anywhere }
+#pack-dialog p,#pack-dialog small { font-size:13px; line-height:1.5; margin:0; color:var(--muted); overflow-wrap:anywhere }
 #pack-dialog button:not(.circle) { min-height:38px; padding:7px 12px; font-size:14px }
-#pack-dialog .pk-scenes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px }
-#pack-dialog .pk-scenes button { min-width:0; padding-inline:3px; font-weight:550 }
-#pack-dialog .pk-scenes button[aria-pressed=true] { border-color:#60c5ab; background:#1e413d; color:var(--mint) }
-#pack-dialog #pack-explain { margin:8px 0 13px; font-size:14px }
-#pack-dialog #pack-example { margin:0 0 12px; background:#193835; border-color:#305850; color:var(--mint); font-size:13px; font-weight:550 }
-#pack-reviews { margin:0 0 14px; padding:10px; border:1px solid #50635d; border-radius:12px; background:#142a2b }
+#pack-dialog .pk-scenes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; background:#eff0f3; border-radius:10px; padding:3px }
+#pack-dialog .pk-scenes button { min-width:0; padding-inline:3px; font-weight:500; border:0; color:var(--muted); background:none }
+#pack-dialog .pk-scenes button[aria-pressed=true] { background:var(--panel); color:var(--ink); box-shadow:0 1px 4px #0002 }
+#pack-dialog #pack-explain { margin:8px 0 12px; font-size:13px }
+#pack-dialog .pk-description { display:flex; align-items:center; gap:5px 12px; flex-wrap:wrap; margin-block:5px 9px }
+#pack-dialog .pk-description #pack-explain { flex:auto; margin:0 }
+#pack-dialog #pack-example { margin:0; background:none; border:none; color:var(--mint); font-size:13px; font-weight:500; min-height:30px; padding:4px 0 }
+#pack-dialog #pack-example:hover { text-decoration:underline }
+#pack-reviews { margin:0 0 14px; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--selection) }
 #pack-reviews summary { color:var(--sand); font-size:14px }
 #pack-reviews .pk-review-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin:8px 0 }
 #pack-dialog #pack-review-choice { margin:0 }
@@ -35,34 +38,39 @@
 #pack-ranks[aria-invalid=true] { border-color:var(--alert) }
 #pack-dialog #pack-ranks-clear { position:absolute; right:1px; bottom:1px; width:36px; padding:0; font-size:19px }
 #pack-group { margin-top:12px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px;
-  background:#142d2c; border-left:3px solid var(--mint); border-radius:4px 10px 10px 4px; scroll-margin-top:10px }
+  background:var(--selection); border-left:3px solid var(--mint); border-radius:4px 10px 10px 4px; scroll-margin-top:10px }
 #pack-group b { display:block; color:var(--mint); font-size:15px; margin-bottom:3px }
 #pack-group button { flex-shrink:0 }
 #pack-filters { padding:10px 0; border:0; margin:4px 0 0; border-bottom:1px solid var(--line) }
 #pack-filters summary { font-size:14px }
 #pack-filter-count { color:var(--mint); font-size:13px }
-#pack-dialog .pk-tools { padding:12px 0 6px }
+#pack-dialog .pk-line { padding:12px 0 6px }
+#pack-dialog .pk-tools { display:contents }
 #pack-dialog .pk-tools label { display:flex; align-items:center; gap:6px; cursor:pointer }
 #pack-dialog input[type=checkbox] { width:18px; height:18px; margin:0; cursor:pointer; accent-color:var(--mint) }
 #pack-through-control:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:10px;
   font-size:14px; color:var(--ink); cursor:pointer; min-height:32px }
 #pack-through-count { margin-left:auto }
 #pack-list [data-pack-through] { display:inline-block; margin-left:6px; color:var(--mint) }
-#pack-dialog #pack-compare { margin-left:auto; color:var(--mint) }
-#pack-dialog .pk-progress { font-size:13px; color:#b3c8cf }
+#pack-dialog #pack-compare { margin-left:auto; color:var(--mint); order:1 }
+#pack-dialog .pk-progress { font-size:13px; color:var(--muted); flex:1 1 auto }
+#pack-dialog .pk-progress:has(#pack-cancel:not([hidden]),#pack-retry:not([hidden])) { flex-basis:100% }
 #pack-status { flex:auto }
-#pack-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px }
-#pack-list article { position:relative; border-radius:12px; background:#101d23; border:1px solid var(--line); overflow-wrap:anywhere;
+#pack-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px }
+#pack-list article { position:relative; border-radius:12px; background:var(--panel); border:1px solid var(--line); overflow-wrap:anywhere;
   container-type:inline-size }
-#pack-list article:has(:checked) { border-color:#385750 }
+#pack-list article:not(:has(:checked)) { background:var(--page) }
+#pack-list article:hover { border-color:var(--control) }
 #pack-list article:focus-within { border-color:var(--mint) }
 #pack-list label { display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:center; gap:5px 10px; padding:14px; cursor:pointer }
 #pack-list strong,#pack-list small { grid-column:1/-1 }
-#pack-list strong { font-size:14px; color:var(--ink); font-weight:600 }
-#pack-list .pk-menu { color:#edc88a }
+#pack-list strong { font-size:14px; color:var(--ink); font-weight:550 }
+#pack-list .pk-menu { color:var(--muted) }
 #pack-list .pk-cards { display:flex; gap:4px }
-#pack-list .pk-cards b { font-size:15px; color:#18252d; background:#e8efef; padding:5px 3px; min-width:32px; text-align:center; border-radius:5px }
-#pack-list .pk-cards .pk-d,#pack-list .pk-cards .pk-h { color:#b12243 }
+#pack-list .pk-cards b { font-size:15px; color:#18252d; background:var(--fill); padding:5px 3px; min-width:32px; text-align:center; border-radius:5px }
+#pack-list .pk-cards .pk-h { color:#b12243 }
+#pack-list .pk-cards .pk-d { color:#15549f }
+#pack-list .pk-cards .pk-c { color:#147247 }
 #pack-list .pk-kind { margin-right:58px; color:var(--muted); font-weight:400; font-size:12px }
 #pack-list .pk-actions { position:absolute; display:flex; align-items:center; gap:4px; right:11px; top:11px }
 #pack-dialog [data-pack-related] { padding-inline:7px; font-weight:550; color:var(--mint) }
@@ -95,13 +103,15 @@
   #pack-title { font-size:19px }
   #pack-dialog .pk-scroll { padding-block:12px }
   #pack-list { grid-template-columns:minmax(0,1fr) }
-  #pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-tools { gap:6px }
+  #pack-dialog .pk-heading,#pack-dialog .pk-footer,#pack-dialog .pk-line { gap:6px }
   #pack-dialog button:not(.circle) { padding-inline:7px; font-size:13px }
   #pack-dialog .pk-scenes button { font-size:12px; padding-inline:1px }
   #pack-dialog .pk-footer label span { display:none }
   #pack-dialog .pk-footer { padding-block:10px }
   #pack-dialog #pack-start { min-width:0; flex:auto }
-  #pack-dialog #pack-explain { font-size:13px; margin:7px 0 9px }
+  #pack-dialog .pk-description { display:block; margin-block:8px }
+  #pack-dialog #pack-explain { font-size:13px; line-height:1.35 }
+  #pack-dialog .pk-progress { order:2; flex-basis:100% }
   #pack-dialog .pk-fields { gap:6px }
   #pack-dialog select { font-size:13px; padding:5px; height:38px }
   #pack-dialog #pack-count { min-width:100px }

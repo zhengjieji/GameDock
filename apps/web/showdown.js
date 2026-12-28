@@ -157,7 +157,7 @@
         `<button type="button" data-sd-street="${n}">${title[n]}</button>`).join('')}</div>
       <div class="sd-body"></div>`;
     const body=dialog.querySelector('.sd-body');
-    const preface=`<p class="sd-note">按已亮出的底牌和最终投入枚举剩余公共牌，未知弃牌不作阻断。结果衡量发牌对到账的影响，不能用来判断当时跟注或弃牌的决策 EV。</p>`;
+    const preface=`<p class="sd-note">按亮牌和最终投入计算发牌对收益的影响。未知弃牌不计阻断，跟注 EV 需另算。</p>`;
     function head(){
       const board=h.board.map((c,i)=>card(i<len?c:null)).join('');
       dialog.querySelector('.sd-board').innerHTML=`<div>${board}</div>
@@ -169,8 +169,8 @@
       body.innerHTML=`<div class="sd-preview">${exposed.map(i=>
         `<div><span>${seats[i].cards.map(card).join('')}</span>${person(i)}</div>`).join('')}</div>
         <p class="sd-explain">${locked==null?'缺少可核对的全压时点，请选择想比较的公共牌面。':
-        '可选择另一街，比较在相同投入下，发牌怎样改变每人的收益。'}</p>
-        <p class="sd-privacy">点击计算后，仅向当前服务发送摊牌明牌、所选街的公共牌、庄家位置、各席有效投入和抽水设置。不发送昵称、弃牌底牌、房间号或座位令牌。登录时沿用当前会话。</p>
+        '切换牌面，比较各街的预期收益。'}</p>
+        <p class="sd-privacy">计算时向当前服务发送亮牌、公共牌、庄位、投入和抽水设置。请求不含弃牌底牌、昵称与座位凭据。</p>
         <button type="button" class="primary" data-sd-compute ${len==null?'disabled':''}>${len==null?'请先选择牌面':'计算'+title[len]+'权益'}</button>${preface}`;
     }
     const suit=s=>({s:'♠',h:'♥',d:'♦',c:'♣'})[s];

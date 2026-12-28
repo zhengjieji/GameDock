@@ -100,12 +100,13 @@ window.riverCallTool=(()=>{
     }
     return out.join(' ');
   }
-  function parseCards(id){
-    let s=$(id).value.trim().replace(/[\s,，/]+/g,'').replace(/10/g,'T').toUpperCase();
+  function parseValue(value){
+    let s=value.trim().replace(/[\s,，/]+/g,'').replace(/10/g,'T').toUpperCase();
     for(const suit of suits)s=s.replaceAll(glyph[suit],suit.toUpperCase());
     if(!/^(?:[2-9TJQKA][SHDC])*$/.test(s))return null;
     return (s.match(/../g)||[]).map(c=>c[0]+c[1].toLowerCase());
   }
+  const parseCards=id=>parseValue($(id).value);
   const card=c=>'<span class="sd-card sd-'+c[1]+'">'+(c[0]==='T'?'10':c[0])+glyph[c[1]]+'</span>';
   const maxCards=id=>id==='hole'?2:5;
   const enough=(id,n)=>id==='hole'?n===2:[0,3,4,5].includes(n);
@@ -126,7 +127,7 @@ window.riverCallTool=(()=>{
     if(![...map].some(([cls,entry])=>(entry.exact?[...entry.exact.keys()]:classes.get(cls)).some(h=>free(h,blocked))))
       throw Error('范围中的手牌全部被已知牌挡住。');
   }
-  let target,chosen,locked;
+  let target,chosen,locked,applySelection;
   function paintCards(){
     $('picked').innerHTML=slots(target,chosen);
     $('apply').disabled=!enough(target,chosen.length);
@@ -136,10 +137,11 @@ window.riverCallTool=(()=>{
       b.setAttribute('aria-pressed',has);
     }
   }
-  function openDeck(id){
+  function openDeck(id,value,other,apply){
     target=id;
-    locked=new Set(parseCards(id==='hole'?'board':'hole')||[]);
-    chosen=[...new Set(parseCards(id)||[])].filter(c=>!locked.has(c)).slice(0,maxCards(id));
+    applySelection=apply;
+    locked=new Set(parseValue(other)||[]);
+    chosen=[...new Set(parseValue(value)||[])].filter(c=>!locked.has(c)).slice(0,maxCards(id));
     $('picker-label').textContent=id==='hole'?'选择我的手牌':'选择公共牌';
     $('card-tip').textContent=(id==='hole'?'选两张手牌。':'选三至五张牌，翻前留空。')+'再次点击可移除。';
     paintCards();picker.showModal();picker.scrollTop=0;
@@ -157,10 +159,15 @@ window.riverCallTool=(()=>{
   $('clear').onclick=()=>{chosen=[];paintCards();};
   $('cancel').onclick=()=>picker.close();
   $('apply').onclick=()=>{
-    $(target).value=chosen.join(target==='hole'?'':' ');
-    picker.close();preview(target);edit();paintGrid();
+    picker.close();
+    applySelection(chosen.join(target==='hole'?'':' '));
   };
-  for(const b of form.querySelectorAll('[data-ct-pick]'))b.onclick=()=>openDeck(b.dataset.ctPick);
+  for(const b of form.querySelectorAll('[data-ct-pick]'))b.onclick=()=>{
+    const id=b.dataset.ctPick;
+    openDeck(id,$(id).value,$(id==='hole'?'board':'hole').value,value=>{
+      $(id).value=value;preview(id);edit();paintGrid();
+    });
+  };
 
   // All possible rows stay in the DOM so switching seat count or changing the
   // hero does not destroy previous entries. Omit hidden rows on submission.
@@ -367,7 +374,7 @@ window.riverCallTool=(()=>{
     $('tally').textContent=error?'范围待修正':count+' 组合 · 按权重折合 '+fmt(mass)+' / '+fmt(total);
     $('detail').textContent='';
     problem(error||'');
-    $('tip').textContent='点选设置权重，再点相同权重移除。右上同花，左下非同花。'+
+    $('tip').textContent='点选添加，再点移除。右上同花，左下非同花。'+
       ([...entries?.values()||[]].some(x=>x.exact)?'金角表示指定花色，须在文本中修改。':'');
   }
   function changeRange(value){
@@ -525,7 +532,7 @@ window.riverCallTool=(()=>{
     try{sessionStorage.removeItem(practiceKey);}catch{}
     previous=null;load('river');
   });
-  return {show(on){
+  return {openDeck,parseValue,slots,show(on){
     active=on;
     if(on&&location.hash==='#call-equity'){
       const exercise=takePractice();

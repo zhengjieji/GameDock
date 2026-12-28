@@ -21,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_preflop_library import require
 from build_street_library import references, identical, PACK, CASES, BOOK, public_line, encode
+from curriculum import PAIRED, binding
 
 MAGIC = b"RRPI\x01\r\n\x1a"
 PUBLIC = "d921edf716bb60a5263dacce8a42e292a654f3caa72d2b95c1352e1f8baa2589"
-PAIRED = "015766ef3a2907b347d6f6ce9f904d67e88123bc3aca9207caeef9d06f058039"
 
 
 def checked(path, bound, size=None):
@@ -94,6 +94,7 @@ def bind(line, record, raw, legacy, paired):
     if line in legacy:
         expected, view = legacy[line]
         require(view == raw and row == dict(expected, bytes=row["bytes"]), "unrecognized old exercise")
+        require(bytes(item["sha256"]) == binding(view)[0], "wrong original checkpoint")
         return item, raw
     require(line in paired, "line is not in the paired curriculum")
     name, original = paired[line]
@@ -102,7 +103,8 @@ def bind(line, record, raw, legacy, paired):
     # The storage layer omits the transient save flag. /flop adds it back
     # for the caller. Verify both representations without editing the file.
     require(req == original[1], f"{name}: unexpected stored request")
-    identical(name, original, dict(req, save_checkpoint=True), result)
+    archive = identical(name, original, dict(req, save_checkpoint=True), result)
+    require(bytes(item["sha256"]) == archive, f"{name}: wrong checkpoint")
     require(row["board"] == req["board"] and row["stack"] == req["stack"] and row["pot"] == req["pot"]
             and all(row[s] == len(req[s]) for s in ("oop", "ip"))
             and all(row[s] == result[s] for s in ("iterations", "mean_gap_pct")), "inconsistent index")

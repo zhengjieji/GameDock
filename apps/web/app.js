@@ -3,12 +3,8 @@
 const value = id => Number(el(id).value);
 const keepKey = 'pokerlab.seat.v1';
 const street = {preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',finished:'本手结束'};
-const hybridRule = '按本手发牌人数切换。7–9 人时翻前用稳健型，翻后用策略库。2–6 人时全程用策略库。';
-const modes = {
-  solo: ['人机对战','','先入座'],
-  host: ['创建房间','邀请好友入座，也可以随时在两手之间添加 AI。','创建房间'],
-  join: ['加入房间','输入房主分享的房间码和本次带入的筹码。','加入房间'],
-};
+const hybridRule = '7–9 人翻前用稳健型，翻后用策略库。2–6 人全程用策略库。';
+const modes = {solo:'人机对战',host:'创建房间',join:'加入房间'};
 let mode = 'solo', state = null, ticket = null, savedReview = null;
 // Opt-in belongs to one authenticated seat, separate from the wire ticket.
 let recentSeat = null;
@@ -48,7 +44,8 @@ function updateTurnClock(){
   seat.classList.toggle('short-time',left<=10);
   if(left>0)turnClock=setTimeout(updateTurnClock,300);
 }
-let lastBotCount = {solo:5,host:0};
+const lastBotCount = {solo:null,host:0};
+let lobbyBuyIn = '', guestBuyIn = '';
 // Presets track blind size until the user enters an absolute chip amount.
 const depths = new Map([['min-buy',50],['max-buy',250],['buyin',100]]);
 
@@ -86,7 +83,6 @@ function reset() {
   setSeat(null);
   el('coach-panel')?.remove();
   document.querySelector('main').classList.remove('at-table');
-  el('study-links').hidden=false;
   document.title = 'PokerLab · 德州扑克训练室';
   state = null;
   connected = true;
@@ -94,9 +90,10 @@ function reset() {
   el('dialog').close();
   el('room-panel').hidden = true;
   el('setup').hidden = false;
+  for(const id of ['below','seats','table-head','center'])el(id).replaceChildren();
   entryControls();
   el('form-error').hidden = true;
-  preview();
+  updateSetup();
   window.scrollTo(0,0);
 }
 async function request(path, body, auth) {
@@ -275,80 +272,130 @@ async function sendTableCommand(action,data,expected) {
 }
 
 function modeSelect(next) {
+  if (mode==='join' && next!=='join') {
+    guestBuyIn=el('buyin').value;
+    el('buyin').value=lobbyBuyIn;
+  } else if (mode!=='join' && next==='join') {
+    lobbyBuyIn=el('buyin').value;
+    el('buyin').value=guestBuyIn || lobbyBuyIn;
+  }
   mode = next;
   const join = mode === 'join';
-  const [title,tip,verb] = modes[mode];
-  el('mode-title').textContent = title;
-  el('mode-text').textContent = tip;
-  el('mode-text').hidden = mode==='solo';
-  el('quick-summary').hidden=el('quick-seat').hidden=mode!=='solo';
+  el('mode-title').textContent=modes[mode];
+  el('quick-seat').hidden=mode!=='solo';
+  el('stack-menu').hidden=join;
+  el('guest-buy').hidden=!join;
+  el('preferences').hidden=join;
+  el('limits').open=false;
+  if(mode==='solo')el('extra-fields').prepend(el('name-wrap'));
+  else el('options').before(el('name-wrap'));
+  closePresets();
   el('enter').classList.toggle('primary',mode!=='solo');
   el('enter').title=mode==='solo'?'进入牌桌，稍后手动发牌':'';
-  el('enter').querySelector('span').textContent = verb;
+  el('enter').querySelector('span').textContent = mode==='solo'?'先入座':modes[mode];
   entryControls();
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',b.dataset.mode===mode));
   el('code-wrap').hidden = !join;
   el('code').required = join;
   el('form-error').hidden = true;
-  for (const id of ['options','presets','depth']) el(id).hidden = join;
+  for (const id of ['options','depth']) el(id).hidden = join;
+  el('buyin-bb').disabled = join;
   el('options').disabled = join;
   stakesFields();
   if (!join) updateBotList();
-  preview();
+  updateSetup();
 }
 function stakesFields() {
   const tourney = el('game-mode').value === 'tournament';
   el('tourney').hidden = el('tourney').disabled = mode==='join' || !tourney;
-  el('limits').hidden = mode==='join' || tourney;
-  el('limits').querySelectorAll('input').forEach(i=>i.disabled=el('limits').hidden);
+  el('cash-rules').hidden = el('cash-rules').disabled = mode==='join' || tourney;
+  el('ante').disabled=mode==='join';
 }
 function updateBotList() {
   const size = value('capacity');
   const min = mode==='solo' ? 1 : 0;
-  el('bots').innerHTML = Array.from({length:size-min},(_,i)=>`<option value="${i+min}">${i+min} 位</option>`).join('');
-  el('bots').value = Math.min(size-1,lastBotCount[mode]);
+  el('bots').innerHTML = Array.from({length:size-min},(_,i)=>`<option value="${i+min}">${i+min===0?'无 AI':(i+min)+' 位 AI'}</option>`).join('');
+  el('bots').value = Math.min(size-1,lastBotCount[mode] ?? size-1);
 }
-function preview() {
-  const join = mode === 'join', size = value('capacity'), chips = value('buyin');
-  el('hybrid-note').hidden = join || el('bot-kind').value !== 'hybrid';
+function updateChipsFromDepth() {
+  const bb=value('bb');
+  if(!el('bb').validity.valid)return;
+  for(const [id,depth] of depths){
+    if(id==='buyin'){
+      const raw=depth*bb,chips=Math.round(raw);
+      const exact=Number.isFinite(raw)&&Math.abs(raw-chips)<=Number.EPSILON*Math.abs(raw);
+      el('buyin-bb').setCustomValidity(!exact?'买入须折合为整数筹码':chips>1e9?'买入不能超过 10 亿筹码':'');
+      el('buyin').value=exact&&chips<=1e9?chips:'';
+    } else el(id).value=Math.min(1e9,depth*bb);
+  }
+}
+function updateBuyInLimits(bb,chips) {
+  if(!Number.isSafeInteger(chips)||chips<bb||chips>1e9)return;
+  // Widen the suggested limits for short and deep stacks. Respect explicit table limits.
+  if (depths.has('min-buy')) el('min-buy').value=Math.min(chips,bb*depths.get('min-buy'));
+  if (depths.has('max-buy')) el('max-buy').value=Math.min(1e9,Math.max(chips,bb*depths.get('max-buy')));
+}
+function updateSetup() {
+  const join = mode === 'join', chips = value('buyin');
+  el('bot-kind').disabled=join || !value('bots');
+  el('hybrid-note').hidden = el('bot-kind').disabled || el('bot-kind').value !== 'hybrid';
   el('hybrid-note').textContent = hybridRule;
   const bb = value('bb'), sb = value('sb'), depth = bb>0 ? chips/bb : 0;
-  if(mode==='solo'){
-    el('quick-players').textContent=(value('bots')+1)+' 人';
-    el('quick-blinds').textContent=(sb>0?fmt(sb):'—')+' / '+(bb>0?fmt(bb):'—');
-    el('quick-buyin').textContent=chips>0?fmt(chips):'—';
+  if(!join && el('bb').validity.valid)updateBuyInLimits(bb,chips);
+  const bbInput=el('buyin-bb');
+  el('buyin').required=join || !depths.has('buyin') || !bbInput.validity.customError;
+  if(document.activeElement!==bbInput){
+    bbInput.value=depths.get('buyin') ?? (depth>0?Number(depth.toFixed(6)):'');
+    if(!depths.has('buyin'))bbInput.setCustomValidity('');
   }
-  el('depth').textContent = fmt(depth)+' BB';
+  document.querySelectorAll('[data-blinds]').forEach(b=>
+    b.setAttribute('aria-pressed',b.dataset.blinds===sb+'/'+bb));
   document.querySelectorAll('[data-bb]').forEach(b => {
     b.setAttribute('aria-pressed',Number(b.dataset.bb)===depth);
-    b.disabled = !(bb > 0 && bb * Number(b.dataset.bb) <= 1e9);
+    b.disabled = !el('bb').validity.valid || bb * Number(b.dataset.bb) > 1e9;
   });
-  el('limits-text').textContent = fmt(value('min-buy')) + ' – ' + fmt(value('max-buy'));
-  el('table-head').innerHTML = `<h2>${join?'等待入座':'牌桌预览'}</h2><div class="space"></div><span class="eyebrow">No Limit Hold’em</span>`;
-  const self = {name:el('nickname').value.trim() || '我',stack:chips,kind:'human',roster_index:0};
-  const seats = Array.from({length:join?6:size},(_,i) => i===0 ? self : (!join && i<=value('bots') ?
-    {name:'AI '+String(i).padStart(2,'0'),stack:chips,kind:el('bot-kind').value || ['steady','tight','loose'][(i-1)%3],roster_index:i} : null));
-  showTable(seats,null,0);
-  el('below').innerHTML = mode==='solo'?'':join ?
-    '<p class="hint">每个标签页使用独立席位。请和房主连接同一台游戏服务器。</p>' :
-    `<div class="summary"><div><small>大小盲</small><b>${fmt(sb)} / ${fmt(bb)}</b></div>
-       <div><small>当前入座</small><b>${value('bots')+1} / ${size}</b></div>
-       <div><small>买入深度</small><b>${fmt(depth)} BB</b></div></div>`;
 }
-
+function closePresets(){
+  for(const button of document.querySelectorAll('.preset-toggle')){
+    button.setAttribute('aria-expanded','false');
+    el(button.getAttribute('aria-controls')).hidden=true;
+  }
+}
+for(const button of document.querySelectorAll('.preset-toggle')){
+  button.onclick=()=>{
+    const box=el(button.getAttribute('aria-controls'));
+    const open=box.hidden;
+    closePresets();
+    button.setAttribute('aria-expanded',String(open));
+    box.hidden=!open;
+  };
+}
+el('entry').addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.isComposing)return;
+  const button=el('entry').querySelector('.preset-toggle[aria-expanded=true]');
+  if(button){closePresets();button.focus();}
+});
 el('entry').addEventListener('input',ev => {
   if(ev.target.id==='quick-coach'){
     if(!ev.target.disabled&&ev.target.checked!==tableSettings.coach)toggleTableSetting('coach');
     return;
   }
-  if (ev.target.id==='bb' && ev.target.validity.valid) {
-    for (const [id,depth] of depths) el(id).value = Math.min(1e9,depth*value('bb'));
+  if (ev.target.id==='bb') updateChipsFromDepth();
+  else if (ev.target.id==='buyin-bb') {
+    if(ev.target.value){
+      depths.set('buyin',value('buyin-bb'));
+      updateChipsFromDepth();
+    }else{
+      depths.delete('buyin');
+      el('buyin').value='';
+      ev.target.setCustomValidity('');
+    }
   } else if (mode!=='join') depths.delete(ev.target.id);
   if (ev.target.id==='capacity') updateBotList();
   if (ev.target.id==='game-mode') stakesFields();
   if (ev.target.id==='bots') lastBotCount[mode] = value('bots');
   el('form-error').hidden = true;
-  preview();
+  updateSetup();
 });
 el('entry').addEventListener('invalid',ev => {
   if (ev.target.closest('#limits')) el('limits').open = true;
@@ -369,7 +416,8 @@ async function enterRoom(deal) {
   const min_buy_in=tourney?buy_in:value('min-buy'), max_buy_in=tourney?buy_in:value('max-buy');
   const levels=[];
   try {
-    if (!name || (join && !room)) throw new Error('请填写昵称和必要的房间信息');
+    if(!name){if(mode==='solo')el('limits').open=true;el('nickname').focus();throw new Error('请输入昵称');}
+    if(join&&!room)throw new Error('请输入房间码');
     if (!join) {
       if (sb > bb) throw new Error('小盲不能超过大盲');
       if (tourney) {
@@ -385,7 +433,8 @@ async function enterRoom(deal) {
       }
       if (min_buy_in < bb || min_buy_in > max_buy_in || buy_in < min_buy_in || buy_in > max_buy_in) {
         el('limits').open = true;
-        throw new Error('最低买入至少为一个大盲，且买入筹码要在上下限内');
+        throw new Error(min_buy_in<bb?'最低买入不能小于一个大盲':min_buy_in>max_buy_in?'最低买入不能超过最高买入':
+          '买入须在 '+fmt(min_buy_in)+' 到 '+fmt(max_buy_in)+' 筹码之间');
       }
     }
     working = true;
@@ -395,7 +444,7 @@ async function enterRoom(deal) {
     if(deal)el('quick-seat').querySelector('span').textContent='正在入座…';
     const data = join ? {room,name,buy_in} :
       {name,capacity:value('capacity'),sb,bb,ante,buy_in,min_buy_in,max_buy_in,bots:value('bots'),
-        bot_kind:el('bot-kind').value || undefined,
+        bot_kind:value('bots')&&el('bot-kind').value || undefined,
         mode:el('game-mode').value,levels,rake_bps:tourney?0:Math.round(value('rake')*100),rake_cap:tourney?0:value('rake-cap')};
     const seat = await request(join?'join':'create',data);
     if(!entryReady)return;
@@ -487,11 +536,12 @@ function roomButtons() {
     if(broke)notice='你已用完筹码，补码后可入局。';
     else if(!canDeal && !state.host)notice='等待房主安排下一手。';
     else if(!canDeal && bots)notice=`${bots} 位 AI 筹码归零，可更换对手。`;
-    else if(!canDeal && open)notice='邀请好友入座，或添加 AI 开始对战。';
+    else if(!canDeal && open)notice='邀请好友或添加 AI。';
     else if(!canDeal)notice='已满座，等待其他玩家自行补码。';
     else if(bots||others||(!state.hand && state.hand_no))notice=`下一手 ${playing.length} 人参加。`;
     if(others && (canDeal || bots || open || broke || !state.host))notice+=' 零筹码玩家可自行补码。';
     if(state.host && open)control('add_bot',icon('bot')+'添加 AI',!canDeal && !broke && !bots);
+    if(state.host && open)control('invite','邀请好友');
     if(state.host && bots)control('replace_bots',icon('bot')+'更换 AI',!canDeal && !broke);
     if(cash && me.stack<state.max_buy_in)control('rebuy','补充筹码',broke);
     if(state.host && !canDeal && !open && !bots && others && state.hand_no)control('manage','管理座位');
@@ -507,6 +557,8 @@ function roomButtons() {
 function translateLog(entry,h) {
   const words = {'posts ante':'下前注','posts SB':'下小盲','posts BB':'下大盲','bets':'下注','raises to':'加注到','folds':'弃牌','calls':'跟注','checks':'过牌','all-in':'全压','Flop':'翻牌','Turn':'转牌','River':'河牌'};
   return esc(entry.replace(/posts ante|posts SB|posts BB|bets|raises to|folds|calls|checks|all-in|Flop|Turn|River/g,s=>words[s])
+    .replace(/^Rake /,'抽水 ')
+    .replace(/\b([2-9TJQKA])([shdc])\b/g,(_,rank,suit)=>(rank==='T'?'10':rank)+({s:'♠',h:'♥',d:'♦',c:'♣'})[suit])
     .replace(/ gets (\d+) uncalled chips back$/, ' 收回未被跟注的 $1 筹码')
     .replace(/ wins (\d+)$/, ' 分得 $1')
     .replace(/^Seat (\d+)/,(_,i)=>h.seats[i-1]?.name || '座位 '+i));
@@ -763,7 +815,6 @@ function render() {
   if(!state)return; // The lobby also changes the shared coaching preference.
   stopTableMotion();
   el('setup').hidden=true;
-  el('study-links').hidden=true;
   const h=state.hand,inPlay=h&&h.street!=='finished';
   el('room-panel').hidden=!!inPlay;
   // Removing a seat clears the old deal. Stay at the table between hands
@@ -789,22 +840,20 @@ function render() {
     el('table-head').querySelector('.status').textContent='结算中';
     el('room-panel').hidden=true;
   }
-  el('below').innerHTML=settling?'<div class="waiting settlement-clock"><span id="settlement-step" role="status">本手结算</span><button type="button" class="plain" id="skip-result">直接看结果</button></div>':h?dock(h):atTable?'':`<div class="summary"><div><small>大小盲</small><b>${fmt(state.sb)} / ${fmt(state.bb)}</b></div>
-    <div><small>已入座</small><b>${state.players.length} / ${state.capacity}</b></div>
-    <div><small>我的筹码</small><b>${fmt(state.players[state.me].stack)}</b></div></div>`;
+  el('below').innerHTML=settling?'<div class="waiting settlement-clock"><span id="settlement-step" role="status">本手结算</span><button type="button" class="plain" id="skip-result">直接看结果</button></div>':h?dock(h):'';
   if(settling)el('skip-result').onclick=skipTableMotion;
   if(raiseDraft!==null&&el('raise'))raiseAmount(raiseDraft);
   if(h?.street==='finished'&&!settling)
     window.riverShowdown?.mount(el('below').querySelector('.hand-actions'),h,state.me);
   updateTurnClock();
-  const room=`<div class="room-title"><h2>${tournament?'锦标赛 · 第 '+state.level+' 级':'我的房间'}</h2><span class="eyebrow">${state.capacity}-max NLHE</span></div>
+  const room=`<div class="room-title"><h2>${tournament?'锦标赛 · 第 '+state.level+' 级':'我的房间'}</h2><span class="eyebrow">${state.capacity} 人桌</span></div>
     ${tournament?`<small>前注 ${fmt(state.ante)} · ${state.hands_left_in_level==null?'末级盲注固定':state.hands_left_in_level?'本级剩余 '+fmt(state.hands_left_in_level)+' 手':'下手升盲'} · ${state.tournament_started?'席位已锁定':'开赛后锁定席位'}</small>`:
       state.ante||state.rake_bps?`<small>前注 ${fmt(state.ante)} · 抽水 ${state.rake_bps/100}% · 封顶 ${fmt(state.rake_cap)}</small>`:''}
     <div class="room-details"><div><small>小盲 / 大盲</small><b>${fmt(state.sb)} / ${fmt(state.bb)}</b></div><div><small>买入范围</small>
     <b>${fmt(state.min_buy_in)} – ${fmt(state.max_buy_in)}</b></div></div>`;
   el('room-panel').innerHTML=inPlay||settling?'':(atTable?
     `${waitingSeats(h)}<div class="next-hand">${roomButtons()}</div><details class="manage"><summary>房间与座位</summary>${room}${roster()}</details>`:
-    room+roomButtons()+roster()+(soloRoom()&&state.players.length>1?'':'<p>点击房间码即可复制。好友访问同一服务器，选择「加入房间」。</p>'));
+    room+roomButtons()+roster());
   if(!connected&&!inPlay)el('room-panel').insertAdjacentHTML('beforeend','<button data-ui="reset">返回大厅</button>');
   if(el('continue-play'))el('continue-play').disabled=!connected&&!!h?.review_paused;
   if(!connected)document.querySelectorAll('[data-cmd],[data-ui]:not([data-ui=reset])').forEach(b=>b.disabled=true);
@@ -897,6 +946,24 @@ function roomTool(ui,seat) {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(code).then(()=>message('已复制房间码 '+code)).catch(()=>message('房间码 '+code));
     } else modal('分享房间码',`<p>请在同一服务器的「加入房间」页输入</p><input readonly value="${esc(code)}" aria-label="房间码">`);
+  } else if (ui==='invite') {
+    const url=new URL('/',location.origin);
+    url.hash=new URLSearchParams({join:state.room,buyin:state.buy_in});
+    const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+    modal('邀请好友',`<p>${local?'本机链接可在新标签页打开。':'好友打开链接后即可填写昵称入座。'}</p>
+      <label>房间码<input readonly value="${esc(state.room)}"></label>
+      <label>邀请链接<input id="invite-url" readonly value="${esc(url.href)}"></label>
+      <button class="primary" id="copy-invite">复制邀请链接</button>`);
+    el('copy-invite').onclick=async()=>{
+      try {
+        await navigator.clipboard.writeText(url.href);
+        message('邀请链接已复制');
+        if(el('invite-url')?.value===url.href)el('dialog').close();
+      } catch {
+        el('invite-url')?.select();
+        if(el('copy-invite')) el('copy-invite').textContent='请复制已选中的链接';
+      }
+    };
   } else if (ui==='leave') {
     confirmAction('确认离桌','离开后本次入座的虚拟筹码不会保留。'+(recentSeat?'本标签页的最近牌局也会清空。':''),'leave');
   } else if (ui==='manage') {
@@ -952,7 +1019,15 @@ document.addEventListener('click',ev=>{
   if (!button || button.disabled || working) return;
   const d=button.dataset;
   if (d.mode) modeSelect(d.mode);
-  else if (d.bb) {depths.set('buyin',Number(d.bb));el('buyin').value=Number(d.bb)*value('bb');preview();}
+  else if (d.bb || d.blinds) {
+    if(d.blinds)[el('sb').value,el('bb').value]=d.blinds.split('/');
+    else depths.set('buyin',Number(d.bb));
+    closePresets();
+    el('entry').querySelector('[aria-controls="'+(d.blinds?'blind-presets':'presets')+'"]').focus();
+    el('form-error').hidden=true;
+    updateChipsFromDepth();
+    updateSetup();
+  }
   else if (d.target) raiseAmount(d.target);
   else if (d.ui) roomTool(d.ui,Number(d.seat));
   else if (d.cmd==='raise_to') {
@@ -964,7 +1039,14 @@ document.addEventListener('input',ev=>{
   if (ev.target.id==='raise') raiseAmount();
 });
 
-modeSelect('solo');
+const invitation=new URLSearchParams(location.hash.slice(1));
+if(/^[A-Z0-9]{6}$/.test(invitation.get('join')||'')){
+  el('code').value=invitation.get('join');
+  const amount=Number(invitation.get('buyin'));
+  if(Number.isSafeInteger(amount)&&amount>=1&&amount<=1e9)guestBuyIn=String(amount);
+  modeSelect('join');
+  history.replaceState(history.state,'',location.pathname+location.search);
+} else modeSelect('solo');
 window.riverAccount.ready.then(ok=>{
 if(!ok)return;
 entryReady=true;
@@ -987,9 +1069,8 @@ function refreshStudy() {
   el('river-cards').innerHTML = board.length===5 && board.every(c=>/^[2-9TJQKA][cdhs]$/.test(c))
     ? board.map(card).join('') : '';
 }
-el('lab').onclick=()=>{refreshStudy();el('study').showModal();};
 el('close-study').onclick=()=>el('study').close();
-if (location.hash==='#river') el('lab').click();
+if (location.hash==='#river'){refreshStudy();el('study').showModal();}
 el('solve').oninput=refreshStudy;
 function studyInput() {
   return {board:tokens('river'),oop:tokens('oop'),ip:tokens('ip'),

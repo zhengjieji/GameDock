@@ -18,9 +18,9 @@
 </head>
 <body>
 <header><div class="bar">
-  <a class="brand" href="/"><svg viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/><path d="M7 20q5-5 13 0t13 0M7 25q5-5 13 0t13 0" fill="none" stroke="#0d211f" stroke-width="2.3" stroke-linecap="round"/></svg>PokerLab</a>
-  <span class="tagline">德州扑克训练室</span><div class="space"></div>
-  <nav class="links"><a href="/">牌桌</a><a class="active" href="/practice" aria-current="page">练习</a><a href="/lab">范围分析</a><a href="/?history=1">牌谱回放</a><a href="/tools">策略工具</a></nav>
+  <a class="brand" href="/"><svg aria-hidden="true" viewBox="0 0 40 40"><path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/></svg>PokerLab</a>
+  <div class="space"></div>
+  <nav class="links" aria-label="功能"><a href="/">牌桌</a><a class="active" href="/practice" aria-current="page">练习</a><a href="/lab">范围分析</a><a href="/?history=1">牌谱回放</a><a href="/tools">策略工具</a></nav>
 </div></header>
 <main id="no-study" hidden>
   <h1>当前账号没有研究权限</h1>
@@ -41,9 +41,10 @@
       <button data-street="5" aria-pressed="false">河牌</button>
       <a class="pr-pre" id="practice-calls" href="/practice/calls" aria-label="跟注练习">跟注</a>
     </div>
+    <div class="pr-settings" role="group" aria-label="本局设置">
     <select id="difficulty" aria-label="选择难度">
-      <option value="basic">基础 · 单一尺度</option>
-      <option value="advanced">进阶 · 多种尺度</option>
+      <option value="basic" title="单一下注尺寸">基础</option>
+      <option value="advanced" title="多种下注尺寸">进阶</option>
     </select>
     <select id="entry" aria-label="起始决策">
       <option value="any">随机决策</option>
@@ -53,10 +54,12 @@
     </select>
     <button id="pick-board" aria-haspopup="dialog">选择牌面</button>
     <button id="pick-line" aria-haspopup="dialog">翻前路线</button>
-    <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">专项训练</button>
+    </div>
+    <div class="pr-shortcuts">
+    <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">翻牌专项</button>
     <button id="library-open" aria-haspopup="dialog" aria-label="完整范围题库" hidden>范围题库</button>
     <a id="practice-file" href="/lab#drill" target="_blank" rel="noopener">指定手牌 ↗</a>
-    <button id="mistakes" disabled>错题复练 · 0</button>
+    </div>
   </div>
   <div id="preparing" role="status">正在求解本题…</div>
   <template id="practice-mode">
@@ -76,6 +79,7 @@
   </div>
   <div id="session-summary" hidden>
     <div id="session-stats" aria-label="累计练习统计"></div>
+    <button id="mistakes" disabled>错题复练 · 0</button>
     <div><small id="persistence" role="status"></small><button id="restart" class="plain">清空记录</button></div>
     <details id="previous-stats" class="pr-note" hidden>
       <summary>查看旧版成绩 · 错题已保留</summary>
@@ -118,7 +122,7 @@
   <div class="row"><h2 id="set-title"></h2><button class="circle" id="set-close" aria-label="回到本题">×</button></div>
   <p id="set-tally"></p>
   <div id="set-metrics"></div>
-  <small>只计每局首次盲答。重试和继续本手不影响本组成绩。EV 损失以决策前底池为单位。</small>
+  <small>每手只计首次盲答。EV 损失按作答前底池折算。</small>
   <div id="set-hands"></div>
   <div id="set-review"></div>
   <div class="split"><button id="set-leave">结束并回题库</button><button id="set-again" class="primary">再练一轮</button></div>
@@ -202,7 +206,7 @@
 </dialog>
 <dialog id="restart-dialog" aria-labelledby="restart-title">
   <h2 id="restart-title">清空练习记录？</h2>
-  <p>将删除当前身份在此浏览器保存的行动和频率统计、旧版成绩、翻牌对比的明牌标记、待复练错题和已保存的练习路线。此操作无法撤销。</p>
+  <p>将删除此浏览器中你的练习成绩、复习标记、错题和已存路线。清空后无法恢复。</p>
   <form method="dialog" class="split"><button>取消</button><button class="primary" value="clear">确认清空</button></form>
 </dialog>
 </body>

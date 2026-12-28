@@ -144,7 +144,9 @@ def paired_se(x, y, d):
     # The contrast c=x-y has zero total weight. Its variance equals
     # -1/2 sum_ij c_i c_j Var(EV_i-EV_j) on these common evaluation deals.
     c = [a-b for a, b in zip(x, y, strict=True)]
-    v = -math.fsum(c[i]*c[j]*d[i][j]**2 for i in range(len(c)) for j in range(i))
+    # Float ** 2 calls the platform's pow, which can differ by one ULP.
+    # Multiply first so the serialized standard errors reproduce exactly.
+    v = -math.fsum(c[i]*c[j]*(d[i][j]*d[i][j]) for i in range(len(c)) for j in range(i))
     check(v >= -1e-8, "inconsistent paired variance")
     return math.sqrt(max(0., v))
 
