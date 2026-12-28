@@ -8,6 +8,9 @@ permissions:
 
 jobs:
   test:
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +82,7 @@ jobs:
         run: |
           python scripts/build-flop-pack.py --check
           python tests/pack_flops.py
+          python -B tests/curriculum_regeneration.py
       - name: Next-card strategy and conditional probability
         run: python tests/sweep_integrity.py --binary "${{ runner.os == 'Windows' && 'target/release/pokerlab.exe' || 'target/release/pokerlab' }}" --report target/sweep.json
       - name: SDK and local WebSocket
@@ -105,6 +109,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/library_coverage.py --verify target/library-coverage.json
         shell: pwsh
+      - uses: actions/setup-node@v6
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
       - name: Desktop and mobile smoke tests
         if: runner.os == 'Linux'
         run: |
@@ -151,6 +159,7 @@ jobs:
           node tests/active-timing.cjs
           node tests/practice.cjs
           node tests/practice-coach.cjs
+          node tests/practice-controls.cjs
           node tests/deep-line.cjs
           node tests/recent-hands.cjs
           node tests/insight-comparison.cjs
@@ -183,11 +192,13 @@ jobs:
           node tests/review-sizes.cjs
           node tests/review-response.cjs
           node tests/quick-seat.cjs
+          node tests/table-setup.cjs
           node tests/mix-retry.cjs
           node tests/review-practice.cjs
           node tests/lab-reach.cjs
           node tests/lab-device.cjs
           node tests/range-view.cjs
+          node tests/range-editor.cjs
           node tests/range-equity.cjs
           node tests/flop-trainer.cjs
           node tests/pack-filter.cjs --require-pairs
