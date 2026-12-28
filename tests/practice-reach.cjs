@@ -137,6 +137,7 @@ if(large)args.push('--workstation');
     await p.waitForSelector('#line-editor:visible');
     assert.equal(requests.length,0,'opening the preflop editor should not solve an unrelated board');
     await p.keyboard.press('Escape');await decision();
+    await p.click('#practice-settings');
     await p.selectOption('#entry','first');await decision();
     await p.click('#pick-line');
     assert.equal(await p.isVisible('#full-setting'),large);
@@ -216,6 +217,7 @@ if(large)args.push('--workstation');
 
     // A projected open with custom blind and stack amounts. These amounts
     // must remain exact even if the book uses another size for frequencies.
+    await p.click('#practice-settings');
     await p.click('#pick-line');
     await p.selectOption('#line-players','2');
     await p.click('#blind-settings summary');
@@ -246,6 +248,7 @@ if(large)args.push('--workstation');
     console.log('Verified weighted samples, exact geometry, full-range handoff, scoring and persisted retry.');
     if(large){
       await p.reload();await decision();
+      await p.click('#practice-settings');
       await p.selectOption('#entry','first');await decision();
       await p.click('#pick-line');
       await p.selectOption('#line-players','9');

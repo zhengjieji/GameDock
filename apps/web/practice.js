@@ -303,12 +303,10 @@
     const {n,doc,context:{line}}=q;
     const who=a=>a.actor===n.actor?'你':'对手';
     const move=a=>who(a)+' '+a.move;
-    const last=line.at(-1);
-    if(!last)return '';
+    if(!line.length)return '';
     const start=streets[doc.request.board.length]+'起始 · 底池 '+doc.request.pot;
     const summary=streets[n.board.length];
-    return '<details class="pr-history"><summary><span>'+summary+
-      '</span><span>本手路线</span></summary><div><span>'+start+'</span>'+
+    return '<details class="pr-history"><summary><span>本手路线 · '+summary+'</span></summary><div><span>'+start+'</span>'+
       line.map(a=>a.actor?'<span>'+move(a)+'</span>':'<b>'+streets[a.street]+' '+inlineCard(a.draw)+'</b>').join('')+
       '</div></details>';
   }
@@ -340,7 +338,7 @@
     // An imported expression such as AKs can represent several combinations.
     return doc.result.nodes.find(n=>n.actor===side&&n.board.length===request.board.length)?.combos.length;
   }
-  function ranges(q){
+  function ranges(q,question=false){
     const {request}=q.doc;
     const pre=q.origin?.pre;
     const list=p=>request[p].map(r=>{
@@ -354,7 +352,9 @@
     const description=profile?.startsWith('g1')?profiles[profile[2]]:null;
     const oop=rangeCount(q,'oop'),ip=rangeCount(q,'ip');
     const full=pre&&!pre.reduced;
-    return `<details class="pr-ranges"><summary>${full?'完整翻前范围与下注设置':'双方起始范围'}${oop&&ip?' · '+oop+' / '+ip:''}</summary>
+    const compact=question&&q.deck&&!pre;
+    const title=(full?'完整翻前范围与下注设置':'双方起始范围')+(oop&&ip?' · '+oop+' / '+ip:'');
+    return `<details class="pr-ranges"><summary>${compact?assumptions(q):title}</summary>
       ${full?`<p class="pr-structure">${menuSummary(pre.menus)}</p>${lineSource(pre,request)}`:''}
       ${description?`<div>${description.title} · ${description.note}各组合同权。</div>`:''}
       ${pre?`<div>每个百分比是给定该手牌时，这个位置做出上述翻前行动的概率。其他座位的弃牌没有作为已知阻断牌。</div>`:''}
@@ -395,11 +395,11 @@
         ${q.origin?.packRow?'<span>'+(q.followUp?'同手续练 · 不计入首答和错题':flopLimited(q.origin)?'练至翻牌结束':'含后续牌街 · 可继续至河牌')+'</span>':''}
         ${pre.note?'<span>翻前范围按库内相近档位估算</span>':''}</div>`;
     }
-    return `<div class="pr-scope"><div><strong>${kind}</strong><span>${sizes}</span></div>
-      <span>${menu}${limit?' · '+limit:''}</span></div>`;
+    return `<span class="pr-scope"><span><strong>${kind}</strong> · ${sizes}</span>
+      <span>${menu}${limit?' · '+limit:''}</span></span>`;
   }
   function routeLink(q){
-    return q.deck&&!q.origin?.pre?'<button type="button" id="pr-use-line" aria-haspopup="dialog">用此翻牌练加权范围</button>':'';
+    return q.deck&&!q.origin?.pre?'<button type="button" id="pr-use-line" aria-haspopup="dialog">练习加权范围</button>':'';
   }
   function prompt(q){
     const {n,doc}=q;
@@ -411,11 +411,11 @@
         const ratio=a.to&&!call(a)?fraction(a.to-Math.max(...Object.values(q.context.bets)),n.pot+Math.abs(q.context.bets.ip-q.context.bets.oop)):'';
         return `<button class="pr-${tone(a)}" data-answer="${i}">${action(a)}${ratio?`<span>${ratio}${n.actions.some(fold)?' 跟注后底池':' 底池'}</span>`:''}</button>`;
       }).join('')}</div>
-      ${assumptions(q)}
+      ${q.deck&&!q.origin?.pre?'':assumptions(q)}
       <div class="pr-decision-hint">${routeLink(q)}</div>
       ${sampleNote(q)}
       ${lock?'<small class="pr-warning">本题含策略锁定，比较结果受锁定约束。</small>':''}
-      ${ranges(q)}`;
+      ${ranges(q,true)}`;
   }
 
   // A node's aggregate reach includes all hero combinations. For a specific
@@ -669,7 +669,7 @@
       <div class="pr-mix-meter"><span role="status" id="mix-total"></span>
         <button type="button" id="mix-even">均分</button><button type="button" id="mix-clear">清零</button>
       </div><button type="submit" class="primary" id="mix-submit" disabled>提交分配</button>
-      </form>${assumptions(q)}<div class="pr-decision-hint">${routeLink(q)}</div>${sampleNote(q)}${ranges(q)}`;
+      </form>${q.deck&&!q.origin?.pre?'':assumptions(q)}<div class="pr-decision-hint">${routeLink(q)}</div>${sampleNote(q)}${ranges(q,true)}`;
   }
 
   function bindDistribution(panel,onSubmit){
@@ -2405,6 +2405,7 @@
         startSet(rows,mix,count,settings);
       },
       close:()=>{
+        if(location.hash==='#flops')history.replaceState(history.state,'',location.pathname+location.search);
         if(!awaitingPack)return;
         awaitingPack=false;
         if(!displayed&&!busy&&!practiceSet)next();
@@ -2416,6 +2417,28 @@
       trainerPack.open({blind});
     }
     $('pack-open').onclick=openPack;
+    // Opening a saved exercise from the same tab only changes the fragment.
+    // Keep an in-flight solve and an active set intact.
+    window.addEventListener('hashchange',event=>{
+      const pack=$('pack-dialog');
+      if(new URL(event.oldURL).hash==='#flops'&&pack?.open)pack.close();
+      if(busy||practiceSet||document.querySelector('dialog[open]'))return;
+      if(location.hash==='#flops')openPack();
+      if(location.hash==='#library')libraryEnabled?showLibrary():openPack();
+      if(location.hash==='#preflop')choose(3,true);
+    });
+    const settings=$('practice-settings'),config=$('practice-config');
+    function displaySettings(open){
+      settings.setAttribute('aria-expanded',String(open));
+      config.hidden=!open;
+    }
+    settings.onclick=()=>displaySettings(config.hidden);
+    toolbar.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!config.hidden&&!event.isComposing){
+        displaySettings(false);
+        settings.focus();
+      }
+    });
     // The pack is independent of workstation permissions. A matched full
     // archive is optional and may be used only for later public streets.
     async function preparePack(row,repeat,runout,loading){

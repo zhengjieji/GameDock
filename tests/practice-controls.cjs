@@ -37,6 +37,16 @@ const bin = process.env.POKERLAB_BIN || 'target/release/pokerlab' + (process.pla
     await p.goto(url);
     const first = await blind();
     assert.equal(first[0], 'AsAd');
+    assert.ok(await p.isHidden('#practice-config'));
+    await p.click('#practice-settings');
+    assert.ok(await p.isVisible('#entry'));
+    await p.keyboard.press('Escape');
+    assert.equal(await p.getAttribute('#practice-settings', 'aria-expanded'), 'false');
+    await p.goto(url+'#flops');
+    await p.waitForSelector('#pack-dialog:visible');
+    await p.click('#pack-close');
+    await p.waitForFunction(()=>!location.hash);
+    assert.deepEqual(await blind(),first,'closing the picker must retain the current question');
     assert.equal(await read('.pr-prompt h2'), '一对 A');
     const empty = await score();
     assert.match(empty, /首答题数\s*0/);
@@ -105,11 +115,13 @@ const bin = process.env.POKERLAB_BIN || 'target/release/pokerlab' + (process.pla
       [320, 'As Ks Qs Js Ts', '皇家同花顺'],
     ]) {
       await p.setViewportSize({width, height: 755});
+      await p.tap('#practice-settings');
       await p.tap('#pick-board');
       await p.tap('[data-source="fixed"]');
       await p.fill('#board-input', board);
       await p.tap('#board-apply');
       await blind();
+      await p.tap('#practice-settings');
       assert.equal(await p.locator('.pr-board .pr-card:not(.pr-slot)').count(), board.split(' ').length);
       assert.equal(await read('.pr-prompt h2'), label, board);
       assert.ok(await p.evaluate(() => {

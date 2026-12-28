@@ -43,6 +43,7 @@ function ticket(weights,i){
     await p.addInitScript(()=>{Math.random=()=>0;});
     await p.goto(url+'/practice');
     await p.waitForSelector('[data-answer]');
+    await p.click('#practice-settings');
     await p.selectOption('#difficulty','advanced');
     await p.waitForSelector('[data-answer="3"]');
     assert.ok(requests.length&&requests.every(q=>q.backend==='cpu'&&q.board.length===5));

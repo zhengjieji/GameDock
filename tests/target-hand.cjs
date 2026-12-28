@@ -405,6 +405,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     await practice.goto(url+'/practice#preflop');
     await practice.waitForSelector('#line-editor:visible');
     await practice.press('#line-players','Escape');
+    await practice.click('#practice-settings');
     await practice.waitForSelector('#practice-file:visible');
     for(const width of [320,390,1360]){
       await practice.setViewportSize({width,height:844});

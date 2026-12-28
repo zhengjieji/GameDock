@@ -215,6 +215,7 @@ function reply(spot,bet,kind,exclude=[]){
     // Force the real opponent's raise via its strategy interval. Our first
     // bet is sunk at the next decision, the unmatched raise must be refunded.
     await p.emulateMedia({reducedMotion:'reduce'});
+    await p.click('#practice-settings');
     await p.selectOption('#difficulty','advanced');
     const open=await decision();
     const small=open.node.actions.findIndex(a=>a.label==='Bet 33');

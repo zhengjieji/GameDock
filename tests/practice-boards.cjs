@@ -90,6 +90,7 @@ const path=require('node:path');
     const slot='pokerlab.practice.v2.local';
     const records=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),slot);
     await p.goto(url+'/practice');await decision();
+    await p.click('#practice-settings');
     await p.selectOption('#entry','first');await decision();
     await p.click('#pick-board');
     for(const invalid of ['As Kd As','Ah 2x Kh','5c 8d Js Jh Td 3h']){
@@ -221,6 +222,7 @@ const path=require('node:path');
     // The retained replacement was initially exported at the turn. A
     // fresh drill must request the root and cannot inherit the future card.
     const rebuilt=views.at(-1).url;
+    await p.click('#practice-settings');
     await p.selectOption('#entry','first');
     const fresh=await decision();
     assert.deepEqual(fresh.node.board,config.board);

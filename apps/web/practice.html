@@ -41,24 +41,29 @@
       <button data-street="5" aria-pressed="false">河牌</button>
       <a class="pr-pre" id="practice-calls" href="/practice/calls" aria-label="跟注练习">跟注</a>
     </div>
-    <div class="pr-settings" role="group" aria-label="本局设置">
-    <select id="difficulty" aria-label="选择难度">
-      <option value="basic" title="单一下注尺寸">基础</option>
-      <option value="advanced" title="多种下注尺寸">进阶</option>
-    </select>
-    <select id="entry" aria-label="起始决策">
-      <option value="any">随机决策</option>
-      <option value="first">先手 OOP</option>
-      <option value="last">后手 IP</option>
-      <option value="respond">面对下注</option>
-    </select>
-    <button id="pick-board" aria-haspopup="dialog">选择牌面</button>
-    <button id="pick-line" aria-haspopup="dialog">翻前路线</button>
-    </div>
     <div class="pr-shortcuts">
-    <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">翻牌专项</button>
-    <button id="library-open" aria-haspopup="dialog" aria-label="完整范围题库" hidden>范围题库</button>
-    <a id="practice-file" href="/lab#drill" target="_blank" rel="noopener">指定手牌 ↗</a>
+      <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">翻牌专项</button>
+      <button id="library-open" aria-haspopup="dialog" aria-label="完整范围题库" hidden>范围题库</button>
+      <button id="practice-settings" aria-expanded="false" aria-controls="practice-config">
+        <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+        </svg>设置
+      </button>
+    </div>
+    <div class="pr-settings" id="practice-config" hidden role="group" aria-label="本局设置">
+      <select id="difficulty" aria-label="选择难度">
+        <option value="basic" title="单一下注尺寸">基础</option>
+        <option value="advanced" title="多种下注尺寸">进阶</option>
+      </select>
+      <select id="entry" aria-label="起始决策">
+        <option value="any">随机决策</option>
+        <option value="first">先手 OOP</option>
+        <option value="last">后手 IP</option>
+        <option value="respond">面对下注</option>
+      </select>
+      <button id="pick-board" aria-haspopup="dialog">选择牌面</button>
+      <button id="pick-line" aria-haspopup="dialog">翻前路线</button>
+      <a id="practice-file" href="/lab#drill" target="_blank" rel="noopener">指定手牌</a>
     </div>
   </div>
   <div id="preparing" role="status">正在求解本题…</div>

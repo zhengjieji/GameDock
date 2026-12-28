@@ -239,6 +239,7 @@ const path=require('node:path');
     assert.deepEqual(await read(p),beforeLab,'lab sessions may not be persisted');
     await p.bringToFront();
     await p.evaluate(()=>{Math.random=()=>.86;});
+    await p.click('#practice-settings');
     for(const [street,mode] of [[5,'advanced'],[4,'advanced'],[4,'basic'],[3,'basic'],[3,'advanced']]){
       if(mode!==await p.inputValue('#difficulty'))await p.selectOption('#difficulty',mode);
       else await p.click(`[data-street="${street}"]`);
@@ -272,6 +273,7 @@ const path=require('node:path');
     assert.equal(await p.locator('.pr-back').count(),2);
     assert.equal(await p.innerText('.pr-pot b'),'100');
     assert.equal(await p.innerText('.pr-hero .pr-player>div:last-of-type>b'),'260');
+    await p.click('#practice-settings');
     await p.selectOption('#entry','first');await decision(5);
     await p.click('[data-street="3"]');
     const opening=await decision(3);

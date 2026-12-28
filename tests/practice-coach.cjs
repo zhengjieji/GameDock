@@ -103,6 +103,7 @@ const {mkdir}=require('node:fs/promises');
       return rect('.pr-hero').top>=0&&rect('.pr-options').bottom<=innerHeight;
     }),'hero and available actions should fit on a phone');
     await width(390);await shot('practice35-line');
+    await p.click('#practice-settings');
     await p.click('#pick-line');
     await p.click('[data-source="fixed"]');
     await p.fill('#board-input','As Kd 2h 4d 9c');

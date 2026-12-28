@@ -291,6 +291,7 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     assert.equal(solves.length,1);
     // Picking exactly the same canonical route through the normal controls.
     await p.reload();await decision();
+    await p.click('#practice-settings');
     await click('#pick-line');
     await p.selectOption('#line-players','9');await p.selectOption('#line-opener','4');
     await p.selectOption('#line-defender','6');await p.selectOption('#line-kind','three');

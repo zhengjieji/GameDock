@@ -135,6 +135,7 @@ const path=require('node:path');
     await click('[data-exercise=frequency]');
     await question(5);
     assert.notDeepEqual(await identity(),first);
+    await p.click('#practice-settings');
     await p.selectOption('#entry','first');
     await question(5);
     await p.selectOption('#difficulty','advanced');
@@ -193,6 +194,7 @@ const path=require('node:path');
     await question(5);
     assert.equal(await read('#session-stats'),report);
     assert.equal(await storage(actionKey),ordinary);
+    await p.click('#practice-settings');
     await p.selectOption('#entry','respond');
     const facing=await question(5);
     const fold=facing.node.actions.findIndex(a=>a.label==='Fold');
@@ -226,6 +228,7 @@ const path=require('node:path');
     }
     // A sampled action is committed once. The next decision has the same
     // cards, fresh hidden inputs and a genuine projection of the original job.
+    await p.click('#practice-settings');
     await p.selectOption('#entry','respond');
     const wager=await question(3);
     const call=wager.node.actions.findIndex(a=>a.label.startsWith('Call '));

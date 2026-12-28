@@ -333,6 +333,33 @@ function positions(){
   pos.replaceChildren(...seats(n).map((name,i)=>new Option(name,i,false,i===p)));
   shoves.replaceChildren(...Array.from({length:p+1},(_,i)=>new Option(i+' 人',i,false,i===m)).slice(p===n-1?1:0));
 }
+for(const toggle of form.querySelectorAll('[data-entry]')){
+  const group=toggle.closest('fieldset');
+  const fields=[...group.querySelectorAll('[data-pick]')].map(button=>{
+    const input=target(group.id,button.dataset.pick);
+    button.id=input.id+'-pick';
+    return {button,input,label:input.labels[0]};
+  });
+  function mode(typing,focus){
+    toggle.textContent=typing?'选牌':'键入';
+    toggle.setAttribute('aria-expanded',typing);
+    for(const {button,input,label} of fields){
+      button.hidden=typing;
+      input.hidden=!typing;
+      input.required=typing&&input.name==='hero';
+      label.htmlFor=typing?input.id:button.id;
+    }
+    if(focus)(typing?fields[0].input:fields[0].button).focus();
+  }
+  mode(false,false);
+  toggle.onclick=()=>mode(fields[0].input.hidden,true);
+  group.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!e.isComposing&&!fields[0].input.hidden){
+      e.preventDefault();
+      mode(false,true);
+    }
+  });
+}
 for(const button of form.querySelectorAll('[data-pick]')){
   const id=button.closest('fieldset').id,key=button.dataset.pick;
   const input=target(id,key),other=target(id,key==='hero'?'board':'hero');
@@ -381,6 +408,7 @@ function page(k){
   window.riverCallTool.show(call);
   if(exact||call)return;
   by('seedWrap').hidden=form.elements.seed.disabled=!['equity','match','preflop'].includes(k);
+  by('eq-model').hidden=k!=='equity';
   by('eq-samples').hidden=by('eq-samples').querySelector('input').disabled=k!=='equity';
   by('go').textContent=labels[k];
   matchNote();

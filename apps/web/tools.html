@@ -167,7 +167,7 @@
 <div class="tools" id="study-tools" hidden>
 <section class="panel">
 <form id="studyForm" autocomplete="off">
-<fieldset id="book"><legend>翻前策略</legend>
+<fieldset id="book"><legend class="row">翻前策略<button type="button" class="plain" data-entry aria-controls="book-hero">键入</button></legend>
 <div class="fieldpair"><div class="tool-hole"><label for="book-hero">我的手牌</label><button type="button" data-pick="hero" aria-label="选择我的手牌"></button><input id="book-hero" name="hero" value="AsKd" maxlength="12" required></div>
 <label>总人数<input name="players" value="6" type="number" required min="2" max="9"></label></div>
 <div class="fieldpair"><label>小盲<input name="sb" value="1" type="number" required min="1"></label>
@@ -177,7 +177,7 @@
 <label>此前行动 · 首位行动时留空<input name="history" value="F 6" placeholder="例如 F 6 C"></label>
 <div class="tool-history"><button type="button" data-move="F">弃牌</button><button type="button" data-move="C">跟注</button><button type="button" data-move="A">全压</button><button type="button" data-move="undo">撤销</button></div><p>用空格分隔。F 弃牌，C 跟注，X 过牌，A 全压。数字为加注到的总额。</p>
 </fieldset>
-<fieldset id="preflop"><legend>全压或弃牌</legend>
+<fieldset id="preflop"><legend class="row">全压或弃牌<button type="button" class="plain" data-entry aria-controls="pf-hero">键入</button></legend>
 <div class="fieldpair"><div class="tool-hole"><label for="pf-hero">我的手牌</label><button type="button" data-pick="hero" aria-label="选择我的手牌"></button><input id="pf-hero" name="hero" value="AsKd" maxlength="12" required></div>
 <label>总人数<input name="players" value="6" type="number" min="2" max="9" required></label></div>
 <div class="fieldpair"><label>我的位置<select name="position"></select></label>
@@ -189,7 +189,7 @@
 <label>抽样训练手数<input name="samples" value="100000" type="number" min="1000" max="200000" required></label></div>
 <p>等额买入，只允许全压或弃牌。按位置和此前全压人数训练。</p></fieldset>
 <fieldset id="equity">
-  <legend>多人胜率</legend>
+  <legend class="row">多人胜率<button type="button" class="plain" data-entry aria-controls="eq-hole eq-board">键入</button></legend>
   <div class="tool-hands">
     <div>
       <label for="eq-hole">我的手牌</label>
@@ -202,10 +202,9 @@
       <input id="eq-board" name="board" value="Ks 8d 2c" placeholder="Ks 8d 2c" maxlength="32" spellcheck="false">
     </div>
   </div>
-  <label for="eq-players">总人数</label>
+  <label for="eq-players">总人数 <span>· 随机对手</span></label>
   <div id="eq-seats" role="group" aria-label="总人数"></div>
   <select id="eq-players" name="players" hidden></select>
-  <p>随机分配对手手牌和剩余公共牌，所有玩家都到摊牌。</p>
 </fieldset>
 <fieldset id="icm"><legend>奖金 ICM</legend>
 <label>剩余玩家筹码<input name="stacks" value="8000 5400 3200 1900 1500" required></label>
@@ -225,6 +224,7 @@
 <p>只允许一次下注。先手强牌和诈唬牌各半，后手只赢诈唬牌。过牌直接摊牌。</p></fieldset>
 <details id="seedWrap">
   <summary>模拟设置</summary>
+  <p id="eq-model">随机分配对手手牌和剩余公共牌，所有玩家都到摊牌。</p>
   <div class="fieldpair">
     <label id="eq-samples">抽样次数<input name="samples" type="number" value="30000" min="2" max="150000" required></label>
     <label>随机种子<input name="seed" type="number" min="0" max="4294967295" required value="42"></label>

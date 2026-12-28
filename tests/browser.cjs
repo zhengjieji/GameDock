@@ -152,6 +152,8 @@ try {
      await lab.waitForSelector('#report tbody tr.active');
      assert.equal(await lab.locator('#report tbody tr').count(),8);
      assert.equal(await lab.innerText('#report tbody tr.active td:last-child'),await lab.innerText('.tool-stat'));
+     assert.ok(await lab.isHidden('#eq-hole'));
+     assert.ok(await lab.isHidden('#eq-board'));
      await lab.click('#equity [data-pick=board]');
      assert.ok(await lab.isDisabled('#ct-picker [data-ct-card=As]'));
      await lab.click('#ct-clear');
@@ -159,14 +161,32 @@ try {
      await lab.click('#ct-apply');
      assert.equal(await lab.inputValue('#eq-board'),'Ah 8h 2c');
      assert.equal(await lab.locator('#report tbody').count(),0);
+     await lab.setViewportSize({width:390,height:844});
+     await lab.getByRole('button',{name:'键入',exact:true}).click();
+     assert.ok(await lab.isHidden('#equity [data-pick=board]'));
+     assert.ok(await lab.locator('#eq-hole').evaluate(el=>el===document.activeElement));
+     assert.equal(await lab.inputValue('#eq-board'),'Ah 8h 2c');
+     await lab.fill('#eq-hole','AdKd');
+     await lab.press('#eq-hole','Escape');
+     assert.ok(await lab.isHidden('#eq-hole'));
+     await lab.click('#equity [data-pick=board]');
+     assert.ok(await lab.isDisabled('#ct-picker [data-ct-card=Ad]'));
+     await lab.keyboard.press('Escape');
+     const sent=lab.waitForRequest(r=>r.url().endsWith('/api/study/equity'));
      await lab.click('#go');
+     assert.equal((await sent).postDataJSON().hero,'AdKd');
      await lab.waitForSelector('#export');
+     await lab.setViewportSize({width:1360,height:850});
    }else if(kind==='icm'){
      await lab.selectOption('#report select','4');
      assert.equal(await lab.locator('#report table').count(),2);
      const winning=await lab.innerText('#report table:first-of-type tbody tr:last-child td:nth-child(3)');
      assert.equal(await lab.innerText('#report table:last-of-type tbody tr:first-child td:nth-child(2)'),winning);
    }else if(kind==='book'||kind==='preflop'){
+     await lab.click('#'+kind+' [data-entry]');
+     assert.ok(await lab.isVisible('#'+kind+' input[name=hero]'));
+     await lab.click('#'+kind+' [data-entry]');
+     assert.ok(await lab.isVisible('#'+kind+' [data-pick=hero]'));
      assert.equal(await lab.locator('#bookGrid button').count(),169);
      await lab.locator('#bookGrid button').first().click();
      await lab.keyboard.press('ArrowRight');

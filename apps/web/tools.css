@@ -28,17 +28,18 @@
 #studyForm { margin:0;gap:16px }
 #studyForm fieldset { display:grid;gap:14px }
 #studyForm legend { padding:0;margin-bottom:16px }
+#studyForm legend.row { width:100%;margin:-3px 0 12px }
+#studyForm [data-entry] { margin-right:-6px;font-size:14px }
+#studyForm label[for=eq-players] span { color:var(--muted);font-weight:400 }
 #studyForm input,#studyForm select { height:38px;margin-top:5px;min-width:0;padding:7px 10px }
 #studyForm :is(input,select):user-invalid { border-color:var(--alert) }
 #studyForm label { color:var(--ink);font-weight:500 }
-#studyForm .tool-hole { display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center }
-#studyForm .tool-hole label { grid-column:1/-1 }
-#studyForm .tool-hole input { margin:0 }
+#studyForm .tool-hole [data-pick] { margin-top:5px }
 .tool-hands { display:grid;grid-template-columns:2fr 5fr;gap:14px;min-width:0 }
 .tool-hands>div { min-width:0 }
 .tool-hands input { font-variant-numeric:tabular-nums }
 .tools-page [data-pick] { display:flex;gap:5px;background:none;border:none;padding:0;justify-content:start;color:var(--mint);min-width:0 }
-.tool-hands [data-pick] { margin:9px 0 10px;width:100% }
+.tool-hands [data-pick] { margin-top:6px;width:100% }
 .tools-page [data-pick]:hover:not(:disabled),.tools-page [data-ct-pick]:hover:not(:disabled),.tools-page [data-sd-pick]:hover:not(:disabled) { background:none }
 .tools-page :is([data-pick],[data-ct-pick],[data-sd-pick]):hover .sd-card { border-color:var(--mint) }
 .tool-hands .sd-card { flex:1;min-width:0;height:clamp(46px,4.3vw,62px);font-size:17px }
@@ -126,8 +127,6 @@
   .tools-page .panel { padding:14px }
   #studyForm fieldset,#studyForm { gap:12px }
   #studyForm .fieldpair { gap:7px }
-  #studyForm .tool-hole { display:block }
-  .tool-hole button { margin-top:4px }
   .tool-hole .sd-card { min-width:29px }
   .tool-nav button { font-size:12px }
   #report .tool-table :is(th,td) { font-size:12px;padding-inline:1px }
