@@ -247,13 +247,6 @@ async function clockAndTimeout(phone, visit) {
         .evaluateAll((els) => els.map((e) => Number(e.dataset.card)).sort((a, b) => a - b));
     await see('.portal');
     await shot('lobby');
-    const preferred = await p.evaluate(() =>
-      suggestedCards({ kind: 'pair', high: 3, cards: [4, 5] }, [
-        { cards: [4, 8, 12, 16, 20] },
-        { cards: [5, 58] },
-      ])
-    );
-    assert.deepEqual(preferred, [58, 5]);
     await p.selectOption('#level', '12');
     await see('.map-level [aria-label^=Q]');
     await p.click('[data-entry=create]');
@@ -414,16 +407,26 @@ async function clockAndTimeout(phone, visit) {
       await see('.results, [data-do=hint]');
       if (await p.isVisible('.results')) break;
       await click('hint');
-      await see('.coach');
+      await see('.actions[data-hint]');
       await checkTable(p);
-      const move = await p.innerText('.coach');
+      const move = await p.getAttribute('.actions[data-hint]', 'data-hint');
+      assert.equal(await p.innerText('.decision .caption'), '', 'no text or reasons in live hints');
+      assert.deepEqual(
+        await p.evaluate(() => selected),
+        await p.evaluate(() => coach[hintIndex].play?.cards ?? []),
+        'keep the exact physical cards selected by the server'
+      );
+      if (move === 'pass') {
+        assert.equal(await p.locator('[data-do=pass].primary:enabled').count(), 1);
+        assert.equal(await p.locator('#rack [aria-pressed=true]').count(), 0);
+      }
       await checkPositions(p, slots);
       if (!checkedClose && (await op('hint').innerText()) === '收起') {
         await click('hint');
-        assert.equal(await p.locator('.coach').count(), 0);
+        assert.equal(await p.locator('.actions[data-hint]').count(), 0);
         await click('hint');
-        await see('.coach');
-        assert.equal(await p.innerText('.coach'), move);
+        await see('.actions[data-hint]');
+        assert.equal(await p.getAttribute('.actions[data-hint]', 'data-hint'), move);
         checkedClose = true;
       }
       if (!captured && (await p.locator('.out .face').count()) >= 5 && (await cards()).length >= 15) {
@@ -441,7 +444,7 @@ async function clockAndTimeout(phone, visit) {
         unseen = others.find((c) => c % 54 !== others[0] % 54);
         await click('clear');
         await singleAt(others[0]);
-      } else if (move.includes('建议过牌')) await click('pass');
+      } else if (move === 'pass') await click('pass');
       else {
         await click('play');
         if (await p.isVisible('dialog.declare[open]')) await click('declare');
@@ -449,7 +452,7 @@ async function clockAndTimeout(phone, visit) {
       const response = await after;
       assert.ok(response.ok(), await response.text());
       await p.waitForFunction(
-        () => !document.querySelector('.coach') || !!document.querySelector('.results')
+        () => !document.querySelector('.actions[data-hint]') || !!document.querySelector('.results')
       );
     }
     assert.ok(n > 1 && n < 100, 'a round must complete');
@@ -480,6 +483,8 @@ async function clockAndTimeout(phone, visit) {
       await p.locator('#rack [aria-pressed=true]').count(),
       await p.locator('.recommended .face').count()
     );
+    const reason = await p.evaluate(() => replay.entry.advice[replay.index][0].reason);
+    assert.ok(reason && (await p.innerText('.decision .caption')).includes(reason), 'review shows the reason');
     await shot('review-start');
     for (const part of ['chosen', 'best']) {
       await p.click('[data-part="' + part + '"]');

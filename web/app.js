@@ -1267,16 +1267,14 @@ function controls() {
   if (live && !own()) return '';
   const legal = choices.filter((p) => beats(p, s.top));
   const hint = coach[hintIndex];
-  const status = hint
-    ? '建议' + label(hint.play, s.level) + ' · ' + hint.reason
-    : selectionLabel(legal, s);
+  const suggested = hint && (hint.play ? 'play' : 'pass');
   return (
-    '<span class="caption' +
-    (hint ? ' coach' : '') +
-    '" aria-live="polite">' +
-    esc(status) +
-    '</span><div class="inline actions">' +
-    (live || s.top ? btn('pass', '过牌', 'secondary', !s.top) : '') +
+    '<span class="caption" aria-live="polite">' +
+    (hint ? '' : esc(selectionLabel(legal, s))) +
+    '</span><div class="inline actions"' +
+    (hint ? ' data-hint="' + suggested + '"' : '') +
+    '>' +
+    (live || s.top ? btn('pass', '过牌', suggested === 'pass' ? 'primary' : 'secondary', !s.top) : '') +
     (live && s.solo
       ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一个') : '提示', 'quiet')
       : '') +
@@ -1330,7 +1328,7 @@ function declare(arr, fn) {
               '<small>' +
               p.wild_as.map(wildName).join(' / ') +
               '</small>' +
-              (p === match ? '<strong>' + (hint ? '建议' : '已理牌') + '</strong>' : ''),
+              (p === match && !hint ? '<strong>已理牌</strong>' : ''),
             p === match ? 'preferred' : '',
             false,
             'data-idx="' + i + '"'
@@ -1366,21 +1364,7 @@ async function play(p) {
   const fields = p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' };
   await command('act', { ...fields, ...visiblePiles() });
 }
-// Prefer the grouped copy of an identical face for a suggestion. Played
-// cards in a review always use their original physical IDs.
-function suggestedCards(p, layout = groups) {
-  if (!p) return [];
-  const pile = layout.find((g) => !g.locked && equivalent(p, { ...p, cards: g.cards }));
-  if (!pile) return p.cards.slice();
-  const available = pile.cards.slice();
-  return p.cards.map(
-    (id) =>
-      available.splice(
-        available.findIndex((c) => c % 54 === id % 54),
-        1
-      )[0]
-  );
-}
+// Highlight the exact IDs used by the server to compute the remainder.
 async function hint() {
   const r = room;
   if (coach.length === 1) return choose([]);
@@ -1399,11 +1383,11 @@ async function hint() {
       manual
     )
       return;
-    coach = next;
+    coach = next.map(({ play }) => ({ play }));
     hintIndex = 0;
   }
   const p = coach[hintIndex]?.play;
-  await choose(suggestedCards(p), true);
+  await choose(p ? p.cards.slice() : [], true);
 }
 function library() {
   return (
@@ -1785,7 +1769,7 @@ async function run(op, b) {
             ? replay.attempt
             : replay.actual;
       if (picked) {
-        const ids = b.dataset.pick === 'best' ? suggestedCards(picked) : picked.cards;
+        const ids = picked.cards;
         return choose(eqCards(ids, selected) ? [] : ids.slice());
       }
       break;

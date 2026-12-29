@@ -15,7 +15,7 @@ use guandanlab::{
         View,
     },
     arrange::arrange_declared,
-    cards::{beats, moves, rank, resolve, wild, Play},
+    cards::{beats, moves, resolve, Play},
     game::{Event, Game},
 };
 use rand::{seq::SliceRandom, Rng};
@@ -112,16 +112,12 @@ impl Decision {
                 .map(|a| Line::new(&view, a, &[]))
                 .collect();
         }
-        let mut advice = suggest_with_pins(&view, &self.pins);
-        if layout.is_empty() {
+        let advice = suggest_with_pins(&view, &self.pins);
+        if layout.is_empty() && self.pins.is_empty() {
             return advice
                 .into_iter()
                 .map(|a| Line::new(&view, a, &self.pins))
                 .collect();
-        }
-        let protected = flush_faces(&self.hand, self.level);
-        for p in advice.iter_mut().filter_map(|x| x.play.as_mut()) {
-            prefer_whole_pile(p, layout, self.level, &protected);
         }
         advice
             .into_iter()
@@ -139,48 +135,6 @@ impl Decision {
             top: self.top.as_ref(),
             played: &self.played,
             history: &events[..self.index],
-        }
-    }
-}
-// Two decks may supply interchangeable cards. Preserve the bot's exact
-// rank, declaration and remaining flush options when picking physical IDs.
-fn flush_faces(hand: &[u8], level: u8) -> [bool; 54] {
-    let mut protected = [false; 54];
-    for p in moves(hand, level).into_iter().filter(|p| p.kind == "flush") {
-        for id in p.cards {
-            protected[(id % 54) as usize] = true;
-        }
-    }
-    protected
-}
-fn prefer_whole_pile(p: &mut Play, layout: &[Vec<u8>], level: u8, protected: &[bool; 54]) {
-    if layout
-        .iter()
-        .any(|g| g.len() == p.cards.len() && g.iter().all(|c| p.cards.contains(c)))
-    {
-        return;
-    }
-    let key = |c: u8| {
-        let f = c % 54;
-        if protected[f as usize] || wild(c, level) {
-            f
-        } else {
-            54 + rank(c)
-        }
-    };
-    let mut target = p.cards.iter().copied().map(key).collect::<Vec<_>>();
-    target.sort_unstable();
-    for g in layout.iter().filter(|g| g.len() == target.len()) {
-        let mut other = g.iter().copied().map(key).collect::<Vec<_>>();
-        other.sort_unstable();
-        if other == target {
-            if let Some(equal) = resolve(g, level)
-                .into_iter()
-                .find(|x| x.kind == p.kind && x.high == p.high && x.wild_as == p.wild_as)
-            {
-                *p = equal;
-                break;
-            }
         }
     }
 }
@@ -1013,26 +967,88 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prefer_a_loose_three_without_losing_flushes_or_wild_cards() {
-        // 3C is in the mixed A-5 straight. 3H is already loose.
-        let layout = [vec![48, 1, 4, 8, 13], vec![6]];
-        let mut p = resolve(&[4], 2).remove(0);
-        let protect = flush_faces(&[48, 1, 4, 8, 13, 6], 2);
-        prefer_whole_pile(&mut p, &layout, 2, &protect);
-        assert_eq!(p.cards, vec![6]);
-        // Now 3H is essential to a heart straight flush.
-        let protect = flush_faces(&[4, 6, 10, 14, 18, 22], 2);
-        p = resolve(&[4], 2).remove(0);
-        prefer_whole_pile(&mut p, &layout, 2, &protect);
-        assert_eq!(p.cards, vec![4]);
-        // Interchangeable duplicates of a protected card still work.
-        prefer_whole_pile(&mut p, &[vec![58]], 2, &protect);
-        assert_eq!(p.cards, vec![58]);
-        // Never spend a level heart in place of the ordinary level rank.
-        let mut two = resolve(&[0], 2).remove(0);
-        prefer_whole_pile(&mut two, &[vec![2]], 2, &[false; 54]);
-        assert_eq!(two.cards, vec![0]);
+    fn nine_high_reply_keeps_the_sevens_in_the_full_house() {
+        // Both diamond sevens could join a straight flush. The club seven
+        // belongs to the tens full, not the 5-9 straight already on the rack.
+        for (inside, outside) in [(21, 75), (75, 21)] {
+            let layout = vec![
+                vec![49, 1, 5, 9, 13],
+                vec![32, 39, 40, 47, 48],
+                vec![33, 34, 2, 20, inside],
+                vec![12, 18, outside, 25, 31],
+                vec![52],
+                vec![102],
+            ];
+            let lead = [4, 8, 14, 16, 23];
+            let reply = [11, 67, 17, 22, 79];
+            let mine: Vec<_> = layout.iter().flatten().copied().chain(lead).collect();
+            let mut rest = (0..108).filter(|id| !mine.contains(id) && !reply.contains(id));
+            let mut deck = vec![];
+            for (i, id) in mine.iter().enumerate() {
+                deck.push(*id);
+                deck.push(
+                    reply
+                        .get(i)
+                        .copied()
+                        .unwrap_or_else(|| rest.next().unwrap()),
+                );
+                deck.extend(rest.by_ref().take(2));
+            }
+            let mut g = Game::new(deck, 2, 0);
+            g.apply(0, "play", &lead, "straight", 7).unwrap();
+            g.apply(1, "play", &reply, "straight", 8).unwrap();
+            for seat in [2, 3] {
+                g.apply(seat, "pass", &[], "", 0).unwrap();
+            }
+            let options = Decision::current(&g).grouped_advice(&g.events, &layout);
+            let line = options
+                .iter()
+                .find(|line| {
+                    line.advice
+                        .play
+                        .as_ref()
+                        .is_some_and(|p| p.kind == "straight" && p.high == 9)
+                })
+                .unwrap();
+            let p = line.advice.play.as_ref().unwrap();
+            assert_eq!(p.cards, layout[3]);
+
+            // The same layout can be produced with the manual grouping tool.
+            let mut pinned = Decision::current(&g);
+            pinned.pins = declared_locks(&pinned.hand, g.level, &layout, &[]);
+            assert_eq!(pinned.pins.len(), layout.len());
+            let manual = pinned.grouped_advice(&g.events, &[]);
+            assert!(manual
+                .iter()
+                .any(|line| line.advice.play.as_ref() == Some(p)));
+
+            let mut room = table();
+            room.game = Some(g);
+            room.act(
+                0,
+                &Command {
+                    action: "play".into(),
+                    kind: p.kind.clone(),
+                    high: p.high,
+                    cards: p.cards.clone(),
+                    layout: layout.clone(),
+                    ..Command::default()
+                },
+                false,
+            )
+            .unwrap();
+            assert!(layout[2]
+                .iter()
+                .all(|id| room.game.as_ref().unwrap().hands[0].contains(id)));
+            let decision = &room.decisions[0][0];
+            assert_eq!(decision.actual.as_ref(), Some(p));
+            assert_eq!(json!(decision.assessment), json!(line));
+            assert!(room.advice[0][0]
+                .iter()
+                .any(|saved| json!(saved) == json!(line)));
+        }
     }
+
     fn table() -> Room {
         let mut r = Room::new(
             "TEST".into(),

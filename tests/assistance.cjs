@@ -37,7 +37,7 @@ async function lateReply(page, op) {
   );
   assert.deepEqual(await rack(page), before, op + ' changed a hand after a new input');
   assert.deepEqual(await page.evaluate(() => selected), [id]);
-  assert.equal(await page.locator('.coach').count(), 0);
+  assert.equal(await page.locator('.actions[data-hint]').count(), 0);
   await tap(page, 'clear');
 }
 

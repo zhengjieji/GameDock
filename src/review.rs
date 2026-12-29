@@ -3,7 +3,7 @@
 use guandanlab::{
     ai::{assess_with_pins, from_groups, Advice, Outlook, View},
     arrange::{arrange_with_pins, straight_flushes, Arrangement},
-    cards::{moves, resolve, wild, Play},
+    cards::{moves, rank, resolve, wild, Play},
 };
 use serde::Serialize;
 
@@ -75,6 +75,81 @@ pub(super) fn cover(
     short
 }
 
+/// All flushes the old remainder could play must still fit in the new one.
+/// Two decks allow each natural face to occur in at most two disjoint
+/// flushes. A second copy is essential only if two runs can use it at once.
+fn preserves_flushes(before: &[u8], after: &[u8], level: u8) -> bool {
+    let face = |id: u8| 1_u64 << (id % 54);
+    let inventory = |hand: &[u8]| {
+        let (mut seen, mut pairs) = (0, 0);
+        for &id in hand {
+            pairs |= seen & face(id);
+            seen |= face(id);
+        }
+        (seen, pairs)
+    };
+    let (old, pairs) = inventory(before);
+    let (new, remaining_pairs) = inventory(after);
+    let missing = old & !new;
+    let reduced = pairs & !remaining_pairs;
+    if missing | reduced == 0 || before.len() < 5 {
+        return true;
+    }
+    let wilds = before.iter().filter(|&&c| wild(c, level)).count();
+    let mut runs = Vec::new();
+    for p in moves(before, level)
+        .into_iter()
+        .filter(|p| p.kind == "flush")
+    {
+        let natural = p
+            .cards
+            .iter()
+            .filter(|&&c| !wild(c, level))
+            .fold(0, |bits, &c| bits | face(c));
+        if natural & missing != 0 {
+            return false;
+        }
+        if natural & reduced == 0 || before.len() < 10 {
+            continue;
+        }
+        // Include the run itself. Two complete copies of one run also count.
+        let used = p.wild_as.len();
+        runs.push((natural, used));
+        for &(other, cost) in &runs {
+            let common = other & natural;
+            if common & reduced != 0 && common & !pairs == 0 && cost + used <= wilds {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn whole_pile(view: &View<'_>, p: &Play, layout: &[Vec<u8>], pins: &[Play]) -> Option<Play> {
+    let intact = |g: &[u8]| g.len() == p.cards.len() && g.iter().all(|c| p.cards.contains(c));
+    if layout.iter().any(|g| intact(g)) || pins.iter().any(|g| intact(&g.cards)) {
+        return None;
+    }
+    let ranks = |cards: &[u8]| {
+        let mut values = cards.iter().copied().map(rank).collect::<Vec<_>>();
+        values.sort_unstable();
+        values
+    };
+    let target = ranks(&p.cards);
+    let matches = |q: &Play| q.kind == p.kind && q.high == p.high && q.wild_as == p.wild_as;
+    let mut candidates = layout
+        .iter()
+        .filter(|g| g.len() == p.cards.len() && ranks(g) == target)
+        .filter_map(|g| resolve(g, view.level).into_iter().find(matches))
+        .chain(
+            pins.iter()
+                .filter(|g| matches(g) && ranks(&g.cards) == target)
+                .cloned(),
+        );
+    let left = residue(view.hand, Some(p));
+    candidates.find(|q| preserves_flushes(&left, &residue(view.hand, Some(q)), view.level))
+}
+
 impl Line {
     pub(super) fn new(view: &View<'_>, mut advice: Advice, locked: &[Play]) -> Self {
         let rest = cover(view, advice.play.as_ref(), &mut advice.plan, locked);
@@ -103,15 +178,31 @@ impl Line {
             available_flush,
         }
     }
-    /// Change a full house's kicker only when doing so preserves its strength,
-    /// does not cost controls and preserves the flushes in the chosen cover.
-    /// A searched endgame must keep the exact move used in the search.
+    /// Match the selected move to one intact pile first. Changing the kicker
+    /// of a full house also needs a new plan and is excluded in searched endings.
     pub(super) fn on_rack(
         view: &View<'_>,
-        advice: Advice,
+        mut advice: Advice,
         layout: &[Vec<u8>],
         locked: &[Play],
     ) -> Self {
+        if let Some(p) = advice.play.as_ref() {
+            if let Some(q) = whole_pile(view, p, layout, locked) {
+                // The recommendation, highlighted cards and replay all use
+                // the same physical play. Reassess if its relation to a pin changed.
+                if locked.iter().any(|g| {
+                    g.cards
+                        .iter()
+                        .any(|id| p.cards.contains(id) || q.cards.contains(id))
+                }) {
+                    if let Some(alt) = assess_with_pins(view, Some(&q), locked) {
+                        advice = alt;
+                    }
+                } else {
+                    advice.play = Some(q);
+                }
+            }
+        }
         let original = Self::new(view, advice, locked);
         let Some(p) = original.advice.play.as_ref() else {
             return original;
@@ -119,6 +210,7 @@ impl Line {
         if p.kind != "full"
             || original.advice.plan.endgame
             || layout.is_empty()
+            || locked.iter().any(|g| g.cards == p.cards)
             || layout
                 .iter()
                 .any(|g| g.len() == 5 && g.iter().all(|c| p.cards.contains(c)))
@@ -198,6 +290,43 @@ mod tests {
             history: &[],
         }
     }
+    #[test]
+    fn use_a_loose_single_unless_it_costs_a_flush_or_level_heart() {
+        let layout = [vec![48, 1, 4, 8, 13], vec![6]];
+        let p = resolve(&[4], 2).remove(0);
+        let hand = [48, 1, 4, 8, 13, 6];
+        let selected = whole_pile(&seat(&hand, &[]), &p, &layout, &[]).unwrap();
+        assert_eq!(selected.cards, vec![6]);
+        let suited = [48, 1, 4, 8, 13, 6, 10, 14, 18, 22];
+        assert!(whole_pile(&seat(&suited, &[]), &p, &layout, &[]).is_none());
+        // One suit can have two copies. Keep a loose copy of the same face.
+        let both = [4, 58, 8, 12, 16, 20];
+        let same = whole_pile(&seat(&both, &[]), &p, &[vec![58]], &[]).unwrap();
+        assert_eq!(same.cards, vec![58]);
+        let two = resolve(&[0], 2).remove(0);
+        assert!(whole_pile(&seat(&[0, 2], &[]), &two, &[vec![2]], &[]).is_none());
+    }
+
+    #[test]
+    fn sharing_a_seven_is_not_the_same_as_needing_two_sevens() {
+        // Club 3-7 and club 7-J can both be played. One remaining seven
+        // still permits either run separately, but would lose the other.
+        let hand = [4, 8, 12, 16, 20, 74, 24, 28, 32, 36];
+        let mut changed = hand;
+        changed[5] = 21;
+        assert!(!preserves_flushes(&hand, &changed, 2));
+        // Both runs need the only wild card. They cannot coexist, so one
+        // seven really is spare. With two wilds both sevens are needed.
+        let hand = [4, 8, 12, 2, 20, 74, 28, 32, 36, 53];
+        let mut changed = hand;
+        changed[5] = 21;
+        assert!(preserves_flushes(&hand, &changed, 2));
+        let mut two = hand;
+        two[9] = 56;
+        changed[9] = 56;
+        assert!(!preserves_flushes(&two, &changed, 2));
+    }
+
     #[test]
     fn opening_a_low_straight_cannot_borrow_the_only_jack_from_the_pinned_flush() {
         // Level A. There are two diamond eights, but just one jack.

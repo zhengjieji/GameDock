@@ -128,7 +128,10 @@ async function checkPlans(visit) {
       { run, hint }
     );
     const choice = button(p2, 'declare');
-    assert.match(await choice.innerText(), hint ? /建议/ : /已理牌/);
+    if (hint) {
+      assert.doesNotMatch(await choice.innerText(), /建议/);
+      assert.equal(await p2.innerText('.decision .caption'), '');
+    } else assert.match(await choice.innerText(), /已理牌/);
     await choice.tap();
     assert.deepEqual(await p2.evaluate(() => [chosenDeclaration.kind, chosenDeclaration.high]), [
       'straight',
@@ -143,6 +146,20 @@ async function checkPlans(visit) {
   assert.deepEqual(fields.declarations, [['straight', 6]]);
   assert.deepEqual(fields.locked.flat().sort((a,b) => a-b), [...run].sort((a,b) => a-b));
   await p2.close();
+
+  // Both decks supply the same pair. The live hint must use its given IDs
+  // even if another matching pile appears first on the rack.
+  const twin = await visit(844, 390, [4, 5, 58, 59], true);
+  await twin.evaluate(async () => {
+    const pair = (cards) => ({ kind: 'pair', high: 3, cards, wild_as: [] });
+    setLayout([pair([4, 5]), pair([58, 59])]);
+    coach = [{ play: pair([4, 5]) }, { play: pair([58, 59]), reason: '不应该出现' }];
+    hintIndex = 0;
+    await hint();
+  });
+  assert.deepEqual(await twin.evaluate(() => selected), [58, 59]);
+  assert.equal(await twin.innerText('.decision .caption'), '');
+  await twin.close();
   console.log('PASS plan geometry, ten-card lock, recovery IDs and weaker wildcard declarations');
 }
 module.exports = { checkPlans };
