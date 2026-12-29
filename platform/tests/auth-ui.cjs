@@ -168,6 +168,7 @@ async function run() {
         Object.keys(localStorage),Object.keys(sessionStorage).filter(key=>key!=='hub.identity')
       ]),[[],[]]);
     };
+    const geometry = new Map();
     const check = async (name,scroll=false) => {
       for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
@@ -194,6 +195,14 @@ async function run() {
           };
         });
         const label = `${name}-${width}x${height}`;
+        if (name==='login' || name==='register') {
+          const boxes=await page.evaluate(()=>['.panel','.cover','.sheet','.tabs','form [type=submit]'].map(sel=>{
+            const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
+            return [x,y,width,height].map(value=>Math.round(value));
+          }));
+          if(name==='login')geometry.set(width,boxes);
+          else if (JSON.stringify(boxes)!==JSON.stringify(geometry.get(width)))problems.push({label,boxes,expected:geometry.get(width)});
+        }
         await page.screenshot({path:path.join(out,label+'.png'),fullPage:true});
         if (bounds.width>width || bounds.clip.length || bounds.collisions.length || !bounds.aligned ||
             !scroll && bounds.height>height+1) problems.push([label,bounds]);
@@ -214,11 +223,13 @@ async function run() {
     assert.match(await get('[role=alert]').textContent(), /账号或密码/);
     await fill('password',secret);
     fixture.conflict = true;
-    page.once('dialog', d=>d.dismiss());
     await submit();
+    await wait('dialog [data-action=replace]');
+    await check('takeover');
+    await page.keyboard.press('Escape');
     await page.waitForFunction(()=>!document.querySelector('button[type=submit]').disabled);
-    page.once('dialog', d=>d.accept());
     await submit();
+    await press('replace');
     await wait('.games');
     assert.equal(post.at(-1).data.replace,true);
     fixture.conflict = false;
@@ -235,6 +246,9 @@ async function run() {
     await press('create');
     await wait('.item');
     await check('codes');
+    await press('copy-code');
+    await wait('.copy-field,dialog [role=status]:not(:empty)');
+    if (await get('.copy-field').count()) assert.equal(await get('.copy-field').inputValue(),code.code);
     await press('copy');
     await wait('.copy-field,dialog [role=status]:not(:empty)');
     if (await get('.copy-field').count()) assert.equal(await get('.copy-field').inputValue(),host('')+'/#register='+code.code);
@@ -242,13 +256,17 @@ async function run() {
     await press('codes');
     await wait('.item');
     assert.equal(await get('.item').count(),1);
-    page.once('dialog', d=>d.accept());
     await press('revoke');
+    await press('cancel-revoke');
+    assert.equal(fixture.codes.length,1);
+    await press('revoke');
+    await press('confirm-revoke');
     await get('.item').waitFor({state:'hidden'});
     assert.deepEqual(post.at(-1).data,{id:code.id});
     assert.equal(fixture.codes.length,0);
     await press('close');
     await press('account');
+    await get('#dock-menu [data-destination=account]').click();
     await wait('form[data-action=profile]');
     await check('account');
     await fill('name','秋水');
@@ -256,9 +274,14 @@ async function run() {
     await wait('[role=status]');
     assert.equal(fixture.user.name,'秋水');
     await press('password');
-    await check('password');
+    await check('password',true);
     await fill('current','demo-old-password');
     await fill('password',secret);
+    await fill('confirm','not-the-same');
+    await submit();
+    await wait('dialog [role=alert]');
+    assert.match(await get('dialog [role=alert]').textContent(), /不一致/);
+    await fill('confirm',secret);
     await submit();
     await get('dialog').waitFor({state:'hidden'});
     await page.waitForSelector('dialog[open]',{state:'detached'});
@@ -454,6 +477,9 @@ async function run() {
     assert.equal(await get('a.table .art').count(),1);
     assert.equal(await get('a.table').getAttribute('href'),host('table')+'/');
     games.pop();
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await wait('a.game.gd[href]');
+    assert.equal(await get('a.table, .service-note').count(),0);
     await get('#navigation a[href$="history"]').click();
     await wait('[data-record]');
     await check('history',true);
@@ -563,7 +589,7 @@ async function run() {
     await open(host('')+'/admin','[data-action=return]');
     assert.equal(await get('#admin-body').count(),0);
     assert.deepEqual(problems,[]);
-    console.log('Auth UI passed, 16 views × 6 layouts. Screenshots in '+out);
+    console.log('Auth UI passed, 17 views × 6 layouts. Screenshots in '+out);
   } finally {
     await browser.close();
   }

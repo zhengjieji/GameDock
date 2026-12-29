@@ -354,7 +354,7 @@ function reviewModes(d) {
   );
 }
 function replayBack(entry) {
-  return entry.remote ? btn('home', icon('prev') + '大厅', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
+  return entry.remote ? btn('back-history', icon('prev') + '战绩', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
 }
 function fourSeatView(d) {
   const r = d.entry;

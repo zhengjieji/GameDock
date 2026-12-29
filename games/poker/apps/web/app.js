@@ -3,6 +3,7 @@
 const value = id => Number(el(id).value);
 const keepKey = 'pokerlab.seat.v1';
 const gameHub=window.GameHub;
+const archiveId=gameHub&&!gameHub.guest&&location.hash.match(/^#replay=([A-Za-z0-9_-]{1,96})$/)?.[1];
 const street = {preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',finished:'本手结束'};
 const hybridRule = '7–9 人翻前用稳健型，翻后用策略库。2–6 人全程用策略库。';
 const modes = {solo:'人机对战',host:'创建房间',join:'加入房间'};
@@ -97,6 +98,7 @@ function reset() {
   for(const id of ['below','seats','table-head','center'])el(id).replaceChildren();
   entryControls();
   el('form-error').hidden = true;
+  resetEntryName();
   updateSetup();
   window.scrollTo(0,0);
 }
@@ -223,7 +225,7 @@ async function poll() {
       cancelAllIn();
       if (state) render();
       else {
-        el('below').innerHTML = '<div class="waiting">正在恢复牌桌连接… <button data-ui="reset">返回大厅</button></div>';
+        el('below').innerHTML = '<div class="waiting">正在恢复牌桌连接… '+reconnectExit()+'</div>';
         el('resume-seat').hidden=false;
         el('resume-seat').textContent='正在恢复牌桌连接…';
         entryControls();
@@ -290,7 +292,17 @@ async function sendTableCommand(action,data,expected) {
   }
 }
 
+// Use the account name by default. Resolve a duplicate only for this room.
+function resetEntryName(){
+  if(!gameHub)return;
+  const name=el('nickname');
+  name.value=gameHub.name;
+  name.disabled=true;
+  el('name-wrap').hidden=true;
+  el('preview-name').textContent=name.value;
+}
 function modeSelect(next) {
+  if(next!==mode)resetEntryName();
   if (mode==='join' && next!=='join') {
     guestBuyIn=el('buyin').value;
     el('buyin').value=lobbyBuyIn;
@@ -354,6 +366,33 @@ function updateBuyInLimits(bb,chips) {
   if (depths.has('min-buy')) el('min-buy').value=Math.min(chips,bb*depths.get('min-buy'));
   if (depths.has('max-buy')) el('max-buy').value=Math.min(1e9,Math.max(chips,bb*depths.get('max-buy')));
 }
+function previewSetup(join){
+  if(!gameHub?.mountHeader)return;
+  const room=el('code').value.trim().toUpperCase();
+  const amount=id=>el(id).validity.valid&&value(id)>0?fmt(value(id)):'—';
+  const name=el('nickname').value.trim();
+  el('preview-name').textContent=name;
+  el('preview-buyin').textContent=amount('buyin')+' 筹码';
+  const center=el('preview-blinds');
+  center.textContent=join?room:amount('sb')+' / '+amount('bb');
+  center.setAttribute('aria-label',(join?'房间码 ':'盲注 ')+center.textContent);
+
+  // A room code does not describe the other players or the table limits.
+  const seats=el('preview-seats'), size=join?0:value('capacity'), bots=join?0:value('bots');
+  const layout=size+'/'+bots;
+  if(seats.dataset.layout===layout)return;
+  seats.dataset.layout=layout;
+  seats.replaceChildren();
+  for(let i=1;i<size;i++){
+    // Reserve a wider arc at the bottom for the account name.
+    const seat=document.createElement('div'), angle=2*Math.PI*(i+.35)/(size+.7);
+    seat.className=i<=bots?'preview-bot':'preview-open';
+    seat.style.left=(50-38*Math.sin(angle))+'%';
+    seat.style.top=(50+38*Math.cos(angle))+'%';
+    seat.innerHTML=i<=bots?'<i aria-hidden="true"></i>Bot '+i:icon('person')+'空位';
+    seats.append(seat);
+  }
+}
 function updateSetup() {
   const join = mode === 'join', chips = value('buyin');
   el('bot-kind').disabled=join || !value('bots');
@@ -373,6 +412,7 @@ function updateSetup() {
     b.setAttribute('aria-pressed',Number(b.dataset.bb)===depth);
     b.disabled = !el('bb').validity.valid || bb * Number(b.dataset.bb) > 1e9;
   });
+  previewSetup(join);
 }
 function closePresets(){
   for(const button of document.querySelectorAll('.preset-toggle')){
@@ -395,6 +435,7 @@ el('entry').addEventListener('keydown',e=>{
   if(button){closePresets();button.focus();}
 });
 el('entry').addEventListener('input',ev => {
+  if(ev.target.id==='code')resetEntryName();
   if(ev.target.id==='quick-coach'){
     if(!ev.target.disabled&&ev.target.checked!==tableSettings.coach)toggleTableSetting('coach');
     return;
@@ -436,6 +477,7 @@ async function enterRoom(deal) {
   const levels=[];
   try {
     if(!name){if(mode==='solo')el('limits').open=true;el('nickname').focus();throw new Error('请输入昵称');}
+    if(gameHub&&[...name].length>10)throw new Error('本桌昵称不能超过 10 个字符。');
     if(join&&!room)throw new Error('请输入房间码');
     if (!join) {
       if (sb > bb) throw new Error('小盲不能超过大盲');
@@ -495,7 +537,12 @@ async function enterRoom(deal) {
     if(!entryReady)return;
     if(ticket)message('已入座。'+e.message+' 正在核对本桌状态。');
     else {
-      el('form-error').textContent = e.message;
+      const conflict=gameHub&&join&&/昵称已被使用/.test(e.message);
+      if(conflict){
+        el('name-wrap').hidden=false;
+        el('nickname').disabled=false;
+      }
+      el('form-error').textContent = conflict?'本桌已有同名玩家，请换一个本桌昵称。':e.message;
       el('form-error').hidden = false;
       el('form-error').scrollIntoView({block:'nearest'});
       if(gameHub&&(!e.status||e.message.includes('返回原牌桌')))offerResume();
@@ -503,6 +550,10 @@ async function enterRoom(deal) {
   } finally {
     working = false;
     el('setup').inert=false;
+    if(!ticket&&!el('form-error').hidden&&gameHub&&!el('name-wrap').hidden){
+      el('nickname').focus();
+      el('nickname').select();
+    }
     el('quick-seat').querySelector('span').textContent='开始对战';
     entryControls();
   }
@@ -540,7 +591,7 @@ function waitingSeats(h) {
 }
 function roomButtons() {
   const me = state.players[state.me];
-  if(state.tournament_over)return `<h3 class="accent">冠军 · ${esc(state.winner)}</h3><button ${gameHub?'data-cmd="leave"':'data-ui="reset"'}>返回大厅</button>`;
+  if(state.tournament_over)return `<h3 class="accent">冠军 · ${esc(state.winner)}</h3><button ${gameHub?'data-cmd="leave"':'data-ui="reset"'}>${gameHub?'离桌':'返回大厅'}</button>`;
   const playing=state.players.filter(p=>p.stack>0&&(state.tournament_started||p.online!==false));
   const waitForSeats=state.mode==='tournament'&&!state.tournament_started&&state.players.some(p=>p.online===false);
   const canDeal=!waitForSeats&&playing.length>=2 && (state.tournament_started || playing.some(p=>p.kind==='human'));
@@ -818,7 +869,7 @@ function settlement(h) {
 function dock(h) {
   if(h.street==='finished')return settlement(h);
   const actor=h.seats[h.actor];
-  if(!connected)return '<div class="waiting" role="status">连接中断，正在尝试恢复… <button data-ui="reset">返回大厅</button></div>';
+  if(!connected)return '<div class="waiting" role="status">连接中断，正在尝试恢复… '+reconnectExit()+'</div>';
   if(h.review_paused){
     if(working||savedReview||el('coach-panel'))return '';
     return '<div class="waiting review-pause" role="status">行动已生效，点评未能恢复 <button class="primary" data-cmd="resume_review">继续对局</button></div>';
@@ -1002,7 +1053,7 @@ function render() {
   el('room-panel').innerHTML=inPlay||settling?'':(atTable?
     `${waitingSeats(h)}<div class="next-hand">${roomButtons()}</div><details class="manage"><summary>房间与座位</summary>${room}${roster()}</details>`:
     room+roomButtons()+roster());
-  if(!connected&&!inPlay)el('room-panel').insertAdjacentHTML('beforeend','<button data-ui="reset">返回大厅</button>');
+  if(!connected&&!inPlay)el('room-panel').insertAdjacentHTML('beforeend',reconnectExit());
   if(el('continue-play'))el('continue-play').disabled=!connected&&!!h?.review_paused;
   if(!connected)document.querySelectorAll('[data-cmd],[data-ui]:not([data-ui=reset])').forEach(b=>b.disabled=true);
   if(connected)trackTableMotion(!!settling);
@@ -1057,6 +1108,26 @@ function modal(title,content) {
   el('dialog-content').innerHTML=content;
   el('dialog').showModal();
 }
+function beforeNavigation(destination){
+  if(!ticket||!state)return true;
+  if(working){
+    message('正在提交行动，请稍后再试。');
+    return false;
+  }
+  const active=state.hand&&state.hand.street!=='finished'&&!soloRoom();
+  const logout=destination==='logout';
+  if(!active&&!logout)return true;
+  const dialog=el('dialog');
+  if(dialog.open)return false;
+  const label=logout?'退出登录':destination==='home'?'返回大厅':'继续前往';
+  const warning=logout&&gameHub.guest?'退出访客身份后，无法用当前身份回到座位。':
+    active?'牌局会继续，行动超时将自动过牌或弃牌。':'退出登录后，座位只会暂时保留。';
+  modal(logout?'退出登录？':'牌局进行中', '<p>'+warning+'</p>'+
+    '<form id="navigate-table" method="dialog"><button value="stay" autofocus>留在牌桌</button>'+
+      '<button value="go" class="primary">'+label+'</button></form>');
+  dialog.returnValue='stay';
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='go'),{once:true}));
+}
 function confirmAction(title, text, action, fields={}, markup='') {
   const seq = state.seq, snapshot=state;
   const clears=['leave','kick','remove_bot','replace_bots'].includes(action) && state.hand?.street==='finished';
@@ -1093,6 +1164,9 @@ function exportHand({hand_no,sb,bb,ante,me,hand,replay}) {
   a.download='pokerlab-hand-'+hand_no+'.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function reconnectExit(){
+  return '<button data-ui="reset">'+(gameHub?'回到德州':'返回大厅')+'</button>';
 }
 async function roomTool(ui,seat) {
   if (ui==='shortcuts'&&state)return editTableKeys();
@@ -1223,8 +1297,12 @@ document.addEventListener('input',ev=>{
 const entryFragment=location.hash;
 const invitation=new URLSearchParams(entryFragment.slice(1));
 if(gameHub){
-  el('nickname').value=gameHub.name;
-  el('nickname').maxLength=10;
+  window.riverAccount.guardNavigation(beforeNavigation);
+  resetEntryName();
+  el('name-wrap').querySelector('span').textContent='本桌昵称';
+  el('nickname').maxLength=20;
+  el('nickname').placeholder='1–10 个字符';
+  window.addEventListener('gamedock:profile',resetEntryName);
   if(gameHub.guest){
     invitation.set('join',gameHub.room);
     el('setup').classList.add('guest');
@@ -1289,7 +1367,7 @@ async function restoreSeat(manual=false){
   entryControls();
 }
 window.riverAccount.ready.then(ok=>{
-  if(!ok)return;
+  if(!ok||archiveId)return;
   // Signing in reloads this page. Keep the invite through that reload.
   if(hasInvite && location.hash===entryFragment)
     history.replaceState(history.state,'',location.pathname+location.search);

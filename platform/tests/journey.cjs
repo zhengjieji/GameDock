@@ -33,14 +33,9 @@ async function sign(p,url,user,pw,replace=false) {
   await p.goto(url);
   await p.fill(form+'username',user);
   await p.fill(form+'password',pw);
-  let replaced=false;
-  p.once('dialog',async d=>{
-    if(!replace)return d.dismiss();
-    replaced=true;await d.accept();
-  });
   await p.click(submit('login'));
+  if(replace) await p.click('dialog [data-action=replace]');
   await p.waitForSelector(form+'username',{state:'detached'});
-  if(replace)assert.ok(replaced);
 }
 async function post(p,endpoint,body={}){
   return p.evaluate(async ({endpoint,body})=>{

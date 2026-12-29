@@ -50,6 +50,14 @@ button:disabled { opacity:.46;cursor:not-allowed }
 .space { flex:1 }
 .row { justify-content:space-between }
 header { border-bottom:1px solid var(--line);background:var(--panel) }
+.poker-hosted {
+  --page:var(--dock-bg,#f7f8fa);
+  --ink:var(--dock-ink,#181b22);
+  --muted:var(--dock-muted,#606976);
+  --accent:var(--dock-accent,#1459cf);
+}
+.poker-hosted body > header { border:0 }
+.poker-hosted body > header > .bar { visibility:hidden }
 .bar,main { width:min(94%,1320px);margin:0 auto }
 .bar { height:56px;gap:18px;max-width:1280px }
 .brand { font-size:20px;letter-spacing:-.65px;font-weight:650;gap:7px }

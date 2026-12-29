@@ -1,0 +1,161 @@
+/* All platform entry points share this layout, including hosted games. */
+:root {
+  --dock-accent:#1459cf;
+  --dock-border:#d5dbe5;
+  --dock-radius:10px;
+  --dock-control:44px;
+  --dock-ink:#181b22;
+  --dock-muted:#606976;
+  --dock-bg:#f7f8fa;
+  --dock-width:1120px;
+  --dock-height:64px;
+  --dock-margin:clamp(16px,4vw,40px);
+}
+header.dock-header {
+  box-sizing:border-box;
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:none;
+  height:calc(var(--dock-height) + env(safe-area-inset-top));
+  min-height:0;
+  padding:env(safe-area-inset-top) max(var(--dock-margin),env(safe-area-inset-right)) 0 max(var(--dock-margin),env(safe-area-inset-left));
+  margin:0;
+  position:relative;
+  inset:auto;
+  z-index:12;
+  border:none;
+  border-radius:0;
+  background:#fff;
+  box-shadow:inset 0 -1px 0 #e3e6ec;
+  font:500 15px/1.35 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  color:var(--dock-ink);
+  letter-spacing:normal;
+  text-align:start;
+  overflow:visible;
+}
+.dock-header[hidden], .dock-header [hidden] { display:none !important; }
+.dock-header * { box-sizing:border-box; }
+.dock-header .dock-frame {
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:12px;align-items:center;
+  height:var(--dock-height);max-width:var(--dock-width);margin:auto;
+}
+.dock-header .dock-brand, .dock-header .dock-actions, .dock-header #navigation {
+  display:flex;align-items:center;gap:12px;min-width:0;
+  margin:0;padding:0;width:auto;max-width:none;
+  background:none;border:0;box-shadow:none;
+  height:100%;overflow:visible;position:static;flex-wrap:nowrap;
+}
+.dock-header .dock-frame :is(button,a) {
+  all:unset;
+  box-sizing:border-box;
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  min-height:40px;
+  gap:7px;
+  font:inherit;
+  color:var(--dock-muted);
+  white-space:nowrap;
+  border-radius:9px;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.dock-header .dock-frame :is(button,a):focus-visible { outline:3px solid #2573da;outline-offset:1px; }
+.dock-header .dock-frame :is(button,a)::before, .dock-header .dock-frame :is(button,a)::after { content:none; }
+.dock-header #hub-home { color:var(--dock-ink);font-weight:680;font-size:20px;letter-spacing:-.75px; }
+.dock-header #hub-home svg { width:31px;height:31px;flex:none; }
+.dock-header .dock-section { padding-inline-start:13px;border-inline-start:1px solid var(--dock-border);color:var(--dock-muted);white-space:nowrap; }
+.dock-header .dock-section:empty { display:none; }
+.dock-header .dock-tabs { display:flex;height:100%; }
+.dock-header #navigation { gap:clamp(12px,2.2vw,32px); }
+.dock-header #navigation :is(a,button) {
+  width:auto;min-width:42px;padding:0 3px;height:100%;font:inherit;font-size:15px;
+  color:#59616e;border:0;box-shadow:none;background:transparent;border-radius:0;
+}
+.dock-header #navigation :is([aria-current=page],.active) {
+  color:var(--dock-accent);font-weight:620;box-shadow:inset 0 -2.5px var(--dock-accent);
+}
+.dock-header .dock-actions { justify-content:flex-end;gap:14px; }
+.dock-header .dock-actions > button:not([data-destination]) {
+  height:36px;width:36px;min-height:36px;flex:none;
+  border-radius:50%;border:1px solid #dce1e9;background:#fff;
+  font-size:16px;font-weight:600;color:var(--dock-muted);
+}
+.dock-header .dock-actions [data-action=account] { color:var(--dock-ink);gap:7px; }
+.dock-header .dock-actions [data-action=account] svg,.dock-header .dock-switch svg { width:16px;height:16px;color:var(--dock-muted); }
+.dock-header .dock-avatar {
+  display:grid;place-items:center;
+  width:32px;height:32px;flex:none;border-radius:50%;
+  font-size:14px;color:#34518a;font-weight:600;background:#e1ebfd;
+}
+.dock-header .user-name { display:block;overflow:hidden;text-overflow:ellipsis;max-width:6em; }
+.dock-header .dock-profile { position:relative; }
+.dock-header .dock-frame .dock-switch { display:none; }
+.dock-header #dock-menu {
+  display:grid;gap:2px;position:absolute;top:calc(100% + 6px);right:0;z-index:1;
+  width:218px;background:#fff;border:1px solid #e3e6ec;border-radius:15px;
+  box-shadow:0 10px 38px #14223921,0 1px 4px #1422390c;
+  padding:7px;
+  max-height:calc(100dvh - var(--dock-height) - env(safe-area-inset-top) - 12px);overflow:auto;
+}
+.dock-header .dock-id { padding:8px 11px 12px;border-bottom:1px solid #e9ebef;margin-bottom:2px; }
+.dock-header .dock-id strong,.dock-header .dock-id small { display:block;line-height:1.4;overflow-wrap:anywhere;white-space:normal; }
+.dock-header .dock-id strong { font-size:16px;color:var(--dock-ink);font-weight:600; }
+.dock-header .dock-id small { margin-top:2px;font-size:13px;color:var(--dock-muted); }
+.dock-header #dock-menu button { color:var(--dock-ink);padding-inline:10px;gap:11px;justify-content:start;min-height:41px; }
+.dock-header #dock-menu button[data-destination=logout] { color:#bf2d34; }
+.dock-header #dock-menu button svg { width:19px;height:19px;opacity:.8; }
+@media (hover:hover) {
+  .dock-header #navigation :is(a,button):hover,.dock-header .dock-actions button:hover { color:var(--dock-accent); }
+  .dock-header #dock-menu button:hover { background:#f0f4fb; }
+}
+@media (max-width:1199px) {
+  .dock-header[data-wide=true] .dock-section { display:none; }
+  .dock-header[data-wide=true] .dock-actions [data-destination=codes] span { display:none; }
+}
+@media (max-width:1020px) {
+  .dock-header .dock-actions .user-name, .dock-header .dock-actions [data-action=account] svg { display:none; }
+  .dock-header .dock-section { display:none; }
+  .dock-header .dock-actions { gap:10px; }
+  .dock-header #navigation { gap:16px; }
+}
+@media (max-width:760px),(max-height:540px) {
+  :root { --dock-height:52px; }
+  .dock-header #hub-home { font-size:18px; }
+  .dock-header #hub-home svg { width:28px;height:28px; }
+  .dock-header .dock-actions [data-destination=codes] span, .dock-header .dock-actions .user-name,
+  .dock-header .dock-actions [data-action=account] svg { display:none; }
+  .dock-header .dock-actions > button[data-destination=codes] { min-width:32px; }
+  .dock-header .dock-actions { gap:6px; }
+  .dock-header #navigation { gap:10px; }
+  .dock-header #navigation :is(a,button) { font-size:14px;min-width:36px; }
+  .dock-header .dock-frame { gap:6px; }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  :root { --dock-margin:12px; }
+}
+@media (max-width:649px) {
+  .dock-header #hub-home span { display:none; }
+  .dock-header .dock-frame .dock-tabs { align-items:center; }
+  .dock-header[data-wide=true] .dock-switch { display:flex;color:var(--dock-accent);min-width:68px; }
+  .dock-header[data-wide=true] #navigation {
+    background:white;box-shadow:0 7px 28px #0e223626;
+    border:1px solid #e3e6ec;border-radius:14px;padding:6px;
+    display:none;height:auto;width:162px;position:absolute;
+    top:100%;left:50%;transform:translateX(-50%);gap:0;
+    max-height:calc(100dvh - var(--dock-height) - 10px);overflow-y:auto;
+  }
+  .dock-header[data-wide=true] .dock-switch[aria-expanded=true] + #navigation { display:grid; }
+  .dock-header[data-wide=true] #navigation :is(button,a) { min-height:40px;box-shadow:none; }
+  .dock-header[data-wide=true] #navigation :is([aria-current=page],.active) { border-radius:8px;background:#edf3ff; }
+  .dock-header .dock-actions { gap:2px; }
+}
+@media (max-width:420px) {
+  .dock-header .dock-frame { grid-template-columns:1fr auto 1fr;gap:0; }
+  .dock-header #navigation { gap:4px; }
+  .dock-header .dock-actions > button:not([data-destination]) { width:32px; height:32px; min-height:32px; }
+}

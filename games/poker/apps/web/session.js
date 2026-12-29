@@ -28,6 +28,9 @@
   }
   const native=window.fetch.bind(window);
   const hub=window.GameHub;
+  const hosted=typeof hub?.mountHeader==='function';
+  if(hosted)document.documentElement.classList.add('poker-hosted');
+  let guard=()=>true;
   let saved={}, token='', current=null, pending=false;
   try { saved=JSON.parse(sessionStorage.getItem(slot))||{}; token=saved.session||''; } catch {}
   if(hub)token='';
@@ -93,41 +96,43 @@
     document.body.append(el);el.showModal();
   }
   function activate(data) {
+    if(hosted){
+      const host=document.querySelector('body > header');
+      const links=Array.from(host.querySelector('.links').children);
+      const player=data.role==='player';
+      // The room-only role can still replay hands, but has no study endpoints.
+      const nav=hub.guest?[]:links.filter(link=>
+        !player||link.id==='load-history'||link.pathname==='/');
+      for(const link of nav){
+        if(link.tagName!=='A')continue;
+        link.addEventListener('click',async event=>{
+          if(event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+          event.preventDefault();
+          if(link.href===location.href)return;
+          if(await guard('study'))location.assign(link.href);
+        });
+      }
+      const tools=Array.from(host.querySelectorAll('#help'));
+      hub.mountHeader({host,nav,tools,title:'德州扑克',beforeNavigate:destination=>guard(destination)});
+      return;
+    }
     const bar=document.createElement('div');
     bar.id='accountBar';
     const roles={member:'全功能',player:'对战',analyst:'研究'};
-    const label=document.createElement(hub?'button':'span');
-    label.textContent=hub?hub.name:data.username+' · '+(roles[data.role]||data.role);
-    if(hub){
-      label.className='plain';
-      label.title='个人资料';
-      label.onclick=()=>hub.account();
-    }
+    const label=document.createElement('span');
+    label.textContent=data.username+' · '+(roles[data.role]||data.role);
     const out=document.createElement('button');
-    out.textContent=hub?.guest?'退出访客':'退出账号';out.className='plain';
-    if(!hub)out.title='请先离桌。退出账号会清除本标签页的座位凭据，不会自动离桌。';
+    out.textContent='退出账号';out.className='plain';
+    out.title='请先离桌。退出账号会清除本标签页的座位凭据，不会自动离桌。';
     out.onclick=async()=>{
       out.disabled=true;
       try {
-        if(hub)await hub.logout();
-        else {await identity('DELETE'); clear(true); location.reload();}
+        await identity('DELETE'); clear(true); location.reload();
       }
       catch {label.textContent='未能撤销会话，请检查网络并重试'; out.disabled=false;}
     };
     bar.append(label,out);
-    if(hub?.home){
-      const home=document.createElement('button');
-      home.type='button';home.className='plain';home.id='hub-home';
-      home.textContent='大厅';home.title='返回游戏大厅';
-      home.onclick=()=>hub.home();
-      bar.prepend(home);
-    }
-    const header=hub&&location.pathname==='/'&&document.querySelector('header .bar');
-    if(header){
-      header.classList.add('hub-table-bar');
-      header.querySelector('#help').before(bar);
-      if(hub.guest)header.querySelector('.links').hidden=true;
-    }else document.body.prepend(bar);
+    document.body.prepend(bar);
     for(const link of document.querySelectorAll('.links a')) {
       const desk=new URL(link.href).pathname==='/';
       if((data.role==='player'&&!desk)||(data.role==='analyst'&&desk)) link.hidden=true;
@@ -140,6 +145,10 @@
     await dom;
     if(!data.authenticated){ clear(false); login(); return false; }
     if(hub&&hub.id!==data.username){clear(true);login();return false;}
+    if(hosted&&data.role==='player'&&location.pathname!=='/'){
+      location.replace('/');
+      return false;
+    }
     if(hub&&saved.username!==data.username){
       clear(true);
       try{sessionStorage.setItem(slot,JSON.stringify({username:data.username}));}catch{}
@@ -169,6 +178,7 @@
     return openStudy('/tools#call-equity',{scenario,ranges,model:'uniform'});
   }
   window.riverAccount={ready,openLab,openCallTool,recentKey,tableJobs,rememberJob,clearStudies,
+    guardNavigation(callback){guard=callback;},
     get canStudy(){return !pending&&current?.role!=='player';},
     get username(){return current?.username??null;},
     ticket:seat=>token&&current?{...seat,session:token}:seat};

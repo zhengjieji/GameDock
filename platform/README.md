@@ -4,6 +4,12 @@ English · [简体中文](README.zh-CN.md)
 
 One sign-in covers the lobby, GuanDanLab and PokerLab. A registered player can host a room. Friends can use a private room link without creating accounts.
 
+## Profile and navigation
+
+Select your name or avatar to edit your nickname or change your password. Your sign-in name stays the same. New seats use your latest nickname. Seats in play keep their original names until you leave.
+
+Select **GameDock** to return to the lobby. **Continue** reopens an occupied seat. Use **Leave room** in the game to release it. A guest can return to the invited room or sign out. Closing a personal replay restores the game and match filters in the same tab.
+
 ## Invite a friend
 
 - **Account** — The site owner selects **邀请码** in the lobby. Each registration code works once, expires after 24 hours and can be revoked before use.
@@ -70,6 +76,7 @@ export POKERLAB_BIN=games/poker/target/release/pokerlab
 export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
 node platform/tests/stack.cjs
+node platform/tests/stack.cjs --script navigation.cjs
 node platform/tests/stack.cjs --script admin.cjs
 node platform/tests/stack.cjs --script guandan-history.cjs
 node platform/tests/stack.cjs --script poker-history.cjs

@@ -16,7 +16,9 @@ To build from source, install Rust 1.87 or later and run this command from the r
 cargo run --release --locked
 ```
 
-Select 单人对战 in the lobby, choose a level and tap 开始对战. The table keeps a 16:9 aspect ratio. Turn your phone sideways to play. Tap 全屏 for full screen where supported. Your hand stays in one row. If you split it into many groups, neighboring stacks overlap slightly so you can still see each rank and suit.
+Select 人机对战 in the lobby, choose a level and tap 开始对战. The table keeps a 16:9 aspect ratio. Turn your phone sideways to play. Tap 全屏 for full screen where supported. Your hand stays in one row. If you split it into many groups, neighboring stacks overlap slightly so you can still see each rank and suit.
+
+On GameDock, the table uses your profile nickname. If another seat already uses it, enter a name for this table only. Returning to the lobby pauses solo play. In a friends’ game your seat stays reserved for five minutes. Choose 离开房间 to release it immediately.
 
 - **Select cards.** Tap a card, swipe across several, or tap a group label. Start on a selected card to deselect. Trace back before releasing to correct a swipe. Drag from empty space above the cards or hold Shift and drag to select a rectangle. Tap the table or press Esc to clear. When you swipe across too many cards to follow a play, 滑选跟牌 can narrow the selection to a legal reply. Tap 还原滑选 to undo the suggestion. You always confirm the play.
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. Choose 完成理牌 to return to play. Tap 一键还原 to unlock and sort the remaining cards by rank. Undo brings back the previous arrangement and its locks.

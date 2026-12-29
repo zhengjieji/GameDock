@@ -148,6 +148,7 @@ impl Hub {
                     &format!(
                         "{ip}/{}",
                         text(&body, "username")?
+                            .trim()
                             .chars()
                             .take(32)
                             .collect::<String>()

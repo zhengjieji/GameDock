@@ -73,7 +73,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 
 `hint` and `act` accept an optional `layout` of unlocked piles as arrays of card IDs. Send pinned piles separately in `locked`, with optional `declarations` in the same order as for `arrange`. The coach prefers an interchangeable copy outside the pins and can favor a similarly rated move of the same type to preserve them. A lock never prohibits a legal play. The coach can choose an intact pile if the declaration, rank composition, wild cards and straight flush options are equivalent. For a full house, the coach may also substitute a different kicker pair to keep a pile intact after comparing both remainders. The actual move always uses the IDs in `cards`.
 
-`create` and `join` return a private `token` and a seat-specific `state`. Nicknames must be unique at the table. Matching ignores case, whitespace and full-width ASCII variants. Numbered bot names are reserved. Share only the invitation link or the room code with friends. All subsequent room commands need `code` and `token`. Include the latest `state.seq` as `seq` except for `state` and `leave`.
+`create` and `join` return a private `token` and a seat-specific `state`. Nicknames must be unique at the table. Matching ignores case, whitespace and full-width ASCII variants. Numbered bot names are reserved. On GameDock, omit `name` to use the account nickname. On HTTP 400 with `code: "name_taken"`, retry with a different `name` for that table. Share only the invitation link or the room code with friends. All subsequent room commands need `code` and `token`. Include the latest `state.seq` as `seq` except for `state` and `leave`.
 
 | Command | Fields and result |
 | --- | --- |

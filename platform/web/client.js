@@ -4,6 +4,15 @@
   const profile = /*SESSION*/null;
   const send = window.fetch.bind(window);
   let switching = false, busy = false;
+  const home = profile && new URL('/',profile.homeUrl).href;
+  let header, navigating = false;
+  function drawHeader() {
+    if (header) window.DockHeader.mount({...header,home,user:profile,game:true,navigate});
+  }
+  function mountHeader(options) {
+    header = options;
+    drawHeader();
+  }
   function remember(account) {
     try {
       const prior = sessionStorage.getItem('hub.identity');
@@ -21,7 +30,8 @@
     switching = true;
     document.documentElement.hidden = true;
     remember('');
-    location.replace('/?reason=' + encodeURIComponent(reason || 'expired'));
+    const target = reason==='logout' && !profile?.guest ? home : '/';
+    location.replace(target+'?reason='+encodeURIComponent(reason || 'expired'));
   }
   if (!profile) return exit('expired');
   remember(profile.id);
@@ -33,7 +43,12 @@
       const res = await send('/_hub/me', options);
       if (!res.ok) return;
       const { user, reason, revision } = await res.json();
-      if (user?.id !== profile.id || revision !== profile.revision) exit(reason || 'replaced');
+      if (user?.id !== profile.id || revision !== profile.revision) return exit(reason || 'replaced');
+      if(user.name !== profile.name) {
+        profile.name = user.name;
+        drawHeader();
+        window.dispatchEvent(new CustomEvent('gamedock:profile',{detail:{name:user.name}}));
+      }
     } catch {
       // The game handles temporary network loss and keeps the seat.
     } finally { busy = false; }
@@ -47,14 +62,37 @@
     if (!res.ok) throw new Error(reply.error || '暂时无法连接');
     return reply;
   }
+  async function navigate(key) {
+    if (navigating || switching) return;
+    navigating = true;
+    try {
+      if (await header?.beforeNavigate?.(key) === false) return;
+      if (key === 'logout') {
+        await post('logout', {});
+        return exit('logout');
+      }
+      const account = new URL('/account',location.origin);
+      if (location.pathname !== '/') account.searchParams.set('from',location.pathname);
+      const links = {
+        account:account.href,password:account.href+'#password',
+        home,history:home+'history',admin:home+'admin',codes:home+'#codes'
+      };
+      const target = profile.guest && key!=='history' ? links.account : links[key];
+      if (!target || switching) return;
+      if (key==='history' && location.hash.startsWith('#replay=')) location.replace(target);
+      else location.assign(target);
+    } catch (error) {
+      if (!switching) window.alert(error.message || '操作失败，请重试。');
+    } finally { navigating = false; }
+  }
   window.GameHub = Object.freeze({ ...profile,
-    home() { location.assign(profile.homeUrl); },
-    async invite(room, buyin) { return (await post('invite', { room, buyin })).url; },
-    account() { location.assign('/account'); },
-    async logout() {
-      await post('logout', {});
-      exit('logout');
-    }
+    get name() { return profile.name; },
+    mountHeader,
+    home:()=>navigate('home'),
+    account:()=>navigate('account'),
+    history:()=>navigate('history'),
+    logout:()=>navigate('logout'),
+    async invite(room, buyin) { return (await post('invite', { room, buyin })).url; }
   });
   window.fetch = async (resource, init) => {
     const url = new URL(resource instanceof Request ? resource.url : resource, location.href);
@@ -69,4 +107,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verify(); });
   window.addEventListener('pageshow', e => { if (e.persisted) verify(); });
   window.addEventListener('online', verify);
+  window.addEventListener('focus', verify);
 })();

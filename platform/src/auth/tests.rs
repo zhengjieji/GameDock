@@ -11,6 +11,14 @@ fn ticket_shape_and_unicode_names() {
     for forbidden in [
         "A I 1",
         " ｂｏｔ ９ ",
+        "Bot-2",
+        "Ｇｕｅｓｔ  ７",
+        "guest2",
+        "\u{0308}",
+        "\u{3164}",
+        "\u{2800}",
+        "\u{FE0F}",
+        "A\u{2028}B",
         "BoT",
         "abc\u{200d}",
         "abc\u{e000}",
@@ -21,6 +29,9 @@ fn ticket_shape_and_unicode_names() {
         assert!(nickname(&json!({"name":forbidden})).is_err());
     }
     assert_eq!(nickname(&json!({"name":" 秋水 Ａ "})).unwrap(), "秋水 A");
+    for ordinary in ["GuestBook", "Ai Ling", "Robot", "蓝莓🍒", "青\u{0308}"] {
+        assert_eq!(nickname(&json!({"name":ordinary})).unwrap(), ordinary);
+    }
 }
 
 #[tokio::test]
@@ -109,6 +120,16 @@ fn guest_rename_and_removal_are_room_scoped() -> Result<()> {
     let store = Store::open(Path::new(":memory:"))?;
     let invite = store.invite("owner", "gd", "ROOM01", None)?.0;
     let guest = store.guest(&invite, "gd", &json!({"name":"Straße"}), "g1", "")?;
+    let two = store.guest(&invite, "gd", &json!({"name":"Ｇuest１"}), "g2", "")?;
+    assert_eq!(store.session(&two)?.unwrap().name, "Guest1");
+    assert_eq!(store.guest_name("gd", "ROOM01", "g3")?, "Guest 2");
+    assert_eq!(
+        store
+            .guest(&invite, "gd", &json!({"name":" Guest  1 "}), "g3", "")
+            .unwrap_err()
+            .data["code"],
+        "name_taken"
+    );
     assert!(store
         .guest(&invite, "gd", &json!({"name":"STRASSE"}), "g2", "")
         .is_err());

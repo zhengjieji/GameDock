@@ -55,6 +55,8 @@ pub fn response(status: u16, kind: &'static str, body: impl Into<Body>) -> Respo
 }
 fn asset(name: &str) -> Option<&'static str> {
     Some(match name {
+        "header.js" => include_str!("../web/header.js"),
+        "header.css" => include_str!("../web/header.css"),
         "auth.js" => include_str!("../web/auth.js"),
         "auth.css" => include_str!("../web/auth.css"),
         "admin.js" => include_str!("../web/admin.js"),
@@ -143,7 +145,7 @@ impl Hub {
         let now = Instant::now();
         let mut rates = self.attempts.lock().map_err(|_| Error::internal())?;
         let key = (scope, id.to_string());
-        let limited = || Error::new(429, "请求过于频繁，请稍后再试").code("rate_limit");
+        let limited = || Error::new(429, "请求过于频繁，请在一分钟后重试").code("rate_limit");
         if rates.len() >= 32768 && !rates.contains_key(&key) {
             return Err(limited());
         }

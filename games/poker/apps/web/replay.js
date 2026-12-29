@@ -511,6 +511,11 @@
     cancelRead();stop();window.riverReview?.clear();window.handReview?.reset();
     currentFrame()?.cancel?.();
     frames=[];hero=-1;content.replaceChildren();
+    if(new URLSearchParams(location.search).get('history')==='1'){
+      const url=new URL(location.href);
+      url.searchParams.delete('history');
+      history.replaceState(history.state,'',url);
+    }
   });
   function menu(error=''){
     currentFrame()?.cancel?.();
@@ -790,6 +795,11 @@
     const req=exampleRequest=new AbortController();
     const owner=window.riverAccount.username;
     el('history-title').textContent='牌谱回放';
+    el('close-history').setAttribute('aria-label','返回战绩');
+    el('close-history').title='返回战绩';
+    dialog.addEventListener('close',()=>{
+      if(owner===window.riverAccount.username)window.GameHub.history();
+    },{once:true});
     content.textContent='正在加载牌谱…';
     open();
     const timer=setTimeout(()=>req.abort(),15000);
@@ -801,10 +811,15 @@
       if(exampleRequest!==req||!dialog.open||window.riverAccount.username!==owner)return;
       load(data.replay);
     }catch{
-      if(exampleRequest===req&&dialog.open)menu('未能载入这手牌，请回到大厅重新打开。');
+      if(exampleRequest===req&&dialog.open){
+        content.innerHTML='<p class="error" role="alert">未能载入这手牌。</p>'+
+          '<button id="return-history" class="primary">返回战绩</button>';
+        el('return-history').onclick=()=>dialog.close();
+      }
     }finally{clearTimeout(timer);}
   }
   const archive=location.hash.match(/^#replay=([A-Za-z0-9_-]{1,96})$/);
+  if(window.GameHub?.guest)return;
   if(window.GameHub&&archive)platformReplay(archive[1]);
   else if(location.hash==='#multiway'){menu();example();}
   else if(location.hash==='#hand-review'){menu();example(false,'multi');}

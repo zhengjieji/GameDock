@@ -1,9 +1,10 @@
-use super::{digest, issue, new_ticket, nickname, now, remove, valid_ticket, Store, DAY, HOUR};
+use super::{
+    digest, display_name, issue, name_key, new_ticket, now, remove, valid_ticket, Store, DAY, HOUR,
+};
 use crate::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use unicode_casefold::UnicodeCaseFold;
 
 pub struct Invitation {
     pub uid: String,
@@ -33,21 +34,17 @@ fn lookup(db: &Connection, ticket: &str, game: &str) -> Result<Invitation> {
     .ok_or_else(expired)
 }
 
-fn normalize(s: &str) -> String {
-    s.case_fold().collect()
-}
-
 fn names(db: &Connection, game: &str, room: &str, uid: &str) -> Result<(HashSet<String>, String)> {
     let mut statement = db.prepare(
         "SELECT guest_name FROM sessions WHERE game=? AND room=? AND uid<>? AND expires>?",
     )?;
     let used = statement
         .query_map(params![game, room, uid, now()], |r| {
-            Ok(normalize(&r.get::<_, String>(0)?))
+            Ok(name_key(&r.get::<_, String>(0)?))
         })?
         .collect::<rusqlite::Result<HashSet<_>>>()?;
     let mut index = 1;
-    while used.contains(&format!("guest {index}")) {
+    while used.contains(&format!("guest{index}")) {
         index += 1;
     }
     Ok((used, format!("Guest {index}")))
@@ -100,8 +97,8 @@ impl Store {
                 return Err(Error::new(403,"你已被移出此房间").code("removed"));
             }
             let (used,default)=names(tx,game,room,uid)?;
-            let name=if body["name"].is_null() || body["name"]=="" {default.clone()} else {nickname(body)?};
-            if used.contains(&normalize(&name)) {
+            let name=if body["name"].is_null() || body["name"]=="" {default.clone()} else {display_name(body)?};
+            if used.contains(&name_key(&name)) {
                 return Err(Error::new(409,"昵称已有人使用，请换一个").code("name_taken").extra("name",json!(default)));
             }
             issue(tx,uid,current,Some((game,room,&name)))

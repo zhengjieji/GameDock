@@ -4,6 +4,12 @@
 
 大厅、掼蛋和德州共用一个账号。注册玩家可以建房，朋友收到房间链接后可以直接以访客身份加入。
 
+## 账号与导航
+
+点右上角昵称或头像可以修改昵称和密码。登录账号保持不变。新昵称从下一次入座起生效，已入座的牌局保留原桌名。
+
+点左上角 **GameDock** 返回大厅，点「继续」重新入座。要释放座位，请在游戏内选择离开房间。访客可以返回受邀房间或退出登录。在同一标签页关闭个人回放后，战绩页会恢复之前的游戏和对局筛选。
+
 ## 邀请好友
 
 - **注册账号**　站点管理员在大厅点「邀请码」生成注册码。每个码只能使用一次，24 小时有效，使用前可以撤销。
@@ -70,6 +76,7 @@ export POKERLAB_BIN=games/poker/target/release/pokerlab
 export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
 node platform/tests/stack.cjs
+node platform/tests/stack.cjs --script navigation.cjs
 node platform/tests/stack.cjs --script admin.cjs
 node platform/tests/stack.cjs --script guandan-history.cjs
 node platform/tests/stack.cjs --script poker-history.cjs

@@ -269,9 +269,10 @@ impl Hub {
             body = page
                 .replacen(
                     "<head>",
-                    r#"<head><script src="/_hub/client.js"></script>"#,
+                    r#"<head><script src="/_hub/header.js"></script><script src="/_hub/client.js"></script>"#,
                     1,
                 )
+                .replacen("</head>", r#"<link rel="stylesheet" href="/_hub/header.css"></head>"#, 1)
                 .into();
         }
         if status == StatusCode::OK && kicked {

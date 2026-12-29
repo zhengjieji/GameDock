@@ -938,7 +938,7 @@ async fn api(
             key = code()
         }
         let mut r = Room::new(key.clone(), &req, seconds);
-        r.players[0] = Some(peer.player(&req, &[]).map_err(err)?);
+        r.players[0] = Some(peer.player(&req, &[])?);
         r.report.queue = s.outbox.clone();
         if r.solo {
             r.reserve_result()?;
@@ -1006,7 +1006,7 @@ async fn api(
             })
             .filter(|&i| i < 4 && r.players[i].is_none())
             .ok_or_else(|| err("座位已有人"))?;
-        r.players[index] = Some(peer.player(&req, &r.players).map_err(err)?);
+        r.players[index] = Some(peer.player(&req, &r.players)?);
         r.reconcile(now);
         r.update();
         drop(creating_seat);

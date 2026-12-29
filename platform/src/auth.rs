@@ -69,7 +69,7 @@ pub fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str> {
     }
 }
 
-pub fn nickname(body: &Value) -> Result<String> {
+fn display_name(body: &Value) -> Result<String> {
     use GeneralCategory::*;
     let normalized: String = text(body, "name")?.nfkc().collect();
     let name = normalized.trim();
@@ -77,23 +77,56 @@ pub fn nickname(body: &Value) -> Result<String> {
         || name.chars().any(|c| {
             matches!(
                 get_general_category(c),
-                Control | Format | Unassigned | PrivateUse | Surrogate
+                Control
+                    | Format
+                    | Unassigned
+                    | PrivateUse
+                    | Surrogate
+                    | LineSeparator
+                    | ParagraphSeparator
             )
         })
-    {
-        return Err(Error::new(400, "昵称应为 1 至 10 个可见字符"));
-    }
-    let compact = name.split_whitespace().collect::<String>().to_lowercase();
-    if ["bot", "ai"].iter().any(|prefix| {
-        compact.strip_prefix(prefix).is_some_and(|suffix| {
-            suffix
-                .chars()
-                .all(|c| get_general_category(c) == DecimalNumber)
+        || !name.chars().any(|c| {
+            !matches!(
+                get_general_category(c),
+                NonspacingMark | SpacingMark | EnclosingMark | SpaceSeparator
+            ) && !matches!(c, '\u{115f}' | '\u{1160}' | '\u{2800}')
         })
-    }) {
-        return Err(Error::new(400, "该昵称为电脑玩家保留"));
+    {
+        return Err(Error::new(400, "昵称应为 1 至 10 个可见字符").code("invalid_name"));
+    }
+    // A name accepted by the lobby must be usable at either game's table.
+    let compact = name_key(name);
+    let letters: String = compact.chars().filter(|c| c.is_alphanumeric()).collect();
+    if letters
+        .strip_prefix("bot")
+        .is_some_and(|rest| rest.chars().all(char::is_numeric))
+        || compact
+            .strip_prefix("ai")
+            .is_some_and(|rest| rest.chars().all(char::is_numeric))
+    {
+        return Err(Error::new(400, "该昵称为电脑玩家保留").code("name_reserved"));
     }
     Ok(name.to_owned())
+}
+
+fn name_key(name: &str) -> String {
+    use unicode_casefold::UnicodeCaseFold;
+    name.nfkc()
+        .filter(|c| !c.is_whitespace())
+        .case_fold()
+        .collect()
+}
+
+pub fn nickname(body: &Value) -> Result<String> {
+    let name = display_name(body)?;
+    if name_key(&name)
+        .strip_prefix("guest")
+        .is_some_and(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
+    {
+        return Err(Error::new(400, "该昵称为访客保留，请换一个").code("name_reserved"));
+    }
+    Ok(name)
 }
 
 pub(crate) fn private_file(path: &Path) -> Result<std::fs::File> {

@@ -8,6 +8,7 @@ use rand::{rngs::OsRng, seq::SliceRandom};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use std::{fs, io::Write, path::Path};
+use unicode_normalization::UnicodeNormalization;
 
 fn valid_username(s: &str) -> bool {
     (3..=24).contains(&s.len())
@@ -17,7 +18,12 @@ fn valid_username(s: &str) -> bool {
 
 fn password(s: &str) -> Result<()> {
     if !(10..=128).contains(&s.chars().count()) || s.trim().is_empty() {
-        return Err(Error::new(400, "密码长度应为 10 至 128 个字符"));
+        return Err(
+            Error::new(400, "密码需为 10 至 128 个字符，不能全为空格").code("invalid_password")
+        );
+    }
+    if s.contains(['\r', '\n']) {
+        return Err(Error::new(400, "密码不能包含换行符").code("invalid_password"));
     }
     Ok(())
 }
@@ -204,14 +210,26 @@ impl Store {
         let old = text(body, "current")?.to_owned();
         let new = text(body, "password")?.to_owned();
         password(&new)?;
-        if !(1..=128).contains(&old.chars().count()) || old == new {
-            return Err(Error::new(400, "请输入当前密码和不同的新密码"));
+        if !(1..=128).contains(&old.chars().count()) {
+            return Err(Error::new(400, "请输入当前密码").code("current_password_incorrect"));
         }
         let user = self.credentials(&caller.username)?;
         let encoded = self
             .worker(move |dummy| {
                 if !check(user.as_ref(), &old, dummy) {
-                    return Err(Error::new(403, "当前密码不正确"));
+                    return Err(
+                        Error::new(403, "当前密码不正确").code("current_password_incorrect")
+                    );
+                }
+                // Imported accounts can sign in with either credential. Do not
+                // silently preserve the other one as the replacement password.
+                if old == new
+                    || (user.as_ref().is_some_and(|u| u.other.is_some())
+                        && check(user.as_ref(), &new, dummy))
+                {
+                    return Err(
+                        Error::new(400, "请使用与原登录凭据不同的新密码").code("password_reused")
+                    );
                 }
                 hash_password(&new)
             })
@@ -273,20 +291,22 @@ impl Store {
 
     pub async fn register(&self, body: &Value, current: &str) -> Result<String> {
         let username = text(body, "username")?.trim().to_ascii_lowercase();
-        let code = text(body, "code")?
-            .trim()
-            .replace(['-', ' '], "")
-            .to_ascii_uppercase();
-        if !valid_username(&username)
-            || matches!(
-                username.as_str(),
-                "owner" | "admin" | "guest" | "bot" | "system"
-            )
-        {
-            return Err(Error::new(
-                400,
-                "账号需为 3 至 24 位字母、数字或下划线，以字母开头",
-            ));
+        let code: String = text(body, "code")?
+            .nfkc()
+            .filter(|c| !c.is_whitespace() && *c != '-')
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
+        if !valid_username(&username) {
+            return Err(
+                Error::new(400, "账号需为 3 至 24 位字母、数字或下划线，以字母开头")
+                    .code("username_invalid"),
+            );
+        }
+        if matches!(
+            username.as_str(),
+            "owner" | "admin" | "guest" | "bot" | "system"
+        ) {
+            return Err(Error::new(400, "该账号名称已保留，请换一个").code("username_reserved"));
         }
         let value = text(body, "password")?.to_owned();
         password(&value)?;

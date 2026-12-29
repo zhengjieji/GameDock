@@ -9,6 +9,7 @@ const {mkdtemp,rm,writeFile}=require('node:fs/promises');
 const {tmpdir}=require('node:os');
 const {join}=require('node:path');
 const {chromium}=require('playwright');
+const platform=join(__dirname,'../../../platform/web');
 
 (async()=>{
   const dir=await mkdtemp(join(tmpdir(),'pokerlab-test-'));
@@ -27,7 +28,7 @@ const {chromium}=require('playwright');
     assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
     browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true});
     const errors=[];
-    async function open({id,name,room='',width=1280,fragment='',delayResume,replay}){
+    async function open({id,name,room='',role=room?'player':'member',width=1280,fragment='',delayResume,replay}){
       const page=await browser.newPage({viewport:{width,height:800},reducedMotion:'reduce'});
       page.setDefaultTimeout(8000);
       page.on('pageerror',e=>errors.push(e.message));
@@ -45,28 +46,47 @@ const {chromium}=require('playwright');
         const headers=request.headers();
         assert.equal(new URL(request.url()).origin,base);
         assert.equal(headers['x-session'],undefined);
+        if(new URL(request.url()).pathname==='/api/platform/resume'){
+          assert(!replay,'Opening a saved replay must not mark a live seat online');
+        }
         if(delayResume&&new URL(request.url()).pathname==='/api/platform/resume'){
           delayResume.started();
           await delayResume.release;
         }
         await route.continue({headers:{...headers,'X-Platform-Key':key,
-          'X-Platform-User':id,'X-Platform-Role':room?'player':'member',
+          'X-Platform-User':id,'X-Platform-Role':role,
           ...(room?{'X-Platform-Room':room}:{})}});
       });
+      await page.addInitScript({path:join(platform,'header.js')});
       await page.addInitScript(profile=>{
         // The gateway WebSocket handshake is covered in gateway_rooms.cjs.
         // This test exercises the HTTP fallback and a fresh device.
         window.WebSocket=undefined;
         window.GameHub={...profile,revision:'revision',
+          mountHeader(options){
+            window.DockHeader.mount({...options,user:this,home:'/',game:true,
+              navigate:async key=>{if(await options.beforeNavigate(key))this[key]();}});
+          },
           home(){window.openedHome=true;},
           invite:async(code,buyin)=>location.origin+'/invite#invite='+code+'-'+buyin,
           account(){window.openedAccount=true;},
+          history(){window.openedHistory=true;},
           async logout(){window.loggedOut=true;}
         };
-      },{id,name,room,guest:!!room});
-      await page.goto(base+fragment);
-      await page.waitForSelector('#accountBar');
+      },{id,name,username:id,room,guest:!!room,owner:role==='member'});
+      await load(page,fragment);
+      assert.equal(await page.locator('#accountBar').count(),0);
       return page;
+    }
+    async function load(page,path){
+      await page.goto(base+path);
+      await page.waitForSelector('header.dock-header');
+      await page.addStyleTag({path:join(platform,'header.css')});
+      assert.equal(await page.textContent('header .dock-section'),'德州扑克');
+    }
+    async function menu(page,key){
+      await page.click('header [data-action=account]');
+      await page.click('#dock-menu [data-destination='+key+']');
     }
     const owner={id:'owner',name:'房主甲'};
     let ready,release;
@@ -76,17 +96,51 @@ const {chromium}=require('playwright');
     let creates=0;
     host.on('request',req=>{if(new URL(req.url()).pathname==='/api/create')creates++;});
     await Promise.race([started, new Promise((_,reject)=>setTimeout(()=>reject(Error('Missing resume request')),4000).unref())]);
-    await host.click('#accountBar button[title=个人资料]');
+    await menu(host,'account');
     assert.ok(await host.evaluate(()=>window.openedAccount));
     await host.click('#hub-home');
     assert.ok(await host.evaluate(()=>window.openedHome));
+    const layout=()=>host.evaluate(()=>{
+      const bounds=s=>document.querySelector(s).getBoundingClientRect();
+      const panel=bounds('.setup-portal'),tabs=bounds('#setup .tabs'),cta=bounds('#entry .primary');
+      return [panel.width,panel.height,tabs.y,cta.y,cta.right];
+    });
+    const initial=await layout();
+    assert.equal(initial[0],840);
+    assert.equal(await host.locator('.preview-bot').count(),5);
+    assert.equal(await host.textContent('#preview-name'),owner.name);
+    await host.click('[data-mode=join]');
+    assert.deepEqual(await layout(),initial);
+    await host.fill('#code','abc234');
+    assert.equal(await host.textContent('#preview-blinds'),'ABC234');
+    assert.equal(await host.locator('#preview-seats > *').count(),0);
     await host.click('[data-mode=host]');
+    assert.deepEqual(await layout(),initial);
+    assert.equal(await host.locator('.preview-open').count(),5);
+    await host.selectOption('#capacity','9');
+    await host.selectOption('#bots','2');
+    assert.equal(await host.locator('.preview-bot').count(),2);
+    assert.equal(await host.locator('.preview-open').count(),6);
+    await host.selectOption('#bots','0');
+    await host.selectOption('#game-mode','tournament');
+    assert.ok(await host.isVisible('#levels'));
+    await host.selectOption('#game-mode','cash');
+    assert.deepEqual(await layout(),initial);
     assert.equal(await host.getAttribute('[data-mode=host]','aria-pressed'),'true');
     assert.equal(await host.inputValue('#nickname'),owner.name);
+    assert.ok(await host.isHidden('#nickname'));
+    await host.evaluate(()=>{
+      window.GameHub.name='新名字';
+      dispatchEvent(new CustomEvent('gamedock:profile',{detail:{name:'新名字'}}));
+    });
+    assert.equal(await host.inputValue('#nickname'),'新名字');
+    assert.equal(await host.textContent('#preview-name'),'新名字');
     await host.selectOption('#capacity','4');
     await host.click('[aria-controls=blind-presets]');
     await host.click('[data-blinds="1/2"]');
     assert.equal(await host.inputValue('#bb'),'2');
+    assert.equal(await host.textContent('#preview-blinds'),'1 / 2');
+    assert.equal(await host.textContent('#preview-buyin'),'200 筹码');
     assert.ok(await host.isDisabled('#enter'));
     await host.locator('#entry').evaluate(form=>form.requestSubmit());
     assert.equal(await host.locator('.roster').count(),0);
@@ -104,13 +158,19 @@ const {chromium}=require('playwright');
     assert.ok(match);
     const [,room,buyin]=match;
     await host.keyboard.press('Escape');
-    const guest=await open({id:'g'+'a'.repeat(20),name:'Guest 1',room,width:390,
+    const guest=await open({id:'g'+'a'.repeat(20),name:'新名字',room,width:390,
       fragment:'#join='+room+'&buyin='+buyin});
     assert.ok(await guest.isHidden('[data-mode=host]'));
     assert.equal(await guest.inputValue('#code'),room);
     assert.equal(await guest.inputValue('#buyin'),buyin);
-    assert.equal(await guest.inputValue('#nickname'),'Guest 1');
+    assert.equal(await guest.inputValue('#nickname'),'新名字');
+    assert.ok(await guest.isHidden('#nickname'));
+    assert.equal(await guest.locator('header nav > *').count(),0);
+    await guest.click('#enter');
+    await guest.waitForSelector('#nickname:visible');
+    assert.match(await guest.innerText('#form-error'),/本桌昵称/);
     await guest.fill('#nickname','访客乙');
+    assert.equal(await guest.textContent('#preview-name'),'访客乙');
     await guest.click('#enter');
     await guest.waitForSelector('.roster');
     assert.equal(await guest.locator('[data-ui=invite]').count(),0);
@@ -135,7 +195,7 @@ const {chromium}=require('playwright');
     await guest.click('#enter');
     await guest.waitForSelector('#form-error:visible');
     assert.match(await guest.innerText('#form-error'),/重新加入/);
-    await guest.click('#accountBar button:last-child');
+    await menu(guest,'logout');
     assert.ok(await guest.evaluate(()=>window.loggedOut));
     await host.click('[data-ui=leave]');
     await host.click('#confirm-action button[type=submit]');
@@ -144,9 +204,30 @@ const {chromium}=require('playwright');
     await host.selectOption('#capacity','2');
     await host.click('#quick-seat');
     await host.waitForSelector('.at-table [data-ui=leave]');
+    await menu(host,'logout');
+    await host.waitForSelector('#navigate-table');
+    await host.keyboard.press('Escape');
+    await host.waitForSelector('#dialog:not([open])',{state:'attached'});
+    assert.equal(await host.evaluate(()=>window.loggedOut),undefined);
+    assert.equal(await host.locator('.at-table [data-ui=leave]').count(),1);
     await host.click('.at-table [data-ui=leave]');
     await host.click('#confirm-action button[type=submit]');
     await host.waitForSelector('#entry');
+    await host.click('#load-history');
+    await host.waitForSelector('dialog#history[open]');
+    await host.click('#close-history');
+    for(const path of ['/practice','/practice/calls','/practice/preflop','/lab','/tools']){
+      await load(host,path);
+      assert.equal(await host.locator('#navigation').count(),1);
+      assert.equal(await host.locator('header nav > *').count(),5);
+      assert.equal(await host.getAttribute('header [aria-current=page]','href'),path.startsWith('/practice')?'/practice':path);
+    }
+    const player=await open({id:'player2',name:'小杨',role:'player'});
+    assert.equal(await player.locator('header nav > *').count(),2);
+    assert.ok(await player.isVisible('#load-history'));
+    await player.goto(base+'/tools');
+    await player.waitForURL(base+'/');
+    await player.waitForSelector('#load-history');
     // Use a completed hand from the Rust server. The profile route exposes
     // only this user's export, exactly as the production gateway does.
     async function api(path,user,body,seat){
@@ -170,12 +251,28 @@ const {chromium}=require('playwright');
     const archive=await open({...owner,fragment,replay});
     await archive.waitForSelector('#history[open] #seek');
     assert.match(await archive.innerText('#history-title'),/第 1 手/);
+    await archive.click('#close-history');
+    await archive.waitForFunction(()=>window.openedHistory);
     const blocked=await open({id:'player1',name:'Other',fragment,replay});
     await blocked.waitForSelector('#history[open] [role=alert]');
     assert.match(await blocked.innerText('#history [role=alert]'),/未能载入/);
     assert.equal(await blocked.locator('#seek').count(),0);
+    const live=await api('create','player3',{name:'小王',capacity:2,bots:0,
+      sb:1,bb:2,buy_in:200,min_buy_in:20,max_buy_in:400});
+    await api('join','player4',{room:live.room,name:'小张',buy_in:200});
+    const seated=await api('platform/resume','player3');
+    await api('command','player3',{action:'start',seq:seated.seq},live);
+    const active=await open({id:'player3',name:'小王'});
+    await active.waitForSelector('.at-table');
+    await active.click('#hub-home');
+    await active.click('#navigate-table [value=stay]');
+    assert.equal(await active.evaluate(()=>window.openedHome),undefined);
+    await active.click('#hub-home');
+    await active.click('#navigate-table [value=go]');
+    await active.waitForFunction(()=>window.openedHome);
+    assert.equal((await api('platform/resume','player3')).active,true);
     assert.deepEqual(errors,[]);
-    console.log('PASS seat recovery, guest join, host transfer, room ban, solo leave and private replay');
+    console.log('PASS hosted navigation, nickname sync and collision, guest join, seat recovery, transfer, ban, cancel logout and private replay');
   }finally{
     await browser?.close();
     server?.kill();

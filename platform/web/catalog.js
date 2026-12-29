@@ -77,7 +77,7 @@ function currentRoom(room,game) {
   </a>`;
 }
 
-async function lobby({request,catalog,user}) {
+function lobby({request,catalog,user}) {
   if (user.guest) return;
   main.innerHTML = `<div class="page-title"><h1>游戏大厅</h1><div class="tools"></div></div>
     <div id="active"></div>
@@ -87,8 +87,12 @@ async function lobby({request,catalog,user}) {
   const active = main.querySelector('#active');
   const tools = main.querySelector('.tools');
   const retry = main.querySelector('#retry-lobby');
+  let lastCatalog, lastRooms, loading = false;
   function render(unavailable=[]) {
     const games = Array.from(catalog.values()).filter(game=>gameURL(game));
+    const stamp = JSON.stringify([games,unavailable]);
+    if (lastCatalog===stamp) return;
+    lastCatalog = stamp;
     deck.innerHTML = games.length ? games.map(gameCover).join('') : empty('暂无可用游戏');
     for (const link of deck.querySelectorAll('.game')) {
       if (!unavailable.includes(link.dataset.game)) continue;
@@ -102,6 +106,8 @@ async function lobby({request,catalog,user}) {
   }
   render();
   async function refresh() {
+    if (loading || !deck.isConnected) return;
+    loading = true;
     retry.hidden = true;
     try {
       const data = await request('lobby');
@@ -112,18 +118,24 @@ async function lobby({request,catalog,user}) {
         render(data.unavailable);
       }
       const rooms = data.rooms.filter(room=>room.url && gameURL(catalog.get(room.game),room.url));
-      active.innerHTML = `${data.maintenance ? '<p class="service-note">维护中，暂时无法创建新房间。</p>' : ''}
+      const markup = `${data.maintenance ? '<p class="service-note">维护中，暂时无法创建新房间。</p>' : ''}
         ${rooms.length ? `<div class="list">${rooms.map(room=>currentRoom(room,catalog.get(room.game))).join('')}</div>` : ''}`;
-      main.querySelector('[role=alert]').textContent = '';
+      if (markup!==lastRooms) {
+        active.innerHTML = markup;
+        lastRooms = markup;
+      }
+      if (!main.hasAttribute('aria-busy')) main.querySelector('[role=alert]').textContent = '';
     } catch (error) {
       if (!deck.isConnected) return;
       retry.hidden = false;
       feedback(main,error);
+    } finally {
+      loading = false;
     }
   }
   retry.onclick = refresh;
-  window.addEventListener('pageshow',event=>{ if (event.persisted && deck.isConnected) refresh(); });
-  await refresh();
+  refresh();
+  return refresh;
 }
 
 export { lobby };

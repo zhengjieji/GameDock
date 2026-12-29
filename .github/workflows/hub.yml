@@ -57,6 +57,7 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           node platform/tests/auth-ui.cjs
+          node platform/tests/stack.cjs --script navigation.cjs
           node platform/tests/stack.cjs
           node platform/tests/stack.cjs --script guandan-history.cjs
           node platform/tests/stack.cjs --script poker-history.cjs

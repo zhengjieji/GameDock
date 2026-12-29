@@ -27,6 +27,12 @@ Add an entry to a copy of the catalog. Pass it to the hub with `--catalog`, conf
 - **Navigation** — Serve an HTML page with a `<head>` tag. The hub injects [client.js](web/client.js) before game scripts. Use `GameHub.home()`, `account()`, `invite(code)` and `logout()`. Consume `#join=CODE` and `#replay=ID` on entry, then clear the fragment. A room code identifies a room. Check access on the server.
 - **Adapters** — [catalog.rs](src/catalog.rs) turns capacity-changing actions into admissions. Standard servers implement POST `/api/create` with an optional integer `bots` and POST `/api/join` with `code`. Register an adapter for other mutations such as adding bots. Reserve capacity before accepting a command. Handle reconnects as existing seats.
 
+### Shared header
+
+Call `GameHub.mountHeader({host, title, nav, tools, beforeNavigate})` on each game entry screen. Provide a header element and arrays of existing navigation and tool elements. Mark the current item with `aria-current="page"`. The hub supplies the account menu, permissions and lobby link. Return `false` from the optional async `beforeNavigate(destination)` to cancel a transition. A seated game can keep its own compact controls.
+
+Use `GameHub.name` when seating a player. Listen for `gamedock:profile` to refresh a suggested name without changing an occupied seat. Call `GameHub.history()` when closing a replay opened from personal history.
+
 ## Server contract
 
 The gateway supplies the trusted platform key, user ID, role, percent-encoded display name and optional guest room in the `X-Platform-*` headers. Reject direct requests and strip identity headers from client traffic. Only the private service identity `dock_service` with a valid key, member role and no guest scope may call the last four routes.

@@ -3,8 +3,7 @@ import {lobby} from './catalog.js';
 import {historyPage} from './history.js';
 import {adminPage} from './admin.js';
 
-const actions = document.querySelector('#actions');
-const navigation = document.querySelector('#navigation');
+const topbar = document.querySelector('.topbar');
 const catalog = new Map();
 let home = '/';
 
@@ -15,16 +14,21 @@ function readEntry() {
     invite: location.pathname === '/invite' || params.has('invite') || Boolean(state?.ticket),
     ticket: params.get('invite') ?? state?.ticket,
     code: params.get('register') ?? state?.code,
+    gameTarget: /^#(?:join|replay|resume)(?:=|$)/.test(location.hash) ? location.hash : state?.gameTarget,
+    action: ['#password','#codes'].includes(location.hash) ? location.hash.slice(1) : null,
     reason: new URLSearchParams(location.search).get('reason')
   };
   // Keep reloads working without leaving the secret in the address bar.
   if (location.hash || entry.reason) {
-    history.replaceState({ticket: entry.ticket, code: entry.code}, '', location.pathname);
+    const search=new URLSearchParams(location.search);
+    search.delete('reason');
+    history.replaceState({ticket:entry.ticket,code:entry.code,gameTarget:entry.gameTarget},'',location.pathname+(search.size?'?'+search:''));
   }
   return entry;
 }
 const entry = readEntry();
-let user, game, room, expiry;
+let user, game, room, expiry, refreshLobby;
+let draft = {};
 let revision = null;
 
 function setSession(state) {
@@ -42,8 +46,9 @@ function sessionChanged() {
 }
 
 function clearEntry() {
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname+location.search);
   entry.ticket = entry.code = null;
+  draft = {};
   clearTimeout(expiry);
 }
 
@@ -82,37 +87,42 @@ function field(name, label, autocomplete, {value, placeholder, password = false}
 }
 const nickname = value => field('name', '昵称', 'nickname', {value, placeholder:'1–10 个字符'});
 const newPassword = () => field('password', '新密码', 'new-password', {password:true, placeholder:'10–128 个字符'});
+function go(key) {
+  if(!revision || main.getAttribute('aria-busy')==='true')return;
+  if(key==='codes') return invitations();
+  if(key==='logout') return signOut();
+  const paths = {home,history:home+'history',admin:home+'admin'};
+  if (paths[key]) return location.assign(paths[key]);
+  if (location.pathname === '/account') {
+    if (key==='password') password();
+    else main.querySelector('#field-name')?.focus();
+    return;
+  }
+  location.assign('/account'+(key==='password'?'#password':''));
+}
 function setHeader(title, page='auth') {
   document.title = title + ' · GameDock';
   document.documentElement.dataset.page = page;
-  document.documentElement.classList.toggle('front', page === 'auth' && !game);
+  const front = page==='auth' && !game;
+  document.documentElement.classList.toggle('front', front);
   main.removeAttribute('aria-busy');
-  document.querySelector('.brand').href = home;
-  navigation.replaceChildren();
-  actions.textContent = catalog.get(game)?.name || '';
-  if (page === 'auth') return;
-  const pages = [['lobby','游戏',home],['history','战绩',home+'history']];
-  if (user.owner && !user.guest) pages.push(['admin','管理',home+'admin']);
-  navigation.innerHTML = pages.map(([key,label,url])=>`<a href="${html(url)}" ${key===page ? 'aria-current="page"' : ''}>${label}</a>`).join('');
-  const invite = user.owner && !user.guest ? `<button data-action="codes" aria-label="注册邀请码">
-    ${symbol('invite')}<span>邀请码</span></button>` : '';
-  const accountLabel = user.name || user.username;
-  actions.innerHTML = `${invite}<button class="user" data-action="account" aria-label="账号设置" title="${html(accountLabel)}">
-    <span class="avatar" aria-hidden="true">${html(Array.from(accountLabel)[0])}</span><span class="user-name">${html(accountLabel)}</span>
-  </button>`;
+  topbar.hidden = front;
+  const member = page!=='auth' && user;
+  const pages = member && !user.guest ? [['lobby','游戏',home],['history','战绩',home+'history']] : [];
+  if (member && user.owner) pages.push(['admin','管理',home+'admin']);
+  const nav = pages.map(([key,label,url])=>{
+    const item=document.createElement('a');
+    item.textContent=label;
+    item.href=url;
+    if(key===page) item.setAttribute('aria-current','page');
+    return item;
+  });
+  window.DockHeader.mount({host:topbar,user:member,home,nav,title:catalog.get(game)?.name,navigate:go});
 }
 
 function panel(content,mode='') {
   const app = catalog.get(game);
-  let illustration;
-  if (mode === 'settings') {
-    illustration = `<div class="identity"><span class="avatar">${html(Array.from(user.name)[0])}</span>
-      <strong>${html(user.name)}</strong><p>@${html(user.username)}</p></div>`;
-  } else if (!app && document.documentElement.classList.contains('front')) {
-    illustration = `<div class="wordmark">${document.querySelector('.brand').innerHTML}</div>`;
-  } else {
-    illustration = art(app);
-  }
+  const illustration = app ? art(app) : '<div class="wordmark">'+window.DockHeader.logo.replaceAll('gd-mark','auth-mark')+'</div>';
   main.innerHTML = `<div class="panel ${mode}">
     <div class="cover" data-art="${html(app?.art || 'dock')}">${illustration}</div>
     <section class="sheet stack">${content}</section></div>`;
@@ -120,7 +130,8 @@ function panel(content,mode='') {
 
 function renderPage() {
   const route = location.pathname;
-  if (route === '/account') return account();
+  if ((user.guest && route !== '/history') || route === '/account') return account();
+  if (game && ['/history','/admin'].includes(route)) return location.replace(home+route.slice(1));
   const context = {user,catalog,request};
   if (!game && route === '/history') {
     setHeader('我的战绩','history');
@@ -131,13 +142,24 @@ function renderPage() {
     setHeader('管理','admin');
     return adminPage(context);
   }
-  if (user.guest) return account();
-  if (game) return location.replace('/');
+  if (game) {
+    // Preserve the requested game screen after signing in (including an invited seat).
+    const path = route==='/invite' ? '/' : route;
+    history.replaceState(null,'',path+location.search+(entry.gameTarget || ''));
+    return location.reload();
+  }
   setHeader('游戏大厅','lobby');
-  lobby(context);
+  refreshLobby = lobby(context);
 }
 
 function auth(register = false) {
+  const previous=main.querySelector('form');
+  if (previous) {
+    for(const key of ['code','name','username']) {
+      const input=previous.elements.namedItem(key);
+      if(input) draft[key]=input.value;
+    }
+  }
   setHeader(register ? '邀请码注册' : '登录');
   const reason = {
     replaced: '账号已在其他设备登录。', expired: '登录已过期，请重新登录。',
@@ -150,9 +172,9 @@ function auth(register = false) {
     ${reason && !register ? `<p role="status">${html(reason)}</p>` : ''}
     <form data-action="${register ? 'register' : 'login'}" method="post">
       <div class="fields">
-        ${register ? field('code','邀请码','off',{value:entry.code}) + nickname() : ''}
-        ${field('username','账号','username',{placeholder:register ? '3–24 位，字母开头' : ''})}
-        ${register ? newPassword() : field('password','密码','current-password',{password:true})}
+        ${register ? field('code','邀请码','off',{value:draft.code ?? entry.code,placeholder:'16 位邀请码'}) + nickname(draft.name) : ''}
+        ${field('username','账号','username',{value:draft.username,placeholder:register ? '3–24 位，字母开头' : ''})}
+        ${register ? field('password','密码','new-password',{password:true,placeholder:'10–128 个字符'}) : field('password','密码','current-password',{password:true})}
       </div>
       ${submit(register ? '注册并登录' : room ? '登录并进入房间' : '登录')}
     </form>
@@ -207,35 +229,87 @@ function enter(target) {
   location.replace(base + '#' + query);
 }
 
-function account(saved = false) {
+function gameReturn() {
+  if(!game) return null;
+  const from=new URLSearchParams(location.search).get('from');
+  if(!from || !/^\/[a-zA-Z0-9_/-]*$/.test(from) || from.startsWith('//') ||
+      ['/account','/history','/admin','/invite'].includes(from) || from.startsWith('/_hub/'))return '/';
+  return from;
+}
+
+function account(saved='') {
   setHeader('账号设置','account');
   if (user.guest) {
     panel(`<h1>${html(user.name)}</h1><p>${html(catalog.get(user.game)?.name)} · 房间 ${html(user.room)}</p>
       ${message}<button class="primary" data-action="return">返回房间</button>
-      <button class="center danger" data-action="logout">退出登录</button>`);
+      <button class="center danger" data-action="logout">退出访客登录</button>`);
     return;
   }
-  panel(`<h1>账号设置</h1>
-    <form method="post" data-action="profile">
-      ${nickname(user.name)}
-      <p class="notice" role="status">${saved ? '昵称已保存' : ''}</p>
-      ${submit('保存昵称')}
-    </form>
-    <div class="links">
-      <button data-action="password">${user.legacy ? '设置密码' : '修改密码'}</button>
-      ${game ? '<a href="/" class="link">返回游戏</a>' : ''}
+  const initial = Array.from(user.name)[0].toUpperCase();
+  const back = gameReturn();
+  main.innerHTML = `<div class="page-title"><h1>账号设置</h1>
+    <a class="link" id="return-link" href="${html(back || home)}">${back?'返回游戏':'返回大厅'}${symbol('next')}</a></div>
+    <div class="preferences">
+      <div class="personal"><span class="avatar">${html(initial)}</span>
+        <div><h2>${html(user.name)}</h2><p>@${html(user.username)}</p></div>
+      </div>
+      <form method="post" data-action="profile">
+        ${nickname(user.name)}${message}
+        <button class="primary compact" type="submit" disabled>保存昵称</button>
+      </form>
+      <div class="security-row"><strong>登录密码</strong>
+        <button data-action="password">修改密码${symbol('next')}</button>
+      </div>
+    </div>
+    <div class="account-foot">
+      <p class="notice" role="status">${html(saved)}</p>
       <button class="danger" data-action="logout">退出登录</button>
-    </div>`, 'settings');
+    </div>`;
+  const input=main.querySelector('#field-name');
+  const save=main.querySelector('[type=submit]');
+  input.addEventListener('input',()=>{
+    save.disabled = input.value.trim().normalize('NFKC')===user.name;
+    main.querySelector('.notice').textContent='';
+  });
+  if(entry.action==='password') {
+    entry.action=null;
+    password();
+  }
 }
 
 function password() {
-  dialog(user.legacy ? '设置密码' : '修改密码', `<form method="post" data-action="password">
+  dialog('修改密码', `<form method="post" data-action="password">
     <input type="hidden" name="username" autocomplete="username" value="${html(user.username)}">
-    ${user.legacy ? '<p>当前密码可使用掼蛋密码或 PokerLab Key。</p>' : ''}
+    ${user.legacy ? '<p>当前密码可填原掼蛋密码或德州密钥。保存后两者都会失效。</p>' : ''}
     ${field('current','当前密码','current-password',{password:true})}
-    ${newPassword()}${submit('保存密码')}
+    ${newPassword()}
+    ${field('confirm','确认新密码','new-password',{password:true})}
+    ${submit('保存密码')}
   </form>`);
   modal.querySelector('#field-current').focus();
+}
+
+function signOut() {
+  return run(main, async () => {
+    const guest = user?.guest;
+    await request('logout', {});
+    setSession({user:null});
+    if(room && entry.ticket) return start();
+    if(entry.code){
+      entry.reason=null;
+      return auth(true);
+    }
+    const target=guest && game ? '/' : home;
+    location.replace(target+'?reason=logout');
+  });
+}
+
+function registerInvitation() {
+  setHeader('邀请码注册');
+  panel(`<h1>邀请码注册</h1>
+    <p>当前已登录 ${html(user.name)}。注册新账号需要先退出。</p>${message}
+    <button class="primary" data-action="logout">退出并注册新账号</button>
+    <button class="center" data-action="keep">继续使用当前账号</button>`);
 }
 
 function renderCodes(codes) {
@@ -247,7 +321,8 @@ function renderCodes(codes) {
     });
     return `<div class="item" data-id="${html(item.id)}">
       <div class="details"><code>${html(item.code)}</code><p>${expiration} 到期</p></div>
-      <div class="links"><button data-action="copy">复制链接</button><button class="danger" data-action="revoke">撤销</button></div>
+      <div class="links"><button data-action="copy-code">复制码</button><button data-action="copy">复制链接</button><button class="danger" data-action="revoke">撤销</button></div>
+      <div class="links" hidden><button data-action="cancel-revoke">取消</button><button class="danger" data-action="confirm-revoke">确认撤销</button></div>
     </div>`;
   }).join('') : '<p>暂无可用邀请码</p>';
 }
@@ -267,29 +342,39 @@ async function invitations() {
   }
 }
 
-async function copyLink(row) {
-  const link = home + '#register=' + encodeURIComponent(row.querySelector('code').textContent);
+async function copyLink(row, codeOnly = false) {
+  const code = row.querySelector('code').textContent;
+  const link = codeOnly ? code : home + '#register=' + encodeURIComponent(code);
+  const label = codeOnly ? '邀请码' : '注册链接';
   const status = modal.querySelector('[role=status]');
   modal.querySelector('.copy-field')?.remove();
   try {
     await navigator.clipboard.writeText(link);
-    status.textContent = '注册链接已复制';
+    status.textContent = label + '已复制';
   } catch {
     if (!row.isConnected) return;
     const input = document.createElement('input');
     input.className = 'copy-field';
-    input.setAttribute('aria-label', '注册链接');
+    input.setAttribute('aria-label', label);
     input.readOnly = true;
     input.value = link;
     row.append(input);
     input.select();
-    status.textContent = '请选择并复制注册链接。';
+    status.textContent = '请选择并复制' + label + '。';
   }
 }
 
 function showError(root, error) {
   if (!root.isConnected) return;
   if (user && error.status === 401) checkSession();
+  const fieldName = ({username_invalid:'username',username_reserved:'username',username_taken:'username',
+    invalid_code:'code',invalid_name:'name',name_reserved:'name',invalid_password:'password',
+    current_password_incorrect:'current',password_reused:'password'})[error.result?.code];
+  const input = fieldName && root.querySelector('input[name="'+fieldName+'"]');
+  if(input) {
+    input.setAttribute('aria-invalid','true');
+    input.focus();
+  }
   const alert = root.querySelector('[role=alert]');
   if (alert) alert.textContent = error.result?.error || '暂时无法连接，请稍后重试。';
 }
@@ -303,15 +388,37 @@ function validate(form, values) {
     throw { result: { error: text } };
   };
   const action = form.dataset.action;
-  if ('code' in values) check('code', values.code, '请输入邀请码。');
+  if ('code' in values) {
+    values.code=values.code.normalize('NFKC').replace(/[\s-]+/g,'').toUpperCase();
+    check('code', /^[A-Z0-9]{16}$/.test(values.code), '请输入 16 位邀请码。');
+  }
+  if ('name' in values) values.name=values.name.normalize('NFKC').trim();
   if ('name' in values) check('name', values.name && [...values.name].length <= 10, '昵称需为 1–10 个字符。');
   if (action === 'login') check('username', values.username, '请输入账号。');
   if (action === 'register') check('username', /^[a-zA-Z][a-zA-Z0-9_]{2,23}$/.test(values.username),
     '账号需为 3–24 位，以字母开头，只能使用字母、数字和下划线。');
   if (action === 'register' || action === 'password') {
     const length = [...values.password].length;
-    check('password', length >= 10 && length <= 128, '密码需为 10–128 个字符。');
+    check('password', values.password.trim() && length >= 10 && length <= 128, '密码需为 10–128 个字符，不能全为空格。');
   }
+  if (action === 'password') {
+    check('password', values.password!==values.current,'请使用与原密码不同的新密码。');
+    check('confirm', values.password===values.confirm,'两次输入的密码不一致。');
+    delete values.confirm;
+  }
+}
+
+function confirmLogin() {
+  dialog('在此设备登录？', `<p>这个账号已在其他设备登录。继续后，原设备会退出登录。</p>
+    <div class="takeover">
+      <button data-action="close">取消</button>
+      <button class="primary" data-action="replace">继续登录</button>
+    </div>`);
+  return new Promise(resolve => {
+    modal.returnValue = '';
+    modal.addEventListener('close', () => resolve(modal.returnValue === 'replace'), {once:true});
+    modal.querySelector('.takeover button').focus();
+  });
 }
 
 async function submitForm(form) {
@@ -325,7 +432,7 @@ async function submitForm(form) {
     result = await request(action, values);
   } catch (error) {
     if (action === 'login' && error.status === 409 && error.result?.code === 'session_active') {
-      if (!confirm('在此设备登录并使其他设备下线？')) return;
+      if (!await confirmLogin() || !form.isConnected) return;
       result = await request('login', { ...values, replace: true });
     } else {
       if (action === 'guest' && error.result?.code === 'name_taken' && error.result.name) {
@@ -340,13 +447,12 @@ async function submitForm(form) {
   if (!form.isConnected) return location.reload();
   if (action === 'profile') {
     user = result.user;
-    return account(true);
+    return account('昵称已保存，下次入座时生效。');
   }
   setSession(result);
   if (action === 'password') {
     modal.close();
-    account();
-    main.querySelector('[role=status]').textContent = '密码已保存';
+    account('密码已修改。');
     return;
   }
   form.reset();
@@ -380,7 +486,7 @@ document.addEventListener('submit', event => {
 document.addEventListener('input', event => event.target.removeAttribute('aria-invalid'));
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || topbar.contains(button)) return;
   if (button.classList.contains('show')) {
     const input = button.previousElementSibling;
     const visible = input.type === 'password';
@@ -402,9 +508,10 @@ document.addEventListener('click', event => {
       const target = button.dataset.action === 'enter' ? room : user;
       if (await verifySession() && button.isConnected) enter(target);
     }); break;
-    case 'account': location.assign('/account'); break;
+    case 'keep': clearEntry(); renderPage(); break;
     case 'password': password(); break;
     case 'close': modal.close(); break;
+    case 'replace': modal.close('replace'); break;
     case 'codes': invitations(); break;
     case 'create': run(modal, async () => {
       const result = await request('codes', {});
@@ -415,8 +522,16 @@ document.addEventListener('click', event => {
       list.append(...previous);
     }); break;
     case 'copy': copyLink(row); break;
+    case 'copy-code': copyLink(row, true); break;
     case 'revoke':
-      if (!confirm('撤销后，此邀请码和注册链接将失效。确认撤销？')) break;
+    case 'cancel-revoke': {
+      const [actions,confirm] = row.querySelectorAll('.links');
+      actions.hidden = button.dataset.action === 'revoke';
+      confirm.hidden = !actions.hidden;
+      (actions.hidden ? confirm.firstElementChild : actions.lastElementChild).focus();
+      break;
+    }
+    case 'confirm-revoke':
       run(modal, async () => {
         await request('revoke', {id: row.dataset.id});
         row.remove();
@@ -425,12 +540,7 @@ document.addEventListener('click', event => {
       break;
     case 'retry': start(); break;
     case 'reload': location.reload(); break;
-    case 'logout': run(main, async () => {
-      await request('logout', {});
-      setSession({user:null});
-      if (room) return start();
-      location.replace('/?reason=logout');
-    }); break;
+    case 'logout': signOut(); break;
   }
 });
 
@@ -459,8 +569,13 @@ async function start() {
       return invite();
     }
     if (!user) return auth(Boolean(entry.code));
+    if(entry.code) return registerInvitation();
     clearEntry();
     renderPage();
+    if(entry.action==='codes' && user.owner) {
+      entry.action=null;
+      invitations();
+    }
   } catch {
     setHeader('连接失败');
     panel('<h1>暂时无法连接</h1><button class="primary" data-action="retry">重新连接</button>');
@@ -483,6 +598,21 @@ async function verifySession() {
     sessionChanged();
     return false;
   }
+  if (user && state.user && user.name!==state.user.name) {
+    const original=user.name;
+    setSession(state);
+    if(document.documentElement.dataset.page==='account' && !user.guest) {
+      const input=main.querySelector('#field-name');
+      if(input?.value===original && !modal.open) account();
+      else {
+        main.querySelector('.personal h2').textContent=user.name;
+        main.querySelector('.avatar').textContent=Array.from(user.name)[0].toUpperCase();
+        setHeader('账号设置','account');
+      }
+    } else if (document.documentElement.dataset.page!=='auth') {
+      setHeader(document.title.split(' · ')[0],document.documentElement.dataset.page);
+    }
+  }
   return true;
 }
 
@@ -491,7 +621,9 @@ async function checkSession() {
   if (!revision || document.hidden || checking || document.querySelector('[aria-busy=true]')) return;
   checking = true;
   try {
-    await verifySession();
+    if (await verifySession() && !modal.open && document.documentElement.dataset.page==='lobby') {
+      await refreshLobby?.();
+    }
   } catch {
     // Do not interrupt an active session on a temporary network error.
   } finally {

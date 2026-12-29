@@ -55,7 +55,7 @@ impl Peer {
         &self,
         req: &Command,
         seats: &[Option<Player>],
-    ) -> Result<Player, &'static str> {
+    ) -> Result<Player, (StatusCode, Json<Value>)> {
         let name = if req.name.trim().is_empty() {
             self.name.trim()
         } else {
@@ -70,7 +70,7 @@ impl Peer {
                 .to_string()
         } else {
             if name.chars().any(|c| c.is_control() || matches!(c,'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}')) {
-                return Err("昵称含有不可见字符");
+                return Err(err("昵称含有不可见字符"));
             }
             clean(name)
         };
@@ -83,10 +83,13 @@ impl Peer {
             .strip_prefix("bot")
             .is_some_and(|n| n.chars().all(char::is_numeric))
         {
-            return Err("Bot 名称留给 AI，请换一个昵称");
+            return Err(err("Bot 名称留给 AI，请换一个昵称"));
         }
         if occupied(&key) {
-            return Err("昵称已被占用，请换一个");
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error":"昵称已被占用，请换一个","code":"name_taken"})),
+            ));
         }
         Ok(Player::new(name, self.id.clone()))
     }

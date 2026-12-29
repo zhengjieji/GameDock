@@ -84,6 +84,83 @@ async fn revocation_and_registration_validation() {
 }
 
 #[tokio::test]
+async fn registration_profile_and_password_are_shared_across_origins() {
+    let f = Fixture::start().await;
+    f.owner.login(OLD_PASSWORD).await.ok();
+    let code = f.owner.code().await;
+    let plain = code.as_str().unwrap().to_lowercase();
+    let formatted = format!(
+        " {}-{}\n{}　{} ",
+        &plain[..4],
+        &plain[4..8],
+        &plain[8..12],
+        &plain[12..]
+    );
+    let member = f.owner.new_device();
+    let game = member.game("gd");
+    let mut registration = account(&json!(formatted), "  Garden_2 ");
+    for (field, invalid, reason) in [
+        ("username", "Admin", "username_reserved"),
+        ("name", "Ｇuest ２", "name_reserved"),
+        ("name", "\u{fe0f}", "invalid_name"),
+        ("password", "            ", "invalid_password"),
+    ] {
+        let mut body = registration.clone();
+        body[field] = json!(invalid);
+        game.post("register", body).await.error(400, reason);
+        assert!(game.cookie(SESSION).is_none());
+        assert_eq!(f.owner.get("codes").await.ok()["codes"][0]["code"], code);
+    }
+    registration["name"] = json!(" 木兰 Ａ ");
+    let created = game.post("register", registration).await.ok();
+    assert_eq!(created["user"]["username"], "garden_2");
+    assert_eq!(created["user"]["name"], "木兰 A");
+    assert_eq!(f.owner.get("codes").await.ok()["codes"], json!([]));
+    let old = game.frozen();
+    member
+        .post("profile", json!({"name":"guest 3"}))
+        .await
+        .error(400, "name_reserved");
+    assert_eq!(old.get("me").await.ok()["user"], created["user"]);
+    let profile = member
+        .game("poker")
+        .post("profile", json!({"name":" 北山 Ｂ "}))
+        .await
+        .ok();
+    assert_eq!(profile["user"]["name"], "北山 B");
+    for tab in [&member, &game, &old] {
+        let got = tab.get("me").await.ok();
+        assert_eq!(got["user"], profile["user"]);
+        assert_eq!(got["revision"], created["revision"]);
+    }
+    game.post(
+        "password",
+        json!({"current":NEW_PASSWORD,"password":NEW_PASSWORD}),
+    )
+    .await
+    .error(400, "password_reused");
+    let fresh = member
+        .post(
+            "password",
+            json!({"current":NEW_PASSWORD,"password":"next-password-42"}),
+        )
+        .await
+        .ok();
+    assert_eq!(fresh["user"], profile["user"]);
+    assert_ne!(fresh["revision"], created["revision"]);
+    assert!(old.get("me").await.ok()["user"].is_null());
+    assert_eq!(game.get("me").await.ok()["revision"], fresh["revision"]);
+    game.post("logout", json!({})).await.ok();
+    assert!(member.get("me").await.ok()["user"].is_null());
+    let login = |p: &str| json!({"username":"GARDEN_2","password":p});
+    member.post("login", login(NEW_PASSWORD)).await.expect(401);
+    assert_eq!(
+        member.post("login", login("next-password-42")).await.ok()["user"],
+        fresh["user"]
+    );
+}
+
+#[tokio::test]
 async fn rotation_retires_both_legacy_credentials() {
     let f = Fixture::start().await;
     let owner = &f.owner;
@@ -95,7 +172,17 @@ async fn rotation_retires_both_legacy_credentials() {
             json!({"current":"wrong","password":NEW_PASSWORD}),
         )
         .await
-        .expect(403);
+        .error(403, "current_password_incorrect");
+    for (current, replacement) in [(OLD_PASSWORD, OLD_KEY), (OLD_KEY, OLD_PASSWORD)] {
+        owner
+            .post(
+                "password",
+                json!({"current":current,"password":replacement}),
+            )
+            .await
+            .error(400, "password_reused");
+        assert_eq!(owner.get("me").await.ok()["user"]["legacy"], true);
+    }
     assert_eq!(previous.cookie(SESSION), owner.cookie(SESSION));
     let updated = owner
         .post(

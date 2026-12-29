@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
@@ -19,6 +20,7 @@ const people = {
 
 // A loopback proxy supplies the same headers for page requests and WS upgrades.
 async function relay(port) {
+  const css = await fs.readFile(path.join(__dirname, '../../../platform/web/header.css'));
   const upstream = (req) => {
     const id = req.headers.cookie.split('=')[1];
     const who = people[id];
@@ -31,6 +33,10 @@ async function relay(port) {
     });
   };
   const server = http.createServer((req, res) => {
+    if (req.url === '/_hub/header.css') {
+      res.writeHead(200, { 'content-type': 'text/css' });
+      return res.end(css);
+    }
     if (req.url.startsWith('/_hub/replay/')) {
       const uid = req.headers.cookie.split('=')[1];
       const actor = stored?.players.find((p) => p.uid === uid && !p.bot);
@@ -94,7 +100,7 @@ async function fits(page) {
 }
 
 (async () => {
-  const scratch = await fs.mkdtemp(path.resolve('.room-test-'));
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'guandan-room-test-'));
   const file = path.join(scratch, 'key');
   await fs.writeFile(file, key);
   const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], {
@@ -121,42 +127,93 @@ async function fits(page) {
       p.setDefaultTimeout(6500);
       p.on('pageerror', (e) => errors.push(e.message));
       await p.context().addCookies([{ name: 'session', value: id, url }]);
+      await p.addInitScript({path: path.join(__dirname, '../../../platform/web/header.js')});
       await p.addInitScript((who) => {
+        let guard;
+        const navigate = async (where) => {
+          if (!await guard(where)) return;
+          const flag = { home:'atHome', account:'profileOpen', logout:'loggedOut', history:'atHistory' }[where];
+          document.body.dataset[flag] = 'true';
+        };
         window.GameHub = {
           ...who,
+          mountHeader(options) {
+            guard = options.beforeNavigate;
+            window.DockHeader.mount({...options, home:'/', user:who, game:true, navigate});
+          },
           invite: async (code) => location.origin + '/invite#invite=fixture' + code,
-          logout() { document.body.dataset.loggedOut = 'true'; },
-          account() { document.body.dataset.profileOpen = 'true'; },
-          home() { document.body.dataset.atHome = 'true'; },
+          logout: () => navigate('logout'),
+          account: () => navigate('account'),
+          history: () => navigate('history'),
+          home: () => navigate('home'),
         };
-      }, { id, room: '', ...people[id] });
+      }, { id, username:id, owner:id==='owner', room: '', ...people[id] });
       await p.goto(url + invite);
+      await p.addStyleTag({url:'/_hub/header.css'});
       return p;
     }
     const click = (page, op) => page.locator('[data-do="' + op + '"]:visible').last().click();
     const host = await user('owner');
-    await click(host, 'home');
+    await host.click('#hub-home');
     assert.equal(await host.getAttribute('body', 'data-at-home'), 'true');
-    await host.click('[data-entry=create]');
-    await click(host, 'profile');
+    const position = page => page.evaluate(() => ['.dock-header','.portal','.launch'].map(s => {
+      const { x,y,width,height } = document.querySelector(s).getBoundingClientRect();
+      return [x,y,width,height];
+    }));
+    await host.waitForSelector('.launch');
+    for (const [width,height,bar] of [[1366,768,64],[844,390,52],[568,320,52],[667,375,52]]) {
+      await host.setViewportSize({width,height});
+      await host.click('[data-entry=solo]');
+      const soloLayout = await position(host);
+      assert.equal(soloLayout[0][3],bar);
+      assert.equal(soloLayout[2][3],44);
+      assert.ok(await host.locator('#setup-table .chair span').evaluateAll(labels =>
+        labels.length === 3 && labels.every(label => {
+          const row = label.getBoundingClientRect();
+          const table = label.closest('.seat-map').getBoundingClientRect();
+          return row.height < 24 && row.left > table.left && row.right < table.right;
+        })));
+      await fits(host);
+      await shot(host,'solo-'+width);
+      for (const mode of ['join','create']) {
+        await host.click('[data-entry='+mode+']');
+        assert.equal(await host.locator('#nickname').count(),0);
+        assert.deepEqual(await position(host),soloLayout);
+        await fits(host);
+      }
+    }
+    await host.evaluate(() => {
+      GameHub.name = '小陈';
+      dispatchEvent(new CustomEvent('gamedock:profile',{detail:{name:'小陈'}}));
+    });
+    assert.equal(await host.innerText('#setup-table .c0 strong'),'小陈');
+    await host.click('[data-action=account]');
+    await host.click('#dock-menu [data-destination=account]');
     assert.equal(await host.getAttribute('body', 'data-profile-open'), 'true');
+    await fits(host);
+    await shot(host, 'create');
     await host.selectOption('#friend-seconds', '0');
     await click(host, 'create');
+    // The gateway sends the canonical name even if this tab has a stale display name.
+    assert.equal(await host.innerText('.waiting .c0 strong'),people.owner.name);
     const code = await host.innerText('.invite strong');
     await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await click(host, 'copy');
     await host.waitForSelector('#toast:not([hidden])');
     assert.equal(await host.evaluate(() => navigator.clipboard.readText()), url + '/invite#invite=fixture' + code);
     people.g123.room = code;
+    // A visitor and a seated member can legitimately share a profile nickname.
+    people.g123.name = people.owner.name;
     const guest = await user('g123', '/#join=' + code);
-    assert.equal(await guest.inputValue('#nickname'), 'Guest 1');
     assert.equal(await guest.getAttribute('#code', 'readonly'), '');
     assert.equal(await guest.locator('[data-entry]').count(), 0);
+    assert.equal(await guest.locator('#nickname').count(), 0);
     await fits(guest);
     await shot(guest, 'guest');
-    await guest.fill('#nickname', '房主小陈');
     await click(guest, 'join');
     await guest.getByText(/昵称已被占用/).waitFor();
+    assert.equal(await guest.inputValue('#nickname'), people.owner.name);
+    assert.equal(await guest.getAttribute('#nickname', 'aria-invalid'), 'true');
     await guest.fill('#nickname', '客人');
     await click(guest, 'join');
     await host.getByText('客人', { exact: true }).waitFor();
@@ -202,6 +259,18 @@ async function fits(page) {
     await click(member, 'start');
     await host.waitForSelector('#rack');
     await member.waitForSelector('#rack');
+    assert.ok(await member.locator('.dock-header').isHidden());
+    await click(member, 'settings');
+    await click(member, 'home');
+    await member.waitForSelector('dialog [data-do=confirm-navigation]');
+    await click(member, 'close');
+    assert.equal(await member.getAttribute('body', 'data-at-home'), null);
+    assert.equal(await member.locator('#rack').count(), 1);
+    await click(member,'settings');
+    await click(member,'home');
+    await click(member,'confirm-navigation');
+    await member.waitForSelector('body[data-at-home=true]');
+    assert.equal(await member.evaluate(() => room.code),code);
     await click(member, 'settings');
     await click(member, 'friends');
     assert.equal(await member.locator('[data-do=kick]').count(), 0);
@@ -239,8 +308,8 @@ async function fits(page) {
     await shot(review, 'remote-replay');
     await click(review, 'analyze');
     await review.waitForSelector('#jump');
-    await click(review, 'home');
-    assert.equal(await review.getAttribute('body', 'data-at-home'), 'true');
+    await click(review, 'back-history');
+    assert.equal(await review.getAttribute('body', 'data-at-history'), 'true');
     const denied = await user('g123', '/#replay=' + stored.id);
     await denied.getByText('暂时无法查看这副牌').waitFor();
     assert.equal(await denied.locator('.replay-seat').count(), 0);
@@ -252,7 +321,7 @@ async function fits(page) {
     const original = await solo.evaluate(() => ({ code: room.code, hand: room.hand }));
     await solo.close();
     const resumed = await user('owner');
-    await resumed.getByRole('heading', {name:'单人对战'}).waitFor();
+    await resumed.getByRole('heading', {name:'人机对战'}).waitFor();
     await click(resumed, 'resume-seat');
     await resumed.waitForSelector('#rack');
     assert.deepEqual(await resumed.evaluate(() => room.hand), original.hand);

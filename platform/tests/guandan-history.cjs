@@ -47,14 +47,9 @@ let step = 'start';
     await page.goto(origin);
     await page.fill('#field-username', 'owner');
     await page.fill('#field-password', process.env.QA_OWNER);
-    let confirmed = false;
-    page.once('dialog', async d => {
-      confirmed = d.type() === 'confirm';
-      await d.accept();
-    });
     await page.click('form[data-action=login] button[type=submit]');
+    await page.click('dialog [data-action=replace]');
     await page.click('#active a[href*="#join=' + initial.code + '"]');
-    assert.ok(confirmed);
     await page.waitForSelector('.pause-cover');
     assert.deepEqual(await page.evaluate(() => ({ code: room.code, hand: room.hand })), initial);
     await oldDevice.close();
@@ -73,7 +68,7 @@ let step = 'start';
     await page.click('dialog [data-do=leave]');
     await page.click('dialog [data-do=quit]');
     await page.waitForSelector('[data-entry=create]');
-    await page.click('button.brand[data-do=home]');
+    await page.click('#hub-home');
     await page.waitForSelector('a.game.gd');
     assert.equal(new URL(page.url()).origin, origin);
 
@@ -129,8 +124,10 @@ let step = 'start';
     await page.click('[data-do=analyze]');
     await page.waitForSelector('#jump');
     assert.equal(await page.locator('#jump option').count(), dealt.review.length);
-    await page.click('.reviewbar [data-do=home]');
-    await page.waitForSelector('a.game.gd');
+    await page.click('.reviewbar [data-do=back-history]');
+    await page.waitForSelector('#history-mode');
+    assert.equal(await page.inputValue('#history-game'), 'gd');
+    assert.equal(await page.inputValue('#history-mode'), 'solo');
     assert.deepEqual(errors, []);
     console.log('PASS TLS login, cross-device solo recovery, settlement, released seat, history filters, four hands and private decision replay');
   } finally {

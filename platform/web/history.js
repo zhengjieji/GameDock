@@ -85,6 +85,21 @@ function historyPage({request,catalog,user}) {
   const mode = main.querySelector('#history-mode');
   const container = main.querySelector('#history');
   const limit = 20;
+  // A replay opens on another origin. Keep only its return position in this tab.
+  const key = 'hub.review';
+  let start = 0;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    if (saved && saved.uid===user.id && saved.until>Date.now() &&
+        [...game.options].some(option=>option.value===saved.game) &&
+        Object.hasOwn(modes,saved.mode) && Number.isSafeInteger(saved.offset) &&
+        saved.offset>=0 && saved.offset%limit===0) {
+      game.value = saved.game;
+      mode.value = saved.mode;
+      start = saved.offset;
+    }
+  } catch { /* Storage may be unavailable in private browsing. */ }
   let serial = 0;
   async function load(offset = 0) {
     const version = ++serial;
@@ -97,6 +112,7 @@ function historyPage({request,catalog,user}) {
       const allowed = row => !user.guest || row.game===user.game;
       const entries = data.items.filter(allowed);
       if (!entries.length) {
+        if (offset) return load(0);
         container.innerHTML = empty('暂无对局记录');
         return;
       }
@@ -118,7 +134,15 @@ function historyPage({request,catalog,user}) {
         </div>` : ''}`;
       container.querySelectorAll('[data-record]').forEach(button=>{
         const item = entries[Number(button.dataset.record)];
-        button.onclick = ()=> detail(item,catalog.get(item.game));
+        button.onclick = ()=>{
+          detail(item,catalog.get(item.game));
+          modal.querySelector('a.primary')?.addEventListener('click',()=>{
+            try {
+              sessionStorage.setItem(key,JSON.stringify({uid:user.id,game:game.value,
+                mode:mode.value,offset,until:Date.now()+3600000}));
+            } catch { /* Opening the replay does not require storage. */ }
+          });
+        };
       });
       container.querySelectorAll('.pager button').forEach((button,index)=>{
         button.onclick = () => {
@@ -136,7 +160,7 @@ function historyPage({request,catalog,user}) {
     }
   }
   game.onchange = mode.onchange = ()=>load();
-  load();
+  load(start);
 }
 
 export { historyPage };

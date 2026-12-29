@@ -80,6 +80,10 @@ async function history(p,seat,room,amount){
   }
   await p.waitForSelector('#history[open] #seek');
   assert.match(await p.innerText('#history-title'),/第 1 手/);
+  await p.click('#close-history');
+  await p.waitForSelector('#history-mode');
+  assert.equal(await p.inputValue('#history-game'),'poker');
+  assert.equal(await p.inputValue('#history-mode'),'human');
   return path;
 }
 

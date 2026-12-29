@@ -27,6 +27,12 @@
 - **导航**　游戏 HTML 需要包含 `<head>`，网关会先加载 [client.js](web/client.js)。使用 `GameHub.home()`、`account()`、`invite(code)` 和 `logout()`。进入游戏时处理 `#join=CODE` 或 `#replay=ID`，随后清除地址栏片段。服务端独立核实权限。
 - **资源**　[catalog.rs](src/catalog.rs) 将入座操作转换成配额请求。标准接口接收 POST `/api/create` 和 `/api/join`，分别读取可选电脑数量 `bots` 和房间号 `code`。增加电脑等操作需要在适配器里声明。原席位重连无需再占一份配额。
 
+### 共用顶栏
+
+在游戏入口调用 `GameHub.mountHeader({host, title, nav, tools, beforeNavigate})`。传入顶栏容器和已有的导航、工具元素数组。当前页标记 `aria-current="page"`。平台负责账号菜单、权限和大厅入口。可选的异步函数 `beforeNavigate(destination)` 返回 `false` 可取消跳转。对局内可以保留紧凑工具栏。
+
+入座时使用 `GameHub.name`。监听 `gamedock:profile` 更新默认昵称，保留已入座的桌名。关闭从个人战绩打开的回放时，调用 `GameHub.history()`。
+
 ## 游戏服务接口
 
 网关用 `X-Platform-*` 传递内部密钥、账号 ID、角色、编码后的昵称和可选的访客房间。游戏服务需核验凭据，拒绝公网直连。下表后四个接口仅供 `dock_service` 服务身份调用，要求密钥正确、角色为 member，且没有访客房间限制。
