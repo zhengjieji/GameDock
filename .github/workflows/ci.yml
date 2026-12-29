@@ -1,0 +1,51 @@
+name: Test and package
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    env:
+      BIN: target/release/guandanlab${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install 1.87.0 --profile minimal --component rustfmt,clippy
+      - run: cargo +1.87.0 fmt --all --check
+      - run: cargo +1.87.0 clippy --locked --all-targets -- -D warnings
+      - run: cargo +1.87.0 test --locked --release
+      - run: cargo +1.87.0 build --release --locked
+      - name: Check four private seats and a complete deal
+        run: python tests/session.py "$BIN"
+      - uses: actions/setup-node@v6
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Exercise the embedded table, training and review
+        if: runner.os == 'Linux'
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node tests/browser.cjs "$BIN"
+      - name: Package and verify the executable
+        run: python scripts/package.py "$BIN" "${{ runner.os }}-${{ runner.arch }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: GuanDanLab-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error
