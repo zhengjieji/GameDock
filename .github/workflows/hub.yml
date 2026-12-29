@@ -38,3 +38,4 @@ jobs:
           python platform/tests/stack.py
           python platform/tests/stack.py --script guandan-history.cjs
           python platform/tests/stack.py --script poker-history.cjs
+          python platform/tests/stack.py --script admin.cjs

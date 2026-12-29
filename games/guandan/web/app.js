@@ -225,6 +225,7 @@ async function api(path, req = {}) {
 }
 let tab = 'table',
   resumable = null,
+  switchingSeat = null,
   room = null,
   auth = get('seat', null, sessionStorage),
   ws = null,
@@ -369,6 +370,7 @@ function forget() {
   interrupted(false);
   dialog.close();
   resumable = null;
+  switchingSeat = null;
   auth = null;
   room = null;
   save('seat', null, sessionStorage);
@@ -379,12 +381,20 @@ function forget() {
 }
 async function enter(route, req) {
   if (busy) return;
+  if (hub && room?.solo) {
+    switchingSeat = { route, req, token: auth.token };
+    const target = req.solo ? '重新开局' : route === 'join' ? '加入房间 ' + req.code : '创建好友房';
+    modal('结束当前单人局？', '<p>' + esc(target) +
+      '需要先结束当前单人局，进度不会保留。</p><div class="inline end">' +
+      btn('close', '取消') + btn('switch-seat', '确认结束', 'danger') + '</div>');
+    return;
+  }
   busy = true;
   let res;
   try {
     res = await api(route, req);
   } catch (e) {
-    if (hub && !auth && /请先离开当前好友房/.test(e.message)) {
+    if (hub && !auth && /请先离开当前牌桌|你已经有一间房/.test(e.message)) {
       dialog.close();
       await boot();
     }
@@ -397,6 +407,11 @@ async function enter(route, req) {
   if (old && old.token !== res.token) api('leave', old).catch(() => {});
   auth = { token: res.token, code: res.state.code };
   save('seat', auth, sessionStorage);
+  if (!req.solo) {
+    if (route === 'create') save('friend-seconds', req.seconds);
+    save('name', req.name);
+  }
+  window.history.replaceState(null, '', location.pathname);
   tab = 'table';
   room = null;
   resetCards();
@@ -964,10 +979,14 @@ function drawMap() {
     );
 }
 function lobby() {
-  if (resumable)
-    return '<section class="resume-seat"><h2>好友房 ' + esc(resumable.code) +
-      '</h2><div class="inline">' + btn('leave', '离开房间', 'danger') +
-      btn('resume-seat', '回到座位', 'primary') + '</div></section>';
+  if (resumable) {
+    const other = requestedRoom();
+    const current = resumable.solo ? '单人对战' : '好友房 ' + esc(resumable.code);
+    return '<section class="resume-seat"><h2>' + current + '</h2>' +
+      (other ? '<p>加入房间 ' + esc(other) + ' 前，请先离开当前牌桌。</p>' : '') +
+      '<div class="inline">' + btn('leave', resumable.solo ? '结束本局' : '离开房间', 'danger') +
+      btn('resume-seat', resumable.solo ? '继续本局' : '回到座位', 'primary') + '</div></section>';
+  }
   return (
     '<section class="portal" aria-label="游戏大厅"><div class="seat-map" id="setup-table">' +
     positionMap(entryMode, entryMode === 'solo' ? get('start-level', 2) : 2, displayName()) +
@@ -1756,6 +1775,7 @@ async function run(op, b) {
       replaceLayout(false);
       break;
     case 'close':
+      switchingSeat = null;
       leavePreview();
       dialog.close();
       break;
@@ -1777,6 +1797,7 @@ async function run(op, b) {
     case 'logout':
       return hub.logout();
     case 'resume-seat':
+      window.history.replaceState(null, '', location.pathname);
       auth = resumable;
       resumable = null;
       save('seat', auth, sessionStorage);
@@ -1916,9 +1937,19 @@ async function run(op, b) {
               seconds: Number(form.querySelector('#friend-seconds').value),
             };
       await enter(op, { name, ...fields });
-      if (op === 'create') save('friend-seconds', fields.seconds);
-      save('name', name);
-      window.history.replaceState(null, '', location.pathname);
+      break;
+    }
+    case 'switch-seat': {
+      const change = switchingSeat;
+      if (!change || busy || !room?.solo || change.token !== auth?.token) break;
+      busy = true;
+      try {
+        await api('leave', auth);
+      } finally {
+        busy = false;
+      }
+      forget();
+      await enter(change.route, change.req);
       break;
     }
     case 'copy': {
@@ -1935,9 +1966,9 @@ async function run(op, b) {
     }
     case 'leave':
       modal(
-        room?.solo ? '离开牌桌？' : '离开房间？',
+        (room || resumable)?.solo ? '结束本局？' : '离开房间？',
         '<p>' +
-          (room?.solo ? '本局进度将不再保留。' : room?.phase === 'lobby' ?
+          ((room || resumable)?.solo ? '本局进度将不再保留。' : room?.phase === 'lobby' ?
             (room.humans.filter(Boolean).length === 1 ? '离开后房间将关闭。' : '离开后将释放你的座位。') :
             '离开后不保留座位。对局中将由 AI 接替。') +
           '</p><div class="inline end">' + btn('close', '取消') +
@@ -2101,10 +2132,13 @@ async function platformReplay(id) {
       btn('home', '回到游戏大厅', 'quiet') + '</div>';
   }
 }
+function requestedRoom() {
+  return hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1]?.toUpperCase();
+}
 async function boot() {
   if (hub && location.hash.startsWith('#replay=')) return platformReplay(location.hash.slice(8));
-  const invite = hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1];
-  if (hub && !auth) {
+  const invite = requestedRoom();
+  if (hub) {
     let response;
     try {
       response = await fetch('/api/platform/resume', { signal: AbortSignal.timeout?.(10000) });
@@ -2115,8 +2149,9 @@ async function boot() {
       return;
     }
     const seat = await response.json();
-    if (seat.active) {
-      resumable = { code: seat.code, token: seat.token };
+    if (seat.active && auth && seat.token !== auth.token) forget();
+    if (seat.active && !auth) {
+      resumable = { code: seat.code, token: seat.token, solo: seat.solo };
       if (seat.code === invite) {
         auth = resumable;
         resumable = null;
@@ -2136,7 +2171,9 @@ async function boot() {
     if (invite) $('code').value = cleanCode(invite);
     return;
   }
-  if (invite && room?.code !== invite) {
+  if (invite && room?.code === invite) {
+    window.history.replaceState(null, '', location.pathname);
+  } else if (invite) {
     if (room.solo) friends(invite);
     else toast('请先离开当前好友房');
   }

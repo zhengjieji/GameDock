@@ -46,6 +46,7 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
             "poker": dict(active=True, room=ROOM, can_join=True, buy_in=2400),
         }
         self.removed = None
+        self.tables = {"gd":[], "poker":[]}
         self.forwarded = []
         game = web.Application()
         game.router.add_route("*", "/{path:.*}", self.game_handler)
@@ -65,9 +66,18 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         game = request.host.split(".")[0]
         self.forwarded.append((game, request.path, request.headers))
         if request.path == "/api/platform/rooms":
-            return web.json_response({"rooms":[]})
+            return web.json_response({"rooms":self.tables[game]})
         if request.path == "/api/platform/results":
             return web.json_response({"results":[]})
+        if request.path == "/api/create":
+            await asyncio.sleep(.05)
+            self.tables[game].append(dict(id="room-"+game,code=ROOM,phase="waiting",
+                capacity=4,can_join=True,solo=False,players=[dict(uid=request.headers["X-Platform-User"],
+                bot=False,host=True,seat=0,online=True,name="Test")]))
+            return web.json_response({"code":ROOM})
+        if request.path == "/api/platform/close":
+            self.tables[game].clear()
+            return web.json_response({"closed":True})
         if request.path == "/api/platform/resume":
             return web.json_response(self.rooms[game])
         if request.path in ("/api/kick", "/api/command"):
@@ -360,6 +370,61 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         await self.call("codes", [], jar=self.owner, status=400)
         await self.call("codes", {"unused": "x" * 8192}, jar=self.owner, status=413)
         self.assertEqual((await self.call("codes", jar=self.owner))["codes"], [])
+
+
+    async def test_admission_is_atomic_across_games_and_guards_recovery(self):
+        await self.login(self.owner)
+        member = {}
+        await self.call("register",account(await self.code(),"second"),jar=member)
+        await self.call("admin",dict(action="limits",rooms=1),jar=self.owner)
+        statuses = await asyncio.gather(*[
+            self.call("/api/create",{},game=g,jar=jar,status=None)
+            for g,jar in [("gd",self.owner),("poker",member)]])
+        self.assertCountEqual([s for s,_ in statuses],[200,429])
+        game, winner, outsider = ("gd",self.owner,member) if statuses[0][0]==200 else ("poker",member,self.owner)
+        mine = (await self.call("lobby",jar=winner))["rooms"]
+        self.assertEqual(len(mine),1)
+        self.assertNotIn("players",mine[0])
+        self.assertEqual((await self.call("lobby",jar=outsider))["rooms"],[])
+        await self.call("admin",dict(action="limits",maintenance=True,humans=1,bots=0,pause_solves=True),jar=self.owner)
+        await self.call("/api/join",dict(room=ROOM),game=game,jar=winner)
+        await self.call("/api/join",dict(room=ROOM),game=game,jar=outsider,status=429)
+        await self.call("/api/create",{},game=game,jar=outsider,status=503)
+        await self.call("/api/jobs",{},game="poker",jar=self.owner,status=503)
+        await self.call("/api/start",dict(code=ROOM),game=game,jar=winner,status=429 if game=="gd" else 404)
+        await self.call("/api/command",dict(action="add_bot"),game="poker",jar=winner,status=429)
+        owner_view = await self.call("admin",jar=self.owner)
+        self.assertEqual(owner_view["usage"]["rooms"],1)
+        self.assertEqual(owner_view["usage"]["humans"],1)
+        await self.call("admin",jar=member,status=403)
+        await self.call("admin",dict(action="limits",rooms=7),jar=member,status=403)
+        await self.call("admin",dict(action="limits",rooms=True),jar=self.owner,status=400)
+        await self.call("admin",dict(action="limits",bots=-1),jar=self.owner,status=400)
+        action=dict(action="close",code=ROOM,id="old",game=game,reason="test")
+        await self.call("admin",action,jar=self.owner,status=409)
+        action["id"] = mine[0]["id"]
+        await self.call("admin",action,jar=self.owner)
+        report = await self.call("admin",jar=self.owner)
+        self.assertEqual(report["rooms"],[])
+        self.assertEqual(report["audit"][0]["action"],"close")
+        self.assertNotIn("token",str(report))
+
+    async def test_disabled_account_and_private_endpoints(self):
+        await self.login(self.owner)
+        member = {}
+        new = await self.call("register",account(await self.code(),"account2"),jar=member)
+        for path in ("rooms","results","ack","close"):
+            for jar in (member,self.owner):
+                await self.call("/api/platform/"+path,jar=jar,game="poker",status=403,
+                                headers={"X-Platform-User":"dock_service"})
+        action=dict(action="disable",uid=new["user"]["id"],reason="test")
+        await self.call("admin",dict(action,uid="owner"),jar=self.owner,status=403)
+        await self.call("admin",action,jar=self.owner)
+        self.assertIsNone((await self.call("me",jar=member))["user"])
+        cred=dict(username="account2",password=NEW_PASSWORD)
+        await self.call("login",cred,jar=member,status=403,code="disabled")
+        await self.call("admin",dict(action,action="enable"),jar=self.owner)
+        self.assertIsNotNone((await self.call("login",cred,jar=member))["user"])
 
 
 if __name__ == "__main__":

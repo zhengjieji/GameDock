@@ -85,6 +85,7 @@ const newPassword = () => field('password', '新密码', 'new-password', {passwo
 function setHeader(title, page='auth') {
   document.title = title + ' · GameDock';
   document.documentElement.dataset.page = page;
+  document.documentElement.classList.toggle('front', page === 'auth' && !game);
   main.removeAttribute('aria-busy');
   document.querySelector('.brand').href = home;
   navigation.replaceChildren();
@@ -103,8 +104,17 @@ function setHeader(title, page='auth') {
 
 function panel(content,mode='') {
   const app = catalog.get(game);
+  let illustration;
+  if (mode === 'settings') {
+    illustration = `<div class="identity"><span class="avatar">${html(Array.from(user.name)[0])}</span>
+      <strong>${html(user.name)}</strong><p>@${html(user.username)}</p></div>`;
+  } else if (!app && document.documentElement.classList.contains('front')) {
+    illustration = `<div class="wordmark">${document.querySelector('.brand').innerHTML}</div>`;
+  } else {
+    illustration = art(app);
+  }
   main.innerHTML = `<div class="panel ${mode}">
-    <div class="cover" data-art="${html(app?.art || 'cards')}">${art(app)}</div>
+    <div class="cover" data-art="${html(app?.art || 'dock')}">${illustration}</div>
     <section class="sheet stack">${content}</section></div>`;
 }
 
@@ -205,7 +215,7 @@ function account(saved = false) {
       <button class="center danger" data-action="logout">退出登录</button>`);
     return;
   }
-  panel(`<div class="room"><h1>账号设置</h1><p>${html(user.username)}</p></div>
+  panel(`<h1>账号设置</h1>
     <form method="post" data-action="profile">
       ${nickname(user.name)}
       <p class="notice" role="status">${saved ? '昵称已保存' : ''}</p>

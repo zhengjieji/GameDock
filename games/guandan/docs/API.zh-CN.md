@@ -173,8 +173,8 @@ finally:
 | `X-Platform-Name` | 用百分号编码的 UTF-8 昵称 |
 | `X-Platform-Room` | 访客必填的六位受邀房间号，普通账号省略 |
 
-每个账号只能占一个好友房座位。再次加入同一房间时，即使牌局已经开始，也会回到原座位。令牌与账号必须匹配。访客只能进入受邀房间。被移出的账号不能再次加入该房间。只有 `kick` 的直接响应包含 `removed_user`，供网关撤销访问权限。
+每个账号同时只能在一张掼蛋牌桌入座，单人局和好友房共用这一限制。再次加入同一房间时，即使牌局已经开始，也会回到原座位。开新局或接受其他房间的邀请前，须先离开当前牌桌。令牌与账号必须匹配。访客只能进入受邀房间。被移出的账号不能再次加入该房间。只有 `kick` 的直接响应包含 `removed_user`，供网关撤销访问权限。
 
-`GET /api/platform/resume` 只查询好友房，返回 `{"active":false}` 或该玩家私有的 `active`、`code`、`token`、`solo`、`host` 和 `can_join`。仅在等待开局且有空位时，`can_join` 为真。网关应仅允许在座注册用户发出邀请。浏览器端可注入 `window.GameHub`，提供 `id`、`name`、`guest`、`room`、`account()`、`logout()` 以及异步返回完整邀请链接的 `invite(code)`。
+`GET /api/platform/resume` 返回 `{"active":false}` 或该玩家私有的 `active`、`code`、`token`、`solo`、`host` 和 `can_join`。换设备后也可恢复单人局或好友房座位。仅在好友房等待开局且有空位时，`can_join` 为真。网关应仅允许在座注册用户发出邀请。浏览器端可注入 `window.GameHub`，提供 `id`、`name`、`guest`、`room`、`home()`、`account()`、`logout()` 以及异步返回完整邀请链接的 `invite(code)`。
 
 不配置密钥文件时，服务端忽略平台请求头。本地游戏只用座位令牌认证，被移出的玩家可以新身份重新加入。

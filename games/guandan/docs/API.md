@@ -173,8 +173,8 @@ Set `GUANDANLAB_PLATFORM_KEY_FILE` to a file containing a private 64-digit hexad
 | `X-Platform-Name` | Percent-encoded UTF-8 nickname |
 | `X-Platform-Room` | Required six-character room code for guests. Omit for members. |
 
-Each account can hold one friend seat. Rejoining the same room returns that seat, including after play begins. The token and account must match. A guest can join only the invited room. A removed account cannot rejoin until the room closes. Only the direct `kick` response includes `removed_user` for the gateway to revoke access.
+Each account can hold one seat across solo and friend tables. Rejoining the same room returns that seat, including after play begins. Leave the current table before starting a new one or accepting another room’s invitation. The token and account must match. A guest can join only the invited room. A removed account cannot rejoin until the room closes. Only the direct `kick` response includes `removed_user` for the gateway to revoke access.
 
-`GET /api/platform/resume` returns `{"active":false}` or the player's private `active`, `code`, `token`, `solo`, `host` and `can_join` fields. It reports friend rooms only. `can_join` requires an open lobby with a free seat. The gateway should issue invitations only to registered players at that table. The optional browser bridge provides `window.GameHub` with `id`, `name`, `guest`, `room`, `account()`, `logout()` and an asynchronous `invite(code)` that returns a full URL.
+`GET /api/platform/resume` returns `{"active":false}` or the player's private `active`, `code`, `token`, `solo`, `host` and `can_join` fields. This lets players recover a solo or friend table on another device. Only a friend lobby with a free seat can have `can_join: true`. The gateway should issue invitations only to registered players at that table. The optional browser bridge provides `window.GameHub` with `id`, `name`, `guest`, `room`, `home()`, `account()`, `logout()` and an asynchronous `invite(code)` that returns a full URL.
 
 Without the key file the server ignores platform headers. Local games use seat tokens, so a removed player can rejoin under a new identity.

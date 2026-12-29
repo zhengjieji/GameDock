@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const web = path.resolve(__dirname, '../web');
-const out = path.resolve(__dirname, '../../../.build-tools/gamedock-ui');
+const out = process.env.GAMEDOCK_UI_SHOTS || path.join(require('node:os').tmpdir(),'gamedock-ui');
 const sizes = [[1366,768], [390,844], [320,568], [844,390], [667,375], [568,320]];
 const regular = {id:'foo',username:'test_01',name:'明月',guest:false,owner:false,legacy:false,game:'',room:''};
 const owner = {...regular, id:'owner', username:'owner', name:'春江花月夜', owner:true,legacy:true};
@@ -33,8 +33,8 @@ const admin = {
   audit:[{action:'disable',target:'小桥',at:1770004000,reason:'测试'}], unavailable:[]
 };
 const first = {id:'hand1',game:'gd',room:'ROOM42',ended:1770004000,mode:'mixed',win:true,rank:1,delta:2,
-  players:[{name:'明月',me:true,rank:1,team:1,win:true,delta:2},{name:'秋水',rank:2,team:2,win:false,delta:0},
-    {name:'青禾',rank:3,team:1,win:true,delta:2},{name:'Bot 1',bot:true,rank:4,team:2,win:false,delta:0}],
+  players:[{name:'明月',me:true,rank:1,team:0,win:true,delta:2},{name:'秋水',rank:2,team:1,win:false,delta:0},
+    {name:'青禾',rank:3,team:0,win:true,delta:2},{name:'Bot 1',bot:true,rank:4,team:1,win:false,delta:0}],
   replay_url:host('gd')+'/#replay=hand1'};
 const second = {id:'hand2',game:'poker',room:'HAND23',ended:1770000000,mode:'human',win:false,delta:-250,bb:20,
   players:[{name:'明月',me:true,win:false,delta:-250},{name:'秋水',win:true,delta:250}]};
@@ -57,6 +57,11 @@ async function mock(route) {
     problems.push('Unexpected URL ' + pathname);
     return route.abort();
   }
+  if (pathname === '/_hub/client.js') {
+    const script = fs.readFileSync(path.join(web,'client.js'),'utf8');
+    const profile = {...fixture.user,revision:fixture.revision,game,homeUrl:host('')+'/',storagePrefixes:['demo.']};
+    return route.fulfill({contentType:'application/javascript',body:script.replace('/*SESSION*/null',JSON.stringify(profile))});
+  }
   if (/^\/_hub\/[a-z]+\.(css|js)$/.test(pathname)) {
     return route.fulfill({path:path.join(web,path.basename(pathname))});
   }
@@ -74,7 +79,7 @@ async function mock(route) {
       return json({error:'账号已切换',code:'replaced'},401);
     }
     if (req.method() === 'GET') {
-      if (api === 'lobby') return json({games,rooms:fixture.rooms,maintenance:fixture.maintenance});
+      if (api === 'lobby') return json({games,rooms:fixture.rooms,maintenance:fixture.maintenance,unavailable:fixture.unavailable});
       if (api === 'admin') return json(admin);
       if (api === 'history') {
         const selected = url.searchParams.get('game');
@@ -129,7 +134,8 @@ async function mock(route) {
     problems.push('Unexpected API ' + api);
     return json({},404);
   }
-  if (game && fixture.user && pathname === '/') return route.fulfill({contentType:'text/html',body:'<body>Mock game</body>'});
+  if (game && fixture.user && pathname === '/') return route.fulfill({contentType:'text/html',
+    body:'<head><script src="/_hub/client.js"></script></head><body>Mock game</body>'});
   const page = fs.readFileSync(path.join(web,'index.html'),'utf8');
   return route.fulfill({
     contentType:'text/html; charset=utf-8', body:page,
@@ -158,7 +164,9 @@ async function run() {
       await page.goto(url);
       await wait(selector);
       assert.ok(!page.url().includes('invite=') && !page.url().includes('register='));
-      assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+      assert.deepEqual(await page.evaluate(()=>[
+        Object.keys(localStorage),Object.keys(sessionStorage).filter(key=>key!=='hub.identity')
+      ]),[[],[]]);
     };
     const check = async (name,scroll=false) => {
       for (const [width,height] of sizes) {
@@ -431,8 +439,18 @@ async function run() {
     await submit();
     await page.waitForURL(host('gd')+'/#join=ROOM42');
     fixture.rooms = [];
+    await page.evaluate(()=>window.GameHub.home());
+    await wait('.games');
+    assert.equal(page.url(),host('')+'/');
     games.push({id:'table',name:'新游戏',title:'NewGame',url:host('table')+'/',art:'unknown',min:2,max:6,capabilities:[]});
+    fixture.unavailable = ['gd'];
+    fixture.maintenance = true;
     await open(host('')+'/','a.table');
+    await wait('a.gd[aria-disabled]');
+    assert.equal(await get('a.gd').getAttribute('href'),null);
+    assert.match(await get('.service-note').textContent(),/维护/);
+    fixture.unavailable = [];
+    fixture.maintenance = false;
     assert.equal(await get('a.table .art').count(),1);
     assert.equal(await get('a.table').getAttribute('href'),host('table')+'/');
     games.pop();
@@ -445,6 +463,14 @@ async function run() {
     await wait('dialog a');
     await check('detail',true);
     assert.equal(await get('dialog .line').count(),4);
+    assert.equal(await get('dialog').getByText('我方',{exact:true}).count(),2);
+    assert.equal(await get('dialog').getByText('对方',{exact:true}).count(),2);
+    const [saved] = await Promise.all([page.waitForEvent('download'), get('#export-result').click()]);
+    assert.equal(saved.suggestedFilename(),'GameDock-gd-hand1.json');
+    let exported = '';
+    for await (const chunk of await saved.createReadStream()) exported += chunk.toString('utf8');
+    const {players,replay_url,...ownResult} = first;
+    assert.deepEqual(JSON.parse(exported), ownResult);
     assert.equal(await get('dialog a').getAttribute('href'),first.replay_url);
     await press('close');
     await get('[data-record="1"]').click();

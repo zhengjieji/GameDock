@@ -27,7 +27,7 @@ The timers are local policy. [Photon](https://doc.photonengine.com/realtime/v5/t
 
 ## Run your own hub
 
-Use Python 3.12 and a single hub process. Keep the private directory outside both repositories with access limited to the service account. Run from the PokerLab root.
+Use Python 3.12 and a single hub process. Keep the private directory outside the repository with access limited to the service account. Run from the GameDock root.
 
 ```sh
 python -m pip install -r platform/requirements.txt
@@ -44,12 +44,25 @@ Forward HTTPS and WebSocket connections for the base host and its `gd` and `poke
 
 The hub keeps accounts and invitations in SQLite. Each game owns its live matches. Restarting GuanDanLab drops live rooms. PokerLab needs its own persistent state configuration to recover hands after a restart. Protect the database, its journal and backups. See the OWASP guides to [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [WebSocket logout](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
 
+## Operations
+
+Sign in as `owner` and open **管理**. Limits apply across the catalog. Start with 32 occupied human seats, eight rooms and 16 computer seats, including delegated seats. A player may host one room at a time. Lowering a limit blocks new allocations and preserves current seats. Offline takeovers can temporarily exceed the bot quota. Existing players can reconnect during maintenance.
+
+PokerLab's heavy calculations share one worker permit. New calculations can be paused independently of room creation. Low free memory or disk space, or CPU usage above 75% for 30 seconds, stops new rooms and heavy work. On Windows, pass the three running service process objects to [Limit-GameDock.ps1](Limit-GameDock.ps1) to cap their combined committed memory at 8 GiB and CPU time at six logical processors' share. Verify with the same arguments plus `-VerifyOnly`.
+
+The admin console records changes and requires a reason before closing a room, withdrawing invitations, signing a user out or changing access. The operator has no special replay permission. A player can filter personal records by game and opponent type, export an individual result or open an authorized replay. Replay payloads expire after 30 days or earlier when their combined compressed size exceeds 2 GiB. Summary records remain.
+
+Set `GUANDANLAB_RESULTS_DIR` to a private writable directory for pending results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `python platform/backup.py SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `python platform/backup.py SNAPSHOT.db NEW.db --restore`. This invalidates old sessions and invitations. Stop the hub before switching files.
+
 ## Verify
 
 ```sh
 PYTHONPATH=platform python -m unittest discover -s platform/tests -v
 node platform/tests/auth-ui.cjs
 python platform/tests/stack.py
+python platform/tests/stack.py --script admin.cjs
+python platform/tests/stack.py --script guandan-history.cjs
+python platform/tests/stack.py --script poker-history.cjs
 ```
 
 The browser checks use Playwright with Chromium. Set `POKERLAB_BIN`, `GUANDANLAB_BIN` and optionally `OPENSSL` before running the isolated HTTPS stack. Use `gd --timing` or `poker --timing` as arguments to exercise real host migration. Use `--abandoned` to check both empty rooms after 65 and 315 seconds.

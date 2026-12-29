@@ -73,7 +73,7 @@ function gameURL(game, target = game?.url) {
   return '';
 }
 function art(game,compact=false) {
-  const key = game?.art || (game ? 'generic' : 'cards');
+  const key = game?.art || 'generic';
   const template = document.getElementById('art-' + key) || document.getElementById('art-generic');
   const svg = template.content.querySelector('.art').cloneNode(true);
   if (compact) svg.setAttribute('viewBox','34 0 312 236');

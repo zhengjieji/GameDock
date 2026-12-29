@@ -927,8 +927,8 @@ async fn api(
         let seconds =
             valid_limit(req.seconds.unwrap_or(if req.solo { 0 } else { 30 })).map_err(err)?;
         let mut rooms = s.rooms.lock().await;
-        if !req.solo && presence::occupied(&rooms, &peer).await.is_some() {
-            return Err(err("请先离开当前好友房"));
+        if presence::occupied(&rooms, &peer).await.is_some() {
+            return Err(err("请先离开当前牌桌"));
         }
         if rooms.len() >= 512 {
             return Err(err("暂时没有空桌"));
@@ -961,7 +961,7 @@ async fn api(
             .await
             .is_some_and(|code| code != key)
     {
-        return Err(err("请先离开当前好友房"));
+        return Err(err("请先离开当前牌桌"));
     }
     let room = rooms
         .get(&key)
@@ -980,11 +980,9 @@ async fn api(
         return Err(err("你已被房主移出房间"));
     }
     if path == "join" {
-        if !r.solo {
-            if let Some(i) = peer.id.as_deref().and_then(|id| r.by_id(id)) {
-                r.seen(i, now);
-                return Ok(r.joined(i));
-            }
+        if let Some(i) = peer.id.as_deref().and_then(|id| r.by_id(id)) {
+            r.seen(i, now);
+            return Ok(r.joined(i));
         }
         if r.solo || r.game.is_some() {
             return Err(err("牌局已经开始"));

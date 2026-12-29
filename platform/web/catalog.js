@@ -2,8 +2,8 @@ import {main, modal, dialog, submit, feedback, html, symbol, gameURL, art, appIc
 
 function gameCover(game) {
   const count = game.min === game.max ? `${game.max} 人` : `${game.min}–${game.max} 人`;
-  const players = game.min && game.max ? `<span>${count}</span>` : '';
-  return `<a href="${html(gameURL(game))}" class="game ${html(game.id)}" data-art="${html(game.art)}">
+  const players = game.min && game.max ? `<span>真人 ${count}</span>` : '';
+  return `<a href="${html(gameURL(game))}" class="game ${html(game.id)}" data-game="${html(game.id)}" data-art="${html(game.art)}">
     <div class="game-copy">
       <div><h2>${html(game.name)}</h2>${game.title && game.title !== game.name ? `<p>${html(game.title)}</p>` : ''}</div>
       <div class="game-foot">${players}${symbol('arrow')}</div>
@@ -43,12 +43,14 @@ function joinRoom(catalog, request) {
     const value = code.value;
     button.disabled = true;
     try {
-      const {matches} = await request('find',{code:value});
+      const {matches,unavailable=[]} = await request('find',{code:value});
       if (!form.isConnected || !modal.open || code.value !== value) return;
       const choices = matches.filter(match=>match.url && gameURL(catalog.get(match.game),match.url));
       if (choices.length === 1) return location.assign(gameURL(catalog.get(choices[0].game),choices[0].url));
       if (!choices.length) {
-        form.querySelector('[role=alert]').textContent = '没有可加入的房间，请核对房间号。';
+        form.querySelector('[role=alert]').textContent = unavailable.length
+          ? unavailable.map(key=>catalog.get(key)?.name || key).join('、')+' 暂时无法查询，请稍后重试。'
+          : '没有可加入的房间，请核对房间号。';
         return;
       }
       results.innerHTML = choices.map(match => {
@@ -85,9 +87,15 @@ async function lobby({request,catalog,user}) {
   const active = main.querySelector('#active');
   const tools = main.querySelector('.tools');
   const retry = main.querySelector('#retry-lobby');
-  function render() {
+  function render(unavailable=[]) {
     const games = Array.from(catalog.values()).filter(game=>gameURL(game));
     deck.innerHTML = games.length ? games.map(gameCover).join('') : empty('暂无可用游戏');
+    for (const link of deck.querySelectorAll('.game')) {
+      if (!unavailable.includes(link.dataset.game)) continue;
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled','true');
+      link.querySelector('.game-foot').textContent = '暂不可用';
+    }
     const canJoin = games.some(game=>game.capabilities?.includes('rooms'));
     tools.innerHTML = canJoin ? `<button class="compact primary" id="join-room">${symbol('join')}加入房间</button>` : '';
     if (canJoin) tools.firstElementChild.onclick = () => joinRoom(catalog, request);
@@ -101,7 +109,7 @@ async function lobby({request,catalog,user}) {
       if (Array.isArray(data.games)) {
         catalog.clear();
         data.games.forEach(game=>catalog.set(game.id,game));
-        render();
+        render(data.unavailable);
       }
       const rooms = data.rooms.filter(room=>room.url && gameURL(catalog.get(room.game),room.url));
       active.innerHTML = `${data.maintenance ? '<p class="service-note">维护中，暂时无法创建新房间。</p>' : ''}

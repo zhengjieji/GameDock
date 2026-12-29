@@ -15,7 +15,8 @@ let step = 'start';
     args: ['--host-resolver-rules=MAP superuoji.test 127.0.0.1, MAP *.superuoji.test 127.0.0.1', '--no-proxy-server'],
   });
   try {
-    const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 } });
+    const options = { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 } };
+    let page = await browser.newPage(options);
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.name));
@@ -34,6 +35,31 @@ let step = 'start';
     await page.click('[data-do=solo]');
     await page.waitForSelector('#rack');
     assert.equal(new URL(page.url()).origin, gd);
+    step = 'recover the same solo table in a new authenticated browser';
+    const initial = await page.evaluate(() => ({ code: room.code, hand: room.hand }));
+    await page.click('[data-do=settings]');
+    await page.click('dialog [data-do=home]');
+    await page.waitForSelector('#active a[href*="#join=' + initial.code + '"]');
+    const oldDevice = page;
+    page = await browser.newPage(options);
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', error => errors.push(error.name));
+    await page.goto(origin);
+    await page.fill('#field-username', 'owner');
+    await page.fill('#field-password', process.env.QA_OWNER);
+    let confirmed = false;
+    page.once('dialog', async d => {
+      confirmed = d.type() === 'confirm';
+      await d.accept();
+    });
+    await page.click('form[data-action=login] button[type=submit]');
+    await page.click('#active a[href*="#join=' + initial.code + '"]');
+    assert.ok(confirmed);
+    await page.waitForSelector('.pause-cover');
+    assert.deepEqual(await page.evaluate(() => ({ code: room.code, hand: room.hand })), initial);
+    await oldDevice.close();
+    await page.click('.pause-cover [data-do=pause]');
+    step = 'finish the recovered deal';
     await page.click('[data-do=autoplay]');
     await page.waitForSelector('[data-do=autoplay][aria-pressed=true]');
     await page.waitForSelector('.round-showdown', { timeout: 65000 });
@@ -106,7 +132,7 @@ let step = 'start';
     await page.click('.reviewbar [data-do=home]');
     await page.waitForSelector('a.game.gd');
     assert.deepEqual(errors, []);
-    console.log('PASS TLS login, Guan Dan settlement, released seat, history filters, four hands and private decision replay');
+    console.log('PASS TLS login, cross-device solo recovery, settlement, released seat, history filters, four hands and private decision replay');
   } finally {
     await browser.close();
   }

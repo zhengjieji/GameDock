@@ -30,7 +30,7 @@ async def main(folder, apps):
     services = {}
     for game in ["POKERLAB", "GUANDANLAB"]:
         binary = folder / Path(os.environ[game+"_BIN"]).name
-        shutil.copyfile(os.environ[game+"_BIN"], binary)
+        shutil.copy(os.environ[game+"_BIN"], binary)
         services[game] = p = port()
         env = {k:v for k,v in os.environ.items() if not k.startswith(("POKERLAB_", "GUANDANLAB_"))}
         env[game+"_PLATFORM_KEY_FILE"] = str(private)

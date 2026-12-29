@@ -27,7 +27,7 @@
 
 ## 自行部署
 
-使用 Python 3.12 和单个网关进程。私有目录放在两个仓库之外，仅授权服务账号读写。在 PokerLab 根目录执行以下命令。
+使用 Python 3.12 和单个网关进程。私有目录放在仓库之外，仅授权服务账号读写。在 GameDock 根目录执行以下命令。
 
 ```sh
 python -m pip install -r platform/requirements.txt
@@ -44,12 +44,25 @@ python platform/server.py --private /srv/games/private --domain games.example.or
 
 账号与邀请保存在 SQLite，实时对局由各游戏服务维护。掼蛋进程重启会清空牌桌。德州需另外配置持久化存档才能在重启后恢复。数据库、日志文件和备份均应妥善保管。登录与连接管理参见 OWASP 的[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)与 [WebSocket 登出处理](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)。
 
+## 管理与恢复
+
+以 `owner` 登录后点「管理」。全站默认开放 32 个真人座位、8 间房和 16 个电脑席位，电脑席位计入托管。每人同时可以主持一间房。调低配额只限制新增席位，掉线后的自动接替可能暂时超出电脑配额。维护期间保留现有玩家的重连权限。
+
+德州重型计算共用一个并发许可，可以单独暂停新任务。可用内存或磁盘不足、整机 CPU 连续 30 秒超过 75% 时，暂停新开房和重计算。在 Windows 上向 [Limit-GameDock.ps1](Limit-GameDock.ps1) 传入三个正在运行的服务进程对象，可将合计提交内存限制为 8 GiB，CPU 时间限制为 6 个逻辑核的份额。加上 `-VerifyOnly` 可只读复核。
+
+关闭房间、撤销房间邀请、强制下线和停用账号均需填写原因。所有管理变更都记录在操作记录中。管理员没有查看他人回放的特权。玩家可按游戏和对手类型筛选个人战绩、导出单局结果或打开自己的回放。回放保留 30 天，压缩数据总量超过 2 GiB 时优先清理旧回放，保留战绩摘要。
+
+把 `GUANDANLAB_RESULTS_DIR` 设为可写的私有目录，保存未确认的掼蛋结算。德州使用加密房间存档。网关写入战绩和各玩家的回放后才向游戏服务确认。用 `python platform/backup.py SOURCE.db SNAPSHOT.db` 创建一致的数据库快照。用 `python platform/backup.py SNAPSHOT.db NEW.db --restore` 恢复到新文件，旧登录状态和邀请会失效。切换文件前先停止网关，并分别保管游戏存档与密钥。
+
 ## 测试
 
 ```sh
 PYTHONPATH=platform python -m unittest discover -s platform/tests -v
 node platform/tests/auth-ui.cjs
 python platform/tests/stack.py
+python platform/tests/stack.py --script admin.cjs
+python platform/tests/stack.py --script guandan-history.cjs
+python platform/tests/stack.py --script poker-history.cjs
 ```
 
 浏览器测试使用 Playwright 和 Chromium。运行隔离的 HTTPS 环境前设置 `POKERLAB_BIN` 和 `GUANDANLAB_BIN`，必要时通过 `OPENSSL` 指定程序路径。给最后一条命令加上 `gd --timing` 或 `poker --timing` 可按实际时间验证房主移交。加上 `--abandoned` 可在 65 秒和 315 秒时分别检查两个无人房间。

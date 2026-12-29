@@ -177,7 +177,7 @@ pub(super) async fn occupied(
     let id = peer.id.as_deref()?;
     for (key, room) in rooms {
         let mut r = room.lock().await;
-        if !r.solo && r.by_id(id).is_some() {
+        if r.by_id(id).is_some() {
             r.maintain(Instant::now());
             if r.by_id(id).is_some() {
                 return Some(key.clone());
@@ -198,7 +198,7 @@ pub(super) async fn resume(State(s): State<Server>, headers: HeaderMap) -> Reply
         if let Some(i) = peer.id.as_deref().and_then(|id| r.by_id(id)) {
             return Ok(Json(
                 json!({"active":true,"code":code,"token":r.players[i].as_ref().unwrap().token,
-                "solo":r.solo,"host":r.owner==i,"can_join":r.game.is_none() && r.players.iter().any(Option::is_none)}),
+                "solo":r.solo,"host":r.owner==i,"can_join":!r.solo && r.game.is_none() && r.players.iter().any(Option::is_none)}),
             ));
         }
     }

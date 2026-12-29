@@ -1,4 +1,4 @@
-import {main, dialog, feedback, html, symbol, gameURL, appIcon, message, empty, number, signed, time} from './ui.js';
+import {main, modal, dialog, feedback, html, symbol, gameURL, appIcon, message, empty, number, signed, time} from './ui.js';
 
 const modes = {all:'全部对局',human:'真人对局',mixed:'人机混合',solo:'单人对局'};
 const ranks = ['','头游','二游','三游','末游'];
@@ -42,16 +42,33 @@ function descriptor(record) {
   return [modes[record.mode],record.mode !== 'solo' && record.room].filter(Boolean).map(html).join(' · ');
 }
 
+function exportResult(item) {
+  // Keep the export personal. The roster and private replay link stay in the page.
+  const {id,game,room,ended,mode,win,rank,delta,bb} = item;
+  const result = {id,game,room,ended,mode,win,rank,delta,bb};
+  const file = new Blob([JSON.stringify(result,null,2)+'\n'],{type:'application/json'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = `GameDock-${game}-${id}.json`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
 function detail(item,game) {
   const url = item.replay_url && gameURL(game,item.replay_url);
+  const ownTeam = item.players.find(player=>player.me)?.team;
   const participants = item.players.map(p=>`<div class="line">
     <div class="grow"><strong>${html(p.name)}</strong>${p.me ? '<span class="mine">我</span>' : ''}
     ${p.bot ? '<span class="dim">电脑</span>' : ''}
-    ${p.team != null ? `<p>队伍 ${html(p.team)}</p>` : ''}</div>
+    ${ownTeam != null && p.team != null ? `<p>${p.team === ownTeam ? '我方' : '对方'}</p>` : ''}</div>
     ${score(p,item,game)}</div>`).join('');
   dialog(game?.name || item.game, `<p>${descriptor(item)}<br>${time(item.ended)}</p>
     <div>${participants || empty('暂无玩家详情')}</div>
-    ${url ? `<a class="primary" href="${html(url)}">${symbol('play')}查看回放</a>` : ''}`);
+    <div class="detail-actions">
+      <button id="export-result">导出个人战绩</button>
+      ${url ? `<a class="primary" href="${html(url)}">${symbol('play')}查看回放</a>` : ''}
+    </div>`);
+  modal.querySelector('#export-result').onclick = ()=>exportResult(item);
 }
 function historyPage({request,catalog,user}) {
   const games = [...catalog.values()].filter(game=>game.capabilities?.includes('history') &&

@@ -69,8 +69,8 @@ async function setup(){
   await h.waitForSelector('a.gd');
   assert.equal(await post(h,'/_hub/codes'),403);
   assert.equal(await post(admin,'/_hub/register',{name:'重用',username:'reuse',password,code}),400);
-  await admin.context().close();
-  return {h,user:'table_host',password};
+  if(process.argv[2]!=='--abandoned')await admin.context().close();
+  return {h,admin,user:'table_host',password};
 }
 async function invite(h,gd){
   if(!gd){
@@ -124,7 +124,8 @@ async function abandon(account){
   const pending=[];
   for(const game of ['gd','poker']){
     const gd=game==='gd',origin=root(game);
-    const h=await client(account.h.context());
+    const hostContext=(gd?account.h:account.admin).context();
+    const h=await client(hostContext);
     await h.goto(origin);
     await h.click(gd?'[data-entry=create]':'[data-mode=host]');
     if(!gd) {
@@ -137,12 +138,12 @@ async function abandon(account){
     const g=await joinGuest(origin,link,gd);
     await g.close();
     await h.close();
-    pending.push({game,origin,link});
+    pending.push({game,origin,link,hostContext});
   }
   step('All seats gone / wait 65 seconds for initial reconnect check');
   await new Promise(resolve=>setTimeout(resolve,65000));
-  for(const {game,origin} of pending){
-    const p=await client(account.h.context());
+  for(const {game,origin,hostContext} of pending){
+    const p=await client(hostContext);
     await p.goto(origin+'/account');
     assert.ok((await resume(p)).active);
     await p.close();
@@ -150,8 +151,8 @@ async function abandon(account){
   }
   step('No active game clients / wait until 315 seconds');
   await new Promise(resolve=>setTimeout(resolve,250000));
-  for(const {game,origin,link} of pending){
-    const p=await client(account.h.context());
+  for(const {game,origin,link,hostContext} of pending){
+    const p=await client(hostContext);
     await p.goto(origin+'/account');
     assert.equal((await resume(p)).active,false);
     const ticket=new URLSearchParams(new URL(link).hash.slice(1)).get('invite');

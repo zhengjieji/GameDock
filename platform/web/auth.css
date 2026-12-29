@@ -123,6 +123,14 @@ button.compact { width: auto; padding: 0 16px; font-size: 15px; min-height: 40px
   grid-template-columns: 46% minmax(0,1fr);
 }
 .cover { display: grid; place-items: center; }
+.front body { grid-template-rows: 1fr; }
+.front .topbar { display: none; }
+.front main { padding-block: var(--margin); }
+.identity, .wordmark { display: grid; place-items: center; gap: 4px; padding: 24px 16px; text-align: center; }
+.wordmark { color: #172849; font-weight: 700; font-size: 33px; letter-spacing: -1.45px; gap: 10px; }
+.wordmark svg { width: 84px; height: 84px; filter: drop-shadow(0 6px 8px #1749d029); }
+.identity .avatar { width: 72px; height: 72px; margin-bottom: 8px; font-size: 30px; background: #fff; }
+.identity strong { font-size: 19px; overflow-wrap: anywhere; }
 .sheet { min-width: 0; padding: var(--pad); }
 .stack, form, .fields { display: grid; gap: var(--gap); align-content: center; grid-template-columns: minmax(0,1fr); }
 .field { min-width: 0; display: grid; gap: 6px; position: relative; }
@@ -190,6 +198,10 @@ dialog::backdrop { background: #13213850; }
   .cover .art { height: clamp(95px, 20svh, 154px); }
   .register .cover .art { height: clamp(70px, 100svh - 640px, 130px); }
   .settings .cover .art { height: clamp(80px, 18svh, 140px); }
+  .wordmark { display: flex; font-size: 25px; gap: 10px; padding-block: 25px; }
+  .wordmark svg { width: 44px; height: 44px; }
+  .identity { grid-template-columns: auto minmax(0,1fr); gap: 2px 14px; justify-items: start; text-align: left; }
+  .identity .avatar { grid-row: 1/3; width: 46px; height: 46px; font-size: 19px; margin: 0; }
   #actions [data-action=codes] { width: 36px; }
   #actions [data-action=codes] span { display: none; }
   #navigation { gap: 8px; }
@@ -215,7 +227,9 @@ dialog::backdrop { background: #13213850; }
   #actions { gap: 4px; }
 }
 @media (max-height: 650px) and (orientation:portrait) {
-  .register .cover { display: none; }
+  .register .wordmark { font-size: 21px; padding: 10px 0; }
+  .register .wordmark svg { width: 32px; height: 32px; }
+  .register .cover:has(.art) { display: none; }
   .register { --gap: 12px; }
 }
 @media (max-height: 365px) and (orientation:landscape) {

@@ -76,17 +76,19 @@ def expand(game, source):
         raise ValueError("invalid room")
     row = {k:source[k] for k in ("id","code","phase","capacity","solo","can_join","buy_in") if k in source}
     return dict(row,game=game,players=players,humans=sum(not p["bot"] for p in players),
-                bots=sum(bool(p["bot"] or p.get("autoplay")) for p in players))
+                bots=sum(bool(p["bot"]) for p in players),
+                delegated=sum(bool(not p["bot"] and p.get("autoplay")) for p in players))
 
 
 def seats(rooms):
-    return dict(humans=sum(r["humans"] for r in rooms),rooms=len(rooms),bots=sum(r["bots"] for r in rooms))
+    return dict(humans=sum(r["humans"] for r in rooms),rooms=len(rooms),
+                bots=sum(r["bots"]+r.get("delegated",0) for r in rooms))
 
 
 def check_admission(change, game, uid, rooms, limits, pressure):
     table = next((r for r in rooms if r["game"]==game and r["code"]==change.code),None)
     own = next((p for p in table["players"] if p.get("uid")==uid),None) if table else None
-    if change.join and own or change.takeover and own and own.get("autoplay"):
+    if own and (change.join or (change.takeover and own.get("autoplay"))):
         return
     occupied = seats(rooms)
     if change.create:

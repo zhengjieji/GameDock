@@ -63,7 +63,24 @@ def exercise(url, key, previous):
     call("owner", "resume", trusted=False, status=401)
     call("g123", "resume", status=401)
     assert not call("owner", "resume")["active"]
+    # A new device recovers the existing solo room rather than allocating a
+    # second table. Only the original identity can resume the private hand.
+    single = call("owner", "create", level=2, solo=True)
+    saved = dict(token=single["token"], code=single["state"]["code"])
+    assert call("owner", "resume") == {**saved, "active": True, "solo": True, "host": True, "can_join": False}
+    call("owner", "create", level=2, solo=True, status=400)
+    call("owner", "create", level=2, status=400)
+    call("player1", "join", code=saved["code"], status=400)
+    call("player1", "state", **saved, status=400)
+    pending = call("player1", "create", level=2)
+    call("owner", "join", code=pending["state"]["code"], status=400)
+    call("player1", "leave", code=pending["state"]["code"], token=pending["token"])
+    returned = call("owner", "join", code=saved["code"])
+    assert returned["token"] == saved["token"] and returned["state"]["hand"] == single["state"]["hand"]
+    call("owner", "leave", **saved)
+    assert not call("owner", "resume")["active"]
     host = call("owner", "create", level=2, seconds=0)
+    call("owner", "create", level=2, solo=True, status=400)
     code = host["state"]["code"]
     auth = dict(code=code, token=host["token"])
     lobby, = dock("rooms")["rooms"]

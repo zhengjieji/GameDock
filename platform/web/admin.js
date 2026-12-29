@@ -64,7 +64,7 @@ function adminPage({request,catalog,user}) {
     const label = labels[action];
     dialog(label, `<form method="post" id="confirm-admin">
       <p>${html(subject)}</p>
-      <div class="field"><label for="reason">操作原因</label><input name="reason" id="reason" required maxlength="120" autocomplete="off"></div>
+      <div class="field"><label for="reason">操作原因</label><input name="reason" id="reason" required maxlength="160" autocomplete="off"></div>
       ${message}<button class="primary ${action === 'enable' ? '' : 'destructive'}" type="submit">确认${label}</button>
     </form>`);
     const form = modal.querySelector('form');

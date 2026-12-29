@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-GameDock is a self-hosted multiplayer lobby for friends. Sign in once, invite someone to a private room, or return to a seat from another device.
+GameDock is a self-hosted multiplayer lobby for friends. Sign in once, invite someone to a private room, or return to a seat from another device. Open your match history to replay a deal from your seat.
 
 | Game | Players | Features |
 | --- | --- | --- |
@@ -12,6 +12,14 @@ GameDock is a self-hosted multiplayer lobby for friends. Sign in once, invite so
 ## Getting started
 
 Follow the [hub guide](platform/README.md) to host both games behind one sign-in. Each game also runs independently on Windows, macOS and Linux.
+
+Hosts can view active rooms, manage accounts and set resource limits in the admin console. See [operations and recovery](platform/README.md#operations) for the defaults.
+
+## Development
+
+The lobby loads game entries from a [catalog](platform/catalog.json). Follow the [integration guide](platform/EXTENDING.md) to add a cover, declare supported features and connect a game server. Each game has its own Rust manifest, tests and release process.
+
+Run the [platform tests](platform/README.md#verify) and the affected game's tests before submitting a change.
 
 ## License
 
