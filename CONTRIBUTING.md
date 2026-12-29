@@ -14,7 +14,7 @@ npm install --no-save playwright
 npx playwright install chromium
 node tests/browser.cjs target/release/guandanlab
 node tests/gestures.cjs target/release/guandanlab
-node tests/sound.cjs
+node tests/alignment.cjs target/release/guandanlab
 ```
 
 For a new rule, add a small hand or a fixed deal that exercises it. For UI work, check both a narrow phone and a desktop with a full hand.

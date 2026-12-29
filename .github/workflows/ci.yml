@@ -36,13 +36,13 @@ jobs:
         if: runner.os == 'Linux'
         with:
           node-version: '22'
-      - name: Exercise the embedded table, training and review
+      - name: Check table layout, gestures, play and review
         if: runner.os == 'Linux'
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           node tests/gestures.cjs "$BIN"
-          node tests/sound.cjs
+          node tests/alignment.cjs "$BIN"
           node tests/browser.cjs "$BIN"
       - name: Package and verify the executable
         run: python scripts/package.py "$BIN" "${{ runner.os }}-${{ runner.arch }}"

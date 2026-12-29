@@ -7,11 +7,10 @@
     <title>掼蛋 · GuanDanLab</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23036558'/%3E%3Cpath d='M24 5L38 24 24 43 10 24Z' fill='white'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231d293b' d='M12 1C9 5 2 9 2 14a5 5 0 0 0 9 3l-3 6h8l-3-6a5 5 0 0 0 9-3C22 9 15 5 12 1Z'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/art.js"></script>
-    <script defer src="/sound.js"></script>
     <script defer src="/app.js"></script>
     <script defer src="/hand.js"></script>
     <script defer src="/clock.js"></script>
@@ -20,35 +19,15 @@
     <header>
       <div class="wrap head">
         <button data-do="table" class="brand" aria-label="GuanDanLab 牌桌">
-          <svg viewBox="0 0 36 34" aria-hidden="true">
-            <rect
-              x="4"
-              y="5"
-              width="20"
-              height="27"
-              rx="4"
-              fill="#95cbbb"
-              transform="rotate(-13 14 19)"
-            />
-            <rect
-              x="11"
-              y="2"
-              width="21"
-              height="28"
-              rx="4.5"
-              fill="#116657"
-              stroke="white"
-              stroke-width="1.5"
-              transform="rotate(8 21 16)"
-            />
-            <path d="m22.5 8 4.6 8.6-6.8 7-4.6-8.6z" fill="white" />
-          </svg>
-          <span>GuanDan<span>Lab</span></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 .6C9 5 1.5 8.8 1.5 14a5.4 5.4 0 0 0 9.3 3.5c-.55 2.5-1.85 4.3-3.5 5.9h9.4c-1.65-1.6-2.95-3.4-3.5-5.9a5.4 5.4 0 0 0 9.3-3.5C22.5 8.8 15 5 12 .6Z"
+            /></svg
+          ><span>GuanDanLab</span>
         </button>
-        <nav>
-          <button data-do="table">牌桌</button><button data-do="train">理牌练习</button
-          ><button data-do="review">复盘</button>
-        </nav>
+        <div id="live-bar"></div>
+        <nav><button data-do="table">牌桌</button><button data-do="review">复盘</button></nav>
         <div class="tools">
           <button data-do="friends" id="friends">好友房</button
           ><button class="ic" data-do="help" aria-label="规则与操作">?</button>

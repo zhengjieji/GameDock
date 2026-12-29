@@ -6,8 +6,15 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
 
+const layout = (page) =>
+  page
+    .locator('#rack .group')
+    .evaluateAll((list) =>
+      list.map((g) => Array.from(g.querySelectorAll('[data-card]'), (el) => Number(el.dataset.card)))
+    );
+
 // Exercise clock controls and timeouts through a real user session.
-async function clockAndAudio(visit) {
+async function clockAndTimeout(visit) {
   const phone = await visit(390, 844);
   const click = (action) =>
     phone
@@ -15,33 +22,14 @@ async function clockAndAudio(visit) {
       .first()
       .click();
   const read = () => phone.innerText('#clock-value');
-  const layout = () =>
-    phone
-      .locator('#rack .group')
-      .evaluateAll((list) =>
-        list.map((g) => Array.from(g.querySelectorAll('[data-card]'), (el) => Number(el.dataset.card)))
-      );
   await phone.waitForSelector('#rack');
   await click('arrange');
   await phone.waitForSelector('[data-do=undo]:enabled');
-  const organized = await layout();
-  await click('audio');
-  await phone.locator('[data-sound=effects]').uncheck();
-  await phone.locator('[data-sound=voice]').uncheck();
-  await phone.locator('#volume').press('Home');
-  await phone.locator('#volume').press('ArrowRight');
-  assert.equal(await phone.innerText('#volume-label'), '1%');
-  await phone.locator('dialog [data-do=close]').first().click();
+  const organized = await layout(phone);
+  assert.equal(await phone.locator('audio, [data-do=audio], [data-sound]').count(), 0);
   await phone.reload();
   await phone.waitForSelector('#rack');
-  assert.deepEqual(await layout(), organized, 'refresh retains the exact arrangement');
-  await click('audio');
-  assert.equal(await phone.isChecked('[data-sound=voice]'), false);
-  assert.equal(await phone.isChecked('[data-sound=effects]'), false);
-  assert.equal(await phone.inputValue('#volume'), '1');
-  await phone.locator('[data-sound=voice]').check();
-  await click('listen');
-  await phone.locator('dialog [data-do=close]').first().click();
+  assert.deepEqual(await layout(phone), organized, 'refresh retains the exact arrangement');
   await phone.waitForFunction(() => !document.querySelector('#clock-value').textContent.endsWith(':00'));
   await click('settings');
   await phone.selectOption('#clock-setting', '5');
@@ -60,13 +48,14 @@ async function clockAndAudio(visit) {
   await click('actions');
   assert.match(await phone.innerText('.log'), /超时/);
   await phone.close();
-  console.log('PASS saved hand, sound toggles, clock, pause, refresh, resume and timeout');
+  console.log('PASS saved hand, clock, pause, refresh, resume and timeout');
 }
 
 (async () => {
   const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], { windowsHide: true });
   let browser;
   const errors = [];
+  const audioCalls = [];
   try {
     const origin = String((await once(service.stdout, 'data'))[0])
       .trim()
@@ -79,10 +68,31 @@ async function clockAndAudio(visit) {
       const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       p.setDefaultTimeout(8000);
       p.on('pageerror', (e) => errors.push(String(e)));
+      // Observe every navigation, including reloads, from before the first application script.
+      await p.exposeFunction('recordAudioCall', (name) => audioCalls.push(name));
+      await p.addInitScript(() => {
+        for (const name of ['AudioContext', 'webkitAudioContext']) {
+          if (!window[name]) continue;
+          window[name] = new Proxy(window[name], {
+            construct(target, args) {
+              window.recordAudioCall(name);
+              return Reflect.construct(target, args);
+            },
+          });
+        }
+        if (window.speechSynthesis) {
+          const speak = speechSynthesis.speak.bind(speechSynthesis);
+          speechSynthesis.speak = (line) => {
+            window.recordAudioCall('speechSynthesis.speak');
+            return speak(line);
+          };
+        }
+        document.addEventListener('play', () => window.recordAudioCall('media playback'), true);
+      });
       await p.goto(origin + hash);
       return p;
     }
-    await clockAndAudio(visit);
+    await clockAndTimeout(visit);
     const p = await visit(1366, 850);
     const op = (action, page = p) => page.locator('[data-do="' + action + '"]').first();
     const click = async (action, page = p) => op(action, page).click();
@@ -113,6 +123,22 @@ async function clockAndAudio(visit) {
         }
         const bounds = document.querySelector('#rack')?.getBoundingClientRect();
         if (bounds) {
+          const rows = new Map();
+          for (const pile of document.querySelectorAll('#rack .group')) {
+            const key = pile.style.gridRow;
+            rows.set(key, 1 + (rows.get(key) || 0));
+          }
+          if (Math.max(...rows.values()) - Math.min(...rows.values()) > 1) errors.push('uneven rows');
+          const desk = document.querySelector('.desk');
+          const control = document.querySelector('#controls');
+          const tools = document.querySelector('#hand-tools');
+          if (getComputedStyle(desk).backgroundColor !== 'rgba(0, 0, 0, 0)')
+            errors.push('separate hand surface');
+          if (
+            control.getBoundingClientRect().bottom > bounds.top ||
+            tools.getBoundingClientRect().top < bounds.bottom
+          )
+            errors.push('actions must be above cards and arrangement below');
           for (const card of document.querySelectorAll('[data-card]')) {
             const b = card.getBoundingClientRect();
             if (b.left < bounds.left - 1 || b.right > bounds.right + 1)
@@ -131,12 +157,19 @@ async function clockAndAudio(visit) {
       assert.deepEqual(issues, []);
     };
     await see('#rack');
+    await see('[data-do=hint]');
+    assert.equal(await op('pass').isVisible(), false, 'cannot pass when leading');
+    assert.equal(await p.locator('[data-do=train]').count(), 0);
+    assert.equal(await p.locator('[data-do=pass]').count(), 0, 'the opening lead cannot pass');
     const hand = await cards();
     assert.equal(hand.length, 27);
     assert.equal(new Set(hand).size, 27);
     const preview = [
       [1366, 850],
       [1024, 768],
+      [880, 1029],
+      [844, 390],
+      [667, 375],
       [768, 1024],
       [390, 844],
       [320, 724],
@@ -154,43 +187,53 @@ async function clockAndAudio(visit) {
     await see('[data-do="undo"]:enabled');
     assert.deepEqual(await cards(), hand);
     await check();
-    await click('train');
-    await click('sample');
-    await see('[data-card="40"]');
-    const sample = await cards();
-    assert.equal(sample.length, 12);
-    // Select three queens and a wild to lock a bomb.
-    for (const id of [40, 41, 43, 2]) {
-      await p.locator('[data-card="' + id + '"]').click({ position: { x: 8, y: 7 } });
+    // Pin two cards from different stacks of this deal. Match physical IDs even in a double deck.
+    const arranged = await layout(p);
+    const picked = [arranged[0][0], arranged.at(-1)[0]];
+    const selector = (id) => '[data-card="' + id + '"]';
+    const pinned = p.locator('#rack .fixed').filter({ has: p.locator(selector(picked[0])) });
+    const pinnedIDs = () =>
+      pinned
+        .locator('[data-card]')
+        .evaluateAll((els) => els.map((el) => Number(el.dataset.card)).sort((a, b) => a - b));
+    for (const id of picked) {
+      await p.locator(selector(id)).click({ position: { x: 8, y: 7 } });
     }
+    assert.equal(await p.locator('#rack [data-card][aria-pressed=true]').count(), 2);
     await click('lock');
-    await see('.fixed');
+    await pinned.waitFor();
+    assert.equal(await p.locator('#rack .fixed').count(), 1, 'only the two chosen cards are locked');
+    const locked = await layout(p);
+    const pair = [...picked].sort((a, b) => a - b);
+    assert.deepEqual(await pinnedIDs(), pair);
     await click('modes');
+    const oldRack = await p.locator('#rack').elementHandle();
+    const arrangement = p.waitForResponse((r) => r.url().endsWith('/api/arrange'));
     await p.click('[data-mode="fewest"]');
-    await see('[data-do="compare"]');
-    assert.equal(await p.locator('.group').count(), 3);
-    assert.equal(await p.locator('.fixed [data-card]').count(), 4);
-    assert.deepEqual(await cards(), sample);
-    await shot('locked');
-    await click('table');
+    const response = await arrangement;
+    assert.ok(response.ok(), await response.text());
+    const request = response.request().postDataJSON();
+    assert.equal(request.mode, 'fewest');
+    assert.ok(
+      pair.every((id) => !request.cards.includes(id)),
+      'locked cards are not rearranged'
+    );
+    await oldRack.waitForElementState('hidden');
+    assert.deepEqual(await pinnedIDs(), pair, 'the chosen pair stays together');
     assert.deepEqual(await cards(), hand);
-    await click('train');
-    assert.deepEqual(await cards(), sample);
-    await see('.fixed');
+    await check();
+    await shot('locked');
     await click('undo');
+    assert.deepEqual(await layout(p), locked, 'undo restores all stacks');
+    assert.deepEqual(await pinnedIDs(), pair);
+    await pinned.locator('[data-do=unlock]').click();
+    assert.equal(await pinned.count(), 0);
+    assert.deepEqual(await layout(p), locked, 'unlock changes no card positions');
     await click('undo');
+    assert.deepEqual(await pinnedIDs(), pair, 'undo restores the lock');
+    await click('undo');
+    assert.deepEqual(await layout(p), arranged, 'undo restores the original arrangement');
     assert.equal(await p.locator('.fixed').count(), 0);
-    await click('arrange');
-    await see('[data-do="compare"]');
-    assert.equal(await p.locator('.group').count(), 3);
-    assert.match(await p.innerText('.caption'), /最少 3/);
-    await click('edit');
-    await click('clear-all');
-    await p.click('[data-pick="52"]');
-    await p.click('[data-pick="52"]');
-    await click('use-hand');
-    assert.deepEqual(await cards(), [52, 106]);
-    await click('table');
     await p.setViewportSize({ width: 1366, height: 850 });
     await p.reload();
     await see('#rack');
@@ -202,7 +245,7 @@ async function clockAndAudio(visit) {
     await shot('arranged');
     let n = 0;
     for (; n < 100; n++) {
-      await see('.results, .hero.turn');
+      await see('.results, [data-do=hint]');
       if (await p.isVisible('.results')) break;
       await click('hint');
       await see('.coach');
@@ -234,7 +277,7 @@ async function clockAndAudio(visit) {
     await click('retry');
     assert.equal(await p.locator('.resultrow').count(), 0);
     assert.deepEqual(await cards(), before);
-    if (await op('pass').isEnabled()) await click('pass');
+    if (await op('pass').isVisible()) await click('pass');
     else {
       await p
         .locator('#rack [data-card]')
@@ -248,7 +291,7 @@ async function clockAndAudio(visit) {
     await click('next');
     await p.waitForFunction(() => document.querySelector('.score')?.textContent.includes('第 2 副'));
     for (let i = 0; i < 5; i++) {
-      await see('.hero.turn, [data-do="play"]');
+      await see('.eligible, [data-do="play"]');
       if (await op('play').count()) break;
       await p
         .locator('.eligible')
@@ -282,9 +325,12 @@ async function clockAndAudio(visit) {
     assert.equal(await op('hint', guest).count(), 0);
     await guest.reload();
     await guest.waitForSelector('#rack');
-    assert.equal(await guest.innerText('#friends'), invite);
+    await click('settings', guest);
+    await guest.locator('dialog [data-do="friends"]').click();
+    assert.equal(await guest.innerText('dialog .invite strong'), invite);
     await guest.close();
     assert.deepEqual(errors, []);
+    assert.deepEqual(audioCalls, [], 'no audio during play, review or timed turns');
     console.log('PASS separate friend seats, live updates, AI fill, private cards, reload');
   } finally {
     await browser?.close();

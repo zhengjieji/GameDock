@@ -15,8 +15,6 @@ const ico = {
     '<rect x="9" y="3" width="12" height="16" rx="2"/><path d="M5.5 6 2 7.5l4 14 9-2M15 8v6m-3-3h6"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
   resume: '<path d="M6 4v16l13-8z" fill="currentColor"/>',
-  sound: '<path d="M4 9h3l5-5v16l-5-5H4z M16 8a6 6 0 0 1 0 8 M19 4a11 11 0 0 1 0 16"/>',
-  mute: '<path d="M4 9h3l5-5v16l-5-5H4z m12 0 6 6m0-6-6 6"/>',
   time: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   players:
     '<circle cx="9" cy="7" r="3.8"/><path d="M2 21v-2a7 6 0 0 1 14 0v2 M16 4a4 4 0 0 1 0 7 M18 14q4 1 4 6"/>',
@@ -103,19 +101,36 @@ function beats(p, t) {
   if (!t) return true;
   return power(p) !== power(t) ? power(p) > power(t) : p.kind === t.kind && p.high > t.high;
 }
+// All four pips use the same square coordinate system and optical center.
+const suitPath = [
+  'M12 1a5.2 5.2 0 0 1 4 8.6A5.35 5.35 0 1 1 13.4 17c.35 2.4 1.44 4.37 3.1 6h-9c1.66-1.63 2.75-3.6 3.1-6A5.35 5.35 0 1 1 8 9.6 5.2 5.2 0 0 1 12 1Z',
+  'M12 0 21.5 12 12 24 2.5 12Z',
+  'M12 22.4C10 20.22 1 13.24 1 7.5 1 1 8.8-.7 12 5.2 15.2-.7 23 1 23 7.5 23 13.24 14 20.22 12 22.4Z',
+  'M12 0.6C8.2 5.2 1.4 9 1.4 14a5.35 5.35 0 0 0 9.4 3.4C10.1 20.4 8.8 22 7.3 23.4h9.4c-1.5-1.4-2.8-3-3.5-6a5.35 5.35 0 0 0 9.4-3.4C22.6 9 15.8 5.2 12 .6Z',
+];
+const pip = (c) =>
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' +
+  suitPath[suit(c)] +
+  '"/></svg>';
 function face(c, l, as = '', pick = false) {
-  const j = rank(c) > 14;
-  const w = wild(c, l);
-  const val = j ? (rank(c) === 16 ? '大' : '小') : levels[rank(c)];
+  const value = rank(c),
+    j = value > 14,
+    w = wild(c, l);
+  const val = j ? (value === 16 ? '大' : '小') : levels[value];
   const content =
-    '<span>' +
+    '<span aria-hidden="true"><b>' +
     val +
-    '<i>' +
-    (j ? '王' : sign(c)) +
+    '</b><i>' +
+    (j ? '王' : pip(c)) +
     '</i></span>' +
-    (j ? GDArt.joker(rank(c) === 16) : '<em>' + sign(c) + '</em>') +
+    (j ? GDArt.joker(value === 16) : '<em>' + pip(c) + '</em>') +
     (w ? '<small>' + (as && wildName(as) !== levels[l] ? '作' + wildName(as) : '配') + '</small>' : '');
-  const classes = 'face' + (red(c) ? ' red' : '') + (w ? ' wild' : '') + (j ? ' joker' : '');
+  const classes =
+    'face' +
+    (red(c) ? ' red' : '') +
+    (w ? ' wild' : '') +
+    (j ? ' joker' : '') +
+    (value === 10 ? ' ten' : '');
   return pick
     ? '<button class="' +
         classes +
@@ -127,7 +142,7 @@ function face(c, l, as = '', pick = false) {
         '" aria-pressed="false">' +
         content +
         '</button>'
-    : '<span class="' + classes + '">' + content + '</span>';
+    : '<span class="' + classes + '" role="img" aria-label="' + nameOf(c) + '">' + content + '</span>';
 }
 function faces(p, l, pick = false) {
   if (!p) return '<span class="pass">过</span>';
@@ -207,7 +222,6 @@ let busy = false,
   checks = 0;
 let coach = [],
   hintIndex = 0,
-  train = null,
   replay = null,
   savedRound = '',
   mode = get('mode', 'balanced');
@@ -225,7 +239,7 @@ function storeReviews() {
     sessionStorage
   );
 }
-let tableLayout, studyLayout;
+let tableLayout;
 function storeHandLayout() {
   if (tab === 'table' && room?.hand && lastHand === handKey()) {
     save('layout', { code: room.code, round: room.round, lastHand, groups }, sessionStorage);
@@ -235,7 +249,6 @@ function preserve() {
   if (!$('rack') || !state()?.hand || lastHand !== handKey()) return;
   const saved = { groups, snapshots, redoStack, lastHand, code: room?.code, round: room?.round };
   if (tab === 'table') tableLayout = saved;
-  if (tab === 'train') studyLayout = saved;
 }
 function restore(layout) {
   resetCards();
@@ -244,7 +257,7 @@ function restore(layout) {
   ({ groups, snapshots, redoStack, lastHand } = layout);
 }
 const modeName = { balanced: '综合', fewest: '少手', control: '保炸' };
-const state = () => (tab === 'table' ? room : tab === 'train' ? train : replay);
+const state = () => (tab === 'table' ? room : replay);
 const level = () => state().level;
 const own = () => room && room.turn === room.me;
 const isEnd = (r) => r?.phase?.endsWith('_end');
@@ -309,7 +322,6 @@ async function enter(route, req) {
   const res = await api(route, req);
   const old = auth;
   closeFeed();
-  gdSound.stop();
   if (old) api('leave', old).catch(() => {});
   auth = { token: res.token, code: res.state.code };
   save('seat', auth, sessionStorage);
@@ -318,7 +330,6 @@ async function enter(route, req) {
   resetCards();
   dialog.close();
   receive(res.state);
-  if (res.state.phase === 'play') gdSound.play('deal');
   listen();
 }
 async function solo(l = 2) {
@@ -347,7 +358,6 @@ function receive(data) {
   if (room?.seq === data.seq) return;
   const old = room;
   room = data;
-  gdSound.update(old, data, tab === 'table');
   if (data.events?.length > old?.events?.length && old.round === room.round) {
     const late = data.events.slice(old.events.length).find((e) => e.timeout);
     if (late)
@@ -477,34 +487,37 @@ function mark() {
   if ($('hand-tools')) refreshSlot('hand-tools', tools());
   if ($('controls')) refreshSlot('controls', controls());
   main.querySelector('.desk')?.classList.toggle('manual', manual);
-  fitTable();
 }
-const avatar = (i) => GDArt.avatar(i);
+function seatLabel(i, r) {
+  const pos = (i + 4 - r.me) % 4,
+    n = r.finish.indexOf(i);
+  const count = n >= 0 ? ['头游', '二游', '三游', '末游'][n] : r.counts[i] + ' 张';
+  return (
+    '<div class="seat-meta"><strong>' +
+    (pos === 2 ? '<small>对家</small>' : '') +
+    esc(r.names[i]) +
+    '</strong><span class="' +
+    (r.counts[i] <= 5 && n < 0 ? 'low' : '') +
+    '">' +
+    count +
+    '</span></div>'
+  );
+}
 function seatInfo(i, r, hero = false) {
   const active = !isEnd(r) && i === r.turn;
-  const pos = (i + 4 - r.me) % 4;
-  const n = r.finish.indexOf(i);
-  const title = n >= 0 ? ['头游', '二游', '三游', '末游'][n] : r.counts[i] + ' 张';
-  const name = i === r.me ? (r.names[i] === '我' ? '我' : esc(r.names[i])) : esc(r.names[i]);
+  const pos = (i + 4 - r.me) % 4,
+    n = r.finish.indexOf(i);
   return (
     '<div class="player p' +
     pos +
     (active ? ' turn' : '') +
     (hero ? ' hero' : '') +
     '">' +
-    '<div class="portrait">' +
-    avatar(i) +
-    (active ? clockFace(r) : '') +
-    '</div>' +
-    '<div class="seat-meta"><strong>' +
-    (pos === 2 ? '<small>对家</small>' : '') +
-    name +
-    '</strong><span class="' +
-    (r.counts[i] <= 5 ? 'low' : '') +
-    '">' +
-    title +
-    '</span></div>' +
-    (active && r.humans[i] ? '<b id="clock-value"></b>' : '') +
+    (hero || n >= 0 ? '' : '<div class="backs" aria-hidden="true"><i></i><i></i></div>') +
+    (hero ? '' : seatLabel(i, r)) +
+    (active
+      ? '<div class="timing">' + clockFace(r) + (r.humans[i] ? '<b id="clock-value"></b>' : '') + '</div>'
+      : '') +
     '</div>'
   );
 }
@@ -538,6 +551,12 @@ function stage(r, old) {
         n +
         '">' +
         faces(e.play, r.level) +
+        (active && r.top
+          ? '<div class="lead-tag">' +
+            label(r.top, r.level) +
+            (r.top.wild_as.length ? ' · 配 ' + r.top.wild_as.map(wildName).join(' / ') : '') +
+            '</div>'
+          : '') +
         '</div>'
       );
     })
@@ -548,7 +567,7 @@ function stage(r, old) {
   const lead = last?.action === 'wind' ? '接风' : last?.action === 'resist' ? '抗贡' : '';
   const empty = !hands || !r.top;
   return (
-    '<section class="felt" aria-label="牌桌"><div class="rail"></div>' +
+    '<section class="felt" aria-label="牌桌">' +
     [1, 2, 3].map((offset) => seatInfo((r.me + offset) % 4, r)).join('') +
     (empty && r.phase === 'play'
       ? '<div class="center"><div>' +
@@ -559,15 +578,6 @@ function stage(r, old) {
     hands +
     (title && r.phase !== 'play'
       ? '<div class="center exchanging">' + t + ' · ' + title + '</div>'
-      : '') +
-    (r.top
-      ? '<div class="lead-tag">' +
-        label(r.top, r.level) +
-        (r.top.wild_as.length ? ' · 配 ' + r.top.wild_as.map(wildName).join(' / ') : '') +
-        '</div>'
-      : '') +
-    (r.phase === 'play' && last && last.action === 'pass' && !r.top
-      ? '<span class="lastwin">上一圈已收</span>'
       : '') +
     '</section>'
   );
@@ -584,7 +594,7 @@ function scoreboard(r) {
     '</b></span><span>对方 <b>' +
     levels[r.levels[1 - us]] +
     '</b></span>' +
-    '<span class="wildname">♥ ' +
+    '<span class="wildname" title="逢人配">♥' +
     levels[r.level] +
     ' 配</span></div>'
   );
@@ -599,8 +609,8 @@ function table() {
       '</div></section>'
     );
   if (r.phase === 'lobby') return waiting(r);
-  let h =
-    '<div class="bar">' +
+  const h =
+    '<div class="bar gamebar">' +
     scoreboard(r) +
     '<div class="inline">' +
     (r.owner === r.me
@@ -621,12 +631,12 @@ function table() {
     (r.solo && !isEnd(r)
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
-    ib('audio', soundEnabled() ? 'sound' : 'mute', '声音设置') +
     ib('actions', 'list', '出牌记录') +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
   if (isEnd(r)) return h + settled(r);
-  return h;
+  $('live-bar').innerHTML = h;
+  return '';
 }
 function waiting(r) {
   const host = r.owner === r.me;
@@ -646,7 +656,6 @@ function waiting(r) {
       .map(
         (i, n) =>
           '<div class="seat">' +
-          avatar(i) +
           '<b>' +
           esc(r.names[i] || '空位') +
           '</b><small>' +
@@ -685,7 +694,6 @@ function settled(r) {
           '<div class="seat' +
           (i % 2 === r.me % 2 ? ' us' : '') +
           '">' +
-          avatar(i) +
           '<b>' +
           esc(r.names[i]) +
           '</b><small>' +
@@ -719,14 +727,18 @@ function render(old) {
     !options.length &&
     !room.options?.length;
   if (!keepRack) cancelGesture();
-  main.classList.toggle('at-table', tab === 'table');
+  main.classList.toggle('at-table', tab === 'table' && !!room && room.phase !== 'lobby' && !isEnd(room));
+  const playing = main.classList.contains('at-table');
+  document.body.classList.toggle('playing', playing);
+  if (!playing) $('live-bar').replaceChildren();
+  main.classList.toggle('studying', tab === 'review' && !!replay);
   nav();
   main.removeAttribute('aria-busy');
   if (tab === 'review' && !replay) {
     main.innerHTML = library();
     return;
   }
-  let content = tab === 'train' ? training() : tab === 'review' ? reviewTop() : table();
+  let content = tab === 'review' ? reviewTop() : table();
   if (tab === 'table' && (!room || room.phase === 'lobby' || isEnd(room))) {
     main.innerHTML = content;
     return;
@@ -735,15 +747,17 @@ function render(old) {
   options = tab === 'table' && own() ? room.options : [];
   if (tab === 'table') content += stage(room, old);
   content +=
-    '<section class="desk"><div class="desk-top">' +
-    (tab === 'table' ? seatInfo(room.me, room, true) : '<b>' + state().hand.length + ' 张</b>') +
-    '<div id="hand-tools" class="inline">' +
-    tools() +
-    '</div></div>' +
-    rack() +
+    '<section class="desk"><div class="decision">' +
+    (tab === 'table' ? seatInfo(room.me, room, true) : '') +
     '<div class="controlbar" id="controls">' +
     controls() +
-    '</div></section>';
+    '</div></div>' +
+    rack() +
+    '<div class="dock">' +
+    (tab === 'table' ? seatLabel(room.me, room) : '') +
+    '<div id="hand-tools" class="inline">' +
+    tools() +
+    '</div></div></section>';
   if (tab === 'review' && replay.revealed) content += answerPanel();
   if (tab === 'table' && room.paused)
     content +=
@@ -756,6 +770,7 @@ function render(old) {
     const desk = main.querySelector('.desk');
     const nextDesk = next.content.querySelector('.desk');
     desk.querySelector('.hero').replaceWith(nextDesk.querySelector('.hero'));
+    desk.querySelector('.dock .seat-meta').replaceWith(nextDesk.querySelector('.dock .seat-meta'));
     nextDesk.remove();
     for (const el of [...main.children]) if (el !== desk) el.remove();
     desk.before(next.content);
@@ -804,7 +819,6 @@ function render(old) {
 }
 function controls() {
   if (manual) return manualBar();
-  if (tab === 'train') return trainingBottom();
   const live = tab === 'table',
     s = state();
   if (!live && s.revealed)
@@ -816,44 +830,33 @@ function controls() {
     );
   if (live && s.phase !== 'play') {
     const a = s.phase === 'tribute' ? '进贡' : '还贡';
-    return (
-      '<span class="minor">' +
-      (own() ? '请选择高亮的牌' : '等待' + esc(s.names[s.turn]) + a) +
-      '</span>' +
-      btn('exchange', a, 'primary', !own() || !s.options.includes(selected[0]))
-    );
+    return own() ? btn('exchange', a, 'primary', !s.options.includes(selected[0])) : '';
   }
-  const able = !live || own();
+  if (live && !own()) return '';
   const legal = choices.filter((p) => beats(p, s.top));
   const hint = coach[hintIndex];
   const status = hint
     ? '建议' + label(hint.play, s.level) + ' · ' + hint.reason
-    : !able
-      ? '等待' + esc(s.names[s.turn]) + '出牌'
-      : !selected.length
-        ? boxMode
-          ? '拖动框选手牌'
-          : s.top
-            ? '轮到你了'
-            : live
-              ? ''
-              : '请领出'
-        : legal.length === 1
-          ? label(legal[0], s.level)
-          : legal.length
-            ? '选择牌型'
-            : choices.length
-              ? '不能压过上手'
-              : '已选 ' + selected.length + ' 张';
+    : !selected.length
+      ? boxMode
+        ? '拖动框选手牌'
+        : ''
+      : legal.length === 1
+        ? label(legal[0], s.level)
+        : legal.length
+          ? '选择牌型'
+          : choices.length
+            ? '不能压过上手'
+            : '已选 ' + selected.length + ' 张';
   return (
     '<span class="caption' +
     (hint ? ' coach' : '') +
     '" aria-live="polite">' +
     esc(status) +
     '</span><div class="inline actions">' +
-    (live && s.solo ? btn('hint', icon('hint') + (hint ? '换一个' : '提示'), 'quiet', !able) : '') +
-    btn('pass', '过牌', 'secondary', !able || !s.top) +
-    btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !able || !legal.length) +
+    (s.top ? btn('pass', '过牌', 'secondary') : '') +
+    (live && s.solo ? btn('hint', hint ? '换一个' : '提示', 'quiet') : '') +
+    btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !legal.length) +
     '</div>'
   );
 }
@@ -880,18 +883,13 @@ function order(groups, l) {
       b.cards.length - a.cards.length || b.high - a.high || weight(b.cards[0], l) - weight(a.cards[0], l)
   );
 }
-function classify() {
-  const locked = groups.filter((g) => g.locked);
-  const rest = state().hand.filter((c) => !locked.some((g) => g.cards.includes(c)));
-  return { locked, rest };
-}
 async function arrange() {
-  const { locked, rest } = classify();
+  const locked = new Set(groups.filter((g) => g.locked).flatMap((g) => g.cards));
+  const rest = state().hand.filter((c) => !locked.has(c));
   if (!rest.length) return toast('所有牌组都已锁定');
   const ticket = ++generation;
   const result = await api('arrange', { level: level(), cards: rest, mode });
   if (ticket !== generation || !$('rack')) return;
-  if (locked.some((g) => g.kind === 'manual')) result.exact = false;
   remember();
   const sorted = order(result.groups, level());
   const pinned = groups.map((g, i) => ({ g, i })).filter((x) => x.g.locked);
@@ -900,18 +898,8 @@ async function arrange() {
     sorted.splice(Math.min(i, sorted.length), 0, g);
   }
   groups = sorted;
-  gdSound.play('arrange');
-  if (tab === 'train')
-    train.compared = { previous: snapshots.at(-1), exact: result.exact, mode, locked: locked.length };
   paintRack();
   await choose([]);
-  if (tab === 'table' && main.querySelector('.caption'))
-    main.querySelector('.caption').textContent =
-      modeName[mode] +
-      ' · ' +
-      groups.length +
-      ' 组' +
-      (result.exact ? ' · 已证最少' + (locked.length ? '（保留锁组）' : '') : '');
 }
 function lock(p) {
   boxMode = false;
@@ -919,7 +907,7 @@ function lock(p) {
   const next = splitAround(p.cards, i, false);
   const j = next.findIndex((g) => eqCards(g.cards, p.cards));
   next[j] = { ...p, locked: true };
-  setLayout(next, [], 'lock');
+  setLayout(next);
 }
 function declare(arr, fn) {
   arr = arr.filter((p, i) => arr.findIndex((q) => p.kind === q.kind && p.high === q.high) === i);
@@ -975,125 +963,6 @@ async function hint() {
   }
   const p = coach[hintIndex]?.play;
   await choose(p ? p.cards : [], true);
-}
-function training() {
-  return (
-    '<div class="bar"><h2>理牌练习</h2><div class="inline">' +
-    btn('sample', '配牌例题', 'quiet') +
-    btn('edit', '选牌') +
-    btn('again', icon('restart') + '换一手', 'tint') +
-    '</div></div>' +
-    '<div class="exercise"><div class="eyebrow">打 ' +
-    levels[train.level] +
-    ' · ♥' +
-    levels[train.level] +
-    ' 逢人配</div><h2>' +
-    (train.sample ? '同花顺和炸弹，怎么留？' : '试试能分成几手') +
-    '</h2><div id="objective">锁定想保留的组合，再比较不同理牌方案。</div></div>'
-  );
-}
-function stats(list) {
-  let n = 0,
-    bombs = 0,
-    single = 0;
-  for (const g of list) {
-    const size = g.cards.length;
-    if (
-      ['bomb', 'flush', 'kings'].includes(g.kind) ||
-      (g.kind === 'rank' && size >= 4 && g.cards.every((c) => rank(c) === rank(g.cards[0])))
-    )
-      bombs++;
-    if (size === 1) single++;
-    n++;
-  }
-  return n + ' 组 · ' + bombs + ' 炸 · ' + single + ' 单张';
-}
-function trainingBottom() {
-  const info = train.compared;
-  const message = info
-    ? info.exact
-      ? (info.locked ? '保留已锁牌组，最少 ' : '最少 ') + groups.length + ' 手'
-      : modeName[info.mode] + '方案'
-    : '已锁 ' + groups.filter((g) => g.locked).length + ' 组';
-  return (
-    '<div class="caption"><b>' +
-    message +
-    '</b><span>' +
-    stats(groups) +
-    '</span></div><div class="inline">' +
-    (info ? btn('compare', '对比原方案') : '') +
-    btn('again', '下一题', 'primary') +
-    '</div>'
-  );
-}
-function editCards() {
-  let ids = train.hand.slice();
-  modal(
-    '选择手牌',
-    '<div class="bar"><label>打 ' +
-      levelSelect(train.level) +
-      '</label><div class="inline"><span id="cardcount"></span>' +
-      btn('clear-all', '清空', 'quiet') +
-      '</div></div><div id="picker"></div><div class="inline end">' +
-      btn('use-hand', '使用手牌', 'primary') +
-      '</div>',
-    'wide'
-  );
-  function fill() {
-    $('cardcount').textContent = ids.length + ' / 27 张';
-    $('picker').innerHTML =
-      [3, 2, 0, 1]
-        .map((s) => '<div>' + Array.from({ length: 13 }, (_, i) => pick(i * 4 + s)).join('') + '</div>')
-        .join('') +
-      '<div>' +
-      pick(52) +
-      pick(53) +
-      '</div>';
-    dialog.querySelector('[data-do="use-hand"]').disabled = !ids.length;
-  }
-  function pick(c) {
-    const n = ids.filter((x) => x % 54 === c).length;
-    return (
-      '<button data-pick="' +
-      c +
-      '" class="' +
-      (red(c) ? 'red' : '') +
-      '" aria-pressed="' +
-      !!n +
-      '">' +
-      nameOf(c) +
-      (n === 2 ? '<small>×2</small>' : '') +
-      '</button>'
-    );
-  }
-  fill();
-  $('picker').onclick = (e) => {
-    const b = e.target.closest('[data-pick]');
-    if (!b) return;
-    const id = Number(b.dataset.pick);
-    if (
-      (ids.includes(id) && ids.includes(id + 54)) ||
-      (ids.length === 27 && ids.some((c) => c % 54 === id))
-    )
-      ids = ids.filter((c) => c % 54 !== id);
-    else if (ids.length < 27) ids.push(ids.includes(id) ? id + 54 : id);
-    else return toast('最多 27 张，点已选牌可以取消');
-    fill();
-  };
-  dialog.querySelector('[data-do="clear-all"]').onclick = () => {
-    ids = [];
-    fill();
-  };
-  dialog.querySelector('[data-do="use-hand"]').onclick = () => {
-    trainingHand(ids, Number($('level').value));
-    dialog.close();
-  };
-}
-function trainingHand(hand, l, sample = false) {
-  train = { level: l, hand, sample };
-  tab = 'train';
-  resetCards();
-  render();
 }
 function library() {
   return (
@@ -1188,7 +1057,7 @@ function answerPanel() {
   return (
     '<section class="panel compare"><div class="bar"><h2>' +
     title +
-    '</h2><small>规则策略</small></div>' +
+    '</h2></div>' +
     '<div class="resultrow"><span>' +
     (d.timeout ? '超时托管' : '原选择') +
     '</span><b>' +
@@ -1259,9 +1128,16 @@ function friends(code = '') {
 function settings() {
   modal(
     '牌桌设置',
-    (room.solo
-      ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
-      : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
+    (main.classList.contains('at-table')
+      ? '<div class="inline compact-links">' +
+        btn('friends', '好友房') +
+        btn('review', '复盘') +
+        btn('help', '规则') +
+        '</div>'
+      : '') +
+      (room.solo
+        ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
+        : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
       '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
       (get('motion', true) ? 'checked' : '') +
       '></label>' +
@@ -1284,7 +1160,7 @@ function rules() {
   modal(
     '规则与操作',
     '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
-      '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>头像旁显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>轮到你时显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
       '<h3>接风与进贡</h3><p>出完的最后一手无人压，由对家领出。下一副按名次进贡和还贡，两张大王可抗贡。可选牌会高亮。</p></article>',
@@ -1324,15 +1200,9 @@ function fail(e) {
   }
 }
 async function run(op, b) {
-  if (['train', 'review', 'leave'].includes(op)) gdSound.stop();
   switch (op) {
-    case 'audio':
-      return soundPanel();
-    case 'listen':
-      return gdSound.preview();
     case 'pause':
       if (room.solo) {
-        if (!room.paused) gdSound.stop();
         await command('pause', { paused: !room.paused });
       }
       break;
@@ -1344,11 +1214,7 @@ async function run(op, b) {
       clearSelection();
       break;
     case 'unlock':
-      setLayout(
-        groups.map((g, i) => (i === +b.dataset.idx ? { ...g, locked: false } : g)),
-        [],
-        'clear'
-      );
+      setLayout(groups.map((g, i) => (i === +b.dataset.idx ? { ...g, locked: false } : g)));
       break;
     case 'manual':
       manual = !manual;
@@ -1381,57 +1247,8 @@ async function run(op, b) {
         render();
       }
       break;
-    case 'train':
-      if (tab === 'train') break;
-      preserve();
-      if (train) {
-        tab = 'train';
-        restore(studyLayout);
-        render();
-        break;
-      }
-      trainingHand(await api('deal'), room?.level || 2);
-      break;
-    case 'again':
-      trainingHand(await api('deal'), train?.level || room?.level || 2);
-      break;
-    case 'edit':
-      editCards();
-      break;
-    case 'sample':
-      trainingHand([15, 19, 23, 27, 31, 20, 21, 22, 40, 41, 43, 2], 2, true);
-      break;
-    case 'compare': {
-      const prev = train.compared.previous;
-      const sample = (gs) =>
-        '<div class="compare-groups">' +
-        gs
-          .map(
-            (g) =>
-              '<span>' +
-              g.cards
-                .map((c) => '<i class="' + (red(c) ? 'red' : '') + '">' + nameOf(c) + '</i>')
-                .join('') +
-              (g.wild_as?.length ? ' 配' + g.wild_as.map(wildName).join('·') : '') +
-              '</span>'
-          )
-          .join('') +
-        '</div>';
-      modal(
-        '理牌对比',
-        '<h3>原方案 · ' +
-          stats(prev) +
-          '</h3>' +
-          sample(prev) +
-          '<hr><h3>现在 · ' +
-          stats(groups) +
-          '</h3>' +
-          sample(groups),
-        'wide'
-      );
-      break;
-    }
     case 'review':
+      dialog.close();
       preserve();
       tab = 'review';
       replay = null;
@@ -1602,7 +1419,7 @@ document.addEventListener('click', (e) => {
   }
   const c = e.target.closest('[data-card]');
   if (c && e.detail === 0) toggleCard(+c.dataset.card);
-  else if (e.target.closest('.felt') || e.target.classList.contains('desk')) clearSelection();
+  else if (e.target.closest('.felt,.desk') && !e.target.closest('#rack')) clearSelection();
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pace') {

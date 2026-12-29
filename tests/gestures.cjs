@@ -1,9 +1,10 @@
-// Use the real card picker, browser hit testing and native mouse and touch input.
+// Exercise the solo table with browser hit testing and native mouse and touch input.
 'use strict';
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { deal } = require('./deal.cjs');
 
 const sizes = [
   [1366, 850],
@@ -64,10 +65,21 @@ async function drag(p, from, to, during) {
   if (during) await during();
   await p.mouse.up();
 }
-async function practice(p) {
-  await click(p, 'train');
-  await click(p, 'sample');
-  await expectLayout(p, sample, 'the practice hand has two overlapping piles and four exposed sevens');
+async function arrange(p) {
+  const free = await p
+    .locator('#rack .group:not(.fixed) [data-card]')
+    .evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.card)));
+  const rack = await p.locator('#rack').elementHandle();
+  const [response] = await Promise.all([p.waitForResponse('**/api/arrange'), click(p, 'arrange')]);
+  assert.ok(response.ok());
+  assert.deepEqual(
+    sorted(response.request().postDataJSON().cards),
+    sorted(free),
+    'submit only unlocked cards'
+  );
+  // Undo may already be enabled after manual edits.
+  await rack.waitForElementState('hidden');
+  await p.waitForSelector('[data-do="undo"]:enabled');
 }
 
 // Compare the same physical cards, including cards that move from the top
@@ -154,26 +166,35 @@ async function checkArt(p) {
   }
   assert.notEqual(jokers[0].shape, jokers[1].shape, 'the jokers must be distinguishable without color');
 }
-async function sizing(p) {
+async function playLiveDeal(p) {
   const initial = sorted((await layout(p)).flat());
   assert.equal(initial.length, 27);
   const before = await dimensions(p, initial);
-  await click(p, 'arrange');
-  await p.waitForSelector('[data-do="undo"]:enabled');
+  await arrange(p);
   assert.deepEqual(await dimensions(p, initial), before, 'a live deal must not resize when arranged');
-  await click(p, 'train');
-  await click(p, 'edit');
-  await click(p, 'clear-all');
-  for (const id of deck) await p.click('[data-pick="' + id + '"]');
-  await click(p, 'use-hand');
+  const single = initial.find((id) => id % 54 > 3 && id % 54 < 52);
+  await card(p, single).click({ position: { x: 8, y: 7 } });
+  await selected(p, [single], 'pick a physical card after arranging');
+  const [response] = await Promise.all([p.waitForResponse('**/api/act'), click(p, 'play')]);
+  assert.ok(response.ok());
+  assert.deepEqual(response.request().postDataJSON().cards, [single]);
+  await card(p, single).waitFor({ state: 'detached' });
+  assert.deepEqual(
+    sorted((await layout(p)).flat()),
+    initial.filter((id) => id !== single)
+  );
+  await selected(p, [], 'playing a card clears the selection');
+  console.log('PASS live 27-card deal, arrange, select and play through the server');
+}
+
+async function sizing(p) {
   const original = await layout(p);
   assert.deepEqual(sorted(original.flat()), sorted(deck));
   for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height });
     const before = await dimensions(p, deck);
     await checkArt(p);
-    await click(p, 'arrange');
-    await p.waitForSelector('[data-do="compare"]');
+    await arrange(p);
     assert.notDeepEqual(await layout(p), original, 'layout must actually change');
     assert.deepEqual(await dimensions(p, deck), before, 'one-click arrangement at ' + width);
     await click(p, 'undo');
@@ -188,8 +209,7 @@ async function sizing(p) {
 }
 
 async function mouseSelection(p) {
-  await p.setViewportSize({ width: 1366, height: 900 });
-  await practice(p);
+  await expectLayout(p, sample, 'two overlapping piles and four exposed sevens');
   const sevens = [23, 22, 21, 20],
     queens = [43, 41, 40];
   await drag(p, await point(p, 23), await point(p, 20), async () => {
@@ -222,6 +242,10 @@ async function mouseSelection(p) {
   await p.mouse.click(...(await point(p, 43)));
   await p.keyboard.press('Escape');
   await selected(p, [], 'Escape after release clears');
+  await card(p, 43).press('Space');
+  await selected(p, [43], 'keyboard selection toggles a single physical card');
+  await p.locator('.felt').click({ position: { x: 10, y: 10 } });
+  await selected(p, [], 'clicking the table clears');
   const first = await card(p, 43).boundingBox();
   const gap = [first.x - 3, first.y + 4];
   await drag(p, gap, await point(p, 40), async () => {
@@ -325,8 +349,7 @@ async function manual(p) {
   await click(p, 'manual');
   await selected(p, [], 'finish without keeping a play selected');
   assert.deepEqual(await dimensions(p, sample.flat()), initial, 'editing must not resize the hand');
-  await click(p, 'arrange');
-  await p.waitForSelector('[data-do="compare"]');
+  await arrange(p);
   assert.deepEqual(
     (await layout(p)).find((g) => g.includes(31)),
     [31, 27, 23],
@@ -334,13 +357,19 @@ async function manual(p) {
   );
   await click(p, 'undo');
   await expectLayout(p, custom, 'undo returns to the manual arrangement');
+  const pile = p.locator('#rack .group:has([data-card="31"])');
+  await pile.locator('[data-do="unlock"]').click();
+  await expectLayout(p, custom, 'unlocking preserves the order');
+  assert.equal(await pile.locator('[data-do="unlock"]').count(), 0);
+  await click(p, 'undo');
+  assert.equal(await pile.locator('[data-do="unlock"]').count(), 1);
   console.log(
     'PASS insertion, reordering, moving a complete group, split, free grouping, locks, undo and redo'
   );
 }
 
 async function touch(p, steps) {
-  await practice(p);
+  await expectLayout(p, sample, 'touch starts from the same deal');
   const cdp = await p.context().newCDPSession(p);
   async function finger(type, pos) {
     const touchPoints = pos ? [{ x: pos[0], y: pos[1], id: 1, radiusX: 2, radiusY: 2 }] : [];
@@ -385,6 +414,11 @@ async function touch(p, steps) {
   await expectLayout(p, [[2], [43, 41], [31], [27], [40, 23, 22, 21, 20], [19], [15]], 'touch drop');
   await button(p, 'undo').tap();
   await expectLayout(p, sample, 'touch undo');
+  await button(p, 'redo').tap();
+  await button(p, 'manual').tap();
+  await p.locator('#rack .group:has([data-card="40"]) [data-do="unlock"]').tap();
+  await selected(p, [], 'tapping the lock must not select a card');
+  await expectLayout(p, [[2], [43, 41], [31], [27], [40, 23, 22, 21, 20], [19], [15]], 'touch unlock');
   assert.equal(await p.locator('.drag-ghost,.drop-line,.selection-frame').count(), 0);
   await cdp.detach();
   console.log('PASS touch tap, swipe, reverse, cancel, box, drag and undo with ' + steps + '-step drags');
@@ -402,7 +436,7 @@ async function touch(p, steps) {
       executablePath: process.env.CHROME_BIN || undefined,
       headless: true,
     });
-    async function visit(width, height, hasTouch = false) {
+    async function visit(width, height, hand, hasTouch = false) {
       const p = await browser.newPage({
         viewport: { width, height },
         hasTouch,
@@ -410,16 +444,30 @@ async function touch(p, steps) {
       });
       p.setDefaultTimeout(7000);
       p.on('pageerror', (e) => errors.push(e.message));
-      await p.goto(origin);
-      await p.waitForSelector('#rack [data-card]');
+      await deal(p, origin, hand);
       return p;
     }
-    const p = await visit(1366, 850);
-    await sizing(p);
+    const live = await visit(1366, 850);
+    await playLiveDeal(live);
+    await live.close();
+    const full = await visit(1366, 850, deck);
+    await sizing(full);
+    await full.close();
+    const p = await visit(1366, 900, sample.flat());
     await mouseSelection(p);
     await manual(p);
+    await p.close();
     // A fling must not swallow the very next tap on Clear or Undo.
-    for (const steps of [1, 12]) await touch(await visit(390, 844, true), steps);
+    for (const [width, height] of [
+      [390, 844],
+      [320, 724],
+    ]) {
+      for (const steps of [1, 12]) {
+        const phone = await visit(width, height, sample.flat(), true);
+        await touch(phone, steps);
+        await phone.close();
+      }
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

@@ -723,7 +723,6 @@ fn routes() -> Router {
     Router::new()
         .route("/",get(||async {Html(include_str!("../web/index.html"))}))
         .route("/art.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/art.js"))}))
-        .route("/sound.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/sound.js"))}))
         .route("/hand.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/hand.js"))}))
         .route("/clock.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/clock.js"))}))
         .route("/app.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/app.js"))}))

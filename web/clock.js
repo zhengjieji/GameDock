@@ -40,7 +40,6 @@ function refreshClock() {
   el.classList.toggle('open', left == null);
   el.querySelector('circle').style.strokeDasharray = ratio * 100 + ' 100';
   el.setAttribute('aria-label', bot ? '正在出牌' : (left == null ? '已用' : '剩余') + seconds + ' 秒');
-  if (!bot && r.me === r.turn && left != null && !r.paused) gdSound.tick(seconds);
 }
 setInterval(refreshClock, 100);
 function clockSelect(seconds, id = 'clock-setting') {
@@ -78,57 +77,3 @@ document.addEventListener('change', async (e) => {
     fail(err);
   }
 });
-function soundEnabled() {
-  const s = gdSound.settings();
-  return s.volume > 0 && (s.effects || s.voice);
-}
-function soundPanel() {
-  const s = gdSound.settings(),
-    st = gdSound.status();
-  const check = (key, title) =>
-    '<label class="check">' +
-    title +
-    '<input type="checkbox" data-sound="' +
-    key +
-    '" ' +
-    (s[key] ? 'checked' : '') +
-    '></label>';
-  modal(
-    '声音设置',
-    check('effects', '牌桌音效') +
-      check('voice', '中文报牌') +
-      '<label>音量<input type="range" min="0" max="100" value="' +
-      Math.round(s.volume * 100) +
-      '" id="volume"><output id="volume-label">' +
-      Math.round(s.volume * 100) +
-      '%</output></label>' +
-      (st.onlineAvailable
-        ? check('online', '在线中文语音') + '<small>开启后，系统语音服务会接收公开报牌用语。</small>'
-        : '') +
-      '<small id="audio-note"></small><div class="inline end">' +
-      btn('listen', icon('sound') + '试听') +
-      btn('close', '完成', 'primary mini') +
-      '</div>',
-    'sound-panel'
-  );
-  function update() {
-    const el = main.querySelector('[data-do=audio]');
-    if (el) el.innerHTML = icon(soundEnabled() ? 'sound' : 'mute');
-    if ($('audio-note')) $('audio-note').textContent = gdSound.status().note || '';
-  }
-  update();
-  window.addEventListener('gd-sound-change', update);
-  dialog.addEventListener('close', () => window.removeEventListener('gd-sound-change', update), {
-    once: true,
-  });
-  for (const input of dialog.querySelectorAll('[data-sound]'))
-    input.onchange = () => {
-      gdSound.set({ [input.dataset.sound]: input.checked });
-      update();
-    };
-  $('volume').oninput = (e) => {
-    gdSound.set({ volume: Number(e.target.value) / 100 });
-    $('volume-label').textContent = e.target.value + '%';
-    update();
-  };
-}

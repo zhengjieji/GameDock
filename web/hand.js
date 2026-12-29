@@ -31,7 +31,7 @@ function groupMarkup(g, i) {
     title +
     '">' +
     (manual ? icon('grip') : '') +
-    title +
+    (!manual && !g.locked && g.cards.length === 1 ? '' : title) +
     '</button>' +
     (g.locked
       ? btn(
@@ -55,44 +55,45 @@ function rack() {
 function sizes() {
   const a = $('rack');
   if (!a || !a.clientWidth) return;
-  const width = a.clientWidth,
-    small = width < 660;
-  const gap = width >= 980 ? 8 : width > 500 ? 6 : 4;
-  const slots = small ? (width < 355 ? 7 : width < 450 ? 8 : 10) : 15;
-  const w = Math.min(small ? 56 : 77, Math.floor((width + gap) / slots) - gap);
-  const step = Math.min(30, Math.max(20, Math.round(w * 0.411)));
-  const h = Math.round(w * 1.37);
-  const foot = small ? (innerHeight <= 790 ? 23 : 26) : 30;
-  const base = small ? 2 * (h + foot) + step * (innerHeight < 720 ? 5 : 7) + 6 : h + foot + step * 5;
-  const props = { cw: w, oh: h, step, gap, foot, base };
+  const width = a.clientWidth;
+  const small = width < 666;
+  const landscape = innerHeight <= 510 && innerWidth > innerHeight;
+  const portrait = innerHeight > 900 && innerHeight > width && width >= 666;
+  const gap = width >= 1000 ? 4 : 3;
+  // A given window always has one card size, independent of the current grouping.
+  const slots = landscape ? 15 : small ? (width < 355 ? 7 : width < 450 ? 8 : 10) : portrait ? 10 : 15;
+  const w = Math.min(landscape ? 56 : small ? 60 : 88, Math.floor((width + gap) / slots) - gap);
+  const step = landscape
+    ? Math.max(15, Math.min(20, Math.round(innerHeight * 0.041)))
+    : Math.max(20, Math.min(33, Math.round(w * 0.435)));
+  const h = Math.round(w * (landscape ? 1.24 : 1.37));
+  const foot = landscape ? 18 : small ? (innerHeight <= 790 ? 22 : 25) : 30;
+  // Stack from a common baseline. Only reserve space a row actually needs.
+  const props = { cw: w, oh: h, step, gap, foot };
   for (const [name, value] of Object.entries(props)) a.style.setProperty('--' + name, value + 'px');
   // Balance row heights without resizing a card when the partition changes.
   const n = groups.length,
     cols = Math.max(slots, Math.floor((width + gap) / (w + gap)));
   const rows = Math.max(1, Math.ceil(n / cols));
-  const cuts = [0];
-  for (let row = 1; row < rows; row++) {
-    const first = cuts.at(-1);
-    const remaining = rows - row;
-    let best = Infinity,
-      cut = 0;
-    for (
-      let i = Math.max(first + 1, n - remaining * cols);
-      i <= Math.min(first + cols, n - remaining);
-      i++
-    ) {
-      const tallest = (left, right) =>
-        Math.max(0, ...groups.slice(left, right).map((g) => g.cards.length));
-      const score =
-        4 * (tallest(first, i) + tallest(i, n)) + Math.abs(i - first - (n - first) / (remaining + 1));
-      if (score < best) {
-        best = score;
-        cut = i;
-      }
+  // Keep rows within one column of each other. Of those partitions, prefer
+  // the one that uses the least vertical room, including lock targets.
+  const short = Math.floor(n / rows);
+  const depth = (g) => g.cards.length + (g.locked ? 1 : 0);
+  const rowDepth = (from, to) => Math.max(1, ...groups.slice(from, to).map(depth));
+  function balance(from, left) {
+    if (left === 1) return { cost: rowDepth(from, n), ends: [n] };
+    let best;
+    for (const count of [short + 1, short]) {
+      const end = from + count;
+      const after = n - end;
+      if (after < short * (left - 1) || after > (short + 1) * (left - 1)) continue;
+      const next = balance(end, left - 1);
+      const cost = rowDepth(from, end) + next.cost;
+      if (!best || cost < best.cost) best = { cost, ends: [end, ...next.ends] };
     }
-    cuts.push(cut);
+    return best;
   }
-  cuts.push(n);
+  const cuts = [0, ...balance(0, rows).ends];
   const children = Array.from(a.children);
   let height = 0;
   // CSS grid uses half-column units so both odd and even rows sit on the same axis.
@@ -100,31 +101,13 @@ function sizes() {
   for (let row = 0; row < rows; row++) {
     const first = cuts[row],
       count = cuts[row + 1] - first;
-    let tallest = 1;
     for (let i = first; i < first + count; i++) {
       children[i].style.gridColumn = 1 + cols - count + (i - first) * 2 + ' / span 2';
       children[i].style.gridRow = String(row + 1);
-      tallest = Math.max(tallest, groups[i].cards.length);
     }
-    height += h + foot + step * (tallest - 1);
+    height += h + foot + step * (rowDepth(first, first + count) - 1);
   }
   a.style.setProperty('--need', height + 6 * (rows - 1) + 'px');
-  fitTable();
-}
-function fitTable() {
-  const felt = main.querySelector('.felt'),
-    desk = main.querySelector('.desk');
-  if (!felt || !desk) return;
-  const mobile = innerWidth <= 760;
-  const compact = mobile && innerHeight <= 790;
-  const available =
-    innerHeight -
-    felt.getBoundingClientRect().top -
-    scrollY -
-    desk.offsetHeight -
-    (compact ? 11 : mobile ? 18 : 28);
-  const floor = mobile ? (compact ? 168 : 188) : 210;
-  felt.style.height = Math.max(floor, Math.min(innerHeight * 0.48, 510, available)) + 'px';
 }
 function paintRack() {
   const a = $('rack');
@@ -163,7 +146,7 @@ function paintRack() {
     }
   });
 }
-function setLayout(next, keep = [], sound = 'arrange') {
+function setLayout(next, keep = []) {
   if (next.some((g) => g.cards.length > 10)) return toast('每组最多 10 张');
   if (
     !next.every((g) => g.cards.length) ||
@@ -180,8 +163,6 @@ function setLayout(next, keep = [], sound = 'arrange') {
   remember();
   groups = next;
   generation++;
-  if (tab === 'train') train.compared = null;
-  gdSound.play(sound);
   paintRack();
   choose(keep).catch(fail);
 }
@@ -191,10 +172,8 @@ function replaceLayout(back) {
   (back ? redoStack : snapshots).push(structuredClone(groups));
   generation++;
   groups = source.pop();
-  if (tab === 'train') train.compared = null;
   paintRack();
   choose([]).catch(fail);
-  gdSound.play('arrange');
 }
 function ungroup(ids) {
   if (!ids.length) return;
@@ -227,7 +206,7 @@ function splitAround(ids, to, merge, at) {
       rest.splice(index, 0, ...ordered);
       next.push(freeGroup(rest));
     } else if (rest.length === g.cards.length) next.push(g);
-    else if (rest.length) next.push(freeGroup(rest));
+    else if (rest.length) next.push({ ...freeGroup(rest), locked: !!g.locked });
   }
   if (to === groups.length) append();
   return next;
@@ -244,7 +223,7 @@ function commitDrop(ids, target) {
   if (!target) return;
   if (target.merge && groups[target.to].cards.every((c) => ids.includes(c))) return;
   const next = splitAround(ids, target.to, target.merge, target.at);
-  setLayout(next, [], 'lock');
+  setLayout(next);
 }
 function reflectSelection(ids) {
   const a = $('rack');
@@ -268,12 +247,10 @@ function reflectSelection(ids) {
 function clearSelection() {
   cancelGesture();
   boxMode = false;
-  if (selected.length) gdSound.play('clear');
   choose([]).catch(fail);
 }
 function selectCards(ids) {
   if (eqCards(selected, ids)) return;
-  gdSound.play(ids.length > selected.length ? 'select' : 'clear');
   choose(ids).catch(fail);
 }
 function selectGroup(i) {
@@ -529,8 +506,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !manual) document.querySelector('[data-do="play"]:enabled')?.click();
 });
 function tools() {
-  if (tab === 'table' && room.phase !== 'play')
-    return '<span class="minor">' + (room.phase === 'tribute' ? '进贡' : '还贡') + '</span>';
+  if (tab === 'table' && room.phase !== 'play') return '';
   const any = selected.length > 0;
   const undo = ib('undo', 'undo', '撤销理牌', !snapshots.length);
   const frame = btn(
@@ -564,11 +540,17 @@ function tools() {
     );
   return (
     (any ? clear + lock : '') +
-    frame +
-    btn('manual', icon('manual') + '手动理牌', 'mini', false, 'aria-label="手动理牌" title="手动理牌"') +
     undo +
+    frame +
+    btn(
+      'manual',
+      icon('manual') + '<span>手动理牌</span>',
+      'mini',
+      false,
+      'aria-label="手动理牌" title="手动理牌"'
+    ) +
     '<div class="split">' +
-    btn('arrange', icon('layers') + '一键理牌', 'tint') +
+    btn('arrange', '一键理牌', 'tint') +
     ib('modes', 'down', '理牌策略') +
     '</div>'
   );
@@ -577,7 +559,7 @@ function manualBar() {
   const any = !!selected.length;
   return (
     '<span class="caption">' +
-    (any ? '已选 ' + selected.length + ' 张' : '拖牌叠放成组，拖到组间调序') +
+    (any ? '已选 ' + selected.length + ' 张' : '') +
     '</span><div class="inline edit-actions">' +
     ib('left', 'prev', '向左移', !any) +
     ib('right', 'next', '向右移', !any) +
