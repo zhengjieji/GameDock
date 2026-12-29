@@ -14,6 +14,8 @@ pub struct View<'a> {
     pub level: u8,
     /// Team ranks at the start of this deal, indexed by seat parity.
     pub levels: [u8; 2],
+    /// Only the team playing its own A can win the match or fall back to 2.
+    pub ace_tries: [u8; 2],
     pub counts: [usize; 4],
     pub top: Option<&'a Play>,
     pub leader: usize,
@@ -54,6 +56,80 @@ enum Role {
 }
 
 impl Table {
+    // Compare improving our route to the exit with leaving the lead alone.
+    // A small opening is an opportunity, not proof of the partner's intent.
+    fn receive(
+        &self,
+        v: &View<'_>,
+        p: &Play,
+        before: Plan,
+        left: Plan,
+        free: &[u8],
+    ) -> Option<(i32, String, &'static str)> {
+        let top = v.top?;
+        let mate = v.counts[self.partner];
+        if !self.partner_leads
+            || self.block
+            || mate <= 2
+            || power(top)
+            || power(p)
+            || self.ceiling(top)
+            || left.bombs < before.bombs
+            || left.turns >= before.turns
+            || left.weak > before.weak
+            || self.opponents.iter().any(|&s| self.danger(v, s, p))
+        {
+            return None;
+        }
+        let tail = left.turns == 1;
+        let regain = left.recover(p) || left.bombs > 0;
+        let cheap = top.high <= 10
+            && p.high <= 12
+            && left.controls >= before.controls
+            && !p.cards.iter().any(|&id| wild(id, v.level))
+            && (p.kind != "single" || rank_count(free, p) <= 1);
+        let ahead = v.hand.len() < mate;
+        let pressed = self
+            .opponents
+            .iter()
+            .any(|&s| (1..=5).contains(&v.counts[s]));
+        if left.turns >= 4 && !ahead && (mate <= 10 || !pressed) {
+            return None;
+        }
+        let running = left.turns <= left.controls + 1 && (regain || ahead);
+        let offer = self.open_lead() && top.high <= 10;
+        // Do not consume a teammate's finishing control or interfere with
+        // a short partner's own run just to shed a few cards.
+        if mate <= 5 && !(tail && ahead && offer) {
+            return None;
+        }
+        let shed = cheap && (left.weak < before.weak || p.cards.len() >= 2);
+        let chance = offer && (ahead || left.recover(p)) && left.turns <= left.controls + 2;
+        let reason = if tail && (cheap || (ahead && top.high <= 11 && self.ceiling(p))) {
+            "接手后只剩一组，争取先走。"
+        } else if cheap && running {
+            "顺走小牌，留下控牌争取先走。"
+        } else if chance && shed {
+            if left.recover(p) {
+                "接对家的小牌，保留更大的同型牌接回。"
+            } else {
+                "接对家的小牌，少走一手，保留控牌。"
+            }
+        } else {
+            return None;
+        };
+
+        // Compare against the same pass alternative as the rest of the
+        // policy. Prefer a short, controlled continuation and a cheap cover.
+        let baseline = self.pass(v, before, true, false).0;
+        let gain = (before.debt - left.debt).clamp(0, 60) + 10 * i32::from(left.controls)
+            - 10 * i32::from(left.turns)
+            - i32::from(p.high - top.high)
+            + 14 * i32::from(left.recover(p))
+            + 36 * i32::from(tail);
+        Some((baseline + gain, reason.into(), "run"))
+    }
+
     fn role(&self, v: &View<'_>, plan: Plan) -> Role {
         let mate = v.counts[self.partner];
         let losses = plan.turns - plan.controls;
@@ -157,6 +233,9 @@ impl Table {
                 "run",
             );
         }
+        if let Some(reply) = self.receive(v, p, before, left, free) {
+            return reply;
+        }
         if tail {
             // A teammate who still holds a long hand need not keep the
             // trick for us. Cash in an intact control to put our last
@@ -238,6 +317,13 @@ impl Table {
                 }
                 if mate >= n {
                     score += mate_signal * if support { 11 } else { 5 };
+                    if support && mate > n && mate <= 10 {
+                        let relay = self.relay_signal(p);
+                        score += 18 * relay;
+                        if relay > 0 && reason.is_none() {
+                            reason = Some("对家接过我们领的同型小牌，再送一次争取上手。");
+                        }
+                    }
                     if reason.is_none() && support && mate_signal > 0 {
                         reason = Some("对家出过同型牌，领小牌给对家上手。");
                     }
@@ -431,6 +517,7 @@ pub fn exchange(hand: &[u8], level: u8, options: &[u8]) -> u8 {
                 seat: 0,
                 level,
                 levels: [level; 2],
+                ace_tries: [u8::from(level == 14); 2],
                 hand: &rest,
                 counts: [27; 4],
                 top: None,
@@ -494,6 +581,7 @@ pub fn remaining(
         seat,
         level,
         levels: [level; 2],
+        ace_tries: [u8::from(level == 14); 2],
         counts,
         played,
         leader: seat,
@@ -505,6 +593,14 @@ pub fn remaining(
 }
 
 fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
+    evaluate_with_groups(v, actual, None)
+}
+
+fn evaluate_with_groups(
+    v: &View<'_>,
+    actual: Option<&Play>,
+    groups: Option<&mut Vec<Play>>,
+) -> Vec<Choice> {
     if v.hand.is_empty() {
         return vec![];
     }
@@ -515,6 +611,7 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
     let table = Table::new(v);
     let mut planner = Planner::new(v.hand, v.level, &actions, &table);
     let before = planner.solve(planner.all);
+    let declarations = groups.as_ref().map(|_| actions.clone());
     // A human can pick the other physical copy of a face.
     if let Some(p) = actual.filter(|p| !actions.contains(p)) {
         actions.push(p.clone());
@@ -599,7 +696,36 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
             }
         }
     }
+    if let (Some(out), Some(all), Some(play)) = (
+        groups,
+        declarations,
+        choices.first().and_then(|c| c.play.as_ref()),
+    ) {
+        *out = planner.layout(v.hand, &all, &play.cards);
+    }
     choices
+}
+
+/// Disjoint, declared groups for a newly delegated or freshly dealt hand.
+pub fn seat_groups(v: &View<'_>) -> Vec<Play> {
+    let actions = moves(v.hand, v.level);
+    if actions.is_empty() {
+        return Vec::new();
+    }
+    let table = Table::new(v);
+    let mut planner = Planner::new(v.hand, v.level, &actions, &table);
+    planner.solve(planner.all);
+    planner.layout(v.hand, &actions, &[])
+}
+
+/// On a pass the hand is unchanged. On a play return the precise
+/// continuation used to score that action, including its wild assignments.
+pub fn delegated_play(v: &View<'_>) -> Option<(Play, Vec<Play>)> {
+    let mut groups = Vec::new();
+    let choice = evaluate_with_groups(v, None, Some(&mut groups))
+        .into_iter()
+        .next()?;
+    choice.play.map(|play| (play, groups))
 }
 
 /// Best first, with up to three distinct declarations plus a legal pass.
@@ -862,6 +988,7 @@ mod tests {
             seat: 0,
             level: 2,
             levels: [2; 2],
+            ace_tries: [0; 2],
             counts: [hand.len(), 8, 8, 8],
             top: None,
             leader: 0,
@@ -928,6 +1055,7 @@ mod tests {
         let mut v = table(&hand);
         v.level = 14;
         v.levels = [14; 2];
+        v.ace_tries = [1; 2];
         v.counts = [27; 4];
         let straight = resolve(&[9, 12, 16, 76, 24], 14).remove(0);
         let line = assess_with_locks(&v, Some(&straight), &locked).unwrap();
@@ -1239,21 +1367,25 @@ mod tests {
         v.level = 14;
         v.counts = [3, 2, 2, 1];
         v.levels = [14, 10];
+        v.ace_tries = [1, 0];
         let attack = &suggest(&v)[0];
         assert!(attack.plan.endgame);
         assert_eq!(attack.play.as_ref().unwrap().cards, [89]);
         v.levels = [10, 14];
+        v.ace_tries = [0, 1];
         let defend = &suggest(&v)[0];
         assert!(defend.plan.endgame);
         assert_eq!(defend.play.as_ref().unwrap().kind, "pair");
     }
 
     #[test]
-    fn guard_partner_lead_except_for_exit_or_immediate_threat() {
+    fn take_a_low_single_with_control_but_protect_short_partners_and_wind() {
         let lead = resolve(&[4], 2).remove(0);
         let mut v = table(&[12, 36, 53]);
         v.top = Some(&lead);
         v.leader = 2;
+        assert_eq!(best(&v).cards, [12]);
+        v.counts[2] = 2;
         assert!(suggest(&v)[0].play.is_none());
         v.counts[2] = 0;
         assert!(suggest(&v)[0].reason.contains("接风"));
@@ -1555,6 +1687,88 @@ mod tests {
         partner[0].seat = 0;
         v.history = &partner;
         assert_eq!(best(&v).kind, "pair");
+        let high = [event(1, &[36, 39]), event(2, &[])];
+        v.history = &high;
+        assert_eq!(best(&v).kind, "pair");
+    }
+
+    #[test]
+    fn accept_a_partners_straight_when_two_runs_can_go_back_to_back() {
+        let mut v = table(&[37, 35, 11, 23, 77, 18, 27, 85, 66, 26]);
+        v.level = 12;
+        v.levels = [12; 2];
+        let history = [event(2, &[8, 12, 16, 21, 24]), event(3, &[])];
+        v.history = &history;
+        v.top = history[0].play.as_ref();
+        v.leader = 2;
+        v.counts = [10, 21, 11, 10];
+        let (play, left) = delegated_play(&v).unwrap();
+        assert_eq!((play.kind.as_str(), play.high), ("straight", 11));
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].kind.as_str(), left[0].high), ("straight", 8));
+        assert_eq!(suggest(&v)[0].plan.turns, 1);
+    }
+
+    #[test]
+    fn every_private_group_uses_the_scored_declaration_and_a_distinct_physical_card() {
+        let mut rng = StdRng::seed_from_u64(92414);
+        for level in 2..=14 {
+            let wild = (level - 2) * 4 + 2;
+            for size in [4, 7, 10, 14, 22, 27] {
+                let mut deck: Vec<u8> = (0..108)
+                    .filter(|&id| id != wild && id != wild + 54)
+                    .collect();
+                deck.shuffle(&mut rng);
+                deck.truncate(size - 2);
+                deck.extend([wild, wild + 54]);
+                let mut v = table(&deck);
+                v.level = level;
+                v.levels = [level; 2];
+                v.ace_tries = [u8::from(level == 14); 2];
+                let t = Table::new(&v);
+                let check = |groups: &[Play], spent: &[u8]| {
+                    let mut ids = spent.to_vec();
+                    let mut plan = Plan::default();
+                    for p in groups {
+                        assert!(
+                            resolve(&p.cards, level).iter().any(|q| q.kind == p.kind
+                                && q.high == p.high
+                                && q.wild_as == p.wild_as),
+                            "{p:?} at {level}"
+                        );
+                        ids.extend(&p.cards);
+                        plan = plan.with(Plan::group(p, &t));
+                    }
+                    let mut hand = deck.clone();
+                    ids.sort_unstable();
+                    hand.sort_unstable();
+                    assert_eq!(ids, hand);
+                    plan
+                };
+                check(&seat_groups(&v), &[]);
+                let (play, groups) = delegated_play(&v).unwrap();
+                let plan = check(&groups, &play.cards);
+                let choice = &suggest(&v)[0];
+                assert_eq!(choice.play.as_ref(), Some(&play));
+                let best = &choice.plan;
+                assert_eq!(
+                    (
+                        plan.turns,
+                        plan.bombs,
+                        plan.controls,
+                        plan.secure,
+                        plan.weak
+                    ),
+                    (
+                        best.turns,
+                        best.bombs,
+                        best.controls,
+                        best.secure,
+                        best.weak
+                    )
+                );
+            }
+        }
     }
 
     #[test]
@@ -1678,6 +1892,7 @@ mod tests {
                     hand: &g.hands[seat],
                     level,
                     levels: [level; 2],
+                    ace_tries: [u8::from(level == 14); 2],
                     counts: std::array::from_fn(|i| g.hands[i].len()),
                     top: g.top.as_ref(),
                     leader: g.leader,

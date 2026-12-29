@@ -13,8 +13,8 @@ use axum::{
 };
 use guandanlab::{
     ai::{
-        assess_with_pins, declared_locks, exchange, remaining, suggest, suggest_with_pins, Advice,
-        View,
+        assess_with_pins, declared_locks, delegated_play, exchange, remaining, seat_groups,
+        suggest, suggest_with_pins, Advice, View,
     },
     arrange::{arrange_declared, arrange_with_context},
     cards::{beats, moves, resolve, Play},
@@ -61,6 +61,7 @@ struct Decision {
     pins: Vec<Play>,
     level: u8,
     levels: [u8; 2],
+    ace_tries: [u8; 2],
     seat: usize,
     leader: usize,
     counts: [Option<usize>; 4],
@@ -86,6 +87,7 @@ impl Decision {
             pins: Vec::new(),
             level: game.level,
             levels: game.levels,
+            ace_tries: game.active_attempts(),
             seat: game.turn,
             leader: game.leader,
             counts: private_counts(game, game.turn),
@@ -135,6 +137,7 @@ impl Decision {
             seat: self.seat,
             level: self.level,
             levels: self.levels,
+            ace_tries: self.ace_tries,
             leader: self.leader,
             counts: self.tracked_counts,
             top: self.top.as_ref(),
@@ -267,6 +270,7 @@ struct Room {
     advice: [Vec<Vec<Line>>; 4],
     // Calculated on the last move. All seats and subsequent snapshots share it.
     end_groups: [Vec<Play>; 4],
+    autoplay_groups: [Vec<Play>; 4],
     trick: usize,
     solo: bool,
     seq: u64,
@@ -279,6 +283,8 @@ struct Room {
     ready: [bool; 4],
     // First revision at which this deal's remaining cards were revealed.
     ready_since: u64,
+    // Explicit delegation belongs to the occupied seat for the entire match.
+    // Temporary handover while disconnected is derived from presence instead.
     autoplay: [bool; 4],
     // Unrelated plays can advance seq before a toggle arrives.
     control_revision: [u64; 4],
@@ -307,6 +313,7 @@ impl Room {
             decisions: Default::default(),
             advice: Default::default(),
             end_groups: Default::default(),
+            autoplay_groups: Default::default(),
             trick: 0,
             solo: req.solo,
             seq: 1,
@@ -398,6 +405,57 @@ impl Room {
         self.seconds = seconds;
         Ok(())
     }
+    fn regroup_delegated(&mut self) {
+        let Some(g) = self.game.as_ref() else { return };
+        for (seat, groups) in self.autoplay_groups.iter_mut().enumerate() {
+            if !self.autoplay[seat] || g.phase.ends_with("_end") {
+                groups.clear();
+                continue;
+            }
+            let hand = &g.hands[seat];
+            let ids = |id: &u8| 1u128 << id;
+            if groups.iter().flat_map(|p| &p.cards).map(ids).sum::<u128>()
+                == hand.iter().map(ids).sum::<u128>()
+            {
+                continue;
+            }
+            let played = played_cards(&g.events);
+            let mut counts = public_tally(&g.events);
+            counts[seat] = hand.len();
+            let view = View {
+                hand,
+                seat,
+                level: g.level,
+                levels: g.levels,
+                ace_tries: g.active_attempts(),
+                counts,
+                leader: g.leader,
+                top: g.top.as_ref(),
+                played: &played,
+                history: &g.events,
+            };
+            if g.phase == "return" && hand.len() == 28 {
+                let id = exchange(hand, g.level, &g.exchange_choices(seat));
+                let rest: Vec<_> = hand.iter().copied().filter(|&c| c != id).collect();
+                let mut counts = counts;
+                counts[seat] = rest.len();
+                *groups = seat_groups(&View {
+                    hand: &rest,
+                    counts,
+                    ..view
+                });
+                groups.extend(resolve(&[id], g.level));
+                groups.sort_by_key(|p| {
+                    (
+                        p.cards.len() != 1,
+                        if p.cards.len() == 1 { p.high } else { 0 },
+                    )
+                });
+            } else {
+                *groups = seat_groups(&view);
+            }
+        }
+    }
     fn set_autoplay(
         &mut self,
         me: usize,
@@ -405,11 +463,18 @@ impl Room {
         now: Instant,
     ) -> Result<bool, (StatusCode, Json<Value>)> {
         let g = self.game.as_ref().ok_or_else(|| err("尚未开局"))?;
-        if !matches!(g.phase.as_str(), "play" | "tribute" | "return") {
-            return Err(err("本副已结束"));
+        if !matches!(
+            g.phase.as_str(),
+            "play" | "tribute" | "return" | "round_end"
+        ) {
+            return Err(err("比赛已结束"));
         }
         let enabled = req.enabled.ok_or_else(|| err("请指定是否托管"))?;
-        if req.round != Some(g.round) || req.seq == 0 || req.seq > self.seq {
+        if req.round != Some(g.round)
+            || req.seq == 0
+            || req.seq > self.seq
+            || (g.phase == "round_end" && req.seq < self.ready_since)
+        {
             return Err(conflict());
         }
         if self.autoplay[me] == enabled {
@@ -420,11 +485,12 @@ impl Room {
         }
         self.autoplay[me] = enabled;
         self.control_revision[me] = self.seq + 1;
-        if g.turn == me {
+        if g.phase != "round_end" && g.turn == me {
             let clock = self.clock.as_mut().expect("active turn");
             clock.delegated =
                 enabled.then(|| (clock.elapsed(now), Duration::from_millis(self.pace)));
         }
+        self.regroup_delegated();
         Ok(true)
     }
     fn update(&mut self) {
@@ -477,7 +543,6 @@ impl Room {
         self.remember_entrants();
         self.ready = [false; 4];
         self.ready_since = 0;
-        self.autoplay = [false; 4];
         self.control_revision = [self.seq + 1; 4];
         self.decisions = Default::default();
         self.advice = Default::default();
@@ -485,6 +550,7 @@ impl Room {
         self.pending_timeout = [false; 4];
         self.pending_autoplay = [false; 4];
         self.trick = 0;
+        self.regroup_delegated();
         self.begin_turn();
         Ok(())
     }
@@ -521,11 +587,15 @@ impl Room {
             };
             let mut data = json!({"hand":g.hands[me],"counts":private_counts(g, me),"reports":g.reports,
                 "levels":g.levels,"level":g.level,
+                "mountain":g.mountain,"level_team":g.level_team,
                 "round":g.round,"phase":g.phase,"turn":g.turn,"top":g.top,"leader":g.leader,
                 "finish":g.finish,"winner":g.winner,"events":g.events,"options":opt,"trick":self.trick});
             v.as_object_mut()
                 .unwrap()
                 .append(data.as_object_mut().unwrap());
+            if self.autoplay[me] && !end {
+                v["autoplay_groups"] = json!(self.autoplay_groups[me]);
+            }
             if g.phase == "play" && g.turn == me {
                 if let Some(top) = &g.top {
                     v["can_beat"] =
@@ -559,6 +629,7 @@ impl Room {
         let mut step =
             (g.phase == "play" && self.players[me].is_some()).then(|| Decision::current(g));
         let lead = g.phase == "play" && g.top.is_none();
+        let exchanging = g.phase != "play";
         let start = g.events.len();
         let levels_before = g.levels;
         g.apply(me, &r.action, &r.cards, &r.kind, r.high)?;
@@ -596,7 +667,9 @@ impl Room {
             self.decisions[me].push(d);
         }
         if g.phase.ends_with("_end") {
-            self.autoplay = [false; 4];
+            if g.phase == "match_end" {
+                self.autoplay = [false; 4];
+            }
             let played = played_cards(&g.events);
             self.end_groups = g.hands.each_ref().map(|hand| {
                 if hand.is_empty() {
@@ -606,6 +679,11 @@ impl Room {
                 }
             });
             self.finish_deal(levels_before);
+            self.regroup_delegated();
+        } else if exchanging {
+            // A transfer may change both seats, including a pair of
+            // simultaneous tributes made public by the second selection.
+            self.regroup_delegated();
         }
         self.begin_turn();
         Ok(())
@@ -625,7 +703,16 @@ impl Room {
             .expect("deadline requires an active game");
         let seat = g.turn;
         let timeout = self.players[seat].is_some() && !self.automatic(seat);
-        let action = if timeout && g.phase == "play" && g.top.is_some() {
+        let mut layout = None;
+        let exchange_phase = g.phase != "play";
+        let action = if self.autoplay[seat] && !exchange_phase {
+            let decision = Decision::current(g);
+            let selected = delegated_play(&decision.view(&g.events)).map(|(play, groups)| {
+                layout = Some(groups);
+                play
+            });
+            play_command(selected)
+        } else if timeout && g.phase == "play" && g.top.is_some() {
             Command {
                 action: "pass".into(),
                 ..Command::default()
@@ -634,6 +721,11 @@ impl Room {
             bot_choice(g)
         };
         self.act(seat, &action, timeout)?;
+        if let Some(groups) = layout
+            .filter(|_| self.autoplay[seat] && !self.game.as_ref().unwrap().phase.ends_with("_end"))
+        {
+            self.autoplay_groups[seat] = groups;
+        }
         self.update();
         Ok(())
     }
@@ -689,7 +781,10 @@ fn bot_choice(g: &Game) -> Command {
         .into_iter()
         .next()
         .expect("one legal move");
-    match choice.play {
+    play_command(choice.play)
+}
+fn play_command(play: Option<Play>) -> Command {
+    match play {
         Some(p) => Command {
             action: "play".into(),
             cards: p.cards,
@@ -872,6 +967,7 @@ async fn api(
                         hand: &hand,
                         level: req.level,
                         levels: [req.level; 2],
+                        ace_tries: [u8::from(req.level == 14); 2],
                         seat,
                         leader: seat,
                         played: &req.played,
@@ -1449,7 +1545,10 @@ mod tests {
                 assert_eq!(v["end_groups"][1], json!([]));
                 assert_eq!(v["end_groups"][2][0]["kind"], "pair");
                 assert_eq!(v["end_groups"][3], json!([]));
-                assert_eq!(v["autoplay"], json!([false, false, false, false]));
+                assert_eq!(
+                    v["autoplay"],
+                    json!([false, phase == "round_end", false, false])
+                );
                 assert_eq!(v.get("ready").is_some(), phase == "round_end");
             }
             assert_eq!(r.view(1)["review"][0]["autoplay"], true);

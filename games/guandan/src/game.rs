@@ -44,6 +44,12 @@ pub struct Game {
     /// Rank in force throughout this deal, including the last play.
     pub level: u8,
     pub levels: [u8; 2],
+    /// The opening deal has a shared level. Thereafter the previous
+    /// first finisher's team owns the level, even when both are on A.
+    pub level_team: Option<usize>,
+    /// Attempts already started, including this deal. Kept through
+    /// settlement so the replay still describes a failed third try.
+    pub mountain: [u8; 2],
     pub turn: usize,
     pub leader: usize,
     pub top: Option<Play>,
@@ -84,6 +90,8 @@ impl Game {
             hands: deal(deck).expect("a complete shuffled double deck"),
             level,
             levels: [level; 2],
+            level_team: None,
+            mountain: [u8::from(level == 14); 2],
             turn: first,
             leader: first,
             top: None,
@@ -116,6 +124,19 @@ impl Game {
         });
     }
 
+    pub fn active_attempts(&self) -> [u8; 2] {
+        std::array::from_fn(|team| {
+            if self.level == 14
+                && self.levels[team] == 14
+                && self.level_team.is_none_or(|t| t == team)
+            {
+                self.mountain[team]
+            } else {
+                0
+            }
+        })
+    }
+
     pub fn next_round(&mut self, deck: Vec<u8>) -> Result<(), String> {
         if self.phase != "round_end" {
             return Err("当前不能开始下一副".into());
@@ -140,6 +161,14 @@ impl Game {
             .count();
         self.round = self.round.checked_add(1).ok_or("副数超限")?;
         self.level = self.levels[first % 2];
+        self.level_team = Some(first % 2);
+        for team in 0..2 {
+            if self.levels[team] != 14 {
+                self.mountain[team] = 0;
+            } else if team == first % 2 {
+                self.mountain[team] += 1;
+            }
+        }
         self.hands = hands;
         self.finish.clear();
         self.events.clear();
@@ -165,7 +194,21 @@ impl Game {
 
     /// Only the seat whose turn it is may see these options.
     pub fn exchange_options(&self) -> Vec<u8> {
-        let hand = &self.hands[self.turn];
+        self.exchange_choices(self.turn)
+    }
+
+    pub fn exchange_choices(&self, seat: usize) -> Vec<u8> {
+        // The first return in a double tribute can already be committed
+        // when that player turns delegation on.
+        if let Some(id) = self
+            .exchange
+            .iter()
+            .find(|gift| gift.from == seat)
+            .and_then(|gift| gift.selected)
+        {
+            return vec![id];
+        }
+        let hand = &self.hands[seat];
         let value = |&id: &u8| strength(id, self.level);
         match self.phase.as_str() {
             "tribute" => {
@@ -387,8 +430,14 @@ impl Game {
             _ => return false,
         };
         self.winner = Some(team);
-        let passed = self.level == 14 && self.levels[team] == 14 && gain >= 2;
+        let attempts = self.active_attempts();
+        let passed = attempts[team] > 0 && gain >= 2;
         self.levels[team] = (self.levels[team] + gain).min(14);
+        for (i, count) in attempts.into_iter().enumerate() {
+            if count == 3 && !(i == team && passed) {
+                self.levels[i] = 2;
+            }
+        }
         self.phase = if passed { "match_end" } else { "round_end" }.into();
         true
     }
@@ -630,6 +679,61 @@ mod tests {
         behind.finish.extend([1, 3]);
         assert!(behind.settle());
         assert_eq!(behind.phase, "round_end");
+    }
+
+    #[test]
+    fn promotion_is_not_an_attempt_and_only_the_level_owner_plays_for_the_match() {
+        let mut g = settled(&[0, 2], 13);
+        assert_eq!((g.level_team, g.mountain), (None, [0, 0]));
+        g.next_round(deck()).unwrap();
+        assert_eq!((g.level_team, g.active_attempts()), (Some(0), [1, 0]));
+        g.finish = vec![1, 3];
+        assert!(g.settle());
+        assert_eq!((g.levels, g.mountain), ([14, 14], [1, 0]));
+        g.next_round(deck()).unwrap();
+        assert_eq!(g.active_attempts(), [0, 1]);
+        assert_eq!(g.mountain, [1, 1]);
+        g.finish = vec![2, 0]; // the other team can gain control but cannot win yet
+        assert!(g.settle());
+        assert_eq!(g.phase, "round_end");
+        g.next_round(deck()).unwrap();
+        assert_eq!((g.mountain, g.active_attempts()), ([2, 1], [2, 0]));
+        g.finish = vec![0, 1, 2];
+        assert!(g.settle());
+        assert_eq!(g.phase, "match_end");
+    }
+
+    #[test]
+    fn third_attempt_resets_only_the_playing_team_even_if_it_finished_first() {
+        let mut g = settled(&[0, 1, 3], 14);
+        assert_eq!(g.mountain, [1, 1]);
+        g.next_round(deck()).unwrap();
+        g.finish = vec![0, 3, 1];
+        assert!(g.settle());
+        g.next_round(deck()).unwrap();
+        assert_eq!(g.mountain, [3, 1]);
+        for (order, phase, levels) in [
+            (vec![0, 1, 3], "round_end", [2, 14]),
+            (vec![1, 3], "round_end", [2, 14]),
+            (vec![0, 2], "match_end", [14, 14]),
+            (vec![2, 1, 0], "match_end", [14, 14]),
+        ] {
+            let mut last = g.clone();
+            last.finish = order;
+            assert!(last.settle());
+            assert_eq!(
+                (last.phase.as_str(), last.levels, last.mountain),
+                (phase, levels, [3, 1])
+            );
+            if phase == "round_end" {
+                let won_deal = last.winner == Some(0);
+                last.next_round(deck()).unwrap();
+                assert_eq!(
+                    (last.level, last.mountain),
+                    if won_deal { (2, [0, 1]) } else { (14, [0, 2]) }
+                );
+            }
+        }
     }
 
     #[test]

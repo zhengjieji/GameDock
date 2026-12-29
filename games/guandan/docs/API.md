@@ -82,7 +82,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `state` | Read the current seat's state. |
 | `start` | The host starts the game. Bots fill empty seats. Returns state. |
 | `next` | At `round_end`, send `round` to mark your seat ready. The next deal starts when all required players are ready. Solo advances immediately. |
-| `autoplay` | Send `round` and boolean `enabled` to delegate or reclaim your own seat during `tribute`, `return` or `play`. Returns state. |
+| `autoplay` | Send `round` and boolean `enabled` to delegate or reclaim your seat during `tribute`, `return`, `play` or `round_end`. Returns state. |
 | `pace` | Host sets `pace`, the delay in milliseconds for subsequent bot turns. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
 | `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
 | `pause` | Solo only. Send `paused: true` to freeze play or `paused: false` to resume. Returns state. |
@@ -105,7 +105,10 @@ State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo
 | `counts` | Four entries indexed by seat. Only `counts[me]` gives a live count. The other entries are `null`. |
 | `can_beat` | Only present for the player facing a live `top`. `false` means even breaking up the hand yields no legal reply. The optional automatic pass is a client setting. |
 | `reports` | Four public counts. Each play leaving 1–10 cards updates the corresponding entry. Passing preserves the count. Going out clears it to `null`. |
-| `autoplay` | Four booleans. Only human seats under AI control are `true`. Cleared on departure or at the end of the deal. |
+| `level_team` | Team setting this deal’s level, by seat parity. The opening deal has a shared level and returns `null`. |
+| `mountain` | Two attempt counts, including the current deal. A paused team keeps its count. After a third failure, the result shows 3 and level 2. The count resets on the next deal. |
+| `autoplay` | Four booleans. Explicit delegation persists across deals until cancelled, the seat is released or the match ends. Readiness remains separate. |
+| `autoplay_groups` | Private to the delegated seat during play and exchanges. Declared plays cover each held card exactly once. A pass preserves the layout. |
 | `end_hands` | Remaining physical card IDs by seat, including `[]` for a player who went out. Present only at `round_end` and `match_end`. |
 | `end_groups` | Display order for `end_hands` at both deal endings. Each seat has an array of plays, or `[]` for an empty hand. Render groups and `cards` in order, applying `wild_as` to wild hearts in sequence. |
 | `ready` | Four booleans at `round_end` only. A seat is `true` once the human in it has requested `next`. |
@@ -158,7 +161,7 @@ Friend rooms track each human seat from its last authenticated request or heartb
 | 60 seconds | The seat's `away` flag turns true. A bot acts for the player, even on untimed turns. The seat no longer delays the next deal. If the host is away, an online player takes over. |
 | 5 minutes | The seat is released. A bot keeps playing in a live match. A room with no human seats closes. |
 
-Reconnect with the original credentials before release. Temporary bot control ends on return. A player who enabled `autoplay` manually stays in that mode until they disable it or the deal ends. Host transfers persist. A solo seat expires after six hours without contact.
+Reconnect with the original credentials before release. Temporary bot control ends on return. Manual `autoplay` survives reconnection. Host transfers persist. A solo seat expires after six hours without contact.
 
 After 28 minutes without lobby actions, `lobby_expiring` turns true. The room closes after 30 minutes of inactivity with WebSocket close code 4410. Heartbeats and state reads do not extend the wait.
 

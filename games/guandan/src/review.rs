@@ -282,6 +282,7 @@ mod tests {
             hand,
             level: 2,
             levels: [2; 2],
+            ace_tries: [0; 2],
             seat: 0,
             counts: [hand.len(), 27, 27, 27],
             top: None,
@@ -337,6 +338,7 @@ mod tests {
         let view = View {
             level: 14,
             levels: [14; 2],
+            ace_tries: [1; 2],
             ..seat(&hand, &[])
         };
         let pins = guandanlab::ai::declared_locks(

@@ -125,8 +125,18 @@ fn view(report: &mut Report, player: &Participant) -> Result<Option<Vec<u8>>> {
 }
 
 fn pack(mut report: Report) -> Result<Packed> {
-    const PUBLIC: [&str; 9] = [
-        "name", "bot", "seat", "rank", "win", "team", "delta", "bb", "left",
+    const PUBLIC: [&str; 11] = [
+        "name",
+        "bot",
+        "seat",
+        "rank",
+        "win",
+        "team",
+        "delta",
+        "bb",
+        "left",
+        "actual_delta",
+        "ace_try",
     ];
     if !(1..=96).contains(&report.id.len())
         || !report
@@ -403,11 +413,14 @@ mod tests {
     fn guandan_scopes_advice_and_solo_upgrades() -> Result<()> {
         let (mut db, c) = setup()?;
         let r = json!({"id":"first","room":"ABCDEF","ended":now(),
-            "players":[{"seat":0,"uid":"owner","bot":false,"rank":1,"delta":2,"win":true},
+            "players":[{"seat":0,"uid":"owner","bot":false,"rank":1,"delta":2,"win":true,"actual_delta":0,"ace_try":2},
                 {"seat":1,"bot":true,"rank":2,"delta":0,"win":false}],
             "replay":{"events":[1],"views":[{"advice":"mine"},{"advice":"other"}]}});
         accept(&mut db, "gd", prepare(json!([r]))?)?;
         let owner = user("owner");
+        let page = personal(&db, &c, &owner, &HashMap::new())?;
+        assert_eq!(page["items"][0]["players"][0]["ace_try"], 2);
+        assert_eq!(page["items"][0]["players"][0]["actual_delta"], 0);
         assert_eq!(
             decode(&movie(&db, &owner, "gd", "first")?)?["replay"],
             json!({"events":[1],"advice":"mine","me":0})

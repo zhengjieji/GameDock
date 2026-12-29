@@ -7,6 +7,8 @@ const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const { chromium } = require('playwright');
 const { deal } = require('./deal.cjs');
+const { checkPositions } = require('./table.cjs');
+const { checkMountains } = require('./mountain.cjs');
 
 const phones = [
   [844, 390],
@@ -285,6 +287,88 @@ function check(groups, view) {
   );
 }
 
+// The edges of a rotated card and the ink inside the AI label can both
+// extend beyond their layout boxes. Measure the visible content on each turn.
+async function checkSeatSpacing(p, view) {
+  const issues = await p.evaluate(() => {
+    const errors = [];
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const box = (selector) => {
+      const b = document.querySelector(selector)?.getBoundingClientRect();
+      if (!b?.width || !b.height) throw Error('Missing ' + selector);
+      return b;
+    };
+    const space = (label, minimum, ...gaps) => {
+      const value = Math.min(...gaps);
+      if (value < minimum * rem - 0.1) errors.push(label + ': ' + value.toFixed(2) + 'px');
+    };
+    for (const auto of [false, true]) {
+      for (let turn = 0; turn < 4; turn++) {
+        const events = [0, 1, 2, 3].map((i) => ({
+          seat: (turn + i) % 4,
+          action: 'play',
+          play: {
+            kind: 'full',
+            high: 4 + i * 2,
+            cards: [62, 63, 64, 66, 67].map((id) => id + i * 8),
+            wild_as: [],
+          },
+        }));
+        Object.assign(room, {
+          turn, events, trick: 0, top: events[3].play, leader: events[3].seat,
+          names: ['我', '下家', '对家队友', '上家'],
+          hand: room.hand.slice(0, 10),
+          counts: [10, null, null, null],
+          reports: [10, 10, 10, 10],
+          humans: Array(4).fill(true),
+          autoplay: Array(4).fill(auto),
+          seconds: 180, remaining_ms: 180000, turn_ms: 180000,
+        });
+        render();
+        syncClock(room);
+        const clock = box('.p' + turn + ' .timing');
+        if (!auto) box('#clock-value');
+        if (!turn && !auto) space('my clock', 1, box('#controls').left - clock.right);
+        if (auto) {
+          const mark = box('.dock .delegated');
+          space('my status', 0.5, mark.left - box('.dock strong').right, box('.mine').left - mark.right);
+        }
+        space('middle plays', 0.45, box('.o0').top - box('.o2').bottom);
+        space('actions', 0.35, box('.decision').top - box('.o0').bottom);
+        for (const seat of [1, 2, 3]) {
+          const prefix = '.p' + seat + ' ';
+          const name = box(prefix + 'strong');
+          const count = box(prefix + '.report');
+          const back = box(prefix + '.backs i');
+          const front = box(prefix + '.backs i + i');
+          const bottom = Math.max(back.bottom, front.bottom);
+          if (auto) {
+            const text = document.createRange();
+            text.selectNodeContents(document.querySelector(prefix + '.auto-seat'));
+            const ai = text.getBoundingClientRect();
+            const border = parseFloat(getComputedStyle(document.querySelector(prefix + '.backs i + i')).borderWidth);
+            space(prefix + 'AI inset', 0.125, ai.left - front.left - border,
+              front.right - ai.right - border, ai.top - front.top - border, front.bottom - ai.bottom - border);
+            if (!ai.width || Math.abs(ai.left + ai.right - front.left - front.right) > 1)
+              errors.push(prefix + 'AI off center');
+          }
+          if (seat === 2) {
+            space('partner play', 0.75, box('.o2').top - bottom);
+            space('partner seat', 0.5, back.left - count.right, name.left - front.right);
+            if (turn === seat) space('partner clock', 0.5, clock.left - name.right);
+          } else {
+            space(prefix + 'name and count', 0.45, name.top - bottom, count.top - name.bottom);
+            if (turn === seat) space(prefix + 'clock', 0.5, Math.min(back.top, front.top) - clock.bottom);
+          }
+        }
+      }
+    }
+    return [...new Set(errors)];
+  });
+  assert.deepEqual(issues, [], view + ' ' + issues.join(', '));
+  await checkPositions(p);
+}
+
 async function run() {
   const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], { windowsHide: true });
   let browser;
@@ -324,14 +408,22 @@ async function run() {
           errors.push(error.message);
         }
       }
+      for (const [width, height] of [...sizes, [568, 320]]) {
+        await p.setViewportSize({ width, height });
+        await checkSeatSpacing(p, width + 'x' + height + '@' + scale);
+      }
       await p.close();
       if (!errors.length)
         console.log(
           'PASS four runs at ' +
             scale +
-            '×: card edges, ranks, corner suits, central suits, captions and locks'
+            '×: card edges, ranks, suits, captions, locks, four seats, AI labels, reports and clocks'
         );
     }
+    const page = await browser.newPage({ reducedMotion: 'reduce' });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await checkMountains(page, origin);
+    await page.close();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

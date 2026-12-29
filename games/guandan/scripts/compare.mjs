@@ -7,7 +7,9 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
+const dock='ef9644bd023c6ee1bf29487ba68f49d122a73566';
 const baselines=[
+  dock,
   '56675751960d5da7d15b7b71b22691b216011d86',
   '473bf00e8f44a31782a6e9b8ec4097ebeaee572f',
   'd1000f5ab2694af0f95746f61c0cdf2252c440ad',
@@ -21,37 +23,45 @@ const number=(value,max=2n**31n)=>{
 };
 const {values}=parseArgs({args:process.argv.slice(3),options:{
   seed:{type:'string'}, baseline:{type:'string',default:'v0.4.0'}, 'target-dir':{type:'string'},
-  ...(ai?{pairs:{type:'string'},control:{type:'boolean'}}:
+  ...(ai?{pairs:{type:'string'},control:{type:'boolean'},workers:{type:'string'}}:
     {hands:{type:'string'},examples:{type:'string'},endings:{type:'string'}})
 }});
 const id=({'v0.4.0':'5667575','v0.3.0':'473bf00'})[values.baseline]??values.baseline;
-const ref=baselines.find(r=>r.slice(0,7)===id);
+const ref=baselines.find(r=>r.slice(0,7)===id || r===id);
 assert(ref,'Unknown baseline');
+const short=ref.slice(0,7);
+assert(ai || ref!==dock,'The GameDock baseline supports ai comparisons only');
+const workers=number(values.workers??'1');
+assert(Number(workers)>0&&Number(workers)<=32,'Expected 1 to 32 workers');
 const count=number(ai?values.pairs??'2080':values.hands??'320');
 const seed=number(values.seed??(ai?'72198346':'5124017'),2n**64n);
 const examples=number(values.examples??'0'),endings=number(values.endings??'0');
 assert(Number(count)>0 && Number(examples)<=Number(count));
-assert(endings==='0'||id==='5667575','--endings requires v0.4.0');
+assert(endings==='0'||short==='5667575','--endings requires v0.4.0');
 console.log('baseline='+ref);
 const dir=mkdtempSync(resolve(tmpdir(),'gd-compare-'));
 try {
-  const legacy=id==='d1000f5';
-  const feature=ai?'legacy':'endings';
+  const legacy=short==='d1000f5';
   const args=['run','--offline','--locked','--release','--target-dir',resolve(values['target-dir']??resolve(dir,'target'))];
-  if(ai?legacy:endings!=='0') args.push('--features',feature);
+  if(ref===dock) args.push('--features','old_levels');
+  if(ai&&legacy) args.push('--features','legacy');
+  if(endings!=='0') args.push('--features','endings');
   args.push('--',count,seed);
-  if(!ai) args.push(examples,endings);
+  if(ai) args.push(workers);
+  else args.push(examples,endings);
   if(values.control) args.push('--control');
   const files=['Cargo.toml','Cargo.lock','src/cards.rs','src/'+mode+'.rs','src/'+mode];
   if(ai) files.push('src/game.rs');
   for(const file of files) cpSync(resolve(root,file),resolve(dir,file),{recursive:true});
-  appendFileSync(resolve(dir,'Cargo.toml'),'\n[features]\n'+feature+' = []\n');
-  const original=path=>execFileSync('git',['show',ref+':src/'+path],{cwd:root});
+  appendFileSync(resolve(dir,'Cargo.toml'),'\n[features]\nlegacy = []\nold_levels = []\nendings = []\n');
+  // The pre-GameDock history stores each game at repository root.
+  const prefix=ref===dock?'games/guandan/src/':'src/';
+  const original=path=>execFileSync('git',['show',ref+':'+prefix+path],{cwd:root});
   writeFileSync(resolve(dir,'src/old.rs'),original(mode+'.rs'));
   if(!legacy){
     mkdirSync(resolve(dir,'src/old'));
     const names=ai?['plan','table']:['strategy'];
-    if(id==='5667575') names.push(...(ai?['endgame']:['layout','options','reserve']));
+    if(short==='5667575'||ref===dock) names.push(...(ai?['endgame']:['layout','options','reserve']));
     for(const name of names) writeFileSync(resolve(dir,'src/old',name+'.rs'),original(mode+'/'+name+'.rs'));
   }
   cpSync(resolve(root,'scripts/compare_'+mode+'.rs'),resolve(dir,'src/main.rs'));

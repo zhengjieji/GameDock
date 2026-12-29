@@ -33,8 +33,8 @@ const admin = {
   audit:[{action:'disable',target:'小桥',at:1770004000,reason:'测试'}], unavailable:[]
 };
 const first = {id:'hand1',game:'gd',room:'ROOM42',ended:1770004000,mode:'mixed',win:true,rank:1,delta:2,
-  players:[{name:'明月',me:true,rank:1,team:0,win:true,delta:2},{name:'秋水',rank:2,team:1,win:false,delta:0},
-    {name:'青禾',rank:3,team:0,win:true,delta:2},{name:'Bot 1',bot:true,rank:4,team:1,win:false,delta:0}],
+  players:[{name:'明月',me:true,rank:1,team:0,win:true,delta:2,actual_delta:0,ace_try:2},{name:'秋水',rank:2,team:1,win:false,delta:0},
+    {name:'青禾',rank:3,team:0,win:true,delta:2,actual_delta:0,ace_try:2},{name:'Bot 1',bot:true,rank:4,team:1,win:false,delta:0}],
   replay_url:host('gd')+'/#replay=hand1'};
 const second = {id:'hand2',game:'poker',room:'HAND23',ended:1770000000,mode:'human',win:false,delta:-250,bb:20,
   players:[{name:'明月',me:true,win:false,delta:-250},{name:'秋水',win:true,delta:250}]};
@@ -519,6 +519,7 @@ async function run() {
     await wait('[data-record]');
     await check('history',true);
     assert.equal(await get('[data-record]').count(),2);
+    assert.match(await get('[data-record="0"]').textContent(),/翻山 2\/3 · 成功/);
     assert.match(await get('[data-record="1"]').textContent(),/-12\.5 BB/);
     await get('[data-record="0"]').click();
     await wait('dialog a');
@@ -531,7 +532,7 @@ async function run() {
     let exported = '';
     for await (const chunk of await saved.createReadStream()) exported += chunk.toString('utf8');
     const {players,replay_url,...ownResult} = first;
-    assert.deepEqual(JSON.parse(exported), ownResult);
+    assert.deepEqual(JSON.parse(exported), {...ownResult,actual_delta:0,ace_try:2});
     assert.equal(await get('dialog a').getAttribute('href'),first.replay_url);
     await press('close');
     await get('[data-record="1"]').click();

@@ -154,6 +154,10 @@ pub(super) fn kind(p: &Play) -> Option<usize> {
 struct Reads {
     // Soft evidence of a playable shape, never proof that a seat is void.
     shape: [[i32; KINDS.len()]; 4],
+    // A partner voluntarily taking our low lead is a reason to try that
+    // shape again. An ordinary follow or a forced timeout isn't the same.
+    relay: [[i8; KINDS.len()]; 4],
+    opening: bool,
 }
 
 impl Reads {
@@ -164,6 +168,7 @@ impl Reads {
             let signals = &mut reads.shape[e.seat];
             match (e.action.as_str(), &e.play) {
                 ("play", Some(p)) => {
+                    let opening = top.is_none_or(|(last, _)| last == e.seat);
                     if let Some(i) = kind(p) {
                         // Older evidence weakens as cards leave this seat.
                         for s in &mut *signals {
@@ -171,8 +176,18 @@ impl Reads {
                         }
                         if !e.timeout {
                             signals[i] = (signals[i] + 2).min(4);
+                            if let Some((leader, lead)) = top {
+                                if reads.opening
+                                    && (leader + 2) % 4 == e.seat
+                                    && lead.kind == p.kind
+                                    && lead.high <= 10
+                                {
+                                    reads.relay[e.seat][i] = 1;
+                                }
+                            }
                         }
                     }
+                    reads.opening = opening && !e.timeout;
                     top = Some((e.seat, p));
                 }
                 ("pass", _) if e.timeout => continue,
@@ -180,14 +195,25 @@ impl Reads {
                     if let Some((leader, p)) = top {
                         // A pass on a partner's winner or an expensive card
                         // says little about the player's preferred suit/run.
-                        if e.seat % 2 != leader % 2 && p.high <= 11 {
+                        if e.seat % 2 != leader % 2
+                            && p.high <= 11
+                            && (p.kind != "pair" || p.high <= 6)
+                        {
                             if let Some(i) = kind(p) {
                                 signals[i] = (signals[i] - 3).max(-5);
+                                reads.relay[e.seat][i] = 0;
+                            }
+                        } else if reads.opening && p.high <= 9 && (leader + 2) % 4 == e.seat {
+                            if let Some(i) = kind(p) {
+                                reads.relay[e.seat][i] = -1;
                             }
                         }
                     }
                 }
-                _ => top = None,
+                _ => {
+                    top = None;
+                    reads.opening = false;
+                }
             }
         }
         reads
@@ -364,11 +390,21 @@ impl Table {
     }
 
     pub fn passed_pair(&self) -> bool {
-        self.reads.shape[self.partner][1] < 0
+        self.pool.declined[self.partner]
+            .as_ref()
+            .is_some_and(|p| p.kind == "pair" && p.high <= 6)
     }
 
     pub fn affinity(&self, seat: usize, p: &Play) -> i32 {
         kind(p).map_or(0, |i| self.reads.shape[seat][i])
+    }
+
+    pub fn relay_signal(&self, p: &Play) -> i32 {
+        kind(p).map_or(0, |i| self.reads.relay[self.partner][i].into())
+    }
+
+    pub fn open_lead(&self) -> bool {
+        self.reads.opening
     }
 
     pub fn ceiling(&self, p: &Play) -> bool {
@@ -449,6 +485,7 @@ mod tests {
                     seat: 0,
                     level,
                     levels: [level; 2],
+                    ace_tries: [u8::from(level == 14); 2],
                     counts: [mine.len(), n, 0, 0],
                     top: None,
                     leader: 0,

@@ -4,10 +4,17 @@ const modes = {all:'全部对局',human:'真人对局',mixed:'人机混合',solo
 const ranks = ['','头游','二游','三游','末游'];
 const metrics = {
   gd: {
-    summary: s => [Number.isFinite(s.first) && `${number(s.first)} 次头游`,
-      Number.isFinite(s.upgrades) && `升 ${number(s.upgrades)} 级`],
+    summary: s => [Number.isFinite(s.first) && `${number(s.first)} 次头游`],
     result: p => ranks[p.rank] || (p.win ? '胜' : '负'),
-    detail: p => Number.isFinite(p.delta) && p.delta > 0 ? `升 ${number(p.delta)} 级` : ''
+    detail: (player, record) => {
+      const p = player === record ? record.players.find(seat => seat.me) || player : player;
+      if ([1,2,3].includes(p.ace_try)) {
+        const outcome = p.actual_delta === -12 ? '退回 2' : p.win && p.delta >= 2 ? '成功' : '未过';
+        return `翻山 ${p.ace_try}/3 · ${outcome}`;
+      }
+      if (Number.isFinite(p.actual_delta)) return p.actual_delta > 0 ? `升 ${number(p.actual_delta)} 级` : '';
+      return p.delta === 3 ? '双上' : '';
+    }
   },
   poker: {
     summary: s => [Number.isFinite(s.net) && `${signed(s.net)} 筹码`,
@@ -46,6 +53,9 @@ function exportResult(item) {
   // Keep the export personal. The roster and private replay link stay in the page.
   const {id,game,room,ended,mode,win,rank,delta,bb} = item;
   const result = {id,game,room,ended,mode,win,rank,delta,bb};
+  const own = item.players.find(p => p.me);
+  if (Number.isFinite(own?.actual_delta)) result.actual_delta = own.actual_delta;
+  if (own?.ace_try) result.ace_try = own.ace_try;
   const file = new Blob([JSON.stringify(result,null,2)+'\n'],{type:'application/json'});
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);

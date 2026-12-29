@@ -11,6 +11,7 @@ function mergePins(plan, flush) {
   return ordered;
 }
 async function arrange(compare = false, preference = mode, initial = false) {
+  if (tab === 'table' && entrusted(room)) return;
   const before = checks;
   const pinsInOrder = groups.filter((g) => g.locked);
   const { locked, declarations } = pinFields(pinsInOrder);
@@ -356,6 +357,9 @@ function reviewModes(d) {
 function replayBack(entry) {
   return entry.remote ? btn('back-history', icon('prev') + '战绩', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
 }
+function replayLevel(r) {
+  return '<strong class="replay-level">' + reviewGrade(r, true) + '</strong>';
+}
 function fourSeatView(d) {
   const r = d.entry;
   const n = r.events.length;
@@ -363,9 +367,7 @@ function fourSeatView(d) {
     '<div class="reviewbar"><div>' +
     replayBack(r) +
     reviewModes(d) +
-    '<strong>打 ' +
-    levels[r.level] +
-    '</strong></div>' +
+    replayLevel(r) + '</div>' +
     '<div>第 ' +
     r.round +
     ' 副</div><div>' +
@@ -557,9 +559,7 @@ function reviewTop() {
     '<div>' +
     replayBack(r) +
     reviewModes(d) +
-    '<strong>打 ' +
-    levels[d.level] +
-    '</strong>' +
+    replayLevel(r) +
     '</div>' +
     '<div>' +
     ib('back', 'prev', '上一步', !d.index) +

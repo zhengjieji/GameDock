@@ -24,7 +24,7 @@ On GameDock, the table uses your profile nickname. If another seat already uses 
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. Choose 完成理牌 to return to play. Tap 一键还原 to unlock and sort the remaining cards by rank. Undo brings back the previous arrangement and its locks.
 - **Arrange (一键理牌).** Choose 综合 to balance loose cards against ways to regain the lead, 少手 to play out in fewer turns, or 保炸 to favor bombs and straight flushes. The arrow opens a comparison. If a straight flush is available, choose its suit and range to pin it and compare the rest of the hand. Tap a recovery such as 对子 6 → A to highlight the two pairs. To keep a group together, select it and tap 组牌. Tap its lock to release it. The coach tries to preserve locked groups. You can still split one to play.
 - **Solo hints (提示).** A hint selects cards or highlights the pass button. Tap 换一个 to cycle through alternatives. You confirm each play. Review the reasoning after the deal.
-- **AI control (AI 托管).** Let the AI play your seat, including tribute and return. Tap 取消托管 to take over. Control returns to you at the end of each deal.
+- **AI control (AI 托管).** The AI handles play and exchanges across deals. After it plays, your cards regroup to show its plan for the remaining hand. You still choose when to ready up. Tap 取消托管 to take over.
 - **Review (本副复盘).** Step through all four hands in 四家手牌. Open 我的决策 to compare your plays with the coach’s suggestions, or use 看分歧 to jump to a different choice. Switch between 原手牌, 我的余牌 and 建议余牌 to compare what each move leaves. Tap 重练 to try again with the suggestion hidden.
 
 ![Comparing layouts and highlighting a lead and a possible reply](docs/arrange.png)
@@ -33,7 +33,7 @@ On GameDock, the table uses your profile nickname. If another seat already uses 
 
 The rank after 打 is the level for this deal. The two team ranks appear beside it. With ten or fewer cards left, a player's count updates after each play. When they go out, their place replaces the count.
 
-After a deal, the table shows each player’s remaining cards in the Balanced layout. Tap 下一副 to continue solo. In a friend room, each player taps 准备 and the next deal starts when everyone is ready. The final scoreboard appears when a team [passes ace](docs/RULES.md#levels-and-winning).
+After a deal, the table shows each player’s remaining cards in the Balanced layout. Tap 下一副 to continue solo. In a friend room, each player taps 准备 and the next deal starts when everyone is ready. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
 
 Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. With up to 12 cards left across the table, or 18 when only two players remain, bots can play out candidate distributions of the unseen cards within a fixed search budget. Review suggestions use only your own hand and information available at the time.
 
@@ -73,6 +73,12 @@ The session suite plays a full four-seat match. Add `--solo-match` to also play 
 ```sh
 node scripts/compare.mjs ai --pairs 2080 --seed 20261229
 node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
+```
+
+To compare partner play against the preceding GameDock release, run the paired benchmark from a full clone. Each shuffle is played twice with the teams reversed. It reports first finishes, points and levels after the A cap. Deals start independently, without tribute.
+
+```sh
+node scripts/compare.mjs ai --baseline ef9644b --pairs 10400 --seed 20261231 --workers 6
 ```
 
 [Roadmap](docs/ROADMAP.md)

@@ -262,7 +262,7 @@ let tableLayout;
 let beat, lastMessage, retries = 0;
 function storeHandLayout() {
   if (tab === 'table' && room?.hand && lastHand === handKey()) {
-    save('layout', { code: room.code, round: room.round, lastHand, groups }, sessionStorage);
+    save('layout', { code: room.code, round: room.round, lastHand, groups, delegated: entrusted(room) }, sessionStorage);
   }
 }
 function preserve() {
@@ -272,6 +272,7 @@ function preserve() {
 }
 function restore(layout) {
   resetCards();
+  if (tab === 'table' && entrusted(room)) return;
   if (!layout || !state()?.hand || layout.lastHand !== handKey()) return;
   if (tab === 'table' && (layout.code !== room.code || layout.round !== room.round)) return;
   ({ groups, snapshots, redoStack, lastHand } = layout);
@@ -280,6 +281,7 @@ const modeName = { balanced: '综合', fewest: '少手', control: '保炸' };
 const state = () => (tab === 'table' ? room : replay);
 const level = () => state().level;
 const entrusted = (r) => Boolean(r?.autoplay?.[r.me]);
+const canDelegate = (r) => ['tribute', 'return', 'play', 'round_end'].includes(r?.phase);
 const own = () => room && room.turn === room.me && !entrusted(room);
 const isEnd = (r) => r?.phase?.endsWith('_end');
 const instant = () =>
@@ -484,6 +486,8 @@ function receive(data) {
     save('decision-layouts', { key, steps }, sessionStorage);
   }
   room = data;
+  const delegationChanged = entrusted(old) !== entrusted(room);
+  if (delegationChanged) tableLayout = null;
   if (data.lobby_expiring && !old?.lobby_expiring && (tab !== 'table' || dialog.open))
     toast('房间即将关闭，请回到好友房继续等待');
   if (dialog.open && dialog.querySelector('#roster')) {
@@ -526,6 +530,7 @@ function receive(data) {
   if (
     dialog.open &&
     (expiredDialog(old, room) ||
+      (delegationChanged && dialog.matches('.declare,.plan-sheet')) ||
       (dialog.classList.contains('plan-sheet') &&
         (old?.round !== room.round ||
           old?.phase !== room.phase ||
@@ -537,10 +542,12 @@ function receive(data) {
     generation++;
     dialog.close();
   }
-  if (old?.round !== room.round || old?.phase === 'lobby') resetCards();
-  if (entrusted(old) !== entrusted(room)) {
-    cancelGesture();
+  if (old?.round !== room.round || old?.phase === 'lobby' || (delegationChanged && entrusted(room))) {
+    resetCards();
+  } else if (delegationChanged) {
+    // Reclaim the current hand as shown, without restoring pre-delegation edits.
     tidyInput();
+    snapshots = [];
     selected = [];
     choices = [];
     coach = [];
@@ -581,6 +588,7 @@ function receive(data) {
   const initial = get('deal-mode', 'rank');
   if (
     firstHand &&
+    !entrusted(room) &&
     modeName[initial] &&
     !room.paused &&
     !manual &&
@@ -682,6 +690,7 @@ function resetCards() {
   selected = [];
   lastHand = '';
   coach = [];
+  hintIndex = 0;
   choices = [];
   options = [];
   generation++;
@@ -690,13 +699,39 @@ function resetCards() {
 function handKey() {
   return [tab, level(), ...state().hand].join('-');
 }
+function validPiles(layout) {
+  return Array.isArray(layout) &&
+    layout.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10);
+}
+function coversHand(layout, hand) {
+  return validPiles(layout) && eqCards(hand, layout.flatMap((g) => g.cards));
+}
+// The server chooses the actual groups, including wild-card assignments.
+// Keep intact piles in place and fill any gaps with the newly formed ones.
+function positionedGroups(plan, previous) {
+  const available = plan.slice();
+  const kept = previous.map(g => {
+    const index = available.findIndex(p => p.kind === g.kind && p.high === g.high && eqCards(p.cards, g.cards));
+    return index < 0 ? null : available.splice(index, 1)[0];
+  });
+  return kept.map(g => g ?? available.shift()).filter(Boolean).concat(available);
+}
 function syncHand() {
   const h = state().hand,
     k = handKey();
   if (k === lastHand) return;
   tidyInput();
+  const saved = tab === 'table' ? get('layout', null, sessionStorage) : null;
+  const sameDeal = saved && saved.code === room.code && saved.round === room.round;
   const old = groups.flatMap((g) => g.cards);
-  if (old.length > h.length && h.every((c) => old.includes(c))) {
+  if (tab === 'table' && entrusted(room) && coversHand(room.autoplay_groups, h)) {
+    // A few plays may have completed during a reconnect. A saved pile
+    // contributes only its position if it is still in the current plan.
+    const previous = !old.length && sameDeal && saved.delegated && validPiles(saved.groups)
+      ? saved.groups
+      : groups;
+    groups = positionedGroups(room.autoplay_groups, previous);
+  } else if (old.length > h.length && h.every((c) => old.includes(c))) {
     groups = groups
       .flatMap((g) => {
         const cards = g.cards.filter((c) => h.includes(c));
@@ -704,23 +739,13 @@ function syncHand() {
       })
       .filter((g) => g.cards.length);
   } else {
-    const saved = get('layout', null, sessionStorage);
     const layout =
       tab === 'review'
         ? replay.entry.layouts?.[replay.entry.review[replay.index].index]
-        : saved && saved.code === room.code && saved.round === room.round && saved.lastHand === k
+        : sameDeal && saved.lastHand === k
           ? saved.groups
           : null;
-    if (
-      Array.isArray(layout) &&
-      layout.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10) &&
-      eqCards(
-        h,
-        layout.flatMap((g) => g.cards)
-      )
-    )
-      groups = layout;
-    else groups = natural(h, level());
+    groups = coversHand(layout, h) ? layout : natural(h, level());
   }
   lastHand = k;
   generation++;
@@ -853,18 +878,59 @@ function stage(r, old) {
     '</section>'
   );
 }
+function teamName(r, team) {
+  return team === r.me % 2 ? '我方' : '对方';
+}
+function levelSide(r) {
+  return r.level_team === null ? '双方' : teamName(r, r.level_team);
+}
+function mountainCount(r, team) {
+  const count = r.mountain?.[team];
+  return [1, 2, 3].includes(count) ? count : 0;
+}
+// The grade in levels may already have changed at settlement. Only the
+// recorded attempt belongs to this deal, including in saved replays.
+function activeMountain(r) {
+  if (r.level !== 14) return 0;
+  if (r.level_team === null) return r.mountain?.[0] === 1 && r.mountain?.[1] === 1 ? 1 : 0;
+  return r.level_team === 0 || r.level_team === 1 ? mountainCount(r, r.level_team) : 0;
+}
+function reviewGrade(r, stacked = false) {
+  const attempt = activeMountain(r);
+  const grade = '打 ' + levels[r.level];
+  if (!attempt) return grade;
+  const sub = '翻山 ' + attempt + '/3';
+  return levelSide(r) + grade + (stacked ? '<small>' + sub + '</small>' : ' · ' + sub);
+}
+function mountainResult(r) {
+  const attempt = activeMountain(r);
+  if (r.phase === 'match_end') return (attempt ? '第 ' + attempt + ' 次' : '') + '翻山成功';
+  if (!attempt) return '';
+  return levelSide(r) + '第 ' + attempt + ' 次翻山失败' +
+    (attempt === 3 && r.levels[r.level_team] === 2 ? '，退回 2' : '');
+}
 function scoreboard(r) {
   const us = r.me % 2;
+  const attempt = activeMountain(r);
+  const others = attempt ? (r.level_team === null ? [] : [1 - r.level_team]) : [us, 1 - us];
+  const teamScore = (team) => {
+    const paused = team !== r.level_team && r.level_team != null && r.levels[team] === 14
+      ? mountainCount(r, team) : 0;
+    return '<span>' + teamName(r, team) + ' <b>' + levels[r.levels[team]] + '</b>' +
+      (paused ? '<small title="轮到' + teamName(r, team) + '打 A 时继续">' +
+        (attempt ? '暂停 ' : '翻山暂停 ') + paused + '/3</small>' : '') +
+      '</span>';
+  };
   return (
     '<div class="score"><span class="level" title="红心 ' +
     levels[r.level] +
-    ' 为逢人配">打 <b>' +
+    ' 为逢人配">' +
+    (attempt ? levelSide(r) : '') + '打 <b>' +
     levels[r.level] +
-    '</b></span><span class="teams"><span>我方 <b>' +
-    levels[r.levels[us]] +
-    '</b></span><span>对方 <b>' +
-    levels[r.levels[1 - us]] +
-    '</b></span></span>' +
+    '</b>' +
+    (attempt ? '<small>翻山 ' + attempt + '/3</small>' : '') +
+    '</span>' +
+    (others.length ? '<span class="teams">' + others.map(teamScore).join('') + '</span>' : '') +
     '<span class="deal-no">第 ' +
     r.round +
     ' 副</span></div>'
@@ -904,7 +970,7 @@ function table() {
     '<div class="bar gamebar">' +
     scoreboard(r) +
     '<div class="inline">' +
-    (!isEnd(r) && r.hand.length
+    (canDelegate(r)
       ? btn('autoplay', entrusted(r) ? '取消托管' : 'AI 托管', 'auto-toggle', r.paused,
           'aria-pressed="' + entrusted(r) + '"')
       : '') +
@@ -1233,7 +1299,7 @@ function matchBoard(r) {
   const us = r.me % 2;
   return (
     '<section class="results" aria-label="全场成绩"><div class="final-card">' +
-    '<span>翻山成功 · 共 ' + r.round + ' 副</span><h1>' + (r.winner === us ? '我方' : '对方') + '获胜</h1>' +
+    '<span>' + mountainResult(r) + ' · 共 ' + r.round + ' 副</span><h1>' + teamName(r, r.winner) + '获胜</h1>' +
     '<div class="final-teams">' +
     [us, 1 - us].map((team) =>
       '<div><strong>' + (team === us ? '我方' : '对方') + '　' + levels[r.levels[team]] + '</strong>' +
@@ -1253,12 +1319,13 @@ function settled(r) {
   const ready = r.ready?.[r.me];
   const waiting = r.humans.filter((human, i) => human && !r.away?.[i] && !r.ready?.[i]).length;
   const diff = differences(r).length;
-  const winner = r.winner === r.me % 2 ? '我方' : '对方';
+  const result = mountainResult(r);
   return (
     '<section class="round-showdown" aria-label="本副亮牌">' +
     [2, 3, 1, 0].map((pos) => endSeat(r, pos)).join('') +
-    '<div class="round-note">' + winner + (r.finish.length === 2 ? '双上' : '胜') +
-    (final ? '　·　翻山成功' : '　·　下副打 <b>' + levels[r.levels[r.winner]] + '</b>') +
+    '<div class="round-note">' + teamName(r, r.winner) + (r.finish.length === 2 ? '双上' : '胜') +
+    (result ? '　·　' + result : '') +
+    (final ? '' : '　·　下副' + teamName(r, r.winner) + '打 <b>' + levels[r.levels[r.winner]] + '</b>') +
     '</div><div class="controlbar">' +
     btn('thisReview', '本副复盘') +
     (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
@@ -1650,8 +1717,8 @@ function library() {
               esc(r.key) +
               '"><span><strong>第 ' +
               r.round +
-              ' 副 · 打 ' +
-              levels[r.level] +
+              ' 副 · ' +
+              reviewGrade(r) +
               '</strong>' +
               '<small>' +
               new Date(r.at).toLocaleString('zh-CN') +
@@ -1774,9 +1841,11 @@ function settings() {
 function rules() {
   modal(
     '规则与操作',
-    '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
+    '<article><h3>四人，两队</h3><p>最先出完牌的人是头游。头游的对家第二、第三或最后走，本方分别升 3、2、1 级，下一副打本方的级牌。</p>' +
+      '<h3>翻山</h3><p>升到 A 后，轮到本方打 A 才算一次翻山。拿到头游且对家不是末游，就赢得全场。三次未成功，退回 2。</p>' +
+      '<p>对方打级时，本方次数保留，不能翻山。直接从 A 开局，双方都算第一次。</p>' +
       '<h3>十张报牌</h3><p>剩 10 张及以下时，每次出牌都会更新张数。走完显示名次。</p>' +
-      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。点「AI 托管」可让 AI 代打这一副，随时可收回。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。「AI 托管」同桌跨副生效，准备下一副仍由你确认。随时点「取消托管」接手。</p>' +
       '<h3>复盘</h3><p>点选你的出牌或建议牌，在手牌里查看位置。余牌手数来自一套可行分组，控牌数是其中有希望拿回牌权的组数。分歧表示走法不同。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
@@ -1824,7 +1893,7 @@ async function run(op, b) {
     case 'fullscreen':
       return showTable();
     case 'autoplay':
-      if (room?.hand?.length && !isEnd(room) && (!room.paused || entrusted(room)))
+      if (canDelegate(room) && (!room.paused || entrusted(room)))
         await command('autoplay', { round: room.round, enabled: !entrusted(room) });
       break;
     case 'pause':

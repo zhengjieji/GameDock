@@ -5,7 +5,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 const eq=assert.deepEqual;
 const seats=[0,1,2,3];
 const deck=Array.from({length:108},(_,i)=>i);
-async function playDeal(table,state,friends){
+async function playDeal(table,state,friends,leadTeam){
   const plans=[],deadline=performance.now()+120000;
   while(!state.phase.endsWith('_end')){
     const {turn:seat,seq,phase}=state;
@@ -21,13 +21,34 @@ async function playDeal(table,state,friends){
     }
     let move;
     if(['tribute','return'].includes(phase)){
+      if(friends){
+        const round=state.round;
+        const on=await table.post('autoplay',seat,{seq,round,enabled:true});
+        assert(on.autoplay[seat] && on.phase===phase && on.turn===seat);
+        const off=await table.post('autoplay',seat,{seq:on.seq,round,enabled:false});
+        assert(!off.autoplay[seat] && off.phase===phase && off.turn===seat);
+        eq(off.hand,state.hand);
+        eq(off.options,state.options);
+        eq(off.events,state.events);
+        state=off;
+      }
       assert(state.options.length && state.options.every(c=>state.hand.includes(c)));
       move={action:phase,cards:[state.options[0]]};
     }else{
       assert(phase==='play' && !state.options.length);
       let play;
       if(!friends) play=(await table.post('hint',seat,{seq}))[0].play;
-      else if(!state.top){
+      // In the scripted ace match, redirect the lead with a legal single.
+      // At ace the printed ranks are already in increasing order.
+      else if(leadTeam && !state.top && seat%2!==leadTeam(state)){
+        const lowest=state.hand.reduce((a,b)=>a%54<b%54?a:b);
+        play={cards:[lowest]};
+      }else if(leadTeam && state.top && state.leader%2!==leadTeam(state) &&
+               seat%2===leadTeam(state) && !state.finish.includes(state.leader)){
+        const rank=id=>id%54<52?Math.floor(id%54/4):id%54;
+        const higher=state.hand.find(c=>rank(c)>rank(state.top.cards[0]));
+        if(higher!==undefined) play={cards:[higher]};
+      }else if(!state.top){
         plans[seat] ??= (await table.post('arrange',null,{level:state.level,cards:state.hand})).groups;
         play=plans[seat].pop();
       }
@@ -39,8 +60,9 @@ async function playDeal(table,state,friends){
         move={action:'pass'};
       }
     }
-    state=await table.post('act',seat,{seq,...move});
-    eq(state.seq,seq+1);
+    const revision=state.seq;
+    state=await table.post('act',seat,{seq:revision,...move});
+    eq(state.seq,revision+1);
   }
   return state;
 }
@@ -63,7 +85,38 @@ function opening(events,previous){
   assert(strongest.to===previous[0] && strongest.seat===lead);
 }
 
-async function checkDeal(table,state,previous,levels,views){
+export function checkOpeningLevel(state,previous,opening){
+  const team=previous?.winner ?? null;
+  const levels=previous?.levels ?? [opening,opening];
+  const level=team===null?opening:levels[team];
+  const mountain=levels.map((rank,i)=>{
+    if(rank!==14) return 0;
+    return (previous?.mountain[i] ?? 0)+Number(team===null || team===i);
+  });
+  eq(state.level_team,team);
+  eq(state.level,level);
+  eq(state.levels,levels);
+  eq(state.mountain,mountain);
+}
+
+export function checkSettlement(start,end){
+  const {finish,winner}=end;
+  const gain=finish.length===2?3:finish[2]%2===winner?2:1;
+  const eligible=start.level===14 && (start.level_team===null || start.level_team===winner);
+  const success=eligible && gain>=2;
+  const levels=[...start.levels];
+  levels[winner]=Math.min(14,levels[winner]+gain);
+  if(!success && start.level_team!==null && start.mountain[start.level_team]===3)
+    levels[start.level_team]=2;
+  eq(end.level,start.level);
+  eq(end.level_team,start.level_team);
+  eq(end.mountain,start.mountain);
+  eq(end.phase,success?'match_end':'round_end');
+  eq(end.levels,levels);
+  return success;
+}
+
+async function checkDeal(table,state,previous,start,views){
   const {events,end_hands:hands,end_groups:groups,level}=state;
   opening(events,previous);
   const left=seats.map(()=>27),reports=seats.map(()=>null),finish=[],played=new Set();
@@ -108,10 +161,7 @@ async function checkDeal(table,state,previous,levels,views){
   const team=finish[0]%2;
   eq(state.winner,team);
   assert(finish.length===2 ? finish[1]%2===team : finish.length===4 && finish[1]%2!==team);
-  const gain=finish.length===2?3:finish[2]%2===team?2:1;
-  eq(state.phase,level===14 && levels[team]===14 && gain>=2?'match_end':'round_end');
-  levels[team]=Math.min(14,levels[team]+gain);
-  eq(state.levels,levels);
+  checkSettlement(start,state);
 }
 
 function checkReview({events,me,review,advice,end_hands,level}){
@@ -141,27 +191,26 @@ function checkReview({events,me,review,advice,end_hands,level}){
 }
 
 export async function match(table,friends){
-  let state=await table.post('create',null,{level:2,solo:!friends,pace:120,seconds:0});
+  let state=await table.post('create',null,{level:2,solo:!friends,pace:friends?2400:120,seconds:0});
   if(friends){
     for(const seat of [1,2,3]) state=await table.post('join',null,{seat});
     state=await table.post('start',0,{seq:state.seq});
   }
-  let previous=[];
-  const levels=[2,2],counts={};
+  let previous=null;
+  const counts={};
   for(let round=1;round<=50;round++){
     eq(state.round,round);
-    eq(state.level,previous.length?levels[previous[0]%2]:2);
-    eq(state.levels,levels);
+    checkOpeningLevel(state,previous,2);
     assert(state.hand.length===27 && !state.finish.length);
     eq(state.reports,seats.map(()=>null));
     eq(state.humans,[true,friends,friends,friends]);
     const end=await playDeal(table,state,friends);
     const views=friends?await table.views():[end];
-    await checkDeal(table,end,previous,levels,views);
+    await checkDeal(table,end,previous?.finish ?? [],state,views);
     for(const e of end.events) counts[e.action]=(counts[e.action]||0)+1;
     views.forEach(checkReview);
-    previous=end.finish;
-    if(friends) eq(previous.length,2);
+    previous=end;
+    if(friends) eq(end.finish.length,2);
     if(end.phase==='match_end'){
       await table.post('next',0,{seq:end.seq,round,status:400});
       eq(counts.tribute,counts.return);
@@ -179,4 +228,33 @@ export async function match(table,friends){
     }else state=await table.post('next',0,{seq:end.seq});
   }
   assert.fail('Neither team passed ace in 50 deals');
+}
+
+// Force a last-place partner, two counter-sweeps, a third failure and a win.
+// Each result comes from the real four seats, exchange rules and deck.
+export async function aceAttempts(table){
+  let state=await table.post('create',null,{level:14,seconds:0,pace:2400});
+  for(const seat of [1,2,3]) state=await table.post('join',null,{seat});
+  state=await table.post('start',0,{seq:state.seq});
+  const a=state.turn%2,b=1-a;
+  let previous=null;
+  for(const [i,winner] of [a,b,a,b,b].entries()){
+    checkOpeningLevel(state,previous,14);
+    const end=await playDeal(table,state,true,s=>i===0 && s.finish.length?b:winner);
+    eq(end.winner,winner);
+    eq(end.finish.length,i===0?4:2);
+    eq(checkSettlement(state,end),i===4);
+    if(i===3) {
+      eq(end.levels[a],2);
+      eq(end.mountain[a],3);
+    }
+    if(i===4) {
+      eq(end.mountain[a],0);
+      eq(end.mountain[b],3);
+      break;
+    }
+    previous=end;
+    for(const seat of seats) state=await table.post('next',seat,{round:end.round,seq:end.seq});
+  }
+  for(const seat of seats) await table.post('leave',seat);
 }

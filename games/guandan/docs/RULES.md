@@ -44,7 +44,9 @@ Both hearts of the level rank are wild. Each can stand for any non-joker. Played
 
 The first player out wins the deal for their team. The winners gain **3 levels** if the partner finishes second, **2** for third or **1** for last. The deal ends as soon as partners take first and second or three players have finished. The winners' new level, capped at A, sets the next deal.
 
-To win the match, your team must already be at A and take first and either second or third in a deal played at A. A failed attempt leaves your team at A. The final scoreboard appears only when a team wins the match.
+Your first deal playing your own A counts as attempt 1. Take first place with your partner in second or third to win the match. After three failed attempts your team drops to 2, even if you finished first and your partner finished last.
+
+Each team counts its own attempts. When the other team sets the level, your count pauses. Even if both teams are at A, only the team setting the level can win the match that deal. If the room starts at A, the opening deal counts as attempt 1 for both teams. Only a match win brings up the final scoreboard.
 
 After each deal, the table arranges the remaining cards using the Balanced strategy, with wild hearts shown in their groups. In solo play, choose 下一副 to continue. In a friend room, the next deal starts when all remaining human players choose 准备.
 
@@ -61,6 +63,6 @@ During double tribute, each pair of choices is revealed together. This also appl
 
 Bots, solo hints and review suggestions use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal plays with passing, plans the remaining hand and looks for chances to help a partner or block an opponent.
 
-AI 托管 delegates your seat to a bot for the current deal, including exchanges. You can take back control at any time. The original turn deadline still applies. A timeout covers just one move and always passes when possible.
+AI 托管 lets the AI play your seat, including exchanges, until you take over, leave the seat or finish the match. You still confirm each new deal. Only you see the AI’s grouping of your remaining cards. Taking over keeps the original deadline. A timeout covers just one move and always passes when possible.
 
 After the deal, replay every action with all four hands visible, or focus on your own plays and passes. The coach ranks alternatives without estimating win probabilities.

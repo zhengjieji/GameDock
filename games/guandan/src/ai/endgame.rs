@@ -13,7 +13,8 @@ const MAX_DEALS: usize = 20;
 const NODE_LIMIT: usize = 45_000;
 type Hands = [u128; 4];
 const MATCH_BONUS: i32 = 5;
-const LIMIT: i32 = 3 + MATCH_BONUS;
+const SETBACK: i32 = 12;
+const LIMIT: i32 = 3 + MATCH_BONUS + SETBACK;
 
 // Ownership is fixed within a deal. Its unplayed union and current trick
 // determine the rest of the tree, including who receives a wind.
@@ -107,7 +108,7 @@ struct Search {
     options: [Vec<Action>; 4],
     duplicate: u128,
     us: usize,
-    at_ace: [bool; 2],
+    ace_tries: [u8; 2],
 }
 
 #[derive(Clone, Copy)]
@@ -139,15 +140,20 @@ impl Search {
             options,
             duplicate,
             us: v.seat % 2,
-            at_ace: v.levels.map(|rank| v.level == 14 && rank == 14),
+            ace_tries: v.ace_tries,
         }
     }
 
     fn value(&self, first: usize, gain: i32) -> i32 {
         // Finishing first alone cannot pass A. Second or third with
         // partner on A wins the match, irrespective of remaining levels.
-        let bonus = if gain >= 2 && self.at_ace[first % 2] {
+        let team = first % 2;
+        let bonus = if gain >= 2 && self.ace_tries[team] > 0 {
             MATCH_BONUS
+        } else if self.ace_tries[team] == 3 {
+            -SETBACK
+        } else if self.ace_tries[1 - team] == 3 {
+            SETBACK
         } else {
             0
         };
@@ -371,17 +377,13 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
     for (choice, total) in choices.iter_mut().zip(totals) {
         if total == best_total && choice.score < best_prior {
             choice.reason = match first {
-                _ if v.level == 14
-                    && v.levels[v.seat % 2] == 14
-                    && first.is_none_or(|s| s % 2 == v.seat % 2) =>
-                {
-                    "过 A 要拿头游、对家至少第三，按余牌推演争取两人都走。"
+                _ if v.ace_tries[v.seat % 2] > 0 && first.is_none_or(|s| s % 2 == v.seat % 2) => {
+                    "翻山要拿头游、对家至少第三，争取两人都走。"
                 }
-                _ if v.level == 14
-                    && v.levels[1 - v.seat % 2] == 14
+                _ if v.ace_tries[1 - v.seat % 2] > 0
                     && first.is_none_or(|s| s % 2 != v.seat % 2) =>
                 {
-                    "对方正在打 A，按余牌推演优先拦住对方过 A。"
+                    "对方正在翻山，优先拦住对方。"
                 }
                 Some(seat) if seat % 2 == v.seat % 2 => {
                     "对家已拿头游，推演余牌后这样更利于争取高名次。"
@@ -416,7 +418,15 @@ mod tests {
                 } else {
                     0
                 };
-            return if winner == team { points } else { -points };
+            let setback = |s: usize| {
+                if g.mountain[s] == 3 && g.levels[s] == 2 {
+                    SETBACK
+                } else {
+                    0
+                }
+            };
+            return (if winner == team { points } else { -points }) + setback(1 - team)
+                - setback(team);
         }
         let maximize = g.turn % 2 == team;
         let mut best = if maximize { -LIMIT } else { LIMIT };
@@ -453,16 +463,27 @@ mod tests {
             [vec![2, 56], vec![12], vec![16], vec![53, 107]],
         ] {
             for seat in 0..4 {
-                for (level, levels) in [(2, [2, 2]), (14, [14, 10]), (14, [10, 14]), (14, [14, 14])]
-                {
+                for (level, levels, owner) in [
+                    (2, [2, 2], None),
+                    (14, [14, 10], None),
+                    (14, [10, 14], None),
+                    (14, [14, 14], None),
+                    (14, [14, 14], Some(0)),
+                    (14, [14, 14], Some(1)),
+                ] {
                     let mut g = Game::new((0..108).collect(), level, seat);
                     g.levels = levels;
+                    if let Some(owner) = owner {
+                        g.level_team = Some(owner);
+                        g.mountain[owner] = 3;
+                    }
                     g.hands.clone_from(&hands);
                     let cards = g.hands.each_ref().map(|h| mask(h));
                     let v = View {
                         seat,
                         level,
                         levels,
+                        ace_tries: g.active_attempts(),
                         top: None,
                         leader: seat,
                         played: &[],
@@ -522,6 +543,7 @@ mod tests {
             seat: 0,
             level: 2,
             levels: [2; 2],
+            ace_tries: [0; 2],
             hand: &g.hands[0],
             counts: [10, 5, 0, 0],
             played: &played,
@@ -572,6 +594,7 @@ mod tests {
             history: &history,
             level: 2,
             levels: [2; 2],
+            ace_tries: [0; 2],
         };
         let pool = Pool::new(&v);
         let deals = assignments(&v, &pool);
@@ -599,6 +622,7 @@ mod tests {
                 history: &[],
                 level: 2,
                 levels: [2; 2],
+                ace_tries: [0; 2],
             };
             let pool = Pool::new(&v);
             let deals = assignments(&v, &pool);

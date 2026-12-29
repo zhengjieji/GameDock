@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {match} from './match.mjs';
+import {match,aceAttempts} from './match.mjs';
 import {request,withServer} from './server.mjs';
 
 const eq=assert.deepEqual;
@@ -31,10 +31,20 @@ class Table {
       for(const field of ['hands','deck','token','players','decisions','tracked_counts']) assert(!(field in value));
       assert(value.autoplay.length===4 && value.autoplay.every((on,i)=>!on||value.humans[i]));
       const ended=value.phase.endsWith('_end');
+      const privateLayout=value.autoplay[value.me] && !ended && value.phase!=='lobby';
+      eq('autoplay_groups' in value,privateLayout);
+      if(privateLayout){
+        eq(grouped(value.autoplay_groups),sorted(value.hand),
+          'private hand mismatch on '+[path,value.round,value.phase,value.level,value.me].join('/'));
+        for(const pile of value.autoplay_groups){
+          eq(Object.keys(pile).sort(),['cards','high','kind','wild_as']);
+          assert(pile.cards.length>0 && pile.cards.length<=10);
+        }
+      }
       for(const field of ['review','advice','end_hands','end_groups']) eq(field in value,ended);
       eq('ready' in value,value.phase==='round_end');
       if(ended){
-        assert(!value.autoplay.some(Boolean));
+        if(value.phase==='match_end') assert(!value.autoplay.some(Boolean));
         eq(value.end_hands.length,4);
         eq(value.end_groups.length,4);
         for(const [i,groups] of value.end_groups.entries()){
@@ -51,7 +61,7 @@ class Table {
   async views(){
     const views=await Promise.all(seats.map(i=>this.post('state',i)));
     for(const [i,v] of views.entries()){
-      for(const k of ['events','seq','turn','finish','phase','reports','level','trick']) eq(v[k],views[0][k]);
+      for(const k of ['events','seq','turn','finish','phase','reports','level','level_team','mountain','trick','autoplay','ready']) eq(v[k],views[0][k]);
       if(i!==v.turn) eq(v.options,[]);
     }
     return views;
@@ -249,6 +259,14 @@ async function friends(t){
       await t.post('act',actor,{...move,status:409});
       await t.post('act',other,{seq,action:'pass',status:409});
     }
+    if(!left && state.phase==='play'){
+      // A player who went out can still change their own seat's setting.
+      const on=await t.post('autoplay',actor,{seq:state.seq,round:1,enabled:true});
+      assert(on.autoplay[actor] && on.turn===state.turn && on.finish.includes(actor));
+      state=await t.post('autoplay',actor,{seq:on.seq,round:1,enabled:false});
+      assert(!state.autoplay[actor] && state.turn===on.turn);
+      eq(state.events,on.events);
+    }
   }
   eq(state.phase,'round_end');
   eq(state.finish,[first,(first+2)%4]);
@@ -342,7 +360,7 @@ async function autoplay(t){
   assert(on.paused && on.remaining_ms===2400 && on.turn_ms===2400);
   eq(await auto({seq,round:1,enabled:true}),on);
   const off=await auto({seq:on.seq,round:1,enabled:false});
-  assert(!off.autoplay.some(Boolean) && off.remaining_ms===frozen.remaining_ms);
+  assert(off.paused && !off.autoplay.some(Boolean) && off.remaining_ms===frozen.remaining_ms);
   await auto({seq,round:1,enabled:true,status:409});
   const active=await t.post('pause',0,{seq:off.seq,paused:false});
   const resumed=await auto({seq:active.seq,round:1,enabled:true});
@@ -351,6 +369,7 @@ async function autoplay(t){
   await t.post('leave',0);
 
   let lobby=await t.post('create',null,{level:2,seconds:0,pace:120});
+  assert(!lobby.autoplay.some(Boolean));
   await auto({seq:lobby.seq,round:1,enabled:true,status:400});
   for(const seat of [1,2,3]) lobby=await t.post('join',null,{seat});
   const start=await t.post('start',0,{seq:lobby.seq}),order=[1,2,3,0].map(n=>(start.turn+n)%4);
@@ -363,30 +382,85 @@ async function autoplay(t){
   while(state.phase!=='round_end'){
     assert(performance.now()<deadline);
     await sleep(250);
-    state=await t.post('state',0);
+    state=await t.post('state',(state.me+1)%4);
   }
   for(const e of state.events){
     assert(!e.timeout);
     eq(!!e.autoplay,['play','pass'].includes(e.action));
   }
-  for(const v of await t.views()) assert(v.review.every(s=>s.autoplay && !s.timeout));
-  await auto({seq:state.seq,round:1,enabled:true,status:400});
+  const finalViews=await t.views();
+  for(const v of finalViews){
+    assert(v.review.every(s=>s.autoplay && !s.timeout));
+    assert(v.autoplay.every(Boolean) && !v.ready.some(Boolean));
+  }
+  // An in-flight control request cannot change the next deal's settings.
+  await auto({seq:state.seq-1,round:1,enabled:false,status:409},3);
+  const reclaimed=await auto({seq:state.seq,round:1,enabled:false},3);
+  eq(reclaimed.autoplay,[true,true,true,false]);
+  eq(reclaimed.review,finalViews[3].review);
+  const delegated=await auto({seq:reclaimed.seq,round:1,enabled:true},3);
+  assert(delegated.autoplay.every(Boolean) && !delegated.ready.some(Boolean));
   await t.post('next',0,{seq:state.seq,round:1});
   await t.post('leave',0);
   let waiting=await t.post('state',1);
   assert(waiting.owner===1 && !waiting.ready.some(Boolean));
+  eq(waiting.autoplay,[false,true,true,true]);
   for(const seat of [2,3]) waiting=await t.post('next',seat,{seq:state.seq,round:1});
+  eq(waiting.ready,[false,false,true,true]);
+  waiting=await auto({seq:waiting.seq,round:1,enabled:false},3);
   eq(waiting.ready,[false,false,true,true]);
   await t.post('leave',1);
   const next=await t.post('state',2);
-  assert(next.owner===2 && next.round===2 && !next.autoplay.some(Boolean));
-  await auto({seq:next.seq,round:1,enabled:true,status:409},2);
-  await auto({seq:state.seq,round:2,enabled:true,status:409},2);
-  await auto({seq:next.seq,round:2,enabled:true},2);
+  assert(next.owner===2 && next.round===2 && !next.paused);
+  eq(next.autoplay,[false,false,true,false]);
+  await auto({seq:next.seq,round:1,enabled:false,status:409},2);
+  await auto({seq:state.seq,round:2,enabled:false,status:409},2);
+  eq((await auto({seq:next.seq,round:2,enabled:true},2)).autoplay,next.autoplay);
   await t.post('leave',2);
   const remaining=await t.post('state',3);
   assert(remaining.owner===3 && !remaining.autoplay.some(Boolean));
   await t.post('leave',3);
+}
+
+// Hold the first turn open while two real seat tokens stop sending heartbeats.
+// Both seats are taken over after a minute, only one requested it explicitly.
+async function offline(t){
+  let lobby=await t.post('create',null,{level:2,seconds:0,pace:150});
+  for(const seat of [1,2,3]) lobby=await t.post('join',null,{seat});
+  const start=await t.post('start',0,{seq:lobby.seq});
+  const actor=start.turn, voluntary=(actor+1)%4, absent=(actor+2)%4, observer=(actor+3)%4;
+  await t.post('autoplay',voluntary,{seq:start.seq,round:1,enabled:true});
+  const deadline=performance.now()+85000;
+  let state, observedGrace=false;
+  do {
+    await sleep(1000);
+    await t.post('state',observer);
+    state=await t.post('state',actor);
+    assert(performance.now()<deadline,'offline takeover did not start');
+    if(!state.online[absent] && !state.away[absent]){
+      observedGrace=true;
+      assert(!state.autoplay[absent] && state.autoplay[voluntary]);
+    }
+  }while(!state.away[absent] || !state.away[voluntary]);
+  assert(observedGrace && state.turn===actor && state.events.length===0);
+  assert(state.autoplay[absent] && state.autoplay[voluntary]);
+  await t.post('act',actor,{seq:state.seq,action:'play',cards:[state.hand[0]]});
+  do {
+    await sleep(100);
+    state=await t.post('state',actor);
+    assert(performance.now()<deadline,'automatic seats did not play');
+  }while(state.events.length<3);
+  for(const [i,seat] of [voluntary,absent].entries()){
+    const move=state.events[i+1];
+    assert(move.seat===seat && move.autoplay && !move.timeout);
+  }
+  for(const seat of [absent,voluntary]){
+    const rejoined=await t.post('state',seat);
+    assert(rejoined.online[seat] && !rejoined.away[seat]);
+    eq(rejoined.autoplay[seat],seat===voluntary);
+  }
+  for(const seat of seats) await t.post('leave',seat);
+  console.log('PASS offline grace, temporary takeover and explicit delegation after reconnect');
 }
 
 async function clocks(t){
@@ -440,11 +514,12 @@ async function clocks(t){
   await t.unchanged(current);
   for(const seat of seats) await t.post('leave',seat);
 }
-await withServer(process.argv[2],{},async url=>{
-  for(const check of [handLimits,hostChange,friends,solo,autoplay,clocks]){
+async function sessions(url){
+  for(const check of [handLimits,hostChange,friends,solo,autoplay,clocks,aceAttempts]){
     await check(new Table(url));
     console.log('PASS',check.name);
   }
   await match(new Table(url),true);
   if(process.argv.includes('--solo-match')) await match(new Table(url),false);
-});
+}
+await withServer(process.argv[2],{},url=>Promise.all([sessions(url),offline(new Table(url))]));

@@ -82,6 +82,7 @@ impl Plan {
 #[derive(Clone, Copy)]
 struct Group {
     need: u128,
+    declaration: usize,
     size: i32,
     plan: Plan,
 }
@@ -92,7 +93,9 @@ pub(super) struct Planner {
     guards: u128,
     rows: Vec<(u128, Vec<Group>)>,
     flushes: Vec<(u8, u128)>,
-    cache: HashMap<u128, Plan>,
+    // Keep the winning declaration as well as its aggregate score. This
+    // lets an entrusted seat display the actual continuation we evaluated.
+    cache: HashMap<u128, (Plan, usize)>,
     budget: usize,
 }
 
@@ -197,7 +200,7 @@ impl Planner {
         planner.all = planner.key(hand);
         let mut groups = Vec::<Group>::new();
         let mut index = HashMap::new();
-        for p in actions {
+        for (declaration, p) in actions.iter().enumerate() {
             let need = planner.key(&p.cards);
             if p.kind == "flush" {
                 planner.flushes.push((p.high, need));
@@ -206,6 +209,7 @@ impl Planner {
             let i = *index.entry(need).or_insert_with(|| {
                 groups.push(Group {
                     need,
+                    declaration,
                     size: p.cards.len() as i32,
                     plan,
                 });
@@ -213,6 +217,7 @@ impl Planner {
             });
             if plan.debt < groups[i].plan.debt {
                 groups[i].plan = plan;
+                groups[i].declaration = declaration;
             }
         }
         groups.sort_by_key(|g| g.plan.debt * 10 / g.size);
@@ -262,7 +267,7 @@ impl Planner {
         if cards == 0 {
             return Plan::default();
         }
-        if let Some(plan) = self.cache.get(&cards) {
+        if let Some((plan, _)) = self.cache.get(&cards) {
             return *plan;
         }
         // Anchor on a scarce card. Once the work budget is spent, follow
@@ -276,6 +281,7 @@ impl Planner {
             debt: i32::MAX,
             ..Plan::default()
         };
+        let mut declaration = 0;
         for i in 0..self.rows[row].1.len() {
             if self.budget == 0 && best.debt != i32::MAX {
                 break;
@@ -292,9 +298,39 @@ impl Planner {
             let candidate = self.solve(cards - g.need).with(g.plan);
             if (candidate.debt, candidate.turns) < (best.debt, best.turns) {
                 best = candidate;
+                declaration = g.declaration;
             }
         }
-        self.cache.insert(cards, best);
+        self.cache.insert(cards, (best, declaration));
         best
+    }
+
+    pub fn layout(&self, hand: &[u8], actions: &[Play], spent: &[u8]) -> Vec<Play> {
+        let mut free: Vec<_> = hand
+            .iter()
+            .copied()
+            .filter(|id| !spent.contains(id))
+            .collect();
+        let mut left = self.key(&free);
+        let mut result = Vec::new();
+        while left != 0 {
+            let (_, index) = self.cache[&left];
+            let mut group = actions[index].clone();
+            left -= self.key(&group.cards);
+            // The table search coalesces interchangeable copies. Assign
+            // distinct physical cards without losing a flush or wild rank.
+            for id in &mut group.cards {
+                let unit = self.unit[*id as usize];
+                let pos = free
+                    .iter()
+                    .position(|c| c == id)
+                    .or_else(|| free.iter().position(|&c| self.unit[c as usize] == unit))
+                    .expect("the chosen cover fits the residual hand");
+                *id = free.remove(pos);
+            }
+            result.push(group);
+        }
+        result.sort_by_key(|p| (super::power(p), p.cards.len(), p.high));
+        result
     }
 }

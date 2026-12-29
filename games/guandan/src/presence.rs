@@ -252,6 +252,7 @@ impl Room {
         self.players[i] = None;
         self.ready[i] = false;
         self.autoplay[i] = false;
+        self.autoplay_groups[i].clear();
         if self.game.is_some() {
             self.fill_bots();
         }

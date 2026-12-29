@@ -672,6 +672,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !manual) document.querySelector('[data-do="play"]:enabled')?.click();
 });
 function tools() {
+  if (tab === 'table' && entrusted(room)) return '';
   const rest = residualLayout();
   const flush = rest && residualFlush();
   if (rest)

@@ -251,18 +251,22 @@ impl Room {
                 .position(|&seat| seat == i)
                 .map_or(4, |n| n + 1);
             let win = winner == i % 2;
+            let playing_ace = g.level == 14 && g.level_team.is_none_or(|t| t == i % 2);
             json!({"uid":p.uid,"name":p.name,"bot":p.bot,"seat":i,"team":i%2,"rank":rank,
-                "win":win,"delta":if win {gain}else{0},"actual_delta":g.levels[i%2].saturating_sub(levels_before[i%2]),
+                "ace_try":if playing_ace { g.mountain[i%2] } else { 0 },
+                "win":win,"delta":if win {gain}else{0},"actual_delta":i32::from(g.levels[i%2])-i32::from(levels_before[i%2]),
                 "left":!p.bot && self.players[i].is_none()})
         });
         let views = std::array::from_fn::<_, 4, _>(
             |i| json!({"review":self.decisions[i],"advice":self.advice[i]}),
         );
         let replay = json!({"code":self.code,"round":g.round,"level":g.level,"levels":g.levels,"solo":self.solo,
+            "mountain":g.mountain,"level_team":g.level_team,
             "phase":g.phase,"finish":g.finish,"winner":g.winner,"trick":self.trick,"events":g.events,
             "end_hands":g.hands,"end_groups":self.end_groups,"names":entrants.each_ref().map(|p|&p.name),
             "humans":entrants.each_ref().map(|p|!p.bot),"views":views});
         let data = json!({"id":id,"room":self.code,"room_id":self.instance,"round":g.round,"level":g.level,"levels":g.levels,
+            "mountain":g.mountain,"level_team":g.level_team,
             "solo":self.solo,"ended":ended,"players":players,"replay":replay});
         self.report.queue.as_ref().unwrap().save(id, data, permit);
     }
