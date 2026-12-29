@@ -1254,13 +1254,14 @@ function declare(arr, fn) {
       })
   );
 }
+function visiblePiles() {
+  return groups.filter((g) => !g.locked).map((g) => g.cards);
+}
 async function play(p) {
   if (tab === 'review') return retryMove(p);
   if (!own() || busy || room.paused) return;
-  await command(
-    'act',
-    p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' }
-  );
+  const fields = p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' };
+  await command('act', { ...fields, layout: visiblePiles() });
 }
 // Prefer the grouped copy of an identical face for a suggestion. Played
 // cards in a review always use their original physical IDs.
@@ -1282,7 +1283,7 @@ async function hint() {
   if (coach.length === 1) return choose([]);
   if (coach.length) hintIndex = (hintIndex + 1) % coach.length;
   else {
-    const next = await api('hint', authData());
+    const next = await api('hint', authData({ layout: visiblePiles() }));
     if (room !== r || tab !== 'table') return;
     coach = next;
     hintIndex = 0;

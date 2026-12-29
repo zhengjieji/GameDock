@@ -429,7 +429,7 @@ async function clockAndTimeout(phone) {
       if (!n) {
         const others = await p.evaluate(() =>
           room.hand.filter(
-            (c) => !coach.some((x) => x.play?.cards.length === 1 && x.play.cards[0] % 54 === c % 54)
+            (c) => !coach.some((x) => x.play?.cards.length === 1 && rank(x.play.cards[0]) === rank(c))
           )
         );
         unseen = others.find((c) => c % 54 !== others[0] % 54);

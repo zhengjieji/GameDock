@@ -11,7 +11,7 @@ use axum::{
 use guandanlab::{
     ai::{assess, remaining, suggest, Advice, View},
     arrange::arrange_declared,
-    cards::{moves, resolve, strength, Play},
+    cards::{moves, rank, resolve, strength, wild, Play},
     game::{Event, Game},
 };
 use rand::{seq::SliceRandom, Rng};
@@ -89,6 +89,21 @@ impl Decision {
     fn advice(&self, events: &[Event]) -> Vec<Advice> {
         suggest(&self.view(events))
     }
+    fn grouped_advice(&self, events: &[Event], layout: &[Vec<u8>]) -> Vec<Advice> {
+        let mut advice = self.advice(events);
+        if layout.is_empty()
+            || layout.iter().any(|g| g.is_empty() || g.len() > 10)
+            || !distinct_cards(layout.iter().flatten())
+            || !layout.iter().flatten().all(|c| self.hand.contains(c))
+        {
+            return advice;
+        }
+        let protected = flush_faces(&self.hand, self.level);
+        for p in advice.iter_mut().filter_map(|x| x.play.as_mut()) {
+            prefer_whole_pile(p, layout, self.level, &protected);
+        }
+        advice
+    }
     fn view<'a>(&'a self, events: &'a [Event]) -> View<'a> {
         View {
             hand: &self.hand,
@@ -99,6 +114,48 @@ impl Decision {
             top: self.top.as_ref(),
             played: &self.played,
             history: &events[..self.index],
+        }
+    }
+}
+// Two decks may supply interchangeable cards. Preserve the bot's exact
+// rank, declaration and remaining flush options when picking physical IDs.
+fn flush_faces(hand: &[u8], level: u8) -> [bool; 54] {
+    let mut protected = [false; 54];
+    for p in moves(hand, level).into_iter().filter(|p| p.kind == "flush") {
+        for id in p.cards {
+            protected[(id % 54) as usize] = true;
+        }
+    }
+    protected
+}
+fn prefer_whole_pile(p: &mut Play, layout: &[Vec<u8>], level: u8, protected: &[bool; 54]) {
+    if layout
+        .iter()
+        .any(|g| g.len() == p.cards.len() && g.iter().all(|c| p.cards.contains(c)))
+    {
+        return;
+    }
+    let key = |c: u8| {
+        let f = c % 54;
+        if protected[f as usize] || wild(c, level) {
+            f
+        } else {
+            54 + rank(c)
+        }
+    };
+    let mut target = p.cards.iter().copied().map(key).collect::<Vec<_>>();
+    target.sort_unstable();
+    for g in layout.iter().filter(|g| g.len() == target.len()) {
+        let mut other = g.iter().copied().map(key).collect::<Vec<_>>();
+        other.sort_unstable();
+        if other == target {
+            if let Some(equal) = resolve(g, level)
+                .into_iter()
+                .find(|x| x.kind == p.kind && x.high == p.high && x.wild_as == p.wild_as)
+            {
+                *p = equal;
+                break;
+            }
         }
     }
 }
@@ -364,7 +421,7 @@ impl Room {
             d.trick = self.trick;
         }
         if let Some(mut d) = step {
-            let advice = d.advice(&g.events);
+            let advice = d.grouped_advice(&g.events, &r.layout);
             d.assessment = advice
                 .iter()
                 .find(|x| x.play == d.actual)
@@ -431,6 +488,7 @@ struct Command {
     mode: String,
     compare: bool,
     declarations: Vec<Option<(String, u8)>>,
+    layout: Vec<Vec<u8>>,
     exchanges: Vec<(String, usize, usize, u8)>,
     counts: [usize; 4],
     seconds: Option<u64>,
@@ -790,7 +848,9 @@ async fn api(
                     .as_ref()
                     .filter(|g| g.turn == me && g.phase == "play")
                     .ok_or_else(|| err("等待出牌"))?;
-                return Ok(Json(json!(Decision::current(g).advice(&g.events))));
+                return Ok(Json(json!(
+                    Decision::current(g).grouped_advice(&g.events, &req.layout)
+                )));
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {
@@ -900,6 +960,27 @@ async fn main() -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn prefer_a_loose_three_without_losing_flushes_or_wild_cards() {
+        // 3C is in the mixed A-5 straight. 3H is already loose.
+        let layout = [vec![48, 1, 4, 8, 13], vec![6]];
+        let mut p = resolve(&[4], 2).remove(0);
+        let protect = flush_faces(&[48, 1, 4, 8, 13, 6], 2);
+        prefer_whole_pile(&mut p, &layout, 2, &protect);
+        assert_eq!(p.cards, vec![6]);
+        // Now 3H is essential to a heart straight flush.
+        let protect = flush_faces(&[4, 6, 10, 14, 18, 22], 2);
+        p = resolve(&[4], 2).remove(0);
+        prefer_whole_pile(&mut p, &layout, 2, &protect);
+        assert_eq!(p.cards, vec![4]);
+        // Interchangeable duplicates of a protected card still work.
+        prefer_whole_pile(&mut p, &[vec![58]], 2, &protect);
+        assert_eq!(p.cards, vec![58]);
+        // Never spend a level heart in place of the ordinary level rank.
+        let mut two = resolve(&[0], 2).remove(0);
+        prefer_whole_pile(&mut two, &[vec![2]], 2, &[false; 54]);
+        assert_eq!(two.cards, vec![0]);
+    }
     fn table() -> Room {
         let mut r = Room::new(
             "TEST".into(),

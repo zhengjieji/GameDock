@@ -67,6 +67,8 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 
 ## Room commands
 
+`hint` and `act` accept an optional `layout` of unlocked piles as arrays of card IDs. The coach can choose an intact pile if the declaration, rank composition, wild cards and straight flush options are equivalent. The actual move always uses the IDs in `cards`.
+
 `create` and `join` return a private `token` and a seat-specific `state`. Share only `state.code` with friends. All subsequent room commands need `code` and `token`. Include the latest `state.seq` as `seq` except for `state` and `leave`.
 
 | Command | Fields and result |

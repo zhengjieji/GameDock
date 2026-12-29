@@ -67,6 +67,8 @@ finally:
 
 ## 房间命令
 
+`hint` 和 `act` 可附带 `layout`，按组列出未锁定的实体牌 ID。牌型声明、点数构成、配牌和同花顺机会相同时，教练优先选用完整的牌组。实际出牌始终采用 `cards` 中的 ID。
+
 `create` 和 `join` 返回私有座位令牌 `token` 和该座位看到的 `state`。邀请好友只分享 `state.code`。之后的房间命令都带上 `code` 和 `token`。除了 `state` 和 `leave`，还需把最新的 `state.seq` 作为 `seq` 提交。
 
 | 命令 | 参数与返回 |
