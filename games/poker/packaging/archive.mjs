@@ -27,6 +27,8 @@ export function* files(folder,prefix=''){
 }
 
 const zipTool=process.platform!=='win32';
+// Git Bash may put GNU tar ahead of Windows bsdtar, which supports ZIP and drive letters.
+export const tar=zipTool?'tar':join(process.env.SystemRoot,'System32','tar.exe');
 function run(cmd,args,opts={}){
   const env={...process.env,COPYFILE_DISABLE:'1'};
   for(const k of ['TAR_OPTIONS','ZIPOPT','UNZIPOPT','ZIP','UNZIP']) delete env[k];
@@ -36,15 +38,15 @@ export function compress(cwd,name,output){
   const archive=resolve(output);
   const zip=archive.endsWith('.zip');
   if(zip && zipTool) run('zip',['-q','-r',archive,name],{cwd});
-  else run('tar',[zip?'-acf':'-czf',archive,name],{cwd});
+  else run(tar,[zip?'-acf':'-czf',archive,name],{cwd});
 }
 
 // Validate the member list before extracting. Only ordinary files and directories
 // beneath the expected root are accepted, including on case-insensitive hosts.
 export function inspect(archive,name,runChecks){
   const zip=archive.endsWith('.zip') && zipTool;
-  const list=zip?run('unzip',['-Z1',archive]):run('tar',['-tf',archive]);
-  const details=zip?run('unzip',['-Z','-l',archive]):run('tar',['-tvf',archive]);
+  const list=zip?run('unzip',['-Z1',archive]):run(tar,['-tf',archive]);
+  const details=zip?run('unzip',['-Z','-l',archive]):run(tar,['-tvf',archive]);
   const entries=list.trimEnd().split(/\r?\n/);
   const meta=details.trimEnd().split(/\r?\n/).filter(s=>!zip||!(/^(Archive:|Zip file size:|\d+ files?,)/.test(s)));
   assert.equal(meta.length,entries.length,'Unexpected archive listing for '+basename(archive));
@@ -61,7 +63,7 @@ export function inspect(archive,name,runChecks){
   }
   return scratch(tmpdir(),'pokerlab-verify-',dir=>{
     if(zip) run('unzip',['-q',archive,'-d',dir]);
-    else run('tar',['-xf',archive,'-C',dir]);
+    else run(tar,['-xf',archive,'-C',dir]);
     const base=join(dir,name);
     const extracted=new Map([...files(base)].map(f=>[f,join(base,f)]));
     for(const f of extracted.keys()) assert(seen.has((name+'/'+f).normalize('NFKC').toLowerCase()),f);

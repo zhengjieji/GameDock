@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {catalog,decodeQuality,digest,encode,projection} from '../scripts/curriculum.mjs';
 import {bind} from '../packaging/street_pack.mjs';
+import {tar} from '../packaging/archive.mjs';
 import {publish} from '../packaging/stored.mjs';
 import {damagedExamples,metadata} from './street_zip.mjs';
 
@@ -78,9 +79,9 @@ try{
     assert.equal(sha256,inputs.find(x=>x.file.endsWith('.'+ext)).checksum);
   }
   const windows=process.platform==='win32';
-  const files=execFileSync(windows?'tar':'unzip',windows?['-tf',zip]:['-Z1',zip],{encoding:'utf8'});
+  const files=execFileSync(windows?tar:'unzip',windows?['-tf',zip]:['-Z1',zip],{encoding:'utf8'});
   assert.deepEqual(files.trim().split(/\r?\n/),[...names,'streets.json'].map(n=>'mini/'+n));
-  const fromZip=execFileSync(windows?'tar':'unzip',windows?['-xOf',zip,'mini/'+names[2]]:['-p',zip,'mini/'+names[2]]);
+  const fromZip=execFileSync(windows?tar:'unzip',windows?['-xOf',zip,'mini/'+names[2]]:['-p',zip,'mini/'+names[2]]);
   assert(fromZip.equals(bound.raw));
   await assert.rejects(()=>publish(join(root,'bad.zip'),[{...inputs[0],checksum:'0'.repeat(64)}]),/checksum/);
 }finally{rmSync(root,{recursive:true,force:true});}

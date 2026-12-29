@@ -35,8 +35,10 @@ try {
     execFileSync('zip',['-qr',archive,name],{cwd:dir});
     execFileSync('unzip',['-q',archive],{cwd:check});
   }else{
-    execFileSync('tar',[windows?'-acf':'-czf',archive,name],{cwd:dir});
-    execFileSync('tar',['-xf',archive],{cwd:check});
+    // Git Bash can put GNU tar first. On Windows use the ZIP-capable system bsdtar.
+    const tar=process.platform==='win32'?resolve(process.env.SystemRoot,'System32','tar.exe'):'tar';
+    execFileSync(tar,[windows?'-acf':'-czf',archive,name],{cwd:dir});
+    execFileSync(tar,['-xf',archive],{cwd:check});
   }
   const member=resolve(check,name,exe);
   assert.equal(hash(member),hash(binary));
