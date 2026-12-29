@@ -147,12 +147,12 @@ main:has(#setup:not([hidden])) .table-area { display:none }
   box-shadow:0 0 0 1px #1c2b440e,0 5px 22px #14294b0c;
 }
 .poker-hosted #setup {
-  --row:39px;
+  --row:calc((var(--dock-setup-body) - 2 * var(--section-gap) - 1px) / 5);
   --field:31px;
   --columns:22% minmax(0,1fr);
-  --tab-height:42px;
+  --tab-height:var(--dock-setup-tabs);
   --section-gap:10px;
-  padding:36px 40px;
+  padding:var(--dock-setup-pad);
 }
 .poker-hosted #setup .tabs { background:#e8ebf0;border-radius:var(--dock-radius) }
 .poker-hosted #setup .tabs button {
@@ -235,10 +235,11 @@ main:has(#setup:not([hidden])) .table-area { display:none }
   .poker-hosted main:has(#setup:not([hidden])) { width:min(640px,100% - 2 * var(--dock-margin));padding:8px 0 }
   .poker-hosted .setup-portal:has(#setup:not([hidden])) { border-radius:14px }
   .poker-hosted #setup {
-    --tab-height:36px;--section-gap:6px;--row:clamp(29px,20dvh - 35px,32px);
-    --field:calc(var(--row) - 5px);--columns:19% minmax(0,1fr);
-    padding:12px 18px;font-size:14px;
+    --section-gap:clamp(3px,10dvh - 29px,6px);
+    --field:calc(var(--row) - 4px);--columns:19% minmax(0,1fr);
+    font-size:14px;
   }
+  .poker-hosted #setup .tabs svg { display:none }
   .poker-hosted #setup .tabs button { font-size:14px;gap:4px }
   .poker-hosted #entry .setting,.poker-hosted #entry .setting-pair { gap:7px }
   .poker-hosted #entry select { font-size:14px }
@@ -249,7 +250,7 @@ main:has(#setup:not([hidden])) .table-area { display:none }
   #preview-blinds { font-size:17px }
   #preview-buyin { font-size:13px }
 }
-@media(max-width:619px){
+@media(max-width:559px), (max-width:619px) and (orientation:portrait){
   .poker-hosted .setup-portal:has(#setup:not([hidden])) { grid-template-columns:minmax(0,1fr) }
   .poker-hosted .setup-portal:has(#setup:not([hidden])) #setup-preview { display:none }
   .poker-hosted #setup {
@@ -258,6 +259,7 @@ main:has(#setup:not([hidden])) .table-area { display:none }
   }
 }
 @media(max-height:340px) {
+  #preview-name { top:90%;font-size:14px }
   #preview-blinds { font-size:15px }
   #preview-buyin { font-size:12px;line-height:1.25 }
 }

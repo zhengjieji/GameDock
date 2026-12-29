@@ -212,6 +212,9 @@ async function run() {
 
     await open(host('') + '/?reason=replaced','form');
     assert.match(await get('#content').textContent(), /其他设备/);
+    const invalidated=await get('.panel').boundingBox();
+    await press('register');
+    assert.deepEqual(await get('.panel').boundingBox(),invalidated);
     await open(host('')+'/', 'form');
     await check('login');
     await fill('username','foo');

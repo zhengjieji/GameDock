@@ -1655,10 +1655,10 @@ body.hosted:not(.playing) {
   padding-bottom: max(18px, 7vh);
 }
 .hosted .portal {
-  --setup-pad: 36px 40px;
+  --setup-pad: var(--dock-setup-pad);
   --setup-gap: 20px;
-  --setup-row: 44px;
-  --setup-tabs: 42px;
+  --setup-row: calc((var(--dock-setup-body) - 2 * var(--setup-gap)) / 4);
+  --setup-tabs: var(--dock-setup-tabs);
   color: var(--dock-ink);
   border-radius: 18px;
   box-shadow: 0 0 0 1px #1c2b440e, 0 5px 22px #14294b0c;
@@ -1719,10 +1719,7 @@ body.hosted:not(.playing) {
 @media (max-height: 540px), (max-width: 760px) {
   .hosted.in-lobby main.wrap { padding-block: 8px; }
   .hosted .portal {
-    --setup-pad: 12px 18px;
     --setup-gap: 10px;
-    --setup-tabs: 36px;
-    --setup-row: clamp(30px, calc(25dvh - 48px), 36px);
     border-radius: 14px;
   }
 }

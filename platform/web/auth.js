@@ -163,13 +163,13 @@ function auth(register = false) {
   setHeader(register ? '邀请码注册' : '登录');
   const reason = {
     replaced: '账号已在其他设备登录。', expired: '登录已过期，请重新登录。',
-    logout: '已退出登录。', removed: '你已被移出房间。'
+    removed: '你已被移出房间。'
   }[entry.reason];
   panel(`${room ? roomHeading() : `<div class="tabs" role="group" aria-label="账号">
       <button data-action="login" aria-pressed="${!register}">登录</button>
       <button data-action="register" aria-pressed="${register}">邀请码注册</button>
     </div>`}
-    ${reason && !register ? `<p role="status">${html(reason)}</p>` : ''}
+    ${reason ? `<p role="status">${html(reason)}</p>` : ''}
     <form data-action="${register ? 'register' : 'login'}" method="post">
       <div class="fields">
         ${register ? field('code','邀请码','off',{value:draft.code ?? entry.code,placeholder:'16 位邀请码'}) + nickname(draft.name) : ''}

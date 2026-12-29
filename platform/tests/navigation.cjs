@@ -15,8 +15,8 @@ const form=action=>'form[data-action='+action+'] [type=submit]';
 const password=randomBytes(18).toString('hex');
 const next=randomBytes(18).toString('hex');
 let browser,step='start';
-let entryGeometry;
-async function compareEntry(p,label){
+const entryLayouts=new Map();
+async function compareEntry(p,label,key){
   const gdEntry=label==='gd';
   for(const mode of ['join',gdEntry?'create':'host','solo']){
     await p.click(gdEntry?'[data-entry='+mode+']':'[data-mode='+mode+']');
@@ -27,8 +27,10 @@ async function compareEntry(p,label){
       const cta=rect(gdEntry?'.portal .launch':'#entry .primary');
       return [panel.x,panel.y,panel.width,panel.height,tabs.x,tabs.y,tabs.width,tabs.height,cta.y,cta.right,cta.height];
     },gdEntry);
-    entryGeometry??=geometry;
-    if (geometry.some((v,i)=>Math.abs(v-entryGeometry[i])>1)) errors.push({label,mode,geometry,entryGeometry});
+    if (!entryLayouts.has(key)) entryLayouts.set(key, geometry);
+    const expected=entryLayouts.get(key);
+    if (geometry.some((v,i)=>Math.abs(v-expected[i])>1) || geometry[8]+geometry[10]>p.viewportSize().height)
+      errors.push({label,mode,key,geometry,expected});
   }
 }
 async function page(ctx){
@@ -72,6 +74,7 @@ async function measure(p,label){
         center:nav.width?nav.x+nav.width/2:innerWidth/2,conflicts,duplicates:['hub-home','navigation','actions','dock-menu'].filter(id=>document.querySelectorAll('#'+id).length>1)};
     });
     const key=width+'x'+height;
+    if(label==='gd'||label==='poker') await compareEntry(p,label,key);
     if (!layout.has(key)) layout.set(key,metrics.geometry);
     const expected=layout.get(key);
     if(metrics.geometry.some((v,i)=>Math.abs(v-expected[i])>1) || metrics.conflicts.length || metrics.duplicates.length ||
@@ -114,7 +117,6 @@ async function measure(p,label){
       await p.waitForSelector(profile);
       assert.equal(new URL(p.url()).pathname,new URL(url).pathname);
       await measure(p,label);
-      if(label==='gd'||label==='poker') await compareEntry(p,label);
     }
     step='return to exact game screen';
     await open(p,'account');
