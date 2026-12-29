@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-page="auth">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="same-origin">
-  <title>Superuoji</title>
+  <title>GameDock</title>
   <link rel="stylesheet" href="/_hub/auth.css">
-  <script defer src="/_hub/auth.js"></script>
+  <link rel="stylesheet" href="/_hub/dock.css">
+  <script type="module" src="/_hub/auth.js"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="sprites" xmlns="http://www.w3.org/2000/svg">
@@ -15,7 +16,7 @@
         <stop stop-color="#fff"/><stop offset="1" stop-color="#fafbfc"/>
       </linearGradient>
       <filter id="lift" x="-70%" y="-60%" width="240%" height="240%">
-        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0e2636" flood-opacity=".17"/>
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0e2636" flood-opacity=".21"/>
         <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#122e3e" flood-opacity=".16"/>
       </filter>
       <path id="spade" d="M0-15C-5-8-15-4-15 3A8 8 0 0 0-2 9Q-3 14-7 16H7Q3 14 2 9A8 8 0 0 0 15 3C15-4 5-8 0-15Z"/>
@@ -40,22 +41,29 @@
       <path id="arrow" d="M3 12H21M14 5l7 7-7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
     </defs>
   </svg>
-  <main>
-    <header>
-      <a class="brand" href="https://superuoji.com/" aria-label="Superuoji 游戏大厅">
-        <svg viewBox="-16 -16 32 34" fill="currentColor" aria-hidden="true"><use href="#spade"/></svg>Superuoji
+  <header class="topbar">
+    <div class="masthead">
+      <a class="brand" href="/" aria-label="GameDock 游戏大厅">
+        <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32">
+          <rect x="1" y="1" width="34" height="34" rx="10" fill="#245fde"/>
+          <path fill="#a4d2ff" d="M7 12.8a3 3 0 0 1 2.1-3.7l9.2-2.5a3 3 0 0 1 3.7 2.1l3 11a3 3 0 0 1-2.1 3.7L13.6 26a3 3 0 0 1-3.7-2.1Z"/>
+          <g transform="rotate(12 21 19)">
+            <rect x="13" y="9" width="15.5" height="20" rx="3.5" fill="white" stroke="#245fde" stroke-width="1.3"/>
+            <path fill="#245fde" d="M20.8 13.8q1.6 3.5 4.5 5.2-2.9 1.7-4.5 5.2-1.6-3.5-4.5-5.2 2.9-1.7 4.5-5.2"/>
+          </g>
+        </svg>
+        <span>GameDock</span>
       </a>
+      <nav id="navigation" aria-label="主导航"></nav>
       <div id="actions"></div>
-    </header>
-    <div id="content" aria-busy="true">
-      <noscript>请启用 JavaScript 后刷新页面。</noscript>
     </div>
+  </header>
+  <main id="content" aria-busy="true">
+    <noscript>请启用 JavaScript 后刷新页面。</noscript>
   </main>
   <dialog aria-labelledby="dialog-title"></dialog>
-  <template id="games">
-    <nav class="games" aria-label="选择游戏">
-      <a class="gd" href="https://gd.superuoji.com/">
-        <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
+  <template id="art-gd">
+    <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
           <g transform="translate(132 128) rotate(-19)" color="#1d2b3a" fill="currentColor">
             <use href="#card"/><use href="#two" x="-29" y="-46"/>
             <use href="#club" transform="translate(-29 -22) scale(.5)"/>
@@ -72,10 +80,9 @@
             <use href="#heart" transform="scale(1.35)"/>
           </g>
         </svg>
-        <div class="label"><div><strong>掼蛋</strong><small lang="en">GuanDanLab</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
-      </a>
-      <a class="poker" href="https://poker.superuoji.com/">
-        <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
+  </template>
+  <template id="art-poker">
+    <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
           <g transform="translate(143 120) rotate(-15)" color="#d32143" fill="currentColor">
             <use href="#card"/>
             <path d="M-36-57v22M-35-44l13-13M-30-49l9 14" stroke="currentColor" stroke-width="4" fill="none"/>
@@ -92,11 +99,8 @@
           </g>
           <g transform="translate(242 174) rotate(-10) scale(1 .82)" filter="url(#lift)" fill="#da4254"><use href="#chip"/></g>
         </svg>
-        <div class="label"><div><strong>德州扑克</strong><small lang="en">PokerLab</small></div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
-      </a>
-    </nav>
   </template>
-  <template id="cover">
+  <template id="art-cards">
     <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
       <g transform="translate(153 122) rotate(-15)" color="#d32143" fill="currentColor">
         <use href="#card"/><use href="#two-heart" x="-29" y="-46"/>
@@ -106,6 +110,26 @@
         <use href="#card"/><use href="#ace" x="-29" y="-46"/>
         <use href="#ace" x="-29" y="-46" transform="rotate(180)"/>
         <use href="#spade" transform="scale(1.25)"/>
+      </g>
+    </svg>
+  </template>
+  <template id="art-generic">
+    <svg class="art" viewBox="0 0 380 236" aria-hidden="true">
+      <g filter="url(#lift)" transform="translate(133 128) rotate(-17)">
+        <rect x="-52" y="-51" width="106" height="109" rx="23" fill="#acbdf1"/>
+        <rect x="-52" y="-54" width="106" height="106" rx="23" fill="url(#face)"/>
+        <g fill="#4152ad">
+          <circle cx="-26" cy="-27" r="10"/><circle cx="28" cy="-27" r="10"/>
+          <circle cx="-26" cy="25" r="10"/><circle cx="28" cy="25" r="10"/>
+          <circle cx="1" cy="-1" r="10"/>
+        </g>
+      </g>
+      <g filter="url(#lift)" transform="translate(234 106) rotate(16)">
+        <rect x="-52" y="-51" width="106" height="109" rx="23" fill="#293d99"/>
+        <rect x="-52" y="-54" width="106" height="106" rx="23" fill="#5769cb"/>
+        <circle cx="1" cy="-1" r="11" fill="white"/>
+        <circle cx="-26" cy="-27" r="11" fill="white"/>
+        <circle cx="28" cy="25" r="11" fill="white"/>
       </g>
     </svg>
   </template>

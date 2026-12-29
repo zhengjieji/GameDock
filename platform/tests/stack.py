@@ -54,7 +54,12 @@ async def main(folder, apps):
     try:
         await web.TCPSite(runner, "127.0.0.1", p, ssl_context=ctx).start()
         env = dict(os.environ, QA_OWNER=owner, QA_DOMAIN=domain)
-        test = await asyncio.create_subprocess_exec("node",str(BASE/"tests"/"journey.cjs"),*sys.argv[1:],env=env)
+        script, args = "journey.cjs", sys.argv[1:]
+        if args[:1] == ["--script"]:
+            script, args = args[1], args[2:]
+            if Path(script).name != script or not script.endswith(".cjs"):
+                raise ValueError("Invalid test script")
+        test = await asyncio.create_subprocess_exec("node",str(BASE/"tests"/script),*args,env=env)
         return await test.wait()
     finally:
         await runner.cleanup()

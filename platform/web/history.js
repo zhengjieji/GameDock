@@ -1,0 +1,125 @@
+import {main, dialog, feedback, html, symbol, gameURL, appIcon, message, empty, number, signed, time} from './ui.js';
+
+const modes = {all:'全部对局',human:'真人对局',mixed:'人机混合',solo:'单人对局'};
+const ranks = ['','头游','二游','三游','末游'];
+const metrics = {
+  gd: {
+    summary: s => [Number.isFinite(s.first) && `${number(s.first)} 次头游`,
+      Number.isFinite(s.upgrades) && `升 ${number(s.upgrades)} 级`],
+    result: p => ranks[p.rank] || (p.win ? '胜' : '负'),
+    detail: p => Number.isFinite(p.delta) && p.delta > 0 ? `升 ${number(p.delta)} 级` : ''
+  },
+  poker: {
+    summary: s => [Number.isFinite(s.net) && `${signed(s.net)} 筹码`,
+      Number.isFinite(s.bb) && `${signed(s.bb)} BB`],
+    result: p => signed(p.delta),
+    detail: (p,game) => game.bb > 0 && Number.isFinite(p.delta) ? `${signed(p.delta/game.bb)} BB` : ''
+  },
+  generic: {
+    summary: () => [],
+    result: p => Number.isFinite(p.rank) ? `第 ${number(p.rank)} 名` : p.win === true ? '胜' : p.win === false ? '负' : '—',
+    detail: p => Number.isFinite(p.delta) ? signed(p.delta) : ''
+  }
+};
+const renderer = game => Object.hasOwn(metrics,game?.art) ? metrics[game.art] : metrics.generic;
+
+function score(player,record,game) {
+  const style = renderer(game);
+  const detail = style.detail(player,record);
+  const trend = game?.art === 'poker' ? Math.sign(player.delta) : player.win ? 1 : 0;
+  return `<div class="score ${trend > 0 ? 'win' : trend < 0 ? 'loss' : ''}">
+    <strong>${style.result(player)}</strong>${detail ? `<p>${detail}</p>` : ''}
+  </div>`;
+}
+
+function summaryLine(row,game) {
+  const facts = [Number.isFinite(row.played) && `${number(row.played)} 局`,
+    Number.isFinite(row.wins) && `${number(row.wins)} 胜`, ...renderer(game).summary(row)];
+  return `<div class="summary-line"><strong>${html(game?.name || row.game)}</strong>
+    <span>${facts.filter(Boolean).join(' · ')}</span></div>`;
+}
+function descriptor(record) {
+  return [modes[record.mode],record.mode !== 'solo' && record.room].filter(Boolean).map(html).join(' · ');
+}
+
+function detail(item,game) {
+  const url = item.replay_url && gameURL(game,item.replay_url);
+  const participants = item.players.map(p=>`<div class="line">
+    <div class="grow"><strong>${html(p.name)}</strong>${p.me ? '<span class="mine">我</span>' : ''}
+    ${p.bot ? '<span class="dim">电脑</span>' : ''}
+    ${p.team != null ? `<p>队伍 ${html(p.team)}</p>` : ''}</div>
+    ${score(p,item,game)}</div>`).join('');
+  dialog(game?.name || item.game, `<p>${descriptor(item)}<br>${time(item.ended)}</p>
+    <div>${participants || empty('暂无玩家详情')}</div>
+    ${url ? `<a class="primary" href="${html(url)}">${symbol('play')}查看回放</a>` : ''}`);
+}
+function historyPage({request,catalog,user}) {
+  const games = [...catalog.values()].filter(game=>game.capabilities?.includes('history') &&
+    (!user.guest || user.game === game.id));
+  main.innerHTML = `<div class="page-title"><h1>我的战绩</h1><div class="tools">
+    <select aria-label="游戏" id="history-game" ${games.length<2 ? 'hidden' : ''}>
+      ${!user.guest ? '<option value="">全部游戏</option>' : ''}
+      ${games.map(game=>`<option value="${html(game.id)}">${html(game.name)}</option>`).join('')}
+    </select>
+    <select aria-label="对局类型" id="history-mode">
+      ${Object.entries(modes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}
+    </select></div></div><section id="history" aria-live="polite"></section>`;
+  const game = main.querySelector('#history-game');
+  const mode = main.querySelector('#history-mode');
+  const container = main.querySelector('#history');
+  const limit = 20;
+  let serial = 0;
+  async function load(offset = 0) {
+    const version = ++serial;
+    const params = new URLSearchParams({mode:mode.value,offset,limit});
+    if (game.value) params.set('game',game.value);
+    container.setAttribute('aria-busy','true');
+    try {
+      const data = await request('history?' + params);
+      if (!container.isConnected || serial !== version) return;
+      const allowed = row => !user.guest || row.game===user.game;
+      const entries = data.items.filter(allowed);
+      if (!entries.length) {
+        container.innerHTML = empty('暂无对局记录');
+        return;
+      }
+      const summary = data.summary.filter(allowed).filter(row=>row.played > 0)
+        .map(row=>summaryLine(row,catalog.get(row.game))).join('');
+      container.innerHTML = `<div class="summary">${summary}</div>
+        <div class="list">${entries.map((item,index)=>{
+          const app = catalog.get(item.game);
+          return `<button class="line record" data-record="${index}">
+            ${appIcon(app)}<div class="grow"><strong>${html(app?.name || item.game)}</strong>
+            <p>${descriptor(item)}</p></div>
+            <time>${time(item.ended)}</time>${score(item,item,app)}${symbol('next')}
+          </button>`;
+        }).join('')}</div>
+        ${data.total > limit ? `<div class="pager">
+          <button aria-label="上一页" ${offset ? '' : 'disabled'}>${symbol('previous')}</button>
+          <span>${Math.floor(offset/limit)+1} / ${Math.ceil(data.total/limit)}</span>
+          <button aria-label="下一页" ${offset+limit<data.total ? '' : 'disabled'}>${symbol('next')}</button>
+        </div>` : ''}`;
+      container.querySelectorAll('[data-record]').forEach(button=>{
+        const item = entries[Number(button.dataset.record)];
+        button.onclick = ()=> detail(item,catalog.get(item.game));
+      });
+      container.querySelectorAll('.pager button').forEach((button,index)=>{
+        button.onclick = () => {
+          load(offset + (index ? limit : -limit));
+          main.scrollIntoView();
+        };
+      });
+    } catch (error) {
+      if (!container.isConnected || serial !== version) return;
+      container.innerHTML = message + '<button>重新加载</button>';
+      feedback(container,error);
+      container.querySelector('button').onclick = ()=>load(offset);
+    } finally {
+      if (serial === version) container.removeAttribute('aria-busy');
+    }
+  }
+  game.onchange = mode.onchange = ()=>load();
+  load();
+}
+
+export { historyPage };

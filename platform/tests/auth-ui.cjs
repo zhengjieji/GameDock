@@ -6,18 +6,40 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const web = path.resolve(__dirname, '../web');
-const out = path.resolve(__dirname, '../../.build-tools/superuoji/auth-shots');
+const out = path.resolve(__dirname, '../../../.build-tools/gamedock-ui');
 const sizes = [[1366,768], [390,844], [320,568], [844,390], [667,375], [568,320]];
 const regular = {id:'foo',username:'test_01',name:'明月',guest:false,owner:false,legacy:false,game:'',room:''};
 const owner = {...regular, id:'owner', username:'owner', name:'春江花月夜', owner:true,legacy:true};
 const ticket = 'sample-ticket-only';
 const code = {id:'example',code:'ABCDEFGH12345678',expires:Math.floor(Date.now()/1000)+3600};
-const host = game => `https://${game ? game+'.' : ''}games.test`;
+const host = game => `https://${game ? game+'.' : ''}games.test:9443`;
 const join = game => `${host(game)}/invite#invite=${ticket}`;
 const secret = 'not-a-real-password';
 const problems = [];
 const post = [];
-const fixture = {user:null,revision:'',blocked:[],codes:[]};
+const games = [
+  {id:'gd',name:'掼蛋',title:'GuanDanLab',art:'gd',url:host('gd')+'/',min:1,max:4,capabilities:['rooms','history','replay']},
+  {id:'poker',name:'德州扑克',title:'PokerLab',art:'poker',url:host('poker')+'/',min:1,max:9,capabilities:['rooms','history','replay']}
+];
+const sampleRoom = {id:'r1',code:'ROOM42',game:'gd',phase:'playing',capacity:4,humans:3,bots:1,
+  host:true,can_join:false,solo:false,url:host('gd')+'/#resume',
+  players:[{name:'青禾',uid:'a',host:true,online:true},{name:'秋水',uid:'b',online:false},
+    {name:'明月',uid:'c',online:true},{name:'Bot 1',bot:true}]};
+const admin = {
+  rooms:[sampleRoom], users:[{...owner,online:true},{...regular,online:true,last_seen:1770004000},
+    {...regular,id:'other',username:'hidden',name:'小桥',online:false,disabled:true}],
+  usage:{online:3,humans:3,rooms:1,bots:1,solves:0,cpu:8.5,free_memory:4.2,free_disk:16.5,pressure:false},
+  limits:{humans:32,rooms:8,bots:16,solves:1,maintenance:false,pause_solves:false},
+  audit:[{action:'disable',target:'小桥',at:1770004000,reason:'测试'}], unavailable:[]
+};
+const first = {id:'hand1',game:'gd',room:'ROOM42',ended:1770004000,mode:'mixed',win:true,rank:1,delta:2,
+  players:[{name:'明月',me:true,rank:1,team:1,win:true,delta:2},{name:'秋水',rank:2,team:2,win:false,delta:0},
+    {name:'青禾',rank:3,team:1,win:true,delta:2},{name:'Bot 1',bot:true,rank:4,team:2,win:false,delta:0}],
+  replay_url:host('gd')+'/#replay=hand1'};
+const second = {id:'hand2',game:'poker',room:'HAND23',ended:1770000000,mode:'human',win:false,delta:-250,bb:20,
+  players:[{name:'明月',me:true,win:false,delta:-250},{name:'秋水',win:true,delta:250}]};
+const summary = [{game:'gd',played:1,wins:1,first:1,upgrades:2},{game:'poker',played:1,wins:0,net:-250,bb:-12.5}];
+const fixture = {user:null,revision:'',blocked:[],codes:[],rooms:[],history:[first,second]};
 let version = 0;
 function switchSession(user) {
   fixture.user = user;
@@ -28,14 +50,14 @@ function switchSession(user) {
 async function mock(route) {
   const req = route.request();
   const url = new URL(req.url());
-  const game = ['gd','poker'].find(k => url.origin === host(k)) || '';
+  const game = games.map(item=>item.id).find(k => url.origin === host(k)) || '';
   const pathname = url.pathname;
   const json = (obj, status = 200) => route.fulfill({status,json:obj});
   if (url.origin !== host(game) || req.url().includes(ticket)) {
     problems.push('Unexpected URL ' + pathname);
     return route.abort();
   }
-  if (pathname === '/_hub/auth.css' || pathname === '/_hub/auth.js') {
+  if (/^\/_hub\/[a-z]+\.(css|js)$/.test(pathname)) {
     return route.fulfill({path:path.join(web,path.basename(pathname))});
   }
   if (pathname === '/favicon.ico') return route.fulfill({status:204});
@@ -44,7 +66,7 @@ async function mock(route) {
     const sent = req.headers()['x-page-session'];
     if (api === 'me') {
       assert.equal(sent,undefined);
-      return json({user:fixture.user,revision:fixture.revision,game,reason:fixture.reason});
+      return json({user:fixture.user,revision:fixture.revision,game,reason:fixture.reason,home:host('')+'/',games});
     }
     assert.ok(sent,'Unbound request '+api);
     if (sent !== (fixture.revision || 'anonymous')) {
@@ -52,6 +74,16 @@ async function mock(route) {
       return json({error:'账号已切换',code:'replaced'},401);
     }
     if (req.method() === 'GET') {
+      if (api === 'lobby') return json({games,rooms:fixture.rooms,maintenance:fixture.maintenance});
+      if (api === 'admin') return json(admin);
+      if (api === 'history') {
+        const selected = url.searchParams.get('game');
+        const mode = url.searchParams.get('mode');
+        const offset = Number(url.searchParams.get('offset'));
+        const rows=fixture.history.filter(row=>(!selected || row.game===selected) && (mode==='all'||mode===row.mode));
+        return json({items:rows.slice(offset,offset+20),total:rows.length,
+          summary:summary.filter(item=>rows.some(row=>row.game===item.game))});
+      }
       if (api === 'codes') {
         if (fixture.failCodes) return json({error:'稍后重试'},503);
         return json({codes:fixture.codes});
@@ -63,6 +95,8 @@ async function mock(route) {
       const data = req.postDataJSON();
       post.push({api,data});
       switch (api) {
+        case 'find': return json({matches:fixture.matches || []});
+        case 'admin': return fixture.failAdmin ? json({error:'操作失败'},400) : json({ok:true});
         case 'login':
           if (fixture.conflict && !data.replace) return json({code:'session_active',error:'已登录'},409);
           if (data.password !== secret) return json({error:'账号或密码不正确'},401);
@@ -96,10 +130,7 @@ async function mock(route) {
     return json({},404);
   }
   if (game && fixture.user && pathname === '/') return route.fulfill({contentType:'text/html',body:'<body>Mock game</body>'});
-  let page = fs.readFileSync(path.join(web,'index.html'),'utf8');
-  if (fixture.user?.guest && !game) {
-    page = page.replaceAll('.superuoji.com/', '.games.test/');
-  }
+  const page = fs.readFileSync(path.join(web,'index.html'),'utf8');
   return route.fulfill({
     contentType:'text/html; charset=utf-8', body:page,
     headers:{'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'"}
@@ -129,15 +160,15 @@ async function run() {
       assert.ok(!page.url().includes('invite=') && !page.url().includes('register='));
       assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
     };
-    const check = async name => {
+    const check = async (name,scroll=false) => {
       for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
         const bounds = await page.evaluate(() => {
           const rect = el => el.getBoundingClientRect();
           const visible = el => rect(el).height && rect(el).width;
-          const nodes = [...document.querySelectorAll('button,input,.label,header,.panel,.games a,dialog')].filter(visible);
+          const nodes = [...document.querySelectorAll('button,input,select,.game-copy,header,.panel,.games a,dialog,.line,#navigation a')].filter(visible);
           const clip = nodes.filter(el => rect(el).left < 0 || rect(el).right > innerWidth + .1 || el.scrollWidth > el.clientWidth + 1);
-          const controls = [...document.querySelectorAll('button,input')].filter(visible);
+          const controls = [...document.querySelectorAll('button,input,select,#navigation a')].filter(visible);
           const collisions=[];
           for(const [idx,ctrl] of controls.entries()) {
             const a=rect(ctrl);
@@ -157,7 +188,7 @@ async function run() {
         const label = `${name}-${width}x${height}`;
         await page.screenshot({path:path.join(out,label+'.png'),fullPage:true});
         if (bounds.width>width || bounds.clip.length || bounds.collisions.length || !bounds.aligned ||
-            bounds.height>height+1) problems.push([label,bounds]);
+            !scroll && bounds.height>height+1) problems.push([label,bounds]);
       }
       await page.setViewportSize({width:1366,height:768});
     };
@@ -186,7 +217,7 @@ async function run() {
     await page.reload();
     await wait('.games');
     await check('lobby');
-    assert.deepEqual(await get('.games a').evaluateAll(nodes=>nodes.map(el=>el.href)),['https://gd.superuoji.com/','https://poker.superuoji.com/']);
+    assert.deepEqual(await get('.games a').evaluateAll(nodes=>nodes.map(el=>el.href)),games.map(game=>game.url));
     fixture.failCodes = true;
     await press('codes');
     await wait('dialog [role=alert]');
@@ -198,7 +229,7 @@ async function run() {
     await check('codes');
     await press('copy');
     await wait('.copy-field,dialog [role=status]:not(:empty)');
-    if (await get('.copy-field').count()) assert.equal(await get('.copy-field').inputValue(),'https://superuoji.com/#register='+code.code);
+    if (await get('.copy-field').count()) assert.equal(await get('.copy-field').inputValue(),host('')+'/#register='+code.code);
     await press('close');
     await press('codes');
     await wait('.item');
@@ -222,7 +253,8 @@ async function run() {
     await fill('password',secret);
     await submit();
     await get('dialog').waitFor({state:'hidden'});
-    assert.equal(await get('[data-action=password]').textContent(),'修改密码');
+    await page.waitForSelector('dialog[open]',{state:'detached'});
+    assert.equal(await get('button[data-action=password]').textContent(),'修改密码');
     await press('logout');
     await wait('form[data-action=login]');
     assert.equal(fixture.user,null);
@@ -310,7 +342,7 @@ async function run() {
     assert.equal(await get('[name=password]').count(),0);
     await press('reload');
     await wait('.games');
-    assert.equal(await get('[data-action=account] span').textContent(),owner.name);
+    assert.equal(await get('[data-action=account] .user-name').textContent(),owner.name);
 
     await open(host('')+'/account','form[data-action=profile]');
     await fill('name','旧标签');
@@ -373,10 +405,141 @@ async function run() {
     await wait('button[data-action=reload]');
     assert.equal(await get('[data-action=account]').count(),0);
     assert.deepEqual(fixture.blocked,[]);
+    switchSession(owner);
+    fixture.rooms = [sampleRoom];
+    await open(host('')+'/', '#active a');
+    assert.equal(await get('#active a').getAttribute('href'),sampleRoom.url);
+    await check('continuation',true);
+    await get('#join-room').click();
+    await wait('#find-room');
+    await check('join',true);
+    await fill('code','a');
+    await submit();
+    await wait('#find-room [role=alert]');
+    await fill('code','room42');
+    await submit();
+    await wait('#find-room [role=alert]');
+    assert.deepEqual(post.at(-1),{api:'find',data:{code:'ROOM42'}});
+    fixture.matches = games.map(game=>({game:game.id,url:game.url+'#join=ROOM42'}));
+    await submit();
+    await wait('#matches a');
+    assert.equal(await get('#matches a').count(),2);
+    await press('close');
+    fixture.matches = fixture.matches.slice(0,1);
+    await get('#join-room').click();
+    await fill('code','room42');
+    await submit();
+    await page.waitForURL(host('gd')+'/#join=ROOM42');
+    fixture.rooms = [];
+    games.push({id:'table',name:'新游戏',title:'NewGame',url:host('table')+'/',art:'unknown',min:2,max:6,capabilities:[]});
+    await open(host('')+'/','a.table');
+    assert.equal(await get('a.table .art').count(),1);
+    assert.equal(await get('a.table').getAttribute('href'),host('table')+'/');
+    games.pop();
+    await get('#navigation a[href$="history"]').click();
+    await wait('[data-record]');
+    await check('history',true);
+    assert.equal(await get('[data-record]').count(),2);
+    assert.match(await get('[data-record="1"]').textContent(),/-12\.5 BB/);
+    await get('[data-record="0"]').click();
+    await wait('dialog a');
+    await check('detail',true);
+    assert.equal(await get('dialog .line').count(),4);
+    assert.equal(await get('dialog a').getAttribute('href'),first.replay_url);
+    await press('close');
+    await get('[data-record="1"]').click();
+    assert.equal(await get('dialog a').count(),0);
+    await press('close');
+    await get('#history-mode').selectOption('solo');
+    await wait('#history .empty');
+    await get('#history-game').selectOption('poker');
+    await get('#history-mode').selectOption('human');
+    await wait('[data-record]');
+    assert.equal(await get('[data-record]').count(),1);
+    fixture.history = Array.from({length:21},(_,id)=>({...first,id}));
+    await page.reload();
+    await wait('.pager');
+    await get('[aria-label=下一页]').click();
+    await wait('.pager button:last-child:disabled');
+    assert.equal(await get('[data-record]').count(),1);
+    await get('[aria-label=上一页]').click();
+    await wait('.pager button:first-child:disabled');
+    assert.equal(await get('[data-record]').count(),20);
+    fixture.history=[first,second];
+
+    await get('#navigation a[href$="admin"]').click();
+    await wait('[data-room]');
+    await check('admin',true);
+    const section = name=>get('[data-section="'+name+'"]').click();
+    const action = name=>get('[data-admin-action="'+name+'"]').click();
+    const confirm = async name=>{
+      await fill('reason','   ');
+      await submit();
+      await wait('dialog [role=alert]');
+      await fill('reason','测试操作');
+      await submit();
+      await get('dialog').waitFor({state:'hidden'});
+      assert.equal(post.at(-1).api,'admin');
+      assert.equal(post.at(-1).data.action,name);
+      assert.equal(post.at(-1).data.reason,'测试操作');
+    };
+    await get('[data-room]').click();
+    await check('room',true);
+    assert.equal(await get('dialog .line').count(),4);
+    await action('revoke');
+    await confirm('revoke');
+    assert.deepEqual(post.at(-1).data,{action:'revoke',reason:'测试操作',id:sampleRoom.id,code:sampleRoom.code,game:sampleRoom.game});
+    await get('[data-room]').click();
+    await action('close');
+    await confirm('close');
+    await section('users');
+    await wait('[data-member]');
+    await check('users',true);
+    await get('[data-member="0"]').click();
+    assert.equal(await get('dialog [data-admin-action]').count(),0);
+    await press('close');
+    await get('input[type=search]').fill('明月');
+    assert.equal(await get('[data-member]').count(),1);
+    await get('[data-member]').click();
+    await action('logout');
+    await confirm('logout');
+    assert.equal(post.at(-1).data.uid,regular.id);
+    await get('[data-member]').click();
+    await action('disable');
+    await confirm('disable');
+    await get('input[type=search]').fill('hidden');
+    await get('[data-member]').click();
+    await action('enable');
+    await confirm('enable');
+    await section('limits');
+    await wait('#limits');
+    await check('limits',true);
+    await fill('humans','48');
+    await get('[name=pause_solves]').check();
+    fixture.failAdmin = true;
+    await submit();
+    await wait('#limits [role=alert]');
+    fixture.failAdmin = false;
+    await submit();
+    await wait('[role=status]');
+    assert.deepEqual(post.at(-1).data,{...admin.limits,action:'limits',humans:48,pause_solves:true});
+    await section('audit');
+    await wait('.audit');
+    assert.match(await get('.audit').textContent(),/停用账号/);
+    admin.unavailable=['gd'];
+    await get('#refresh').click();
+    await wait('.service-note');
+    assert.match(await get('.service-note').textContent(),/掼蛋/);
+    switchSession({...regular,guest:true,game:'gd',room:'ROOM42'});
+    await open(host('')+'/history','[data-record]');
+    assert.equal(await get('[data-record]').count(),1);
+    assert.equal(await get('[href$="admin"]').count(),0);
+    await open(host('')+'/admin','[data-action=return]');
+    assert.equal(await get('#admin-body').count(),0);
     assert.deepEqual(problems,[]);
-    console.log('Auth UI passed, 8 views × 6 layouts. Screenshots in '+out);
+    console.log('Auth UI passed, 16 views × 6 layouts. Screenshots in '+out);
   } finally {
     await browser.close();
   }
 }
-run().catch(err=>{console.error(err,problems);process.exitCode=1;});
+run().catch(err=>{console.error(err,JSON.stringify(problems));process.exitCode=1;});

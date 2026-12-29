@@ -1,11 +1,12 @@
-'use strict';
+import {main, modal, html, icon, symbol, dialog, message, notice, submit, art, gameURL} from './ui.js';
+import {lobby} from './catalog.js';
+import {historyPage} from './history.js';
+import {adminPage} from './admin.js';
 
-const main = document.querySelector('#content');
 const actions = document.querySelector('#actions');
-const modal = document.querySelector('dialog');
-const games = document.querySelector('#games').content;
-const titles = { gd: '掼蛋', poker: '德州扑克' };
-const roots = { gd: games.querySelector('.gd').href, poker: games.querySelector('.poker').href };
+const navigation = document.querySelector('#navigation');
+const catalog = new Map();
+let home = '/';
 
 function readEntry() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -68,15 +69,6 @@ async function request(path, data) {
   return result;
 }
 
-function html(value) {
-  return String(value ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[c]);
-}
-function icon(path) {
-  return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
-}
 function field(name, label, autocomplete, {value, placeholder, password = false} = {}) {
   const id = 'field-' + name;
   return `<div class="field${password ? ' secret' : ''}">
@@ -90,28 +82,49 @@ function field(name, label, autocomplete, {value, placeholder, password = false}
 }
 const nickname = value => field('name', '昵称', 'nickname', {value, placeholder:'1–10 个字符'});
 const newPassword = () => field('password', '新密码', 'new-password', {password:true, placeholder:'10–128 个字符'});
-const message = '<p role="alert" class="error"></p>';
-const notice = '<p role="status" class="notice"></p>';
-const submit = label => `${message}<button type="submit" class="primary">${label}</button>`;
-
-function setHeader(title, signedIn = false) {
-  document.title = title + ' · Superuoji';
+function setHeader(title, page='auth') {
+  document.title = title + ' · GameDock';
+  document.documentElement.dataset.page = page;
   main.removeAttribute('aria-busy');
-  actions.textContent = titles[game] || '游戏大厅';
-  if (signedIn) {
-    actions.innerHTML = `${user.owner && !user.guest ? '<button data-action="codes">邀请码</button>' : ''}
-      <button class="user" data-action="account" aria-label="账号设置">
-        ${icon('M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM15.5 9.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM5.5 18.5a7.8 7.8 0 0 1 13 0')}
-        <span>${html(user.name)}</span>
-      </button>`;
-  }
+  document.querySelector('.brand').href = home;
+  navigation.replaceChildren();
+  actions.textContent = catalog.get(game)?.name || '';
+  if (page === 'auth') return;
+  const pages = [['lobby','游戏',home],['history','战绩',home+'history']];
+  if (user.owner && !user.guest) pages.push(['admin','管理',home+'admin']);
+  navigation.innerHTML = pages.map(([key,label,url])=>`<a href="${html(url)}" ${key===page ? 'aria-current="page"' : ''}>${label}</a>`).join('');
+  const invite = user.owner && !user.guest ? `<button data-action="codes" aria-label="注册邀请码">
+    ${symbol('invite')}<span>邀请码</span></button>` : '';
+  const accountLabel = user.name || user.username;
+  actions.innerHTML = `${invite}<button class="user" data-action="account" aria-label="账号设置" title="${html(accountLabel)}">
+    <span class="avatar" aria-hidden="true">${html(Array.from(accountLabel)[0])}</span><span class="user-name">${html(accountLabel)}</span>
+  </button>`;
 }
 
-function panel(content, mode = '') {
-  const illustration = titles[game] ? games.querySelector(`.${game} .art`) : document.querySelector('#cover').content;
-  main.innerHTML = `<div class="panel ${mode}"><div class="cover ${game || ''}"></div>
+function panel(content,mode='') {
+  const app = catalog.get(game);
+  main.innerHTML = `<div class="panel ${mode}">
+    <div class="cover" data-art="${html(app?.art || 'cards')}">${art(app)}</div>
     <section class="sheet stack">${content}</section></div>`;
-  main.querySelector('.cover').append(illustration.cloneNode(true));
+}
+
+function renderPage() {
+  const route = location.pathname;
+  if (route === '/account') return account();
+  const context = {user,catalog,request};
+  if (!game && route === '/history') {
+    setHeader('我的战绩','history');
+    return historyPage(context);
+  }
+  if (!game && route === '/admin') {
+    if (!user.owner || user.guest) return location.replace(home);
+    setHeader('管理','admin');
+    return adminPage(context);
+  }
+  if (user.guest) return account();
+  if (game) return location.replace('/');
+  setHeader('游戏大厅','lobby');
+  lobby(context);
 }
 
 function auth(register = false) {
@@ -138,7 +151,7 @@ function auth(register = false) {
 }
 
 function roomHeading() {
-  const buyin = room.game === 'poker' && room.buyin != null ? `<p>买入 ${Number(room.buyin).toLocaleString('zh-CN')}</p>` : '';
+  const buyin = room.buyin != null ? `<p>买入 ${Number(room.buyin).toLocaleString('zh-CN')}</p>` : '';
   return `<div class="room"><h1>房间 ${html(room.room)}</h1>${buyin}</div>`;
 }
 function invite() {
@@ -168,14 +181,15 @@ function invalidInvite(retry = false) {
   panel(`<h1>${retry ? '暂时无法打开邀请' : '邀请已失效'}</h1>
     <p>${retry ? '请检查网络连接后重试。' : '请让房主重新发送邀请链接。'}</p>
     ${retry ? '<button class="primary" data-action="retry">重试</button>' : ''}
-    <a class="center" href="https://superuoji.com/">返回游戏大厅</a>`);
+    <a class="center" href="${html(home)}">返回游戏大厅</a>`);
 }
 
 function enter(target) {
   clearEntry();
   const query = new URLSearchParams({ join: target.room });
-  if (target.game === 'poker' && target.buyin != null) query.set('buyin', target.buyin);
-  const base = game === target.game ? '/' : roots[target.game];
+  if (target.buyin != null) query.set('buyin', target.buyin);
+  const base = game === target.game ? '/' : gameURL(catalog.get(target.game));
+  if (!base) return invalidInvite();
   if (base === '/' && location.pathname === '/') {
     history.replaceState(null, '', '/#' + query);
     return location.reload();
@@ -183,20 +197,14 @@ function enter(target) {
   location.replace(base + '#' + query);
 }
 
-function lobby() {
-  setHeader('游戏大厅', true);
-  main.replaceChildren(games.cloneNode(true));
-}
-
 function account(saved = false) {
-  setHeader('账号设置');
+  setHeader('账号设置','account');
   if (user.guest) {
-    panel(`<h1>${html(user.name)}</h1><p>${titles[user.game]} · 房间 ${html(user.room)}</p>
+    panel(`<h1>${html(user.name)}</h1><p>${html(catalog.get(user.game)?.name)} · 房间 ${html(user.room)}</p>
       ${message}<button class="primary" data-action="return">返回房间</button>
       <button class="center danger" data-action="logout">退出登录</button>`);
     return;
   }
-  actions.innerHTML = `<a href="/">${game ? '返回游戏' : '返回大厅'}</a>`;
   panel(`<div class="room"><h1>账号设置</h1><p>${html(user.username)}</p></div>
     <form method="post" data-action="profile">
       ${nickname(user.name)}
@@ -205,26 +213,10 @@ function account(saved = false) {
     </form>
     <div class="links">
       <button data-action="password">${user.legacy ? '设置密码' : '修改密码'}</button>
-      ${user.owner ? '<button data-action="codes">邀请码</button>' : ''}
+      ${game ? '<a href="/" class="link">返回游戏</a>' : ''}
       <button class="danger" data-action="logout">退出登录</button>
     </div>`, 'settings');
 }
-
-function dialog(title, content) {
-  const saved = main.querySelector('[role=status]');
-  if (saved) saved.textContent = '';
-  modal.innerHTML = `<div class="stack">
-    <div class="bar dialog-title"><h2 id="dialog-title">${title}</h2>
-      <button class="close" aria-label="关闭" data-action="close">${icon('M6 6l12 12M18 6 6 18')}</button>
-    </div>
-    ${content}
-  </div>`;
-  modal.showModal();
-}
-modal.addEventListener('close', () => { if (!modal.open) modal.replaceChildren(); });
-modal.addEventListener('cancel', event => {
-  if (modal.getAttribute('aria-busy') === 'true') event.preventDefault();
-});
 
 function password() {
   dialog(user.legacy ? '设置密码' : '修改密码', `<form method="post" data-action="password">
@@ -266,7 +258,7 @@ async function invitations() {
 }
 
 async function copyLink(row) {
-  const link = 'https://superuoji.com/#register=' + encodeURIComponent(row.querySelector('code').textContent);
+  const link = home + '#register=' + encodeURIComponent(row.querySelector('code').textContent);
   const status = modal.querySelector('[role=status]');
   modal.querySelector('.copy-field')?.remove();
   try {
@@ -350,8 +342,7 @@ async function submitForm(form) {
   form.reset();
   if (room) return enter(room);
   clearEntry();
-  if (game) return location.replace('/');
-  lobby();
+  renderPage();
 }
 
 async function run(root, task) {
@@ -371,6 +362,7 @@ async function run(root, task) {
 }
 
 document.addEventListener('submit', event => {
+  if (!event.target.dataset.action) return;
   event.preventDefault();
   const form = event.target;
   run(form.closest('dialog, #content'), () => submitForm(form));
@@ -436,6 +428,9 @@ async function start() {
   try {
     const state = await request('me');
     game = state.game;
+    home = new URL('/',state.home).href;
+    catalog.clear();
+    state.games.forEach(item=>catalog.set(item.id,item));
     setSession(state);
     if (!entry.reason) entry.reason = state.reason;
     if (entry.invite) {
@@ -455,9 +450,7 @@ async function start() {
     }
     if (!user) return auth(Boolean(entry.code));
     clearEntry();
-    if (location.pathname === '/account' || user.guest) return account();
-    if (game) return location.replace('/');
-    lobby();
+    renderPage();
   } catch {
     setHeader('连接失败');
     panel('<h1>暂时无法连接</h1><button class="primary" data-action="retry">重新连接</button>');

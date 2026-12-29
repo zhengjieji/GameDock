@@ -71,6 +71,7 @@ SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
 PRAGMA busy_timeout=3000;
+CREATE TABLE IF NOT EXISTS disabled(uid TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS accounts(
   uid TEXT PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE NOT NULL, name TEXT NOT NULL,
   hash TEXT NOT NULL, other TEXT, legacy INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
@@ -187,6 +188,8 @@ class Store:
         if not ok or not row:
             raise Problem("账号或密码不正确", 401)
         with self.transaction():
+            if self.one("SELECT 1 FROM disabled WHERE uid=?",row["uid"]):
+                raise Problem("该账号已停用，请联系管理员",403,"disabled")
             if not self.one("SELECT 1 FROM accounts WHERE uid=? AND hash=?", row["uid"],row["hash"]):
                 raise Problem("密码已更改，请重新登录", 401)
             other = self.one("SELECT * FROM sessions WHERE uid=? AND expires>?", row["uid"], now())

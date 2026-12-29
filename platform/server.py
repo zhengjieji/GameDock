@@ -14,6 +14,8 @@ from urllib.parse import quote
 from aiohttp import web, ClientSession, ClientTimeout, ClientError, DummyCookieJar, WSMsgType
 
 from auth_store import Store, Problem, now, digest, text, nickname, user_info, TICKET
+from catalog import Catalog, DEFAULT
+from operations import Operations
 
 WEB = Path(__file__).resolve().parent / "web"
 SESSION = "__Secure-games"
@@ -45,17 +47,18 @@ def auth_cookie(response, domain, key, value, age):
 
 
 class Hub:
-    def __init__(self, store, secret, domain, gd, poker):
+    def __init__(self, store, secret, domain, gd=None, poker=None, catalog=DEFAULT):
         if not re.fullmatch(r"[a-z0-9.-]+(?::[0-9]{1,5})?",domain):
             raise ValueError("Invalid hub domain")
         self.store = store
         self.secret = secret
         self.domain = domain
-        self.games = {"gd": f"http://127.0.0.1:{gd}", "poker": f"http://127.0.0.1:{poker}"}
-        self.hosts = {k: k+"."+domain for k in self.games}
+        self.catalog = Catalog(domain, {"gd":gd,"poker":poker}, catalog)
+        self.games, self.hosts = self.catalog.backends, self.catalog.hosts
+        self.ops = Operations(self)
         self.routes = {domain:"", **{h:g for g,h in self.hosts.items()}}
-        self.assets = {f.name:f.read_bytes().replace(b"superuoji.com",domain.encode("ascii"))
-                       for f in (WEB/"index.html", WEB/"auth.js", WEB/"auth.css")}
+        self.assets = {f.name:f.read_bytes() for f in WEB.iterdir()
+                       if f.suffix in {".css",".js"} or f.name=="index.html"}
         self.attempts = defaultdict(deque)
         self.sockets = defaultdict(set)
         self.client = None
@@ -107,10 +110,13 @@ class Hub:
         self.client = ClientSession(cookie_jar=DummyCookieJar(), trust_env=False,
                                     timeout=ClientTimeout(total=180, connect=5))
         task = asyncio.create_task(self.maintain())
+        collector = asyncio.create_task(self.ops.maintain())
         try:
             yield
         finally:
             task.cancel()
+            collector.cancel()
+            await asyncio.gather(collector,return_exceptions=True)
             with suppress(asyncio.CancelledError):
                 await task
             await self.client.close()
@@ -144,8 +150,27 @@ class Hub:
         ip = self.address(request)
         if request.method == "GET" and route == "me":
             return web.json_response(dict(user=user_info(session) if session else None, game=game,
+                         home=self.catalog.home,games=self.catalog.public,
                          revision=session["token"][:16] if session else "",
                          reason="" if session else self.store.reason(cookie)))
+        if route in {"lobby","admin","history","find"} or route.startswith("replay/"):
+            require(session,"请重新登录",401)
+            if route == "admin":
+                require(session["uid"]=="owner")
+            if request.method=="GET" and route!="find":
+                if route=="admin":
+                    result = await self.ops.admin()
+                elif route=="lobby":
+                    result = await self.ops.lobby(session)
+                elif route=="history":
+                    self.rate(("history",session["uid"]),45)
+                    await self.ops.sync()
+                    result = self.ops.history.personal(session,request.query)
+                else:
+                    self.rate(("review",session["uid"]),60)
+                    result = self.ops.history.replay(session,game,route[7:])
+                require(self.still_active(session),"请重新登录",401)
+                return web.json_response(result)
         if route in {"codes","revoke"}:
             require(session and session["uid"] == "owner")
             if request.method == "GET" and route == "codes":
@@ -215,6 +240,11 @@ class Hub:
             raise Problem("请重新登录",401,self.store.reason(cookie))
         require(not session["game"], "请使用正式账号")
         uid = session["uid"]
+        if route == "admin":
+            return web.json_response(await self.ops.update(session,body))
+        if route == "find":
+            self.rate(("find",uid),15)
+            return web.json_response(await self.ops.find(body))
         if route == "password":
             self.rate(("password",uid), 6)
             token = await self.store.change_password(session,body)
@@ -238,7 +268,7 @@ class Hub:
             state = await self.resume(game,uid)
             require(self.still_active(session), "请重新登录",401)
             self.check_room(state,room)
-            buyin = state.get("buy_in") if game=="poker" else None
+            buyin = state.get("buy_in")
             ticket,expires = self.store.invite(uid,game,room,buyin)
             return web.json_response(dict(url="https://"+self.hosts[game]+"/invite#invite="+ticket,
                                           expires=expires))
@@ -297,13 +327,15 @@ class Hub:
         method, path = request.method, request.path
         require(method in {"GET","POST","DELETE","HEAD"}, "不支持此操作", 405)
         require(not row["game"] or row["game"]==game)
+        if path.startswith("/api/platform/") and path!="/api/platform/resume":
+            return error("此接口仅供服务内部使用",403)
         if path == "/api/auth/session" and method not in {"GET","HEAD"}:
             return error("请通过统一账号入口操作", 403)
         headers = self.headers(game,row["uid"],row["name"],row["room"])
         for name in ("X-Token","X-Room","Content-Type","Accept"):
             if name in request.headers:
                 headers[name]=request.headers[name]
-        if path == ("/ws" if game=="gd" else "/api/ws"):
+        if path == self.catalog.specs[game]["socket"]:
             return await self.websocket(request,game,row,headers)
         target=self.games[game]+request.raw_path
         raw=await request.read() if request.can_read_body else None
@@ -313,7 +345,7 @@ class Hub:
             return error("访客仅能加入受邀房间",403)
         if path in {"/api/create","/api/join"} and method=="POST":
             self.rate(("seat",row["uid"]),30)
-        async with self.client.request(method,target,headers=headers,data=raw,
+        async with self.ops.admission(row,game,method,path,headers,raw), self.client.request(method,target,headers=headers,data=raw,
                                        allow_redirects=False) as upstream:
             out={k:v for k,v in upstream.headers.items() if k.lower() in {
                 "content-type","content-security-policy","content-disposition","retry-after",
@@ -327,7 +359,7 @@ class Hub:
                 data=json.loads(body)
                 if isinstance(data,dict) and "removed_user" in data:
                     target_user=data.pop("removed_user")
-                    room=headers.get("X-Room","") if game=="poker" else data.get("code","")
+                    room=headers.get("X-Room") or data.get("code","")
                     require(ROOM.fullmatch(room.upper()), "房间号错误",400)
                     self.store.kick(game, room.upper(),target_user)
                     await self.invalidate()
@@ -347,34 +379,37 @@ class Hub:
             require(request.headers.getall("Origin",[])==[origin], "请从游戏页面发起此操作")
         cookie=request.cookies.get(SESSION,"")
         row=self.store.session(cookie)
+        if row:
+            self.ops.seen(row)
         revision=request.headers.get("X-Page-Session")
         if revision and revision != (row["token"][:16] if row else "anonymous"):
             return error("账号已切换，请重新登录",401,"replaced")
         game=self.routes[host]
         path=request.path
-        if path in ("/_hub/auth.css","/_hub/auth.js"):
-            asset=path.split("/")[-1]
+        if path.startswith("/_hub/") and path[6:] in self.assets and path!="/_hub/client.js" and path.endswith((".js",".css")):
+            asset=path[6:]
             return web.Response(body=self.assets[asset],
                                 content_type="text/css" if asset.endswith(".css") else "text/javascript",
                                 charset="utf-8")
         if path=="/_hub/client.js":
             profile=user_info(row) if row else None
             if profile:
-                profile.update(game=game, revision=row["token"][:16])
-            source=(WEB/"client.js").read_text(encoding="utf-8")
+                profile.update(game=game, revision=row["token"][:16], homeUrl=self.catalog.home,
+                               storagePrefixes=self.catalog.specs.get(game,{}).get("storagePrefixes",[]))
+            source=self.assets["client.js"].decode("utf-8")
             return web.Response(text=source.replace("/*SESSION*/null",json.dumps(profile),1),
                                 content_type="text/javascript")
         if path.startswith("/_hub/"):
             return await self.api(request, game, row,cookie,path[6:])
-        api=path.startswith("/api/") or path=="/ws"
+        api=path.startswith("/api/") or (game and path==self.catalog.specs[game]["socket"])
         if api and not row:
             return error("请重新登录",401,self.store.reason(cookie))
         if api and game:
             return await self.forward(request,game,row)
         require(request.method in {"GET","HEAD"}, "页面不存在",404)
-        if (not game or not row or path in ("/account","/invite")
+        if (not game or not row or path in ("/account","/invite","/history","/admin")
                 or row["game"] and row["game"]!=game):
-            require(path in {"/","/invite","/account"} or game and "." not in path, "页面不存在",404)
+            require(path in {"/","/invite","/account","/admin","/history"} or game and "." not in path, "页面不存在",404)
             return web.Response(body=self.assets["index.html"],content_type="text/html",
                                 charset="utf-8", headers={"Content-Security-Policy":CSP})
         return await self.forward(request,game,row)
@@ -410,8 +445,9 @@ def main():
     p.add_argument("--private",type=Path,required=True)
     p.add_argument("--domain",required=True)
     p.add_argument("--port",type=int,default=8894)
-    p.add_argument("--poker",type=int,default=8891)
-    p.add_argument("--gd",type=int,default=8892)
+    p.add_argument("--poker",type=int)
+    p.add_argument("--gd",type=int)
+    p.add_argument("--catalog",type=Path,default=DEFAULT)
     p.add_argument("--import-players",type=Path)
     args=p.parse_args()
     secret=(args.private/"gateway.key").read_text().strip()
@@ -422,7 +458,7 @@ def main():
         store.bootstrap(args.import_players)
     if not store.one("SELECT 1 FROM accounts WHERE uid='owner'"):
         raise SystemExit("Owner must be initialized before opening the gateway.")
-    hub=Hub(store,secret,args.domain,args.gd,args.poker)
+    hub=Hub(store,secret,args.domain,args.gd,args.poker,args.catalog)
     web.run_app(hub.app(),host="127.0.0.1",port=args.port,access_log=None,print=None)
 
 

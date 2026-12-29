@@ -36,3 +36,5 @@ jobs:
           npx playwright install --with-deps chromium
           node platform/tests/auth-ui.cjs
           python platform/tests/stack.py
+          python platform/tests/stack.py --script guandan-history.cjs
+          python platform/tests/stack.py --script poker-history.cjs

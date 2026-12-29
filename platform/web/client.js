@@ -8,8 +8,9 @@
     try {
       const prior = sessionStorage.getItem('hub.identity');
       if (prior !== account) {
+        const prefixes = ['hub.', ...(profile?.storagePrefixes || [])].filter(Boolean);
         for (const key of Object.keys(sessionStorage)) {
-          if (/^(gd1\.|pokerlab\.|hub\.)/.test(key)) sessionStorage.removeItem(key);
+          if (prefixes.some(prefix => key.startsWith(prefix))) sessionStorage.removeItem(key);
         }
       }
       if (account) sessionStorage.setItem('hub.identity', account);
@@ -47,6 +48,7 @@
     return reply;
   }
   window.GameHub = Object.freeze({ ...profile,
+    home() { location.assign(profile.homeUrl); },
     async invite(room, buyin) { return (await post('invite', { room, buyin })).url; },
     account() { location.assign('/account'); },
     async logout() {

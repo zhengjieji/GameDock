@@ -1,0 +1,16 @@
+[
+  {
+    "id": "gd", "name": "掼蛋", "title": "GuanDanLab",
+    "art": "gd", "min": 1, "max": 4,
+    "capabilities": ["rooms", "history", "replay", "teams", "bots"],
+    "adapter": "guandan", "socket": "/ws", "port": 8892,
+    "storagePrefixes": ["gd1."]
+  },
+  {
+    "id": "poker", "name": "德州扑克", "title": "PokerLab",
+    "art": "poker", "min": 1, "max": 9,
+    "capabilities": ["rooms", "history", "replay", "training", "bots"],
+    "adapter": "holdem", "socket": "/api/ws", "port": 8891,
+    "storagePrefixes": ["pokerlab."]
+  }
+]

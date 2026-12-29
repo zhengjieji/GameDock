@@ -64,6 +64,10 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
             raise web.HTTPForbidden()
         game = request.host.split(".")[0]
         self.forwarded.append((game, request.path, request.headers))
+        if request.path == "/api/platform/rooms":
+            return web.json_response({"rooms":[]})
+        if request.path == "/api/platform/results":
+            return web.json_response({"results":[]})
         if request.path == "/api/platform/resume":
             return web.json_response(self.rooms[game])
         if request.path in ("/api/kick", "/api/command"):
