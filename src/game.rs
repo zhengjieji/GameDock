@@ -10,6 +10,9 @@ pub struct Event {
     pub action: String,
     pub play: Option<Play>,
     pub to: Option<usize>,
+    /// Announced once, on the play that leaves this seat with 1–10 cards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<usize>,
     /// Set by the room when it had to act for an expired human seat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub timeout: bool,
@@ -46,6 +49,8 @@ pub struct Game {
     pub phase: String,
     pub round: u32,
     pub events: Vec<Event>,
+    /// Public reporting cards retain the number announced, even after later plays.
+    pub reports: [Option<usize>; 4],
     /// Winning team of this deal, only present after settlement.
     pub winner: Option<usize>,
     exchange: Vec<Transfer>,
@@ -83,17 +88,27 @@ impl Game {
             phase: "play".into(),
             round: 1,
             events: Vec::new(),
+            reports: [None; 4],
             winner: None,
             exchange: Vec::new(),
         }
     }
 
     fn record(&mut self, seat: usize, action: &str, play: Option<Play>, to: Option<usize>) {
+        let left = self.hands[seat].len();
+        let report = if action == "play" && self.reports[seat].is_none() && (1..=10).contains(&left)
+        {
+            self.reports[seat] = Some(left);
+            Some(left)
+        } else {
+            None
+        };
         self.events.push(Event {
             seat,
             action: action.into(),
             play,
             to,
+            report,
             timeout: false,
         });
     }
@@ -125,6 +140,7 @@ impl Game {
         self.hands = hands;
         self.finish.clear();
         self.events.clear();
+        self.reports = [None; 4];
         self.top = None;
         self.winner = None;
         self.leader = first;
@@ -434,6 +450,59 @@ mod tests {
     }
 
     #[test]
+    fn ten_card_report_fires_once_and_only_on_a_valid_play() {
+        let mut game = Game::new(deck(), 2, 0);
+        game.hands[0].truncate(12);
+        game.hands[1].truncate(8);
+        let start = game.clone();
+        for (id, report) in [(0, None), (4, Some(10)), (8, None)] {
+            let before = game.clone();
+            assert!(game.apply(0, "play", &[id, id], "", 0).is_err());
+            assert_eq!(game, before);
+            play(&mut game, id);
+            assert_eq!(game.events.last().unwrap().report, report);
+            for _ in 0..3 {
+                pass(&mut game);
+                assert_eq!(game.events.last().unwrap().report, None);
+            }
+            assert_eq!(game.reports[0], (id != 0).then_some(10));
+            assert_eq!(game.reports[1..], [None; 3]);
+        }
+        assert_eq!(game.hands[0].len(), 9);
+        replay(start, &game);
+    }
+
+    #[test]
+    fn report_uses_the_actual_number_after_a_combination_and_resets_on_redeal() {
+        let mut game = Game::new(deck(), 2, 0);
+        game.hands = [
+            vec![4, 5, 6, 8, 9, 10, 11, 62, 63, 64, 65],
+            vec![12],
+            vec![16],
+            vec![20],
+        ];
+        game.apply(0, "play", &[4, 5, 6], "triple", 3).unwrap();
+        assert_eq!(game.events[0].report, Some(8));
+        for _ in 0..3 {
+            pass(&mut game);
+        }
+        let last = game.hands[0].clone();
+        game.apply(0, "play", &last, "bomb", 4).unwrap();
+        assert_eq!(game.finish, [0]);
+        assert_eq!(game.events.last().unwrap().report, None);
+        for _ in 0..3 {
+            pass(&mut game);
+        }
+        play(&mut game, 16);
+        assert_eq!(game.finish, [0, 2]);
+        assert_eq!(game.reports, [Some(8), None, None, None]);
+        assert_eq!(game.events.iter().filter(|e| e.report.is_some()).count(), 1);
+        game.next_round(deck()).unwrap();
+        assert_eq!(game.reports, [None; 4]);
+        assert!(game.events.iter().all(|e| e.report.is_none()));
+    }
+
+    #[test]
     fn illegal_actions_and_invalid_redeals_are_atomic() {
         let mut game = Game::new(deck(), 2, 0);
         for (actor, action, cards) in [
@@ -579,6 +648,7 @@ mod tests {
         game.hands[3] = vec![10, 64, 48, 49, 47]; // two heart 4s and two aces
         assert_eq!(game.exchange_options(), [48, 49]);
         game.apply(3, "tribute", &[49], "", 0).unwrap();
+        assert_eq!(game.reports, [None; 4]);
         game.hands[0] = vec![48, 47, 43, 40, 10];
         assert_eq!(game.exchange_options(), [43, 40]);
     }

@@ -3,6 +3,8 @@
 use crate::cards::{moves, rank, resolve, wild, Play};
 use serde::Serialize;
 use std::collections::HashMap;
+mod strategy;
+use strategy::{Group, Strategy};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Arrangement {
@@ -11,30 +13,8 @@ pub struct Arrangement {
     pub exact: bool,
 }
 
-// At most 27 groups, each with structural cost well below 1,000. One
-// additional group always outweighs all tie-breaks in the fewest mode.
+// In fewest mode one group outweighs all structural tie-breaks combined.
 const GROUP_PRIORITY: i32 = 100_000;
-
-fn cost(p: &Play, mode: &str) -> i32 {
-    let high = i32::from(p.high);
-    let control = mode == "control";
-    let n = p.cards.len() as i32;
-    // Low singletons cost the most to shed. Runs absorb more cards, while
-    // bombs retain initiative. These are structural preferences, not EVs.
-    let burden = match p.kind.as_str() {
-        "kings" => -200,
-        "flush" => -if control { 145 } else { 42 } - high,
-        "bomb" => -if control { 105 } else { 15 } - 13 * (n - 4) - high,
-        "single" => 172 - 8 * high,
-        "pair" => 132 - 5 * high,
-        "triple" => 110 - 4 * high,
-        "full" => 98 - 3 * high,
-        _ => 90 - 2 * high,
-    };
-    // An offset per card is constant across complete covers and keeps
-    // costs non-negative for pruning partial paths.
-    burden + n * 60 + if mode == "fewest" { GROUP_PRIORITY } else { 0 }
-}
 
 /// Cards of the same rank are interchangeable unless their suit can
 /// participate in a straight flush, or they are hearts of the level.
@@ -106,6 +86,7 @@ impl Inventory {
 struct Candidate {
     demand: u128,
     play: Play,
+    group: Group,
     cost: i32,
 }
 
@@ -129,23 +110,34 @@ struct Search {
 }
 
 impl Search {
-    fn new(inventory: &Inventory, all: Vec<Play>, mode: &str, count_only: bool) -> Self {
+    fn new(inventory: &Inventory, all: Vec<Play>, strategy: &Strategy, count_only: bool) -> Self {
         let mut candidates: Vec<Candidate> = vec![];
         let mut index: HashMap<u128, usize> = HashMap::new();
         for play in all {
             let demand = inventory.demand(&play);
+            let group = Group::new(&play);
             let cost = if count_only {
                 GROUP_PRIORITY
             } else {
-                cost(&play, mode)
+                strategy.cost(&play)
             };
             if let Some(&i) = index.get(&demand) {
                 if cost < candidates[i].cost {
-                    candidates[i] = Candidate { demand, play, cost };
+                    candidates[i] = Candidate {
+                        demand,
+                        play,
+                        group,
+                        cost,
+                    };
                 }
             } else {
                 index.insert(demand, candidates.len());
-                candidates.push(Candidate { demand, play, cost });
+                candidates.push(Candidate {
+                    demand,
+                    play,
+                    group,
+                    cost,
+                });
             }
         }
         candidates.sort_by_key(|c| c.cost / c.play.cards.len() as i32);
@@ -169,7 +161,7 @@ impl Search {
             })
             .collect();
         order.sort_by_key(|(_, indices)| indices.len());
-        let fewest = mode == "fewest";
+        let fewest = strategy.mode == "fewest";
         Self {
             guards: inventory.guards,
             candidates,
@@ -180,7 +172,7 @@ impl Search {
             } else if fewest {
                 800_000
             } else {
-                240_000
+                520_000
             },
             exhausted: false,
             max_len,
@@ -248,17 +240,131 @@ impl Search {
         self.plans.insert(remaining, best);
         best.cost
     }
+
+    fn append_plan(&self, mut remaining: u128, out: &mut Vec<usize>) {
+        while remaining != 0 {
+            let i = self.plans[&remaining].first;
+            out.push(i);
+            remaining -= self.candidates[i].demand;
+        }
+    }
+
+    fn score(&self, plan: &[usize], strategy: &Strategy) -> i32 {
+        let groups = plan.iter().map(|&i| self.candidates[i].group);
+        strategy.uncovered(groups) + plan.iter().map(|&i| self.candidates[i].cost).sum::<i32>()
+    }
+
+    // Card-for-card costs alone miss interactions between groups. Rebuild
+    // complete covers after each alternative, including the optimal cached
+    // suffix. A lead and its recovery can sit on opposite sides of a split.
+    fn select(&mut self, start: u128, size: usize, strategy: &Strategy) -> Vec<usize> {
+        let mut best = Vec::with_capacity(size);
+        self.append_plan(start, &mut best);
+        if self.count_only || best.len() == 1 {
+            return best;
+        }
+        let mut score = self.score(&best, strategy);
+        let mut trial = Vec::with_capacity(size);
+        if self.exhausted {
+            // In dense two-wild hands the first pivot may spend a key suit
+            // before another branch gets time. Reserve competing flushes
+            // and bombs in turn and search the rest under separate budgets.
+            let mut powers: Vec<_> = self
+                .candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| c.group.power().then_some(i))
+                .collect();
+            powers.sort_by_key(|&i| {
+                let p = &self.candidates[i].play;
+                (
+                    p.kind == "bomb",
+                    p.wild_as.len(),
+                    std::cmp::Reverse(p.cards.len()),
+                )
+            });
+            for i in powers.into_iter().take(24) {
+                let c = &self.candidates[i];
+                let tail = start - c.demand;
+                self.budget = 5_000;
+                self.solve(tail, size - c.play.cards.len());
+                trial.clear();
+                trial.push(i);
+                self.append_plan(tail, &mut trial);
+                let value = self.score(&trial, strategy);
+                if value < score {
+                    score = value;
+                    std::mem::swap(&mut best, &mut trial);
+                }
+            }
+        }
+        let mut probes = 24_000;
+        let mut covers = 384;
+        for _ in 0..3 {
+            let current = best.clone();
+            let mut state = start;
+            let old = score;
+            let mut prefix_cost = 0;
+            for (k, &step) in current.iter().enumerate() {
+                let (_, options) = self
+                    .order
+                    .iter()
+                    .find(|(mask, _)| state & mask != 0)
+                    .unwrap();
+                for &i in options {
+                    if probes == 0 || covers == 0 {
+                        return best;
+                    }
+                    probes -= 1;
+                    let c = &self.candidates[i];
+                    if i == step || ((state | self.guards) - c.demand) & self.guards != self.guards
+                    {
+                        continue;
+                    }
+                    let tail = state - c.demand;
+                    let rest = if tail == 0 {
+                        0
+                    } else if let Some(plan) = self.plans.get(&tail) {
+                        plan.cost
+                    } else {
+                        continue;
+                    };
+                    // At most thirteen disjoint recoveries in a 27-card hand.
+                    if prefix_cost + c.cost + rest - 13 * 40 >= score {
+                        continue;
+                    }
+                    trial.clear();
+                    trial.extend_from_slice(&current[..k]);
+                    trial.push(i);
+                    self.append_plan(tail, &mut trial);
+                    covers -= 1;
+                    let value = self.score(&trial, strategy);
+                    if value < score {
+                        score = value;
+                        std::mem::swap(&mut best, &mut trial);
+                    }
+                }
+                prefix_cost += self.candidates[step].cost;
+                state -= self.candidates[step].demand;
+            }
+            if score == old {
+                break;
+            }
+        }
+        best
+    }
 }
 
-fn cover(hand: &[u8], level: u8, mode: &str, all: Vec<Play>, count_only: bool) -> Arrangement {
+fn cover(hand: &[u8], strategy: &Strategy, all: Vec<Play>, count_only: bool) -> Arrangement {
+    let level = strategy.level;
     let inventory = Inventory::new(hand, level, if count_only { &[] } else { &all });
-    let mut search = Search::new(&inventory, all, mode, count_only);
-    let mut state = inventory.start;
-    search.solve(state, hand.len());
+    let mut search = Search::new(&inventory, all, strategy, count_only);
+    search.solve(inventory.start, hand.len());
+    let plan = search.select(inventory.start, hand.len(), strategy);
     let mut used = vec![0; inventory.buckets.len()];
     let mut groups = vec![];
-    while state != 0 {
-        let c = &search.candidates[search.plans[&state].first];
+    for i in plan {
+        let c = &search.candidates[i];
         let mut play = c.play.clone();
         for id in &mut play.cards {
             let slot = inventory.slot[*id as usize];
@@ -270,11 +376,10 @@ fn cover(hand: &[u8], level: u8, mode: &str, all: Vec<Play>, count_only: bool) -
         if count_only || play.cards != c.play.cards {
             play = resolve(&play.cards, level)
                 .into_iter()
-                .min_by_key(|p| cost(p, mode))
+                .min_by_key(|p| strategy.cost(p))
                 .expect("rank-equivalent cards always form a legal group");
         }
         groups.push(play);
-        state -= c.demand;
     }
     groups.sort_by_key(|p| {
         std::cmp::Reverse((
@@ -294,6 +399,28 @@ fn cover(hand: &[u8], level: u8, mode: &str, all: Vec<Play>, count_only: bool) -
 }
 
 pub fn arrange(hand: &[u8], level: u8, mode: &str) -> Arrangement {
+    arrange_with_context(hand, level, mode, &[], &[])
+}
+
+/// Cover only the unlocked hand. Cards in previous plays and pinned groups
+/// are unavailable to opponents. Pinned groups are never changed or returned.
+pub fn arrange_with_context(
+    hand: &[u8],
+    level: u8,
+    mode: &str,
+    played: &[u8],
+    locked: &[Vec<u8>],
+) -> Arrangement {
+    // When the entire hand can go out, there is no later lead to recover.
+    // Control mode may explicitly prefer two stops to one large bomb.
+    if locked.is_empty() && mode != "control" && hand.len() <= 10 {
+        if let Some(last) = resolve(hand, level).into_iter().next() {
+            return Arrangement {
+                groups: vec![last],
+                exact: true,
+            };
+        }
+    }
     let all = moves(hand, level);
     if all.is_empty() {
         return Arrangement {
@@ -301,11 +428,12 @@ pub fn arrange(hand: &[u8], level: u8, mode: &str) -> Arrangement {
             exact: hand.is_empty(),
         };
     }
-    let mut plan = cover(hand, level, mode, all, false);
+    let strategy = Strategy::new(hand, level, mode, played, locked);
+    let mut plan = cover(hand, &strategy, all, false);
     if mode == "fewest" && !plan.exact {
         // A flush and a mixed-suit straight each cost one group. Discard
         // suit distinctions for this second, smaller minimum-count proof.
-        let proof = cover(hand, level, mode, moves(hand, level), true);
+        let proof = cover(hand, &strategy, moves(hand, level), true);
         if proof.groups.len() < plan.groups.len() {
             return proof;
         }
@@ -438,7 +566,8 @@ mod tests {
             assert!(result.exact);
             let minimum = brute(&hand, level);
             assert_eq!(result.groups.len(), minimum, "{hand:?}");
-            let proof = cover(&hand, level, "fewest", moves(&hand, level), true);
+            let policy = Strategy::new(&hand, level, "fewest", &[], &[]);
+            let proof = cover(&hand, &policy, moves(&hand, level), true);
             verify(&hand, level, &proof);
             assert!(proof.exact);
             assert_eq!(proof.groups.len(), minimum);
@@ -455,6 +584,83 @@ mod tests {
             hand.reverse();
             assert_eq!(result.groups, arrange(&hand, 2, mode).groups);
         }
+    }
+
+    #[test]
+    fn same_suit_windows_preserve_the_high_card_and_allocate_wilds_once() {
+        // Holding 3–8 of clubs, keep 8 rather than 3 as the remaining single.
+        let six = [4, 8, 12, 16, 20, 24];
+        let plan = arrange(&six, 2, "balanced");
+        verify(&six, 2, &plan);
+        assert_eq!(plan.groups.len(), 2);
+        assert_eq!(plan.groups[0].kind, "flush");
+        assert_eq!(plan.groups[0].high, 7);
+        assert_eq!(plan.groups[1].cards, [24]);
+
+        // Two suits need a different rank each. Spending both hearts on a
+        // single run would leave the other suit short.
+        let hand = [4, 8, 16, 20, 25, 29, 37, 41, 2, 56];
+        for mode in ["balanced", "fewest", "control"] {
+            let result = arrange(&hand, 2, mode);
+            verify(&hand, 2, &result);
+            assert_eq!(result.groups.len(), 2);
+            assert!(result
+                .groups
+                .iter()
+                .all(|p| p.kind == "flush" && p.wild_as.len() == 1));
+        }
+    }
+
+    #[test]
+    fn avoid_spending_a_bomb_on_a_run_when_a_wild_fills_the_gap() {
+        let hand = [4, 8, 16, 20, 12, 13, 14, 15, 2, 53, 52, 106, 107];
+        for mode in ["balanced", "control"] {
+            let result = arrange(&hand, 2, mode);
+            verify(&hand, 2, &result);
+            let kinds: Vec<_> = result.groups.iter().map(|p| p.kind.as_str()).collect();
+            assert_eq!(kinds, ["kings", "flush", "bomb"]);
+            assert_eq!(result.groups[2].cards.len(), 4);
+        }
+    }
+
+    #[test]
+    fn pinned_cards_are_counted_for_control_but_never_moved() {
+        let unlocked = [4, 5, 6, 12, 13, 48, 49];
+        let pins = vec![vec![52, 106], vec![16, 21]];
+        let result = arrange_with_context(&unlocked, 2, "balanced", &[53, 107], &pins);
+        verify(&unlocked, 2, &result);
+        let full = result.groups.iter().find(|p| p.kind == "full").unwrap();
+        assert_eq!(full.cards[3..], [12, 13]);
+        assert!(result
+            .groups
+            .iter()
+            .any(|p| p.kind == "pair" && p.high == 14));
+    }
+
+    #[test]
+    fn visible_cards_change_which_straight_is_worth_keeping() {
+        let cards = [48, 49, 44, 22, 83, 61, 16, 68, 72];
+        let early = arrange(&cards, 6, "balanced");
+        // All sixes, including both wilds, have now been accounted for.
+        // Runs to 8, 9 and 10 can no longer answer our straight to 7.
+        let late = arrange_with_context(&cards, 6, "balanced", &[73, 71, 19, 70, 17, 18], &[]);
+        verify(&cards, 6, &late);
+        assert_eq!(early.groups[0].high, 9);
+        assert_eq!(late.groups[0].high, 7);
+        assert!(late
+            .groups
+            .iter()
+            .any(|p| p.kind == "single" && p.high == 9));
+        assert_eq!(early.groups.len(), late.groups.len());
+    }
+
+    #[test]
+    fn an_immediate_finish_beats_saving_a_joker_pair() {
+        let hand = [4, 5, 6, 53, 107];
+        let result = arrange(&hand, 2, "balanced");
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].kind, "full");
+        assert!(result.exact);
     }
 
     #[test]

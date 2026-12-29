@@ -5,6 +5,7 @@ const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
+const { checkSeats, checkPositions } = require('./table.cjs');
 
 const layout = (page) =>
   page
@@ -106,6 +107,7 @@ async function rotateAndFullscreen(visit, audioCalls) {
   assert.deepEqual(audioCalls, [], 'silent orientation prompt');
   await phone.setViewportSize({ width: 844, height: 390 });
   await phone.waitForSelector('#rotate', { state: 'hidden' });
+  await phone.tap('[data-do=solo]');
   await phone.waitForSelector('#rack');
   await checkTable(phone);
   const hand = await layout(phone);
@@ -212,6 +214,7 @@ async function clockAndTimeout(phone) {
       await p.goto(origin + hash);
       return p;
     }
+    await checkSeats(visit, screenshot);
     const phone = await rotateAndFullscreen(visit, audioCalls);
     await clockAndTimeout(phone);
     const p = await visit(1366, 850);
@@ -223,11 +226,16 @@ async function clockAndTimeout(phone) {
       p
         .locator('#rack [data-card]')
         .evaluateAll((els) => els.map((e) => Number(e.dataset.card)).sort((a, b) => a - b));
+    await see('.portal');
+    await shot('lobby');
+    await click('solo');
     await see('#rack');
     await see('[data-do=hint]');
-    assert.equal(await op('pass').isVisible(), false, 'cannot pass when leading');
+    assert.equal(await op('pass').isDisabled(), true, 'cannot pass when leading');
+    assert.equal(await p.locator('.felt .seat-meta span').count(), 0, 'no live counts for other seats');
+    const slots = await checkPositions(p);
     assert.equal(await p.locator('[data-do=train]').count(), 0);
-    assert.equal(await p.locator('[data-do=pass]').count(), 0, 'the opening lead cannot pass');
+    assert.equal(await p.locator('[data-do=pass]:enabled').count(), 0, 'the opening lead cannot pass');
     const hand = await cards();
     assert.equal(hand.length, 27);
     assert.equal(new Set(hand).size, 27);
@@ -279,6 +287,11 @@ async function clockAndTimeout(phone) {
     assert.ok(response.ok(), await response.text());
     const request = response.request().postDataJSON();
     assert.equal(request.mode, 'fewest');
+    assert.deepEqual(
+      request.locked.map((group) => group.sort((a, b) => a - b)),
+      [pair]
+    );
+    assert.deepEqual(request.played, []);
     assert.ok(
       pair.every((id) => !request.cards.includes(id)),
       'locked cards are not rearranged'
@@ -312,6 +325,8 @@ async function clockAndTimeout(phone) {
     await checkTable(p);
     await shot('arranged');
     let n = 0;
+    let checkedClose = false;
+    let captured = false;
     for (; n < 100; n++) {
       await see('.results, [data-do=hint]');
       if (await p.isVisible('.results')) break;
@@ -319,6 +334,19 @@ async function clockAndTimeout(phone) {
       await see('.coach');
       await checkTable(p);
       const move = await p.innerText('.coach');
+      await checkPositions(p, slots);
+      if (!checkedClose && (await op('hint').innerText()) === '收起') {
+        await click('hint');
+        assert.equal(await p.locator('.coach').count(), 0);
+        await click('hint');
+        await see('.coach');
+        assert.equal(await p.innerText('.coach'), move);
+        checkedClose = true;
+      }
+      if (!captured && (await p.locator('.out .face').count()) >= 5 && (await cards()).length >= 15) {
+        await shot('current-table');
+        captured = true;
+      }
       if (n === 1) await shot('in-play');
       const after = p.waitForResponse((r) => r.url().endsWith('/api/act'));
       if (move.includes('建议过牌')) await click('pass');
@@ -380,10 +408,7 @@ async function clockAndTimeout(phone) {
     assert.ok(await p.locator('#friends').isVisible(), 'desktop friend entry in the header');
     await p.close();
     const host = await visit(844, 390);
-    await host.waitForSelector('#rack');
-    await checkTable(host);
-    await host.tap('[data-do="settings"]');
-    await host.tap('dialog [data-do="friends"]');
+    await host.tap('[data-entry="create"]');
     await host.fill('#nickname', '房主');
     await host.tap('[data-do="create"]');
     await host.waitForSelector('.invite strong');
@@ -393,6 +418,7 @@ async function clockAndTimeout(phone) {
     await guest.selectOption('#seat', '2');
     await guest.tap('[data-do="join"]');
     await host.getByText('同伴', { exact: true }).waitFor();
+    await screenshot(host, 'waiting');
     await host.tap('[data-do="start"]');
     await host.waitForSelector('#rack');
     await guest.waitForSelector('#rack');

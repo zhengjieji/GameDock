@@ -8,6 +8,8 @@ const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
 const ico = {
+  solo: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/>',
+  enter: '<path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6M3 12h13m-5-5 5 5-5 5"/>',
   expand: '<path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/>',
   shrink: '<path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>',
   box: '<path d="M8 3H4a1 1 0 0 0-1 1v4m0 8v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4m0-8V4a1 1 0 0 0-1-1h-4"/><rect x="8" y="8" width="8" height="8" rx="1.5" stroke-dasharray="2 3"/>',
@@ -321,7 +323,14 @@ function forget() {
   render();
 }
 async function enter(route, req) {
-  const res = await api(route, req);
+  if (busy) return;
+  busy = true;
+  let res;
+  try {
+    res = await api(route, req);
+  } finally {
+    busy = false;
+  }
   const old = auth;
   closeFeed();
   if (old) api('leave', old).catch(() => {});
@@ -412,8 +421,12 @@ function archive(data) {
   storeReviews();
 }
 function nav() {
+  const tableTab = document.querySelector('nav [data-do=table]');
+  tableTab.textContent = !room ? '大厅' : room.phase === 'lobby' ? '好友房' : '牌桌';
+  document.body.classList.toggle('in-lobby', tab === 'table' && (!room || room.phase === 'lobby'));
   for (const el of document.querySelectorAll('nav button'))
     el.classList.toggle('active', el.dataset.do === tab);
+  $('friends').hidden = !room || room.phase === 'lobby';
   $('friends').innerHTML = icon('players') + (room && !room.solo ? room.code : '好友房');
   document.body.classList.toggle('still', instant());
 }
@@ -490,19 +503,22 @@ function mark() {
   if ($('controls')) refreshSlot('controls', controls());
   main.querySelector('.desk')?.classList.toggle('manual', manual);
 }
+const places = ['头游', '二游', '三游', '末游'];
 function seatLabel(i, r) {
-  const pos = (i + 4 - r.me) % 4,
-    n = r.finish.indexOf(i);
-  const count = n >= 0 ? ['头游', '二游', '三游', '末游'][n] : r.counts[i] + ' 张';
+  const pos = (i + 4 - r.me) % 4;
+  const finish = r.finish.indexOf(i);
+  const report = r.reports?.[i];
+  const status =
+    finish >= 0 ? places[finish] : pos === 0 ? r.hand.length + ' 张' : report ? '报 ' + report : '';
   return (
     '<div class="seat-meta"><strong>' +
     (pos === 2 ? '<small>对家</small>' : '') +
     esc(r.names[i]) +
-    '</strong><span class="' +
-    (r.counts[i] <= 5 && n < 0 ? 'low' : '') +
-    '">' +
-    count +
-    '</span></div>'
+    '</strong>' +
+    (status
+      ? '<span class="' + (finish >= 0 ? 'place' : pos ? 'report' : 'mine') + '">' + status + '</span>'
+      : '') +
+    '</div>'
   );
 }
 function seatInfo(i, r, hero = false) {
@@ -515,7 +531,11 @@ function seatInfo(i, r, hero = false) {
     (active ? ' turn' : '') +
     (hero ? ' hero' : '') +
     '">' +
-    (hero || n >= 0 ? '' : '<div class="backs" aria-hidden="true"><i></i><i></i></div>') +
+    (hero
+      ? ''
+      : '<div class="backs' +
+        (n >= 0 ? ' out-of-play' : '') +
+        '" aria-hidden="true"><i></i><i></i></div>') +
     (hero ? '' : seatLabel(i, r)) +
     (active
       ? '<div class="timing">' + clockFace(r) + (r.humans[i] ? '<b id="clock-value"></b>' : '') + '</div>'
@@ -553,7 +573,7 @@ function stage(r, old) {
         n +
         '">' +
         faces(e.play, r.level) +
-        (active && r.top
+        (active && r.top && (n >= 3 || r.top.wild_as.length)
           ? '<div class="lead-tag">' +
             label(r.top, r.level) +
             (r.top.wild_as.length ? ' · 配 ' + r.top.wild_as.map(wildName).join(' / ') : '') +
@@ -588,17 +608,18 @@ const number = (n) => String(n).padStart(2, '0');
 function scoreboard(r) {
   const us = r.me % 2;
   return (
-    '<div class="score"><span>第 ' +
-    r.round +
-    ' 副</span><span class="divider"></span>' +
-    '<span>我方 <b>' +
+    '<div class="score"><span class="level" title="红心 ' +
+    levels[r.level] +
+    ' 为逢人配">打 <b>' +
+    levels[r.level] +
+    '</b></span><span class="teams"><span>我方 <b>' +
     levels[r.levels[us]] +
     '</b></span><span>对方 <b>' +
     levels[r.levels[1 - us]] +
-    '</b></span>' +
-    '<span class="wildname" title="逢人配">♥' +
-    levels[r.level] +
-    ' 配</span></div>'
+    '</b></span></span>' +
+    '<span class="deal-no">第 ' +
+    r.round +
+    ' 副</span></div>'
   );
 }
 function fullscreenButton() {
@@ -629,33 +650,13 @@ document.addEventListener('fullscreenchange', () => {
 });
 function table() {
   const r = room;
-  if (!r)
-    return (
-      '<section class="blank"><h1>掼蛋</h1><div class="inline">' +
-      btn('solo', '单人开局', 'primary') +
-      btn('friends', '好友房') +
-      '</div></section>'
-    );
+  if (!r) return lobby();
   if (r.phase === 'lobby') return waiting(r);
   const h =
     '<div class="bar gamebar">' +
     scoreboard(r) +
     '<div class="inline">' +
-    (r.owner === r.me
-      ? '<select id="pace" aria-label="出牌速度">' +
-        [
-          [1300, '慢速'],
-          [850, '标准'],
-          [440, '快速'],
-          [150, '极速'],
-        ]
-          .map(
-            ([n, s]) =>
-              '<option value="' + n + '" ' + (n === r.pace ? 'selected' : '') + '>' + s + '</option>'
-          )
-          .join('') +
-        '</select>'
-      : '') +
+    (r.owner === r.me ? paceSelect('pace', r.pace) : '') +
     (r.solo && !isEnd(r)
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
@@ -667,48 +668,147 @@ function table() {
   $('live-bar').innerHTML = h;
   return '';
 }
+let entryMode = 'solo';
+const speeds = [
+  [1300, '慢速'],
+  [850, '标准'],
+  [440, '快速'],
+  [150, '极速'],
+];
+function paceSelect(id, value) {
+  return (
+    '<select id="' +
+    id +
+    '" aria-label="出牌速度">' +
+    speeds
+      .map(
+        ([ms, name]) =>
+          '<option value="' + ms + '"' + (ms === value ? ' selected' : '') + '>' + name + '</option>'
+      )
+      .join('') +
+    '</select>'
+  );
+}
+function lobbyForm(mode, code = '', name = get('name', '')) {
+  const join = mode === 'join';
+  const soloMode = mode === 'solo';
+  const fields = soloMode
+    ? '<label>起始级牌' +
+      levelSelect(get('start-level', 2)) +
+      '</label>' +
+      '<label>出牌时限' +
+      clockSelect(get('seconds', 0), 'solo-seconds') +
+      '</label>' +
+      '<label>出牌速度' +
+      paceSelect('solo-pace', get('pace', 850)) +
+      '</label>'
+    : '<label>昵称<input id="nickname" maxlength="10" placeholder="玩家" autocomplete="nickname" value="' +
+      esc(name) +
+      '"></label>' +
+      (join
+        ? '<label>房间号<input id="code" placeholder="6 位房间号" maxlength="6" autocomplete="off" autocapitalize="characters" value="' +
+          esc(code) +
+          '"></label>' +
+          '<label>座位<select id="seat" aria-label="座位"><option value="">自动入座</option><option value="2">房主对家</option><option value="1">房主下家</option><option value="3">房主上家</option></select></label>'
+        : '<label>起始级牌' +
+          levelSelect(2) +
+          '</label><label>出牌时限' +
+          clockSelect(30, 'friend-seconds') +
+          '</label>');
+  return (
+    '<div class="form-rows">' +
+    fields +
+    '</div>' +
+    btn(mode, soloMode ? '开始对战' : join ? '加入房间' : '创建房间', 'primary launch')
+  );
+}
+function entryTabs(mode, inDialog) {
+  const labels = [
+    ['solo', 'solo', '单人对战'],
+    ['create', 'players', '创建房间'],
+    ['join', 'enter', '加入房间'],
+  ];
+  return (
+    '<div class="entry-modes" role="group" aria-label="对战方式">' +
+    labels
+      .slice(inDialog ? 1 : 0)
+      .map(([op, glyph, text]) =>
+        btn(
+          'entry',
+          icon(glyph) + text,
+          '',
+          false,
+          'data-entry="' + op + '" aria-pressed="' + (op === mode) + '"'
+        )
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function lobby() {
+  return (
+    '<section class="portal" aria-label="游戏大厅">' +
+    entryTabs(entryMode, false) +
+    '<div class="entry-form">' +
+    lobbyForm(entryMode) +
+    '</div></section>'
+  );
+}
+function switchEntry(b) {
+  const mode = b.dataset.entry;
+  const pane = b.closest('.portal, dialog');
+  if (b.getAttribute('aria-pressed') === 'true') return;
+  if (pane !== dialog) entryMode = mode;
+  const name = pane.querySelector('#nickname')?.value;
+  for (const opt of pane.querySelectorAll('[data-entry]'))
+    opt.setAttribute('aria-pressed', String(opt === b));
+  pane.querySelector('.entry-form').innerHTML = lobbyForm(mode, '', name);
+  if (mode === 'join') pane.querySelector('#code').focus();
+}
 function waiting(r) {
   const host = r.owner === r.me;
+  const seat = (offset) => {
+    const i = (offset + r.me) % 4;
+    const name = r.names[i];
+    return (
+      '<div class="chair c' +
+      offset +
+      (name ? ' occupied' : '') +
+      '"><span>' +
+      ['我', '下家', '对家', '上家'][offset] +
+      (i === r.owner ? ' · 房主' : '') +
+      '</span><strong>' +
+      (name ? esc(name) : '空位') +
+      '</strong></div>'
+    );
+  };
   return (
-    '<section class="panel lobby"><div class="bar"><h2>好友房 · 打 ' +
+    '<section class="portal waiting" aria-label="好友房">' +
+    '<div class="seat-map">' +
+    [0, 1, 2, 3].map(seat).join('') +
+    '<div class="map-level">打 ' +
     levels[r.level] +
-    '</h2>' +
-    btn('leave', '离开', 'quiet') +
-    '</div>' +
+    '</div></div>' +
+    '<div class="entry-form"><div class="form-rows">' +
     '<div class="invite"><strong>' +
     r.code +
     '</strong>' +
-    btn('copy', '复制邀请链接') +
+    btn('copy', '复制邀请', 'quiet') +
     '</div>' +
-    '<div class="seats">' +
-    [0, 2, 1, 3]
-      .map(
-        (i, n) =>
-          '<div class="seat">' +
-          '<b>' +
-          esc(r.names[i] || '空位') +
-          '</b><small>' +
-          (i === r.owner ? '房主 · ' : '') +
-          (i === r.me ? '我 · ' : '') +
-          (n < 2 ? '甲队' : '乙队') +
-          '</small></div>'
-      )
-      .join('') +
-    '</div>' +
-    (host
-      ? '<label class="check">出牌时限' + clockSelect(r.seconds) + '</label>'
-      : '<span>出牌时限 · ' + (r.seconds ? r.seconds + ' 秒' : '不限时') + '</span>') +
-    (host
-      ? btn('start', '开始对战' + (r.humans.includes(false) ? ' · AI 补位' : ''), 'primary big')
-      : '<p>等待房主开局</p>') +
-    '</section>'
+    '<label>出牌时限' +
+    (host ? clockSelect(r.seconds) : '<b>' + (r.seconds ? r.seconds + ' 秒' : '不限时') + '</b>') +
+    '</label><div class="room-line">' +
+    (r.humans.includes(false) ? '空位由 AI 补齐' : '已满员') +
+    btn('leave', '离开房间', 'quiet danger') +
+    '</div></div>' +
+    (host ? btn('start', '开始对战', 'primary launch') : '<div class="waiting-note">等待房主开局</div>') +
+    '</div></section>'
   );
 }
 function settled(r) {
   const won = r.me % 2 === r.winner;
   const done = r.phase === 'match_end';
-  const order = (i) =>
-    r.finish.includes(i) ? ['头游', '二游', '三游', '末游'][r.finish.indexOf(i)] : '双下';
+  const order = (i) => (r.finish.includes(i) ? places[r.finish.indexOf(i)] : '双下');
   return (
     '<section class="panel lobby results"><div class="eyebrow">' +
     (done ? '过 A · 比赛结束' : '第 ' + r.round + ' 副 · 结算') +
@@ -883,8 +983,10 @@ function controls() {
     '" aria-live="polite">' +
     esc(status) +
     '</span><div class="inline actions">' +
-    (s.top ? btn('pass', '过牌', 'secondary') : '') +
-    (live && s.solo ? btn('hint', hint ? '换一个' : '提示', 'quiet') : '') +
+    (live || s.top ? btn('pass', '过牌', 'secondary', !s.top) : '') +
+    (live && s.solo
+      ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一个') : '提示', 'quiet')
+      : '') +
     btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !legal.length) +
     '</div>'
   );
@@ -906,21 +1008,25 @@ async function choose(cards, keepCoach = false) {
     mark();
   }
 }
-function order(groups, l) {
-  return groups.sort(
-    (a, b) =>
-      b.cards.length - a.cards.length || b.high - a.high || weight(b.cards[0], l) - weight(a.cards[0], l)
-  );
-}
 async function arrange() {
   const locked = new Set(groups.filter((g) => g.locked).flatMap((g) => g.cards));
   const rest = state().hand.filter((c) => !locked.has(c));
   if (!rest.length) return toast('所有牌组都已锁定');
   const ticket = ++generation;
-  const result = await api('arrange', { level: level(), cards: rest, mode });
+  const played =
+    tab === 'review'
+      ? replay.played
+      : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
+  const result = await api('arrange', {
+    level: level(),
+    cards: rest,
+    mode,
+    played,
+    locked: groups.filter((g) => g.locked).map((g) => g.cards),
+  });
   if (ticket !== generation || !$('rack')) return;
   remember();
-  const sorted = order(result.groups, level());
+  const sorted = result.groups;
   const pinned = groups.map((g, i) => ({ g, i })).filter((x) => x.g.locked);
   for (let j = 0; j < pinned.length; j++) {
     const { g, i } = pinned[j];
@@ -983,6 +1089,7 @@ async function play(p) {
 }
 async function hint() {
   const r = room;
+  if (coach.length === 1) return choose([]);
   if (coach.length) hintIndex = (hintIndex + 1) % coach.length;
   else {
     const next = await api('hint', authData());
@@ -1000,7 +1107,7 @@ function library() {
     '</div>' +
     (!history.length
       ? '<section class="panel blank"><h2>还没有打完的牌局</h2>' +
-        btn('table', '回到牌桌', 'primary') +
+        btn('table', room ? '回到牌桌' : '回到大厅', 'primary') +
         '</section>'
       : '<div class="panel list">' +
         history
@@ -1073,7 +1180,19 @@ function reviewTop() {
     (d.top ? '<div class="small-cards">' + faces(d.top, r.level) + '</div>' : '') +
     '<div class="remaining">' +
     [3, 2, 1]
-      .map((i) => ['', '下家', '对家', '上家'][i] + ' ' + d.counts[(d.seat + i) % 4] + ' 张')
+      .map((i) => {
+        const seat = (d.seat + i) % 4;
+        const reported = d.reports?.[seat];
+        const played = r.events
+          .slice(0, d.entry.review[d.index].index)
+          .reduce(
+            (sum, e) => (e.seat === seat && e.action === 'play' ? sum + e.play.cards.length : sum),
+            0
+          );
+        const status = played === 27 ? places[r.finish.indexOf(seat)] : reported ? '报 ' + reported : '';
+        return status ? ['', '下家', '对家', '上家'][i] + ' ' + status : '';
+      })
+      .filter(Boolean)
       .join('　') +
     '</div></section>'
   );
@@ -1136,22 +1255,12 @@ function friends(code = '') {
           btn('copy', '复制邀请链接') +
           '</div>' +
           btn('leave', '离开房间', 'danger')
-      : '<label>昵称<input id="nickname" maxlength="10" value="' +
-          esc(get('name', '玩家')) +
-          '"></label>' +
-          '<div class="bar"><label>起始级牌 ' +
-          levelSelect(2) +
-          '</label><label>限时 ' +
-          clockSelect(30, 'friend-seconds') +
-          '</label></div><div class="inline end">' +
-          btn('create', '创建房间', 'primary') +
-          '</div><hr>' +
-          '<label>房间号<input id="code" placeholder="6 位房间号" maxlength="6" autocomplete="off" value="' +
-          esc(code) +
-          '"></label>' +
-          '<div class="bar"><select id="seat" aria-label="座位"><option value="">自动入座</option><option value="2">房主对家</option><option value="1">房主下家</option><option value="3">房主上家</option></select>' +
-          btn('join', '加入房间') +
-          '</div><small>建房或加入会离开当前牌桌。</small>'
+      : entryTabs(code ? 'join' : 'create', true) +
+          '<div class="entry-form">' +
+          lobbyForm(code ? 'join' : 'create', code) +
+          '</div>' +
+          (room ? '<small>进入好友房将离开当前牌桌。</small>' : ''),
+    'entry-dialog'
   );
 }
 function settings() {
@@ -1189,6 +1298,7 @@ function rules() {
   modal(
     '规则与操作',
     '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
+      '<h3>十张报牌</h3><p>每副首次出到剩 1 至 10 张时自动报一次。座位旁保留当时报数，出完后显示名次。</p>' +
       '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>轮到你时显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
@@ -1210,6 +1320,7 @@ function movesLog() {
             ({ wind: '接风', tribute: '进贡', return: '还贡', resist: '抗贡' }[e.action] || '') +
             (e.play ? textPlay(e.play, room.level) : e.action === 'pass' ? '过牌' : '') +
             (e.to != null ? ' → ' + esc(room.names[e.to]) : '') +
+            (e.report ? ' · 报 ' + e.report : '') +
             '</b></div>'
         )
         .join('') || '本副还没有人出牌') +
@@ -1317,9 +1428,14 @@ async function run(op, b) {
     case 'retry':
       openStep(replay.entry, replay.index, false);
       break;
-    case 'solo':
-      await solo();
+    case 'entry':
+      switchEntry(b);
       break;
+    case 'solo':
+      save('start-level', Number($('level').value));
+      save('seconds', Number($('solo-seconds').value));
+      save('pace', Number($('solo-pace').value));
+      return solo(Number($('level').value));
     case 'friends':
       friends();
       break;
@@ -1338,17 +1454,20 @@ async function run(op, b) {
       break;
     case 'create':
     case 'join': {
-      const name = $('nickname').value.trim() || '玩家';
-      save('name', name);
-      const code = $('code').value.trim().toUpperCase();
+      const form = b.closest('.entry-form');
+      const name = form.querySelector('#nickname').value.trim() || '玩家';
+      const code = form.querySelector('#code')?.value.trim().toUpperCase();
+      const place = form.querySelector('#seat')?.value;
       if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
-      await enter(op, {
-        level: Number($('level').value),
-        seconds: Number($('friend-seconds').value),
-        name,
-        code,
-        offset: $('seat').value ? Number($('seat').value) : null,
-      });
+      const fields =
+        op === 'join'
+          ? { code, offset: place ? Number(place) : null }
+          : {
+              level: Number(form.querySelector('#level').value),
+              seconds: Number(form.querySelector('#friend-seconds').value),
+            };
+      await enter(op, { name, ...fields });
+      save('name', name);
       window.history.replaceState(null, '', location.pathname);
       break;
     }
@@ -1407,7 +1526,7 @@ async function run(op, b) {
                 name +
                   '<small>' +
                   {
-                    balanced: '兼顾手数和牌力',
+                    balanced: '兼顾回手和散牌',
                     fewest: '优先减少出牌手数',
                     control: '优先保留炸弹和同花顺',
                   }[m] +
@@ -1429,7 +1548,8 @@ async function run(op, b) {
     case 'hint':
       return hint();
     case 'pass':
-      return play(null);
+      if (state().top) return play(null);
+      break;
     case 'play':
       return declare(
         choices.filter((p) => beats(p, state().top)),
@@ -1437,7 +1557,7 @@ async function run(op, b) {
       );
   }
 }
-async function boot() {
+function bindTable() {
   // Register input and layout callbacks only once all deferred scripts are ready.
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-do]');
@@ -1469,6 +1589,8 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) sync();
   });
+}
+async function boot() {
   const invite = location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1];
   if (auth) await sync();
   if (room) listen();
@@ -1476,13 +1598,18 @@ async function boot() {
     main.innerHTML = '<div class="blank">正在恢复座位…' + btn('reconnect', '重试') + '</div>';
     listen();
     return;
-  } else if (!invite) await solo();
-  else render();
+  } else {
+    if (invite) entryMode = 'join';
+    render();
+    if (invite) $('code').value = invite;
+    return;
+  }
   if (invite && room?.code !== invite) friends(invite);
 }
-window.addEventListener('DOMContentLoaded', () =>
+window.addEventListener('DOMContentLoaded', () => {
+  bindTable();
   boot().catch((e) => {
     if (!auth) forget();
     fail(e);
-  })
-);
+  });
+});

@@ -8,6 +8,10 @@ Four players sit opposite their partners. Deal two decks with jokers, 27 cards e
 
 Lead any legal combination. Play moves counterclockwise. Beat the current play or pass. You may rejoin if someone raises. When everyone else passes, the last player to play leads again. If they went out, their partner takes the lead, *catching the wind*.
 
+### Announcing ten or fewer cards
+
+You see your own live count. The table announces each player's count once per deal, on the first play that leaves 1–10 cards. If a straight takes you from 13 to 8, the other players see **8** even after you play more cards. Your finishing place replaces that number when you go out.
+
 ## Comparing cards
 
 Singles and sets rank from big joker to small joker, then the level rank, then A down to 2 skipping the level rank. Suits never break ties.
@@ -32,7 +36,9 @@ A bomb contains four to ten cards of one rank. Longer bombs win, then higher ran
 
 Both hearts of the level rank are wild. Each can stand for any non-joker. Played alone or together as a pair, they keep their level rank. At level 7, a mixed-suit 5–6–7–8 plus ♥7 can make 4–8 or 5–9. Declare the run you intend. A wild can complete a straight flush or take a different suit for an ordinary straight.
 
-Hand groups are for planning. You can play cards from different groups.
+## Arranging your hand
+
+**Balanced** reduces loose cards while keeping ways to regain the lead. **Fewest** favors fewer plays. **Control** keeps bombs and straight flushes together when possible. The arranger considers cards already played and leaves locked groups in place. You can still play across groups or split a locked group.
 
 ## Levels and winning
 
@@ -51,6 +57,6 @@ During double tribute, each pair of choices is revealed together. This also appl
 
 ## How the coach decides
 
-Solo hints and reviews use your hand at that turn, public plays, seat order, level and remaining counts. The coach compares plays and passes, weighs saving bombs against shedding loose cards and checks for a one-play finish. It looks for chances to help your partner or block a rival close to going out.
+Bots, solo hints and reviews use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal moves and passing, plans how to finish the remaining hand and looks for chances to help a partner or block an opponent.
 
-The coach offers rules of thumb without using hidden hands or later plays. It does not estimate win rates. In a friends' room, review your decisions between deals before the host starts the next one.
+Review pairs each of your plays and passes with the suggestions for that moment. The coach ranks moves without estimating win probabilities. In a friends' room, open the review before the host starts the next deal.

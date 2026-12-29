@@ -26,6 +26,7 @@ async function deal(page, origin, hand) {
     await page.routeWebSocket('**/ws', () => {});
   }
   await page.goto(origin);
+  await page.locator('[data-do="solo"]').click();
   await page.waitForSelector('#rack [data-card]');
   await page.locator('#rack').evaluate(async (rack) => {
     await document.fonts.ready;

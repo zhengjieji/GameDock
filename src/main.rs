@@ -10,9 +10,9 @@ use axum::{
 };
 use guandanlab::{
     ai::{suggest, Advice, View},
-    arrange::arrange,
+    arrange::arrange_with_context,
     cards::{resolve, strength, Play},
-    game::Game,
+    game::{Event, Game},
 };
 use rand::{seq::SliceRandom, Rng};
 use serde::{Deserialize, Serialize};
@@ -47,7 +47,11 @@ struct Decision {
     level: u8,
     seat: usize,
     leader: usize,
-    counts: [usize; 4],
+    counts: [Option<usize>; 4],
+    reports: [Option<usize>; 4],
+    // The strategy engine tracks every play. Never serialize its running tally.
+    #[serde(skip)]
+    tracked_counts: [usize; 4],
     top: Option<Play>,
     played: Vec<u8>,
     actual: Option<Play>,
@@ -62,7 +66,9 @@ impl Decision {
             level: game.level,
             seat: game.turn,
             leader: game.leader,
-            counts: counts(game),
+            counts: private_counts(game, game.turn),
+            reports: game.reports,
+            tracked_counts: public_tally(&game.events),
             top: game.top.clone(),
             played: game
                 .events
@@ -76,20 +82,34 @@ impl Decision {
             timeout: false,
         }
     }
-    fn advice(&self) -> Vec<Advice> {
+    fn advice(&self, events: &[Event]) -> Vec<Advice> {
         suggest(&View {
             hand: &self.hand,
             seat: self.seat,
             level: self.level,
             leader: self.leader,
-            counts: self.counts,
+            counts: self.tracked_counts,
             top: self.top.as_ref(),
             played: &self.played,
+            history: &events[..self.index],
         })
     }
 }
-fn counts(game: &Game) -> [usize; 4] {
-    std::array::from_fn(|i| game.hands[i].len())
+// Everyone starts play with 27 cards after any exchanges. The AI only
+// counts cards that have actually appeared on the table.
+fn public_tally(events: &[Event]) -> [usize; 4] {
+    let mut left = [27; 4];
+    for e in events.iter().filter(|e| e.action == "play") {
+        if let Some(play) = &e.play {
+            left[e.seat] -= play.cards.len();
+        }
+    }
+    left
+}
+fn private_counts(game: &Game, me: usize) -> [Option<usize>; 4] {
+    let mut counts = [None; 4];
+    counts[me] = Some(game.hands[me].len());
+    counts
 }
 fn deck() -> Vec<u8> {
     let mut cards: Vec<u8> = (0..108).collect();
@@ -294,7 +314,8 @@ impl Room {
             } else {
                 vec![]
             };
-            let mut data = json!({"hand":g.hands[me],"counts":counts(g),"levels":g.levels,"level":g.level,
+            let mut data = json!({"hand":g.hands[me],"counts":private_counts(g, me),"reports":g.reports,
+                "levels":g.levels,"level":g.level,
                 "round":g.round,"phase":g.phase,"turn":g.turn,"top":g.top,"leader":g.leader,
                 "finish":g.finish,"winner":g.winner,"events":g.events,"options":opt,"trick":self.trick});
             v.as_object_mut()
@@ -335,7 +356,7 @@ impl Room {
             d.timeout = timeout;
         }
         if let Some(d) = step {
-            self.advice[me].push(d.advice());
+            self.advice[me].push(d.advice(&g.events));
             self.decisions[me].push(d);
         }
         self.begin_turn();
@@ -388,6 +409,8 @@ struct Command {
     offset: Option<usize>,
     action: String,
     cards: Vec<u8>,
+    played: Vec<u8>,
+    locked: Vec<Vec<u8>>,
     kind: String,
     high: u8,
     pace: u64,
@@ -416,7 +439,7 @@ fn bot_choice(g: &Game) -> Command {
         };
     }
     let choice = Decision::current(g)
-        .advice()
+        .advice(&g.events)
         .into_iter()
         .next()
         .expect("one legal move");
@@ -466,18 +489,33 @@ fn run_clock(room: &Arc<Mutex<Room>>, mut changes: watch::Receiver<u64>) {
     });
 }
 
+fn valid_arrangement(req: &Command) -> bool {
+    if req.locked.len() > 27
+        || req.played.len() > 108
+        || req.locked.iter().any(|g| !(1..=10).contains(&g.len()))
+        || req.cards.len() + req.locked.iter().map(Vec::len).sum::<usize>() > 27
+    {
+        return false;
+    }
+    distinct_cards(
+        req.cards
+            .iter()
+            .chain(req.locked.iter().flatten())
+            .chain(&req.played),
+    )
+}
 fn valid_hand(cards: &[u8], level: u8) -> bool {
+    (2..=14).contains(&level) && (1..=27).contains(&cards.len()) && distinct_cards(cards.iter())
+}
+fn distinct_cards<'a>(mut cards: impl Iterator<Item = &'a u8>) -> bool {
     let mut seen = 0u128;
-    (2..=14).contains(&level)
-        && !cards.is_empty()
-        && cards.len() <= 27
-        && cards.iter().all(|&id| {
-            if id >= 108 || seen & (1u128 << id) != 0 {
-                return false;
-            }
-            seen |= 1u128 << id;
-            true
-        })
+    cards.all(|&id| {
+        if id >= 108 || seen & (1u128 << id) != 0 {
+            return false;
+        }
+        seen |= 1u128 << id;
+        true
+    })
 }
 fn origin_ok(h: &HeaderMap) -> bool {
     match h.get(header::ORIGIN) {
@@ -511,6 +549,9 @@ async fn api(
             }
             return Ok(Json(json!(resolve(&req.cards, req.level))));
         }
+        if !valid_arrangement(&req) {
+            return Err(err("手牌、锁定组和已出牌有重复或无效的牌"));
+        }
         let permit = s
             .workers
             .clone()
@@ -518,7 +559,7 @@ async fn api(
             .map_err(|_| err("正在理牌，稍后再试"))?;
         let res = tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            arrange(&req.cards, req.level, &req.mode)
+            arrange_with_context(&req.cards, req.level, &req.mode, &req.played, &req.locked)
         })
         .await
         .map_err(|_| err("理牌失败"))?;
@@ -658,7 +699,7 @@ async fn api(
                     .as_ref()
                     .filter(|g| g.turn == me && g.phase == "play")
                     .ok_or_else(|| err("等待出牌"))?;
-                return Ok(Json(json!(Decision::current(g).advice())));
+                return Ok(Json(json!(Decision::current(g).advice(&g.events))));
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {
@@ -791,6 +832,44 @@ mod tests {
         let clock = r.clock.as_mut().unwrap();
         clock.since = Some(Instant::now() - clock.limit.unwrap());
         r.advance_due(Instant::now()).unwrap();
+    }
+
+    #[test]
+    fn each_seat_sees_its_own_count_and_only_reports_available_at_the_time() {
+        let mut r = table();
+        r.game.as_mut().unwrap().hands[0].truncate(11);
+        r.act(
+            0,
+            &Command {
+                action: "play".into(),
+                cards: vec![4],
+                ..Command::default()
+            },
+            false,
+        )
+        .unwrap();
+        let before = json!(r.decisions[0][0]);
+        assert_eq!(before["counts"], json!([11, null, null, null]));
+        assert_eq!(before["reports"], json!([null, null, null, null]));
+        assert!(before.get("tracked_counts").is_none());
+
+        for me in 0..4 {
+            let view = r.view(me);
+            assert_eq!(view["events"][0]["report"], 10);
+            assert_eq!(view["reports"], json!([10, null, null, null]));
+            for seat in 0..4 {
+                if seat == me {
+                    assert_eq!(view["counts"][seat], if me == 0 { 10 } else { 27 });
+                } else {
+                    assert!(view["counts"][seat].is_null());
+                }
+            }
+        }
+        expire(&mut r);
+        let after = json!(r.decisions[1][0]);
+        assert_eq!(after["counts"], json!([null, 27, null, null]));
+        assert_eq!(after["reports"], json!([10, null, null, null]));
+        assert!(r.view(1)["events"][1].get("report").is_none());
     }
 
     #[test]

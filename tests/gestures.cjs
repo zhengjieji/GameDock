@@ -499,6 +499,7 @@ async function touch(p, steps) {
       await p.setViewportSize({ width: 844, height: 390 });
       await settle(p);
       release();
+      await p.locator('[data-do="solo"]').click({ timeout: 7000 });
       await p.waitForSelector('#rack [data-card]', { timeout: 7000 });
       await settle(p);
       assert.deepEqual(startupErrors, [], 'resizing while the hand script is loading');

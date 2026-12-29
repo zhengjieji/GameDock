@@ -40,9 +40,18 @@ finally:
 | --- | --- | --- |
 | `deal` | `{}` | 随机 27 张牌的 ID 数组 |
 | `resolve` | `level` 为 2–14，`cards` 为 1–27 个不重复的 ID | 用完所选牌的所有合法声明，无解返回 `[]` |
-| `arrange` | 同上，可选 `mode` 为 `balanced`（综合）、`control`（保炸）或 `fewest`（最少手数） | `groups` 为分组结果，`exact` 为真表示已证明手数最少 |
+| `arrange` | `level`、未锁定的 `cards`，可选 `mode`、`locked` 和 `played` | `groups` 只含 `cards` 中的牌。`exact: true` 表示已证明这些牌的分组数最少。 |
 
-以上命令无需房间。要锁定某组，理牌时只提交剩余牌。每个出牌对象包含 `cards`、`kind`、`high` 和 `wild_as`。最后一项按红心级牌在 `cards` 中出现的顺序列出配牌含义。
+以上命令无需房间。`arrange` 默认使用 `balanced`（综合），兼顾减少散牌和保留回手机会。`fewest`（少手）优先减少手数，`control`（保炸）优先保留炸弹和同花顺。
+
+```json
+{"level":7,"cards":[0,54],"locked":[[1,2]],"played":[7,8],"mode":"balanced"}
+```
+
+- `cards` 至少包含一张未锁定的牌。`locked` 是锁定组的二维 ID 数组，每组 1–10 张，由客户端保留。锁定组和 `cards` 合计最多 27 张。
+- `played` 是本副此前所有 `play` 事件中已出牌的一维 ID 数组，不含进贡和还贡。两个可选数组均默认为 `[]`。三个字段内及字段之间的 ID 均不能重复。
+
+每个出牌对象包含 `cards`、`kind`、`high` 和 `wild_as`。最后一项按红心级牌在 `cards` 中出现的顺序列出配牌含义。
 
 牌型依次有 `single` 单张、`pair` 对子、`triple` 三张、`full` 三带二、`straight` 顺子、`tube` 三连对、`plate` 钢板、`bomb` 炸弹、`flush` 同花顺、`kings` 四王炸。出牌时沿用目标声明返回的 `high`。连牌取末端点数，单张和同点数组合中级牌计 15，小王和大王分别计 16、17。服务端会核对能否压过当前牌。
 
@@ -64,11 +73,22 @@ finally:
 | `review` | 结算后返回与 `state.review` 各步决策一一对应的建议列表，也可直接读取 `state.advice`。 |
 | `leave` | 离桌，返回 `{}`。最后一名真人离开时关闭房间。 |
 
-状态含 `owner`、`me`、`names`、`humans`、`phase`、`level`、`pace`、`solo`、`code` 和 `seq`。开局后另含 `hand`、`counts`、双方的 `levels`、`round`、`turn`、`leader`、`top`、`events`、`trick`、`options`、`finish` 和 `winner`。0、2 号位为队伍 0，1、3 号位为队伍 1。
+## 座位状态与复盘
 
-在 `play` 阶段，`top` 为空表示轮到领牌。每条事件含座位 `seat`、动作 `action`，以及适用时的出牌对象 `play` 和目标座位 `to`。首次领牌后，`trick` 指向 `events` 中最近一次领牌的下标。
+状态含 `owner`、`me`、`names`、`humans`、`phase`、`level`、`pace`、`solo`、`code` 和 `seq`。0、2 号位为队伍 0，1、3 号位为队伍 1。开局后另含 `hand`、双方的 `levels`、`round`、`turn`、`leader`、`top`、`options` 及下列字段。
 
-进入 `round_end` 或 `match_end` 后，每条复盘记录包含出牌前的局面、事件下标 `index` 和实际出牌 `actual`，过牌记为 `null`。教练按当时可见的信息和牌理提出建议，不计算胜率或 EV。请在下一副开始前读取复盘。
+| 字段 | 含义 |
+| --- | --- |
+| `counts` | 按座位排列的四项数组。只有 `counts[me]` 是自己的实时余牌数，其余三项均为 `null`。 |
+| `reports` | 四个座位的公开报数，初始均为 `null`。每人本副首次出到剩 1–10 张时记下当时的张数。此后即使出完也保留原报数，下一副清空。 |
+| `finish` | 按名次排列的座位号。某家出完后，界面用名次代替报数。双下时只列头游、二游，其余情况结算时列出全部四人。 |
+| `winner` | 获胜队伍编号，结算前为 `null`。 |
+
+在 `play` 阶段，`top` 为空表示轮到领牌。`events` 中每条事件含座位 `seat`、动作 `action`、出牌对象 `play` 和目标座位 `to`。只有触发报牌的那次出牌事件带 `event.report`。首次领牌后，`trick` 指向 `events` 中最近一次领牌的下标。
+
+进入 `round_end` 或 `match_end` 后，`state.review[i]` 和 `state.advice[i]` 分别是你同一次出牌或过牌的决策记录与建议。每条记录保存行动前的 `hand`、`seat`、`level`、`leader`、`top`、`counts`、`reports` 和 `played`，其中 `counts` 仍只显示自己的张数。`index` 指向 `events` 中的对应事件，`actual` 为实际出牌，过牌时为 `null`。
+
+教练只依据你当时的手牌和 `index` 之前的公开记录给出建议。各家余牌数由已出牌推算。建议按牌理排序，不估算胜率或 EV。请在下一副开始前读取复盘。
 
 ## 行动计时
 

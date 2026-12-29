@@ -9,6 +9,12 @@ import time
 from urllib.parse import urlsplit
 
 
+def private_counts(seat, hand):
+    counts = [None] * 4
+    counts[seat] = len(hand)
+    return counts
+
+
 class Table:
     def __init__(self, server):
         self.http = http.client.HTTPConnection(server.hostname, server.port, timeout=10)
@@ -45,6 +51,9 @@ class Table:
             assert not {"hands", "deck", "token", "players", "decisions"} & value.keys()
             ended = value["phase"].endswith("_end")
             assert ("review" in value) == ended and ("advice" in value) == ended
+            if "hand" in value:
+                assert value["counts"] == private_counts(value["me"], value["hand"])
+                assert "tracked_counts" not in value
             if actor is not None:
                 assert value["me"] == actor
         return value
@@ -53,9 +62,8 @@ class Table:
         result = [self.post("state", seat) for seat in range(4)]
         first = result[0]
         for seat, view in enumerate(result):
-            for key in ("events", "seq", "turn", "finish", "phase", "counts", "level", "trick"):
+            for key in ("events", "seq", "turn", "finish", "phase", "reports", "level", "trick"):
                 assert first[key] == view[key], (seat, key)
-            assert len(view["hand"]) == first["counts"][seat]
             if seat != first["turn"]:
                 assert view["options"] == []
         return result
@@ -86,6 +94,14 @@ def hand_limits(table):
             table.post(endpoint, cards=invalid, level=7, status=422)
         for invalid in (0, 1, 15):
             table.post(endpoint, cards=[0], level=invalid, status=400)
+    for invalid in (
+        {"played": [1, 1]}, {"played": [0]}, {"played": [108]}, {"locked": [[0]]},
+        {"locked": [[]]}, {"locked": [[1], [1]]}, {"locked": [list(range(1, 12))]},
+        {"locked": [[1]], "played": [1]}, {"locked": [[i] for i in range(1, 28)]},
+    ):
+        table.post("arrange", cards=[0], level=7, status=400, **invalid)
+    kept = table.post("arrange", cards=[0, 54], level=7, locked=[[1, 2]], played=[7, 8])
+    assert sorted(c for group in kept["groups"] for c in group["cards"]) == [0, 54]
     for count in range(1, 28):
         chosen = cards[:count]
         arranged = table.post("arrange", cards=chosen, level=14, mode="balanced")
@@ -172,10 +188,12 @@ def friends(table):
     remaining = [h.copy() for h in hands]
     expected = [[] for _ in range(4)]
     played = []
+    reports = [None] * 4
+    assert start["reports"] == reports
     for _ in range(200):
         actor, revision = state["turn"], state["seq"]
         event_index = len(state["events"])
-        expected[actor].append((event_index, remaining[actor].copy(), played.copy()))
+        expected[actor].append((event_index, remaining[actor].copy(), played.copy(), reports.copy()))
         if state["top"] is None:
             action, cards = "play", [remaining[actor].pop()]
             trick_start = event_index
@@ -186,6 +204,17 @@ def friends(table):
         assert state["seq"] == revision + 1
         assert state["trick"] == trick_start
         assert state["hand"] == remaining[actor]
+        event = state["events"][event_index]
+        if cards and len(remaining[actor]) == 10:
+            reports[actor] = 10
+            assert event["report"] == 10
+        else:
+            assert "report" not in event
+        assert state["reports"] == reports
+        if cards and len(remaining[actor]) in (11, 10, 9, 1, 0):
+            for seat, view in enumerate(table.views()):
+                assert view["reports"] == reports
+                assert view["hand"] == remaining[seat]
         if revision == seq:
             table.post("act", actor, seq=seq, action=action, cards=cards, status=409)
             table.post("act", other, seq=seq, action="pass", status=409)
@@ -195,12 +224,15 @@ def friends(table):
     assert state["finish"] == [first, (first + 2) % 4]
     assert state["levels"][first % 2] == 10 and state["winner"] == first % 2
     assert sum(x["action"] == "wind" for x in state["events"]) == 1
+    assert [x["seat"] for x in state["events"] if "report" in x] == state["finish"]
     for i, view in enumerate(table.views()):
         assert view["review"] and len(view["review"]) == len(view["advice"]) == len(expected[i])
         assert table.post("review", i, seq=view["seq"]) == view["advice"]
-        for step, choices, (index, held, public) in zip(view["review"], view["advice"], expected[i]):
+        for step, choices, (index, held, public, reported) in zip(view["review"], view["advice"], expected[i]):
             assert step["seat"] == i and step["index"] == index
             assert step["hand"] == held and step["played"] == public
+            assert step["reports"] == reported and step["counts"] == private_counts(i, held)
+            assert "tracked_counts" not in step
             event = view["events"][step["index"]]
             assert event["seat"] == i and event["play"] == step["actual"]
             assert choices
@@ -215,20 +247,24 @@ def friends(table):
     table.post("next", 1, seq=state["seq"], status=400)
     state = table.post("next", 0, seq=state["seq"])
     assert state["round"] == 2 and state["level"] == 10
+    assert state["reports"] == [None] * 4
     assert state["trick"] == 0
     table.post("review", first, seq=state["seq"], status=400)
     # A split pair of big jokers can cancel the entire exchange.
     while state["phase"] in ("tribute", "return"):
         actor = state["turn"]
-        chosen = table.views()[actor]["options"][0]
-        phase, events, counts = state["phase"], state["events"], state["counts"]
+        before = table.views()[actor]
+        chosen = before["options"][0]
+        phase, events = state["phase"], state["events"]
         state = table.post("act", actor, seq=state["seq"], action=phase, cards=[chosen])
+        assert state["reports"] == [None] * 4
         if state["phase"] == phase:
-            assert state["events"] == events and state["counts"] == counts
+            assert state["events"] == events and state["hand"] == before["hand"]
         else:
             assert [e["action"] for e in state["events"][len(events):]] == [phase, phase]
-    assert state["phase"] == "play" and state["counts"] == [27] * 4
-    assert sorted(c for v in table.views() for c in v["hand"]) == list(range(108))
+    hands = [view["hand"] for view in table.views()]
+    assert state["phase"] == "play" and all(len(h) == 27 for h in hands)
+    assert sorted(c for hand in hands for c in hand) == list(range(108))
 
     # A player leaving on their turn is replaced by a bot.
     leaver = state["turn"]
@@ -339,7 +375,7 @@ def main(binary):
                     check(table)
                 finally:
                     table.http.close()
-            print("PASS hands, host changes, private advice, history, exchanges, AI takeover, clocks and pauses")
+            print("PASS private counts, one-time reports, host changes, advice, history, exchanges, AI takeover, clocks and pauses")
         finally:
             server.terminate()
             try:

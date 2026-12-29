@@ -40,9 +40,18 @@ Card IDs are integers from 0 to 107. For `f = id % 54`, 52 and 53 are the small 
 | --- | --- | --- |
 | `deal` | `{}` | Array of 27 random IDs |
 | `resolve` | `level` (2–14), `cards` (1–27 distinct IDs) | All declarations using every selected card, or `[]` |
-| `arrange` | Same, optional `mode` of `balanced`, `control` or `fewest` | `groups` of plays and `exact`, true when the minimum group count is proved |
+| `arrange` | `level`, unlocked `cards`, optional `mode`, `locked` and `played` | `groups` covers only `cards`. `exact: true` certifies the minimum group count for those cards. |
 
-These commands are independent of rooms. To keep a group locked, omit its cards from the arrangement request. A play contains `cards`, `kind`, `high` and `wild_as`. The last field lists substitutions in the order wild hearts appear in `cards`.
+These commands work without a room. For `arrange`, choose `balanced` (default) to reduce loose cards while keeping ways to regain the lead, `fewest` to minimize groups or `control` to preserve bombs and straight flushes.
+
+```json
+{"level":7,"cards":[0,54],"locked":[[1,2]],"played":[7,8],"mode":"balanced"}
+```
+
+- Send at least one unlocked card. `locked` is an array of piles, each with 1–10 IDs. Keep these piles on the client. Together with `cards` they can contain at most 27 cards.
+- `played` is a flat array of IDs from earlier `play` events in this deal. Exclude exchanges. Both optional arrays default to `[]`. IDs must be unique across all three fields.
+
+A play contains `cards`, `kind`, `high` and `wild_as`. The last field lists substitutions in the order wild hearts appear in `cards`.
 
 Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecutive pairs), `plate` (two consecutive triples), `bomb`, `flush` (straight flush) and `kings` (four jokers). Use the returned `high` for the intended declaration. Runs use their high end. For singles and sets the level ranks at 15 and jokers at 16 and 17. The server checks plays against the current trick.
 
@@ -64,11 +73,22 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `review` | After settlement, returns one list of suggestions per decision in your `state.review`, also available as `state.advice`. |
 | `leave` | Releases the seat and returns `{}`. The last human leaving closes the room. |
 
-State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo`, `code` and `seq`. After the lobby, read `hand`, `counts`, team `levels`, `round`, `turn`, `leader`, `top`, `events`, `trick`, `options`, `finish` and `winner`. Seats 0 and 2 form team 0. Seats 1 and 3 form team 1.
+## Seat state and review
 
-During `play`, a null `top` means a fresh lead. Each event has `seat`, `action`, optional play data in `play` and a target seat in `to` when applicable. Once play begins, `trick` indexes the most recent lead in `events`.
+State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo`, `code` and `seq`. Seats 0 and 2 form team 0. Seats 1 and 3 form team 1. After the lobby, read `hand`, team `levels`, `round`, `turn`, `leader`, `top`, `options` and the following fields.
 
-At `round_end` or `match_end`, each review entry records the position before your action, the event `index` and `actual` play (null for a pass). The coach uses the visible position and heuristics. Suggestions carry no win rates or EV. Read the review before starting another deal.
+| Field | Meaning |
+| --- | --- |
+| `counts` | Four entries indexed by seat. Only `counts[me]` gives a live count. The other entries are `null`. |
+| `reports` | Four public entries, initially `null`. The first play that leaves a seat with 1–10 cards sets its entry to that number. It stays fixed until the next deal, even after the player goes out. |
+| `finish` | Seat IDs in finishing order. Show place instead of the report once a seat appears here. If partners take both top spots, only those two seats are listed. Otherwise settlement includes fourth place. |
+| `winner` | Winning team ID, or `null` before settlement. |
+
+During `play`, a null `top` means a fresh lead. Each entry in `events` has `seat`, `action`, `play` and `to` (target seat). Only the announcing play includes `event.report`. After the first lead, `trick` indexes the latest lead in `events`.
+
+At `round_end` or `match_end`, pair `state.review[i]` with `state.advice[i]` for your plays and passes. Each decision captures `hand`, `seat`, `level`, `leader`, `top`, `counts`, `reports` and `played` **before** the action. The same seat privacy rules apply. `index` points to the action in `events`, and `actual` is the play or `null` for a pass.
+
+Suggestions use your cards and public actions before `index`. The coach infers remaining counts from those plays. It ranks moves without estimating win rates or EV. Read the review before starting the next deal.
 
 ## Turn clocks
 

@@ -65,8 +65,9 @@ function sizes() {
     foot = 28 * unit;
   const advance = Math.min(82 * unit, (width - w) / Math.max(1, groups.length - 1));
   const depth = Math.max(1, ...groups.map((g) => g.cards.length + Number(!!g.locked)));
-  const step = (depth > 8 ? 26 : 30) * unit;
-  const need = h + foot + step * (Math.max(tab === 'table' ? 5 : 1, depth) - 1);
+  // Reserve a fixed action line even when a locked group has ten cards.
+  const step = Math.min(36, 218 / Math.max(1, depth - 1)) * unit;
+  const need = tab === 'table' ? 351 * unit : h + foot + step * (depth - 1);
   for (const [name, value] of Object.entries({
     cw: w,
     oh: h,
@@ -527,24 +528,17 @@ function tools() {
     !any || selected.length > 10,
     'title="锁定所选手牌"'
   );
-  if (manual)
-    return (
-      clear +
-      frame +
-      undo +
-      ib('redo', 'redo', '重做理牌', !redoStack.length) +
-      btn('manual', '完成', 'tint mini')
-    );
   return (
-    (any ? clear + lock : '') +
+    (any || manual ? clear + lock : '') +
     undo +
+    ib('redo', 'redo', '重做理牌', !redoStack.length) +
     frame +
     btn(
       'manual',
-      icon('manual') + '<span>手动理牌</span>',
+      icon('manual') + '<span>' + (manual ? '完成理牌' : '手动理牌') + '</span>',
       'mini',
       false,
-      'aria-label="手动理牌" title="手动理牌"'
+      'aria-pressed="' + manual + '"'
     ) +
     '<div class="split">' +
     btn('arrange', '一键理牌', 'tint') +
@@ -562,7 +556,6 @@ function manualBar() {
     ib('right', 'next', '向右移', !any) +
     btn('split', '拆开', 'mini', !any) +
     btn('sort', '重置', 'mini') +
-    btn('lock', '组牌', 'tint mini', !any || selected.length > 10) +
     '</div>'
   );
 }
