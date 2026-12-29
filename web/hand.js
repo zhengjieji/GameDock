@@ -3,9 +3,14 @@
 let manual = false,
   boxMode = false,
   gesture = null,
+  swipe = null,
+  selectionUndo = null,
+  finishMotion = null,
   redoStack = [];
 function tidyInput() {
   cancelGesture();
+  finishMotion?.();
+  swipe = selectionUndo = null;
   manual = false;
   boxMode = false;
   redoStack = [];
@@ -54,68 +59,97 @@ function rack() {
 }
 // Fifteen ranks fit side by side. Splitting more piles changes the
 // horizontal advance only. The indices stay inside the exposed strips.
-function sizes() {
+function sizes(layout = groups) {
   const a = $('rack');
   if (!a) return;
-  const width = a.getBoundingClientRect().width;
-  if (!width) return;
-  const unit = width / 1228;
-  const w = 78 * unit,
-    h = 104 * unit,
-    foot = 28 * unit;
-  const advance = Math.min(82 * unit, (width - w) / Math.max(1, groups.length - 1));
-  const depth = Math.max(1, ...groups.map((g) => g.cards.length + Number(!!g.locked)));
-  // Reserve a fixed action line even when a locked group has ten cards.
-  const step = Math.min(36, 218 / Math.max(1, depth - 1)) * unit;
-  const need = tab === 'table' ? 351 * unit : h + foot + step * (depth - 1);
+  // The table is 80 rem wide, with a 1.625 rem inset on each side.
+  // Keep the rack in the same coordinates even before resize callbacks fire.
+  const w = 78;
+  const advance = Math.min(82, (1228 - w) / Math.max(1, layout.length - 1));
+  const depth = Math.max(1, ...layout.map((g) => g.cards.length + Number(!!g.locked)));
+  const step = Math.min(36, 218 / Math.max(1, depth - 1));
   for (const [name, value] of Object.entries({
     cw: w,
-    oh: h,
+    oh: 104,
     step,
-    foot,
-    need,
+    foot: 28,
+    need: 351,
     gap: advance - w,
     exposed: Math.min(advance, w),
   }))
-    a.style.setProperty('--' + name, value + 'px');
+    a.style.setProperty('--' + name, value / 16 + 'rem');
   a.classList.toggle('overlap', advance < w);
+}
+// Animate only the card faces. The actual buttons have their final geometry
+// from the first frame, including when a second drag starts during a move.
+function moveFaces(before) {
+  const piles = Array.from($('rack').querySelectorAll('.pile'), (pile) => {
+    const cards = Array.from(pile.querySelectorAll('[data-card]'), (button) => {
+      const from = before.get(button.dataset.card);
+      const to = button.getBoundingClientRect();
+      return { button, dx: from ? from.x - to.x : 0, dy: from ? from.y - to.y : 0 };
+    });
+    return { pile, cards };
+  });
+  const layers = [],
+    animations = [];
+  const duration = Math.min(manual ? 145 : 210, (room?.pace ?? 850) * 0.8);
+  for (const { pile, cards } of piles) {
+    if (!cards.some(({ dx, dy }) => dx || dy)) continue;
+    const layer = document.createElement('div');
+    layer.className = 'moving-faces';
+    layer.inert = true;
+    layer.setAttribute('aria-hidden', 'true');
+    Object.assign(layer.style, {
+      position: 'absolute',
+      inset: '0',
+      display: 'flex',
+      flexDirection: 'column',
+      pointerEvents: 'none',
+    });
+    pile.prepend(layer);
+    layers.push({ layer, cards });
+    for (const { button, dx, dy } of cards) {
+      const face = button.cloneNode(true);
+      face.removeAttribute('data-card');
+      layer.append(face);
+      button.style.opacity = '0';
+      if (dx || dy) {
+        animations.push(
+          face.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], {
+            duration,
+            easing: 'cubic-bezier(.22,.75,.25,1)',
+          })
+        );
+      }
+    }
+  }
+  if (!layers.length) return;
+  const finish = () => {
+    if (finishMotion !== finish) return;
+    finishMotion = null;
+    for (const { layer, cards } of layers) {
+      layer.remove();
+      for (const { button } of cards) button.style.removeProperty('opacity');
+    }
+  };
+  finishMotion = finish;
+  Promise.allSettled(animations.map((a) => a.finished)).then(finish);
 }
 function paintRack() {
   const a = $('rack');
   if (!a) return;
+  finishMotion?.();
+  swipe = selectionUndo = null;
   storeHandLayout();
-  const previous = Array.from(a.querySelectorAll('.pile'), (pile) =>
-    Array.from(pile.querySelectorAll('[data-card]'), (c) => c.dataset.card).join(',')
-  );
+  const before = new Map();
+  if (!instant())
+    for (const c of a.querySelectorAll('[data-card]'))
+      before.set(c.dataset.card, c.getBoundingClientRect());
   a.outerHTML = rack();
   sizes();
   mark();
-  if (instant()) return;
-  // During editing the next drag can start on the same frame as a drop.
-  // Only animate the highlight. Cards in different piles never cross hit targets.
-  const piles = $('rack').querySelectorAll('.pile');
-  piles.forEach((pile, i) => {
-    if (previous[i] === groups[i].cards.join(',')) return;
-    if (manual) {
-      pile.animate([{ filter: 'brightness(.93) saturate(1.35)' }, { filter: 'none' }], {
-        duration: 130,
-        easing: 'ease-out',
-      });
-    } else {
-      pile.animate(
-        [
-          { translate: '0 4px', opacity: 0.66 },
-          { translate: '0 0', opacity: 1 },
-        ],
-        {
-          duration: 145,
-          delay: Math.min(72, i * 6),
-          fill: 'backwards',
-          easing: 'cubic-bezier(.2,.75,.25,1)',
-        }
-      );
-    }
-  });
+  if (before.size) moveFaces(before);
 }
 function setLayout(next, keep = []) {
   if (next.some((g) => g.cards.length > 10)) return toast('每组最多 10 张');
@@ -198,7 +232,9 @@ function commitDrop(ids, target) {
 }
 function reflectSelection(ids) {
   const a = $('rack');
-  if (!a) return;
+  // A plan preview has its own piles. A late resolve or a live room update
+  // must not apply the current hand's selection to those different columns.
+  if (!a || preview?.candidate) return;
   for (const el of a.querySelectorAll('[data-card]')) {
     const c = Number(el.dataset.card);
     el.setAttribute('aria-pressed', String(ids.includes(c)));
@@ -223,6 +259,93 @@ function clearSelection() {
 function selectCards(ids) {
   if (eqCards(selected, ids)) return;
   choose(ids).catch(fail);
+}
+function canRestoreSelection() {
+  return selectionUndo?.cards === selected && selectionUndo.room === room && !manual;
+}
+function restoreSelection() {
+  if (!canRestoreSelection()) return;
+  const { original } = selectionUndo;
+  selectionUndo = null;
+  return choose(original);
+}
+// Rank only replies made from the cards the player actually swept over.
+// Never split a lock. Prefer intact bombs, natural cards and complete groups.
+function swipeReply(replies, cards, top) {
+  if (!replies.length) return;
+  const sameRank = new Map();
+  for (const c of state().hand) {
+    const r = rank(c);
+    sameRank.set(r, (sameRank.get(r) || 0) + 1);
+  }
+  const split = (g, ids) =>
+    g.cards.some((c) => ids.includes(c)) && !g.cards.every((c) => ids.includes(c));
+  const locked = groups.filter((g) => g.locked);
+  const piles = groups.filter((g) => !g.locked && g.cards.length > 1);
+  const reserve = new Set(
+    groups.filter((g) => ['bomb', 'flush', 'kings'].includes(g.kind)).flatMap((g) => g.cards)
+  );
+  const kings = (sameRank.get(15) || 0) + (sameRank.get(16) || 0);
+  for (const c of cards) {
+    if (sameRank.get(rank(c)) >= 4 || (kings === 4 && rank(c) >= 15)) reserve.add(c);
+  }
+  return replies
+    .filter((p) => p.kind === top.kind && beats(p, top) && p.cards.every((c) => cards.includes(c)))
+    .filter((p) => !locked.some((g) => split(g, p.cards)))
+    .map((p) => ({
+      cards: p.cards,
+      reserved: p.cards.filter((c) => reserve.has(c)).length,
+      wilds: p.cards.filter((c) => wild(c, level())).length,
+      splits: piles.filter((g) => split(g, p.cards)).length,
+      high: p.high,
+    }))
+    .sort(
+      (a, b) => a.reserved - b.reserved || a.wilds - b.wilds || a.splits - b.splits || a.high - b.high
+    )[0]?.cards;
+}
+async function commitSwipe(d) {
+  const original = d.preview;
+  const top = room?.top;
+  if (
+    d.box ||
+    d.remove ||
+    d.initial.length ||
+    manual ||
+    tab !== 'table' ||
+    d.startRoom !== room ||
+    !own() ||
+    room.phase !== 'play' ||
+    !top ||
+    original.length <= top.cards.length ||
+    ['bomb', 'flush', 'kings'].includes(top.kind) ||
+    !get('smart-swipe', true)
+  )
+    return selectCards(original);
+
+  // A later input, new deal or time-out owns the selection even when the
+  // optional request finishes after it. A valid full swipe always wins.
+  const request = (swipe = {});
+  const current = () =>
+    swipe === request &&
+    room === d.startRoom &&
+    selected === original &&
+    d.a.isConnected &&
+    !dialog.open &&
+    !manual &&
+    !boxMode;
+  await choose(original);
+  if (!current() || choices.some((p) => beats(p, top))) return;
+  const replies = await api('pick', {
+    cards: original,
+    level: level(),
+    kind: top.kind,
+    high: top.high,
+  }).catch(() => []);
+  if (!current()) return;
+  const cards = swipeReply(replies, original, top);
+  if (!cards) return;
+  selectionUndo = { cards, original, room };
+  await choose(cards);
 }
 function selectGroup(i) {
   if (options.length) return;
@@ -411,6 +534,8 @@ main.addEventListener(
   { passive: false }
 );
 document.addEventListener('pointerdown', (e) => {
+  swipe = null;
+  finishMotion?.();
   const a = e.target.closest('#rack');
   if (
     !a ||
@@ -437,6 +562,7 @@ document.addEventListener('pointerdown', (e) => {
   const moving = label ? groups[+label.dataset.groupBtn].cards : selected.includes(id) ? selected : [id];
   gesture = {
     a,
+    startRoom: room,
     map,
     items: map.flatMap((g) => g.items),
     bounds: a.getBoundingClientRect(),
@@ -468,7 +594,7 @@ window.addEventListener('pointerup', (e) => {
   cancelGesture();
   if (d.active) {
     if (d.edit) commitDrop(d.moving, d.target);
-    else if (!options.length) selectCards(d.preview);
+    else if (!options.length) commitSwipe(d).catch(fail);
     return;
   }
   if (d.card !== null) toggleCard(d.card);
@@ -477,6 +603,10 @@ window.addEventListener('pointerup', (e) => {
 });
 for (const event of ['pointercancel', 'lostpointercapture', 'blur', 'resize', 'scroll']) {
   window.addEventListener(event, (e) => {
+    if (event === 'blur' || event === 'resize') {
+      swipe = null;
+      finishMotion?.();
+    }
     if (gesture && (e.pointerId === undefined || e.pointerId === gesture.id)) cancelGesture();
   });
 }
@@ -489,6 +619,8 @@ document.addEventListener('contextmenu', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (dialog.open || e.altKey || e.target.closest('input,select,textarea')) return;
+  swipe = null;
+  finishMotion?.();
   if (e.key === 'Escape') {
     if (gesture) cancelGesture();
     else if (selected.length || boxMode) clearSelection();
@@ -497,7 +629,8 @@ document.addEventListener('keydown', (e) => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && $('rack')) {
     e.preventDefault();
-    replaceLayout(!e.shiftKey);
+    if (!e.shiftKey && canRestoreSelection()) restoreSelection().catch(fail);
+    else replaceLayout(!e.shiftKey);
     return;
   }
   if (e.metaKey || e.ctrlKey || e.repeat || e.target.closest('button')) return;
@@ -529,6 +662,9 @@ function tools() {
     'title="锁定所选手牌"'
   );
   return (
+    (canRestoreSelection()
+      ? btn('restore-selection', '还原滑选', 'quiet mini', false, 'title="恢复滑过的全部手牌"')
+      : '') +
     (any || manual ? clear + lock : '') +
     undo +
     ib('redo', 'redo', '重做理牌', !redoStack.length) +

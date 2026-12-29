@@ -368,6 +368,20 @@ function receive(data) {
   syncClock(data);
   if (room?.seq === data.seq) return;
   const old = room;
+  if (
+    old?.phase === 'play' &&
+    old.turn === old.me &&
+    data.round === old.round &&
+    data.events?.[old.events.length]?.seat === old.me &&
+    tab === 'table' &&
+    lastHand === handKey()
+  ) {
+    const saved = get('decision-layouts', {}, sessionStorage);
+    const key = old.code + '-' + old.round;
+    const steps = saved.key === key ? saved.steps : {};
+    steps[old.events.length] = groups;
+    save('decision-layouts', { key, steps }, sessionStorage);
+  }
   room = data;
   if (data.events?.length > old?.events?.length && old.round === room.round) {
     const late = data.events.slice(old.events.length).find((e) => e.timeout);
@@ -386,8 +400,36 @@ function receive(data) {
   }
   if (isEnd(data)) archive(data);
   if (tab !== 'table') {
+    if (
+      !data.solo &&
+      !isEnd(data) &&
+      data.turn === data.me &&
+      old?.turn !== data.me &&
+      data.phase !== 'lobby'
+    ) {
+      dialog.close();
+      leavePreview();
+      tab = 'table';
+      restore(tableLayout);
+      render();
+      toast('轮到你了');
+      return;
+    }
     nav();
     return;
+  }
+  if (
+    dialog.open &&
+    dialog.classList.contains('plan-sheet') &&
+    (old?.round !== room.round ||
+      old?.phase !== room.phase ||
+      old?.paused !== room.paused ||
+      !eqCards(old.hand, room.hand) ||
+      (room.seconds && room.turn === room.me && old.turn !== room.turn))
+  ) {
+    leavePreview();
+    generation++;
+    dialog.close();
   }
   if (old?.round !== room.round || old?.phase === 'lobby') resetCards();
   if (gesture && old?.turn === old?.me && room.turn !== room.me) cancelGesture();
@@ -410,6 +452,10 @@ function receive(data) {
     if (dialog.classList.contains('declare')) dialog.close();
   }
   render(old);
+  refreshPlan();
+}
+function currentReview() {
+  return history.find((e) => e.key === room.code + '-' + room.round) ?? room;
 }
 function archive(data) {
   const key = data.code + '-' + data.round;
@@ -417,6 +463,8 @@ function archive(data) {
   savedRound = key;
   const entry = { ...data, key, at: Date.now() };
   delete entry.hand;
+  const saved = get('decision-layouts', {}, sessionStorage);
+  if (saved.key === key) entry.layouts = saved.steps;
   history = [entry, ...history.filter((e) => e.key !== key)].slice(0, 12);
   storeReviews();
 }
@@ -459,20 +507,22 @@ function syncHand() {
       })
       .filter((g) => g.cards.length);
   } else {
-    const saved = tab === 'table' ? get('layout', null, sessionStorage) : null;
+    const saved = get('layout', null, sessionStorage);
+    const layout =
+      tab === 'review'
+        ? replay.entry.layouts?.[replay.entry.review[replay.index].index]
+        : saved && saved.code === room.code && saved.round === room.round && saved.lastHand === k
+          ? saved.groups
+          : null;
     if (
-      saved &&
-      saved.code === room.code &&
-      saved.round === room.round &&
-      saved.lastHand === k &&
-      Array.isArray(saved.groups) &&
-      saved.groups.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10) &&
+      Array.isArray(layout) &&
+      layout.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10) &&
       eqCards(
         h,
-        saved.groups.flatMap((g) => g.cards)
+        layout.flatMap((g) => g.cards)
       )
     )
-      groups = saved.groups;
+      groups = layout;
     else groups = natural(h, level());
   }
   lastHand = k;
@@ -583,7 +633,7 @@ function stage(r, old) {
       );
     })
     .join('');
-  const t = own() ? '你' : esc(r.names[r.turn]);
+  const t = r.turn === r.me ? '你' : esc(r.names[r.turn]);
   const title = r.phase === 'tribute' ? '进贡' : r.phase === 'return' ? '还贡' : !r.top ? '领出' : '';
   const last = r.events.at(-1);
   const lead = last?.action === 'wind' ? '接风' : last?.action === 'resist' ? '抗贡' : '';
@@ -594,7 +644,7 @@ function stage(r, old) {
     (empty && r.phase === 'play'
       ? '<div class="center"><div>' +
         (lead ? lead + ' · ' : '') +
-        (own() ? '请你先出' : t + '领出') +
+        (r.turn === r.me ? '请你先出' : t + '领出') +
         '</div></div>'
       : '') +
     hands +
@@ -664,7 +714,7 @@ function table() {
     (!isEnd(r) ? fullscreenButton() : '') +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
-  if (isEnd(r)) return h + settled(r);
+  if (isEnd(r)) return settled(r);
   $('live-bar').innerHTML = h;
   return '';
 }
@@ -745,26 +795,116 @@ function entryTabs(mode, inDialog) {
     '</div>'
   );
 }
+function positionMap(variant, l, name = '', seat = '') {
+  const join = variant === 'join';
+  const positions = ['我', '下家', '对家', '上家'];
+  const slice = [0, 1, 2, 3]
+    .map((i) => {
+      if (join && i !== 0)
+        return btn(
+          'pick-seat',
+          positions[i],
+          'chair c' + i,
+          false,
+          'data-position="' + i + '" aria-pressed="' + (String(i) === seat) + '"'
+        );
+      const who = join
+        ? '房主'
+        : i === 0
+          ? esc(name.trim()) || (variant === 'solo' ? '我' : '房主')
+          : variant === 'solo'
+            ? 'AI'
+            : '空位';
+      return (
+        '<div class="chair c' +
+        i +
+        '">' +
+        (i === 0
+          ? '<strong>' + who + '</strong>'
+          : (variant === 'solo'
+              ? '<div class="backs" aria-hidden="true"><i></i><i></i></div>'
+              : icon('solo')) +
+            '<span>' +
+            positions[i] +
+            (variant === 'solo' ? ' · AI' : '') +
+            '</span>') +
+        '</div>'
+      );
+    })
+    .join('');
+  return (
+    slice +
+    (join
+      ? btn('pick-seat', '自动', 'map-level', false, 'data-position="" aria-pressed="' + !seat + '"')
+      : mapRank(l))
+  );
+}
+function mapRank(l) {
+  const heart = (l - 2) * 4 + 2;
+  return '<div class="map-level" aria-label="打 ' + levels[l] + '">' + face(heart, l) + '</div>';
+}
+function drawMap() {
+  const panel = $('setup-table');
+  if (panel)
+    panel.innerHTML = positionMap(
+      entryMode,
+      Number($('level')?.value),
+      $('nickname')?.value || get('name', ''),
+      $('seat')?.value
+    );
+}
 function lobby() {
   return (
-    '<section class="portal" aria-label="游戏大厅">' +
+    '<section class="portal" aria-label="游戏大厅"><div class="seat-map" id="setup-table">' +
+    positionMap(entryMode, entryMode === 'solo' ? get('start-level', 2) : 2, get('name', '')) +
+    '</div><div class="setup">' +
     entryTabs(entryMode, false) +
     '<div class="entry-form">' +
     lobbyForm(entryMode) +
-    '</div></section>'
+    '</div></div></section>'
   );
 }
 function switchEntry(b) {
   const mode = b.dataset.entry;
   const pane = b.closest('.portal, dialog');
   if (b.getAttribute('aria-pressed') === 'true') return;
+  const prev = pane.querySelector('[aria-pressed=true][data-entry]');
+  const fields = pane.querySelector('.entry-form');
+  const saved = (pane.drafts ??= {});
+  saved[prev.dataset.entry] = Object.fromEntries(
+    Array.from(fields.querySelectorAll('select,input'), (el) => [el.id, el.value])
+  );
+  if (fields.querySelector('#nickname')) saved.name = fields.querySelector('#nickname').value;
   if (pane !== dialog) entryMode = mode;
-  const name = pane.querySelector('#nickname')?.value;
   for (const opt of pane.querySelectorAll('[data-entry]'))
     opt.setAttribute('aria-pressed', String(opt === b));
-  pane.querySelector('.entry-form').innerHTML = lobbyForm(mode, '', name);
+  fields.innerHTML = lobbyForm(mode, saved.join?.code, saved.name);
+  for (const el of fields.querySelectorAll('select'))
+    if (saved[mode]?.[el.id] != null) el.value = saved[mode][el.id];
+  if (pane !== dialog) drawMap();
   if (mode === 'join') pane.querySelector('#code').focus();
 }
+function cleanCode(value) {
+  return (value.match(/#join=([A-Z2-9]{6})/i)?.[1] || value)
+    .replace(/[\s-]/g, '')
+    .toUpperCase()
+    .slice(0, 6);
+}
+document.addEventListener('paste', (e) => {
+  if (e.target.id !== 'code' || !e.clipboardData) return;
+  e.preventDefault();
+  e.target.value = cleanCode(e.clipboardData.getData('text'));
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'code') e.target.value = cleanCode(e.target.value);
+  if (e.target.closest('.portal') && ['nickname', 'level', 'seat'].includes(e.target.id)) drawMap();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.key !== 'Enter' || e.repeat || !e.target.matches('.entry-form input')) return;
+  e.preventDefault();
+  e.target.closest('.entry-form').querySelector('.launch')?.click();
+});
 function waiting(r) {
   const host = r.owner === r.me;
   const seat = (offset) => {
@@ -786,9 +926,8 @@ function waiting(r) {
     '<section class="portal waiting" aria-label="好友房">' +
     '<div class="seat-map">' +
     [0, 1, 2, 3].map(seat).join('') +
-    '<div class="map-level">打 ' +
-    levels[r.level] +
-    '</div></div>' +
+    mapRank(r.level) +
+    '</div>' +
     '<div class="entry-form"><div class="form-rows">' +
     '<div class="invite"><strong>' +
     r.code +
@@ -808,15 +947,20 @@ function waiting(r) {
 function settled(r) {
   const won = r.me % 2 === r.winner;
   const done = r.phase === 'match_end';
+  const diff = differences(r).length;
   const order = (i) => (r.finish.includes(i) ? places[r.finish.indexOf(i)] : '双下');
   return (
     '<section class="panel lobby results"><div class="eyebrow">' +
-    (done ? '过 A · 比赛结束' : '第 ' + r.round + ' 副 · 结算') +
+    (done ? '过 A · 比赛结束' : '第 ' + r.round + ' 副 · 打 ' + levels[r.level]) +
     '</div><h1>' +
     (won ? '我方' : '对方') +
-    (done ? '获胜' : '胜出 · 下副打 ' + levels[r.levels[r.winner]]) +
-    '</h1>' +
-    '<div class="seats">' +
+    (done ? '获胜' : '胜出') +
+    '</h1><div class="next-level">我方 ' +
+    levels[r.levels[r.me % 2]] +
+    '　·　对方 ' +
+    levels[r.levels[1 - (r.me % 2)]] +
+    (done ? '' : '　·　下副打 ' + levels[r.levels[r.winner]]) +
+    '</div><div class="seats">' +
     [...r.finish, ...[0, 1, 2, 3].filter((i) => !r.finish.includes(i))]
       .map(
         (i) =>
@@ -833,16 +977,22 @@ function settled(r) {
     '</div>' +
     '<div class="inline middle">' +
     btn('thisReview', '本副复盘', '', !r.review.length) +
+    (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
     (done
       ? btn('leave', '离开牌桌', 'primary')
       : r.owner !== r.me
         ? '<span>等待房主</span>'
         : btn('next', '下一副', 'primary')) +
+    '</div><div class="inline middle result-links">' +
+    btn('actions', '出牌记录', 'quiet') +
+    btn('settings', '牌桌设置', 'quiet') +
+    (done ? '' : btn('leave', '离开牌桌', 'quiet')) +
     '</div></section>'
   );
 }
 function render(old) {
   const oldRack = $('rack');
+  const previousField = main.querySelector('.felt');
   const keepRack =
     oldRack &&
     old &&
@@ -856,11 +1006,16 @@ function render(old) {
     !options.length &&
     !room.options?.length;
   if (!keepRack) cancelGesture();
-  main.classList.toggle('at-table', tab === 'table' && !!room && room.phase !== 'lobby' && !isEnd(room));
+  const studying = tab === 'review' && !!replay;
+  main.classList.toggle(
+    'at-table',
+    studying || (tab === 'table' && !!room && room.phase !== 'lobby' && !isEnd(room))
+  );
+  document.body.classList.toggle('in-review', studying);
   const playing = main.classList.contains('at-table');
   document.body.classList.toggle('playing', playing);
   if (!playing) $('live-bar').replaceChildren();
-  main.classList.toggle('studying', tab === 'review' && !!replay);
+
   nav();
   main.removeAttribute('aria-busy');
   if (tab === 'review' && !replay) {
@@ -883,11 +1038,17 @@ function render(old) {
     '</div></div>' +
     rack() +
     '<div class="dock">' +
-    (tab === 'table' ? seatLabel(room.me, room) : '') +
+    (tab === 'table'
+      ? seatLabel(room.me, room)
+      : '<div class="seat-meta"><strong>第 ' +
+        replay.entry.round +
+        ' 副</strong><span class="mine">' +
+        replay.hand.length +
+        ' 张</span></div>') +
     '<div id="hand-tools" class="inline">' +
     tools() +
     '</div></div></section>';
-  if (tab === 'review' && replay.revealed) content += answerPanel();
+
   if (tab === 'table' && room.paused)
     content +=
       '<div class="pause-cover"><strong>已暂停</strong>' +
@@ -904,59 +1065,107 @@ function render(old) {
     for (const el of [...main.children]) if (el !== desk) el.remove();
     desk.before(next.content);
   } else main.innerHTML = content;
-  sizes();
+  layoutHand();
   mark();
   if (keepRack && gesture?.preview) reflectSelection(gesture.preview);
   if (tab === 'table') {
     main.querySelector('.desk').inert = !!room.paused;
     refreshClock();
   }
-  if (old && tab === 'table' && old.round === room.round && !instant()) {
-    const el = main.querySelector('.fresh');
-    if (el) {
-      const i = el.dataset.out,
-        a = main.querySelector('.p' + ((Number(i) + 4 - room.me) % 4));
-      const box = el.getBoundingClientRect(),
-        from = (Number(i) === room.me ? $('rack') : a).getBoundingClientRect();
-      el.animate(
+  if (tab === 'table' && !room.paused && !instant()) animateTurn(old, previousField);
+}
+// No input is queued behind motion. Even at the fastest speed a play settles
+// before the next AI seat can act.
+function animateTurn(old, previousField) {
+  const field = main.querySelector('.felt');
+  if (!old || old.round !== room.round) {
+    if (room.events.some((e) => e.action === 'play')) return;
+    $('rack')
+      .querySelectorAll('.group')
+      .forEach((g, i) =>
+        g.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 145,
+          delay: Math.min(180, i * 12),
+          fill: 'backwards',
+          id: 'deal',
+        })
+      );
+    return;
+  }
+  const duration = Math.min(230, room.pace * 0.7);
+  const fromSeat = (el, from) => {
+    const b = el.getBoundingClientRect();
+    return (
+      (from.x + from.width / 2 - b.x - b.width / 2) * 0.68 +
+      'px ' +
+      (from.y + from.height / 2 - b.y - b.height / 2) * 0.68 +
+      'px'
+    );
+  };
+  for (const el of field.querySelectorAll('.fresh')) {
+    const seat = Number(el.dataset.out);
+    const pos = (seat - room.me + 4) % 4;
+    const source = pos ? field.querySelector('.p' + pos) : $('rack');
+    const pass = el.querySelector('.pass');
+    el.animate(
+      [
+        {
+          translate: pass ? '0 .4rem' : fromSeat(el, source.getBoundingClientRect()),
+          opacity: 0,
+          scale: pass ? 1 : 0.84,
+        },
+        { translate: '0 0', opacity: el.classList.contains('lead') ? 1 : 0.79, scale: 1 },
+      ],
+      {
+        duration: pass ? duration * 0.6 : duration,
+        easing: 'cubic-bezier(.2,.64,.34,1)',
+        id: pass ? 'pass' : 'play',
+      }
+    );
+  }
+  if (old.top && !room.top && previousField) {
+    const center = field.getBoundingClientRect();
+    for (const el of previousField.querySelectorAll('.out:has(.face)')) {
+      el.querySelector('.lead-tag')?.remove();
+      el.classList.remove('fresh');
+      el.removeAttribute('data-out');
+      el.classList.add('collecting');
+      el.setAttribute('aria-hidden', 'true');
+      field.append(el);
+      const anim = el.animate(
+        [{ opacity: 0.65 }, { translate: fromSeat(el, center), scale: 0.7, opacity: 0 }],
+        { duration: duration * 0.8, easing: 'ease-in', id: 'collect' }
+      );
+      anim.onfinish = anim.oncancel = () => el.remove();
+    }
+    field.querySelector('.center')?.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration,
+      delay: duration * 0.5,
+      fill: 'backwards',
+      id: 'lead',
+    });
+  }
+  for (const i of [1, 2, 3]) {
+    const k = (room.me + i) % 4;
+    if (
+      (room.reports?.[k] && !old.reports?.[k]) ||
+      (room.finish.includes(k) && !old.finish.includes(k))
+    ) {
+      field.querySelector('.p' + i + ' .seat-meta span')?.animate(
         [
-          {
-            translate:
-              (from.x + from.width / 2 - box.x - box.width / 2) * 0.65 +
-              'px ' +
-              (from.y + from.height / 2 - box.y - box.height / 2) * 0.65 +
-              'px',
-            opacity: 0.15,
-          },
-          { translate: '0 0', opacity: 1 },
+          { opacity: 0.1, scale: 0.86 },
+          { opacity: 1, scale: 1 },
         ],
-        { duration: Math.min(240, room.pace * 0.8), easing: 'ease-out' }
+        { duration: Math.min(room.pace * 0.9, 280), easing: 'ease-out', id: 'report' }
       );
     }
-  }
-  if (tab === 'table' && (!old || old.round !== room.round) && !instant()) {
-    document.querySelectorAll('.group').forEach((g, i) =>
-      g.animate(
-        [
-          { opacity: 0.15, transform: 'translate(0,-12px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 195, delay: Math.min(240, i * 16), fill: 'backwards' }
-      )
-    );
   }
 }
 function controls() {
   if (manual) return manualBar();
   const live = tab === 'table',
     s = state();
-  if (!live && s.revealed)
-    return (
-      '<div class="inline middle">' +
-      btn('retry', '重练这一步') +
-      btn('forward', s.index === s.entry.review.length - 1 ? '完成' : '下一步', 'primary') +
-      '</div>'
-    );
+  if (!live && s.revealed) return reviewActions(s);
   if (live && s.phase !== 'play') {
     const a = s.phase === 'tribute' ? '进贡' : '还贡';
     return own() ? btn('exchange', a, 'primary', !s.options.includes(selected[0])) : '';
@@ -1008,34 +1217,6 @@ async function choose(cards, keepCoach = false) {
     mark();
   }
 }
-async function arrange() {
-  const locked = new Set(groups.filter((g) => g.locked).flatMap((g) => g.cards));
-  const rest = state().hand.filter((c) => !locked.has(c));
-  if (!rest.length) return toast('所有牌组都已锁定');
-  const ticket = ++generation;
-  const played =
-    tab === 'review'
-      ? replay.played
-      : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
-  const result = await api('arrange', {
-    level: level(),
-    cards: rest,
-    mode,
-    played,
-    locked: groups.filter((g) => g.locked).map((g) => g.cards),
-  });
-  if (ticket !== generation || !$('rack')) return;
-  remember();
-  const sorted = result.groups;
-  const pinned = groups.map((g, i) => ({ g, i })).filter((x) => x.g.locked);
-  for (let j = 0; j < pinned.length; j++) {
-    const { g, i } = pinned[j];
-    sorted.splice(Math.min(i, sorted.length), 0, g);
-  }
-  groups = sorted;
-  paintRack();
-  await choose([]);
-}
 function lock(p) {
   boxMode = false;
   const i = groups.findIndex((g) => g.cards.some((c) => p.cards.includes(c)));
@@ -1074,17 +1255,26 @@ function declare(arr, fn) {
   );
 }
 async function play(p) {
-  if (tab === 'review') {
-    replay.revealed = true;
-    replay.attempt = p;
-    replay.tried = true;
-    render();
-    return;
-  }
+  if (tab === 'review') return retryMove(p);
   if (!own() || busy || room.paused) return;
   await command(
     'act',
     p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' }
+  );
+}
+// Prefer the grouped copy of an identical face for a suggestion. Played
+// cards in a review always use their original physical IDs.
+function suggestedCards(p, layout = groups) {
+  if (!p) return [];
+  const pile = layout.find((g) => !g.locked && equivalent(p, { ...p, cards: g.cards }));
+  if (!pile) return p.cards.slice();
+  const available = pile.cards.slice();
+  return p.cards.map(
+    (id) =>
+      available.splice(
+        available.findIndex((c) => c % 54 === id % 54),
+        1
+      )[0]
   );
 }
 async function hint() {
@@ -1098,7 +1288,7 @@ async function hint() {
     hintIndex = 0;
   }
   const p = coach[hintIndex]?.play;
-  await choose(p ? p.cards : [], true);
+  await choose(suggestedCards(p), true);
 }
 function library() {
   return (
@@ -1144,93 +1334,6 @@ function openStep(entry, index, revealed = true) {
   resetCards();
   render();
 }
-function reviewTop() {
-  const d = replay,
-    r = d.entry;
-  const opposite = (d.leader - d.seat + 4) % 4;
-  const who = ['你', '下家', '对家', '上家'][opposite];
-  return (
-    '<div class="bar">' +
-    btn('review', icon('prev') + '全部复盘', 'quiet') +
-    '<div class="inline">' +
-    ib('back', 'prev', '上一步', !d.index) +
-    '<select aria-label="选择决策" id="jump">' +
-    r.review
-      .map(
-        (x, i) =>
-          '<option value="' +
-          i +
-          '" ' +
-          (i === d.index ? 'selected' : '') +
-          '>第 ' +
-          (i + 1) +
-          ' 步 / ' +
-          r.review.length +
-          '</option>'
-      )
-      .join('') +
-    '</select>' +
-    ib('forward', 'next', '下一步', d.index === r.review.length - 1) +
-    '</div></div>' +
-    '<section class="exercise compact"><div class="eyebrow">打 ' +
-    levels[r.level] +
-    ' · ' +
-    (d.top ? who + '出牌' : '你领出') +
-    '</div>' +
-    (d.top ? '<div class="small-cards">' + faces(d.top, r.level) + '</div>' : '') +
-    '<div class="remaining">' +
-    [3, 2, 1]
-      .map((i) => {
-        const seat = (d.seat + i) % 4;
-        const reported = d.reports?.[seat];
-        const played = r.events
-          .slice(0, d.entry.review[d.index].index)
-          .reduce(
-            (sum, e) => (e.seat === seat && e.action === 'play' ? sum + e.play.cards.length : sum),
-            0
-          );
-        const status = played === 27 ? places[r.finish.indexOf(seat)] : reported ? '报 ' + reported : '';
-        return status ? ['', '下家', '对家', '上家'][i] + ' ' + status : '';
-      })
-      .filter(Boolean)
-      .join('　') +
-    '</div></section>'
-  );
-}
-function answerPanel() {
-  const d = replay,
-    a = d.entry.advice?.[d.index];
-  const actual = d.tried ? d.attempt : d.actual;
-  const title = a && equivalent(actual, a[0].play) ? '与建议一致' : '行动对比';
-  return (
-    '<section class="panel compare"><div class="bar"><h2>' +
-    title +
-    '</h2></div>' +
-    '<div class="resultrow"><span>' +
-    (d.timeout ? '超时托管' : '原选择') +
-    '</span><b>' +
-    textPlay(d.actual, d.level) +
-    '</b></div>' +
-    (d.tried
-      ? '<div class="resultrow"><span>重练</span><b>' + textPlay(d.attempt, d.level) + '</b></div>'
-      : '') +
-    (a
-      ? a
-          .map(
-            (x, i) =>
-              '<div class="resultrow"><span>' +
-              (i ? '备选' : '建议') +
-              '</span><b>' +
-              textPlay(x.play, d.level) +
-              '</b><small>' +
-              esc(x.reason) +
-              '</small></div>'
-          )
-          .join('')
-      : '<p>暂时没有策略点评</p>') +
-    '</section>'
-  );
-}
 function levelSelect(val) {
   return (
     '<select id="level" aria-label="起始级牌">' +
@@ -1252,7 +1355,7 @@ function friends(code = '') {
       ? '<div class="invite"><strong>' +
           room.code +
           '</strong>' +
-          btn('copy', '复制邀请链接') +
+          (room.phase === 'lobby' ? btn('copy', '复制邀请链接') : '') +
           '</div>' +
           btn('leave', '离开房间', 'danger')
       : entryTabs(code ? 'join' : 'create', true) +
@@ -1276,6 +1379,9 @@ function settings() {
       (room.solo
         ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
         : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
+      '<label class="check">滑选跟牌<input id="smart-swipe" type="checkbox" ' +
+      (get('smart-swipe', true) ? 'checked' : '') +
+      '></label>' +
       '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
       (get('motion', true) ? 'checked' : '') +
       '></label>' +
@@ -1289,6 +1395,7 @@ function settings() {
       '</div><hr>' +
       btn('leave', '离开牌桌', 'danger')
   );
+  $('smart-swipe').onchange = () => save('smart-swipe', $('smart-swipe').checked);
   $('motion').onchange = () => {
     save('motion', $('motion').checked);
     nav();
@@ -1299,7 +1406,8 @@ function rules() {
     '规则与操作',
     '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
       '<h3>十张报牌</h3><p>每副首次出到剩 1 至 10 张时自动报一次。座位旁保留当时报数，出完后显示名次。</p>' +
-      '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>轮到你时显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。跟牌时多划了牌，可从划过的牌中选出能接的同型牌。点「还原滑选」可恢复原选择，在牌桌设置里可关闭。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>轮到你时显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
+      '<h3>复盘</h3><p>点选你的出牌或建议牌，在手牌里查看位置。余牌手数来自一套可行分组，控牌数是其中有希望拿回牌权的组数。分歧表示走法不同。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
       '<h3>接风与进贡</h3><p>出完的最后一手无人压，由对家领出。下一副按名次进贡和还贡，两张大王可抗贡。可选牌会高亮。</p></article>',
@@ -1307,19 +1415,20 @@ function rules() {
   );
 }
 function movesLog() {
+  const r = tab === 'review' ? reviewScene(replay) : room;
   modal(
-    '出牌记录',
+    tab === 'review' ? '此前出牌' : '出牌记录',
     '<div class="log">' +
-      (room.events
+      (r.events
         .map(
           (e) =>
             '<div><span>' +
-            esc(room.names[e.seat]) +
+            esc(r.names[e.seat]) +
             (e.timeout ? ' · 超时' : '') +
             '</span><b>' +
             ({ wind: '接风', tribute: '进贡', return: '还贡', resist: '抗贡' }[e.action] || '') +
-            (e.play ? textPlay(e.play, room.level) : e.action === 'pass' ? '过牌' : '') +
-            (e.to != null ? ' → ' + esc(room.names[e.to]) : '') +
+            (e.play ? textPlay(e.play, r.level) : e.action === 'pass' ? '过牌' : '') +
+            (e.to != null ? ' → ' + esc(r.names[e.to]) : '') +
             (e.report ? ' · 报 ' + e.report : '') +
             '</b></div>'
         )
@@ -1377,6 +1486,7 @@ async function run(op, b) {
       replaceLayout(false);
       break;
     case 'close':
+      leavePreview();
       dialog.close();
       break;
     case 'reconnect':
@@ -1390,6 +1500,10 @@ async function run(op, b) {
       }
       break;
     case 'review':
+      if (tab === 'table' && room && !isEnd(room) && room.phase !== 'lobby') {
+        if (room.solo && !room.paused) await command('pause', { paused: true });
+        if (!room.solo && own()) return toast('请先完成当前出牌');
+      }
       dialog.close();
       preserve();
       tab = 'review';
@@ -1410,10 +1524,7 @@ async function run(op, b) {
       render();
       break;
     case 'thisReview':
-      openStep(
-        history.find((e) => e.key === room.code + '-' + room.round),
-        0
-      );
+      openStep(currentReview(), 0);
       break;
     case 'history':
       openStep(history[b.dataset.id], 0);
@@ -1427,6 +1538,10 @@ async function run(op, b) {
       break;
     case 'retry':
       openStep(replay.entry, replay.index, false);
+      break;
+    case 'pick-seat':
+      $('seat').value = b.dataset.position;
+      drawMap();
       break;
     case 'entry':
       switchEntry(b);
@@ -1456,7 +1571,7 @@ async function run(op, b) {
     case 'join': {
       const form = b.closest('.entry-form');
       const name = form.querySelector('#nickname').value.trim() || '玩家';
-      const code = form.querySelector('#code')?.value.trim().toUpperCase();
+      const code = cleanCode(form.querySelector('#code')?.value || '');
       const place = form.querySelector('#seat')?.value;
       if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
       const fields =
@@ -1516,35 +1631,41 @@ async function run(op, b) {
     case 'arrange':
       return arrange();
     case 'modes':
-      modal(
-        '理牌策略',
-        '<div class="stack">' +
-          Object.entries(modeName)
-            .map(([m, name]) =>
-              btn(
-                'mode',
-                name +
-                  '<small>' +
-                  {
-                    balanced: '兼顾回手和散牌',
-                    fewest: '优先减少出牌手数',
-                    control: '优先保留炸弹和同花顺',
-                  }[m] +
-                  '</small>',
-                m === mode ? 'tint' : '',
-                false,
-                'data-mode="' + m + '"'
-              )
-            )
-            .join('') +
-          '</div>'
-      );
-      break;
+      return arrange(true);
     case 'mode':
-      mode = b.dataset.mode;
-      save('mode', mode);
+      return choosePlan(b.dataset.mode);
+    case 'apply-plan':
+      leavePreview(true);
       dialog.close();
-      return arrange();
+      break;
+    case 'restore-selection':
+      return restoreSelection();
+    case 'show-cards': {
+      const picked =
+        b.dataset.pick === 'best'
+          ? replay.entry.advice[replay.index][0].play
+          : replay.tried
+            ? replay.attempt
+            : replay.actual;
+      if (picked) {
+        const ids = b.dataset.pick === 'best' ? suggestedCards(picked) : picked.cards;
+        return choose(eqCards(ids, selected) ? [] : ids.slice());
+      }
+      break;
+    }
+    case 'scene':
+      replay.scene = !replay.scene;
+      render();
+      break;
+    case 'difference':
+      openDifference(replay.entry, replay.index);
+      break;
+    case 'focus-review':
+      openDifference(currentReview());
+      break;
+    case 'alternatives':
+      alternatives();
+      break;
     case 'hint':
       return hint();
     case 'pass':
@@ -1583,9 +1704,9 @@ function bindTable() {
   });
   window.addEventListener('resize', () => {
     cancelGesture();
-    sizes();
+    layoutHand();
   });
-  new ResizeObserver(() => sizes()).observe($('game'));
+  new ResizeObserver(layoutHand).observe($('game'));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) sync();
   });
@@ -1601,7 +1722,7 @@ async function boot() {
   } else {
     if (invite) entryMode = 'join';
     render();
-    if (invite) $('code').value = invite;
+    if (invite) $('code').value = cleanCode(invite);
     return;
   }
   if (invite && room?.code !== invite) friends(invite);

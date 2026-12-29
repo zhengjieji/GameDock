@@ -2,6 +2,7 @@
 //! are neither probabilities nor estimates of the value of a game.
 use crate::cards::{beats, moves, wild, Play};
 use serde::Serialize;
+mod endgame;
 mod plan;
 mod table;
 use plan::{Plan, Planner};
@@ -22,6 +23,20 @@ pub struct View<'a> {
 pub struct Advice {
     pub play: Option<Play>,
     pub reason: String,
+    pub plan: Outlook,
+}
+
+/// One disjoint partition of the cards still held after the action.
+/// Controls are estimated. Only secure groups rule out all opposing replies.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Outlook {
+    pub role: &'static str,
+    pub turns: u8,
+    pub controls: u8,
+    pub secure: u8,
+    pub weak: u8,
+    pub bombs: u8,
+    pub endgame: bool,
 }
 
 fn power(p: &Play) -> bool {
@@ -55,6 +70,8 @@ impl Table {
         }
         let (score, reason) = if self.block {
             (-44, "后面有对手可能一手走完，过牌有风险。")
+        } else if self.yield_exit {
+            (260, "对家还没跟牌，留这手小牌给对家试着接走。")
         } else if self.partner_leads {
             match v.counts[self.partner] {
                 0 => (400, "对家已出完，若无人再压就由你接风。"),
@@ -74,9 +91,16 @@ impl Table {
         (score, reason.into())
     }
 
-    fn score(&self, v: &View<'_>, p: &Play, before: Plan, left: Plan) -> (i32, String) {
+    fn score(
+        &self,
+        v: &View<'_>,
+        p: &Play,
+        before: Plan,
+        left: Plan,
+        mut role: &'static str,
+    ) -> (i32, String, &'static str) {
         if p.cards.len() == v.hand.len() {
-            return (1000, "这一手能直接出完。".into());
+            return (1000, "这一手能直接出完。".into(), "run");
         }
         let n = p.cards.len();
         let high = i32::from(p.high);
@@ -113,6 +137,7 @@ impl Table {
             return (
                 600 - 10 * i32::from(left.turns) + score.clamp(-4, 4),
                 reason,
+                "run",
             );
         }
         if tail {
@@ -125,17 +150,33 @@ impl Table {
         }
         let mut reason = None;
         if v.top.is_none() {
-            let role = self.role(v, before);
-            let support = matches!(role, Role::Support);
-            let risk = self.opponents.iter().any(|&s| self.danger(v, s, p));
+            let support = role == "support";
+            let first = self.opponents[0];
+            let threat = self
+                .opponents
+                .iter()
+                .copied()
+                .find(|&s| self.danger(v, s, p));
             let mate_signal = self.affinity(self.partner, p);
             let opponents = self.opponents.map(|s| self.affinity(s, p));
             let pressure = opponents[0] + opponents[1];
             let reclaim = left.recover(p);
             let cheap = high <= 11 && !bomb && !split && !same_control;
 
-            if risk {
-                score -= if self.danger(v, self.opponents[0], p) {
+            if self.partner_first
+                && mate == 1
+                && n == 1
+                && self.can_exit(v, self.partner, p)
+                && !self.earlier_chance(self.partner, p)
+                && !split
+            {
+                score += 112;
+                role = "support";
+                reason = Some("下家已走，对家先接这张单牌，有机会直接出完。");
+            } else if let Some(seat) = threat {
+                score -= if self.earlier_chance(seat, p) {
+                    30
+                } else if seat == first {
                     132
                 } else {
                     102
@@ -144,8 +185,12 @@ impl Table {
             } else if cheap {
                 // A partner with two cards may have either a pair or two
                 // singles. A pass on a low opposing pair changes this lead.
-                let fits = mate == n && (n <= 3 || mate_signal > 0);
+                let fits = mate == n
+                    && (n <= 3 || mate_signal > 0)
+                    && self.can_exit(v, self.partner, p)
+                    && !self.earlier_chance(self.partner, p);
                 if fits && mate_signal >= 0 {
+                    role = "support";
                     score += if self.partner_first { 105 } else { 72 };
                     reason = Some(match n {
                         1 => "对家只剩一张，领小单给对家接牌机会。",
@@ -153,6 +198,7 @@ impl Table {
                         _ => "对家剩牌数吻合，试送同型牌让对家收尾。",
                     });
                 } else if n == 1 && mate == 2 && self.passed_pair() {
+                    role = "support";
                     score += 54;
                     reason = Some("对家让过小对，可能剩两张散牌，先送小单。");
                 }
@@ -173,7 +219,7 @@ impl Table {
                 }
             }
 
-            if matches!(role, Role::Run) && left.controls + 1 >= left.turns {
+            if matches!(self.role(v, before), Role::Run) && left.controls + 1 >= left.turns {
                 if !bomb && !split && (same_control || safe) {
                     score += 28;
                 }
@@ -197,11 +243,30 @@ impl Table {
             } else {
                 "领牌的对手只剩一两张，尽量抢回牌权。"
             });
+        } else if (bomb || same_control)
+            && !self.partner_leads
+            && !tail
+            && left.controls + 1 >= left.turns
+        {
+            score += if bomb { 124 } else { 155 };
+            role = "run";
+            reason = Some("余牌最多只一手缺少控制，争取连续领出。");
+        } else if bomb
+            && !self.partner_leads
+            && mate == 1
+            && left.weak > 0
+            && v.counts[self.opponents[0]] != 1
+            && !tail
+        {
+            score += 134;
+            role = "support";
+            reason = Some("抢回牌权后领小单，争取送走只剩一张的对家。");
         }
 
         let reason = if let Some(text) = reason {
             text.into()
         } else if tail {
+            role = "run";
             format!("余下 {} 张可组成一手，拿到牌权就能走。", v.hand.len() - n)
         } else if split {
             "要拆开炸弹或同花顺，留意之后的控场能力。".into()
@@ -220,81 +285,206 @@ impl Table {
         } else {
             "用高牌开局，争取连续领牌。".into()
         };
-        (score, reason)
+        (score, reason, role)
     }
 }
 
 struct Choice {
     score: i32,
+    flush_high: u8,
     play: Option<Play>,
     reason: String,
+    left: Plan,
+    role: &'static str,
+    endgame: bool,
 }
-/// Best first, with up to three distinct declarations plus a legal pass.
-/// Only one legal-action enumeration is needed for the whole comparison.
-pub fn suggest(v: &View<'_>) -> Vec<Advice> {
+
+impl Choice {
+    fn advice(self) -> Advice {
+        Advice {
+            play: self.play,
+            reason: self.reason,
+            plan: self.left.outlook(self.role, self.endgame),
+        }
+    }
+}
+
+impl Plan {
+    fn outlook(self, role: &'static str, endgame: bool) -> Outlook {
+        Outlook {
+            role,
+            turns: self.turns,
+            controls: self.controls,
+            secure: self.secure,
+            weak: self.weak,
+            bombs: self.bombs,
+            endgame,
+        }
+    }
+}
+
+/// Evaluate the cards remaining after a declaration in a replay.
+pub fn remaining(
+    hand: &[u8],
+    level: u8,
+    played: &[u8],
+    seat: usize,
+    counts: [usize; 4],
+    history: &[crate::game::Event],
+) -> Outlook {
+    let actions = moves(hand, level);
+    if actions.is_empty()
+        || seat >= 4
+        || counts.iter().any(|&n| n > 27)
+        || played.len() > 108
+        || played.iter().any(|&id| id >= 108)
+        || history.iter().any(|event| {
+            event.seat >= 4
+                || event.to.is_some_and(|s| s >= 4)
+                || event
+                    .play
+                    .as_ref()
+                    .is_some_and(|p| p.cards.iter().any(|&id| id >= 108))
+        })
+    {
+        return Plan::default().outlook("develop", false);
+    }
+    let table = Table::new(&View {
+        hand,
+        seat,
+        level,
+        counts,
+        played,
+        leader: seat,
+        top: None,
+        history,
+    });
+    let mut planner = Planner::new(hand, level, &actions, &table);
+    planner.solve(planner.all).outlook("develop", false)
+}
+
+fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
     if v.hand.is_empty() {
         return vec![];
     }
-    let actions = moves(v.hand, v.level);
+    let mut actions = moves(v.hand, v.level);
     if actions.is_empty() {
         return vec![];
     }
     let table = Table::new(v);
     let mut planner = Planner::new(v.hand, v.level, &actions, &table);
     let before = planner.solve(planner.all);
+    // A human can pick the other physical copy of a face.
+    if let Some(p) = actual.filter(|p| !actions.contains(p)) {
+        actions.push(p.clone());
+    }
+    let role = match table.role(v, before) {
+        _ if table.urgent => "block",
+        Role::Run => "run",
+        Role::Support => "support",
+        Role::Develop => "develop",
+    };
     let mut choices = Vec::<Choice>::new();
     let mut bomb_only = true;
+    if let Some(top) = v.top {
+        actions.retain(|p| beats(p, top));
+    }
+    let candidates = actions.len();
     for p in actions {
-        if v.top.is_some_and(|top| !beats(&p, top)) {
-            continue;
-        }
         bomb_only &= power(&p);
         let rest = planner.all - planner.key(&p.cards);
-        let left = planner.solve(rest);
-        let (score, reason) = table.score(v, &p, before, left);
-        let matches = |c: &Choice| {
-            c.play.as_ref().is_some_and(|q| {
-                p.kind == q.kind && p.high == q.high && p.cards.len() == q.cards.len()
-            })
-        };
-        if let Some(i) = choices.iter().position(matches) {
-            if choices[i].score >= score {
-                continue;
-            }
-            choices.remove(i);
-        }
-        let i = choices.partition_point(|c| c.score >= score);
-        if i < 3 {
-            choices.insert(
-                i,
-                Choice {
-                    score,
-                    play: Some(p),
-                    reason,
-                },
-            );
-            choices.truncate(3);
-        }
+        let left = planner.continuation(rest, candidates);
+        let (score, reason, role) = table.score(v, &p, before, left, role);
+        choices.push(Choice {
+            score,
+            flush_high: planner.flush_high(rest),
+            play: Some(p),
+            reason,
+            left,
+            role,
+            endgame: false,
+        });
     }
     if v.top.is_some() {
         let (score, reason) = table.pass(v, before, !choices.is_empty(), bomb_only);
-        let i = choices.partition_point(|c| c.score >= score);
-        choices.insert(
-            i,
-            Choice {
-                score,
-                play: None,
-                reason,
+        choices.push(Choice {
+            score,
+            flush_high: planner.flush_high(planner.all),
+            play: None,
+            reason,
+            left: before,
+            role: if table.partner_leads || table.yield_exit {
+                "support"
+            } else {
+                role
             },
-        );
+            endgame: false,
+        });
+    }
+    endgame::rank(v, &table.pool, &mut choices);
+    choices.sort_by_key(|c| std::cmp::Reverse((c.score, c.flush_high)));
+    if let Some((best, others)) = choices.split_first_mut() {
+        if !best.endgame && !table.urgent && best.flush_high > 0 {
+            if let Some(p) = best.play.as_ref().filter(|p| p.kind == "full") {
+                if others.iter().any(|c| {
+                    c.flush_high < best.flush_high
+                        && c.play
+                            .as_ref()
+                            .is_some_and(|q| q.kind == p.kind && q.high == p.high)
+                }) {
+                    let high = match best.flush_high {
+                        11 => "J".into(),
+                        12 => "Q".into(),
+                        13 => "K".into(),
+                        14 => "A".into(),
+                        h => h.to_string(),
+                    };
+                    best.reason = format!("带这对，余牌还可重组成 {high} 高同花顺。");
+                }
+            }
+        }
     }
     choices
+}
+
+/// Best first, with up to three distinct declarations plus a legal pass.
+pub fn suggest(v: &View<'_>) -> Vec<Advice> {
+    let mut picks = Vec::<Advice>::new();
+    let mut plays = 0;
+    for c in evaluate(v, None) {
+        if let Some(p) = &c.play {
+            if plays == 3
+                || picks.iter().any(|a| {
+                    a.play.as_ref().is_some_and(|q| {
+                        p.kind == q.kind && p.high == q.high && p.cards.len() == q.cards.len()
+                    })
+                })
+            {
+                continue;
+            }
+            plays += 1;
+        }
+        picks.push(c.advice());
+    }
+    picks
+}
+
+/// Assess a legal declaration or pass from that seat's pre-action view.
+pub fn assess(v: &View<'_>, play: Option<&Play>) -> Option<Advice> {
+    if let Some(p) = play {
+        if !p.cards.iter().all(|id| v.hand.contains(id))
+            || v.top.is_some_and(|top| !beats(p, top))
+            || !crate::cards::resolve(&p.cards, v.level).contains(p)
+        {
+            return None;
+        }
+    } else if v.top.is_none() {
+        return None;
+    }
+    evaluate(v, play)
         .into_iter()
-        .map(|c| Advice {
-            play: c.play,
-            reason: c.reason,
-        })
-        .collect()
+        .find(|c| c.play.as_ref() == play)
+        .map(Choice::advice)
 }
 
 #[cfg(test)]
@@ -430,6 +620,181 @@ mod tests {
     fn best(v: &View<'_>) -> Play {
         let picks = suggest(v);
         picks[0].play.clone().unwrap_or_else(|| panic!("{picks:?}"))
+    }
+
+    #[test]
+    fn only_yield_a_possible_finish_if_partner_still_has_a_turn() {
+        let mut v = table(&[16, 28, 40, 53]);
+        let top = resolve(&[4], 2).remove(0);
+        v.top = Some(&top);
+        v.leader = 3;
+        v.counts[2] = 1;
+        let give_way = suggest(&v);
+        assert!(give_way[0].play.is_none());
+        assert_eq!(give_way[0].plan.role, "support");
+        // Our pass would now close the trick.
+        v.leader = 1;
+        assert!(suggest(&v)[0].play.is_some());
+        // Don't leave a cheap exit for the intervening opponent.
+        v.leader = 3;
+        v.counts[1] = 1;
+        assert_eq!(best(&v).high, 17);
+    }
+
+    #[test]
+    fn preserve_a_bomb_or_start_a_control_run_based_on_the_actual_tail() {
+        let top = resolve(&[48, 49], 2).remove(0);
+        let mut v = table(&[8, 9, 10, 11, 20, 53]);
+        v.leader = 3;
+        v.top = Some(&top);
+        let run = suggest(&v);
+        assert_eq!(run[0].play.as_ref().unwrap().kind, "bomb");
+        assert_eq!(run[0].plan.role, "run");
+        assert_eq!(
+            (run[0].plan.turns, run[0].plan.controls, run[0].plan.weak),
+            (2, 1, 1)
+        );
+        v.hand = &[8, 9, 10, 11, 20, 36];
+        assert!(suggest(&v)[0].play.is_none());
+        v.counts[2] = 1;
+        let feed = suggest(&v);
+        assert_eq!(feed[0].play.as_ref().unwrap().kind, "bomb");
+        assert_eq!(feed[0].plan.role, "support");
+        v.counts[1] = 1;
+        assert!(suggest(&v)[0].play.is_none());
+    }
+
+    #[test]
+    fn exact_replay_metrics_follow_the_chosen_copy_and_declared_cards() {
+        let mut v = table(&[4, 58, 8, 12, 16, 20, 53]);
+        let extra = resolve(&[58], 2).remove(0);
+        assert!(assess(&v, None).is_none());
+        assert!(assess(&v, Some(&resolve(&[59], 2)[0])).is_none());
+        let actual = assess(&v, Some(&extra)).unwrap();
+        assert_eq!(actual.play, Some(extra.clone()));
+        assert_eq!(actual.plan.bombs, 1);
+        assert_eq!(actual.plan.turns, 2);
+        let top = resolve(&[9], 2).remove(0);
+        v.top = Some(&top);
+        v.leader = 3;
+        assert!(assess(&v, Some(&extra)).is_none());
+        let pass = assess(&v, None).unwrap();
+        assert_eq!(
+            pass.plan,
+            suggest(&v)
+                .into_iter()
+                .find(|a| a.play.is_none())
+                .unwrap()
+                .plan
+        );
+        let out = remaining(&[], 2, v.hand, 0, [0, 3, 4, 5], &[]);
+        assert_eq!(
+            (out.turns, out.weak, out.bombs, out.controls, out.secure),
+            (0, 0, 0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn a_small_pair_is_a_control_when_both_opponents_hold_one() {
+        let plan = remaining(&[4, 5], 2, &[], 0, [2, 1, 8, 1], &[]);
+        assert_eq!((plan.turns, plan.secure, plan.controls), (1, 1, 1));
+    }
+
+    #[test]
+    fn choose_a_full_house_kicker_without_weakening_a_straight_flush() {
+        let mut v = table(&[
+            12, 16, 20, 24, 28, 32, 86, 36, 38, 40, 94, 46, 47, 101, 8, 62, 31, 26, 23, 19, 1, 3,
+            66, 13, 52, 48,
+        ]);
+        let top = resolve(&[90, 37, 92, 33, 34], 2).remove(0);
+        v.top = Some(&top);
+        v.leader = 3;
+        v.counts = [26, 26, 21, 21];
+        let table = Table::new(&v);
+        let actions = moves(v.hand, v.level);
+        let planner = Planner::new(v.hand, v.level, &actions, &table);
+        // Both kickers leave a legal flush, but taking the nines costs
+        // the Q-high one. The fives and sixes can still make a full house.
+        let fours = [46, 47, 101, 8, 62];
+        let nines = [46, 47, 101, 28, 31];
+        assert_eq!(planner.flush_high(planner.all - planner.key(&fours)), 12);
+        assert_eq!(planner.flush_high(planner.all - planner.key(&nines)), 8);
+        assert_eq!(best(&v).cards, fours);
+        assert!(suggest(&v)[0].reason.contains("Q 高同花顺"));
+        let plan = &suggest(&v)[0].plan;
+        assert_eq!((plan.turns, plan.weak), (6, 0));
+    }
+
+    #[test]
+    fn remaining_handles_full_and_empty_hands_and_every_seat() {
+        let mut deck: Vec<u8> = (0..108).collect();
+        let mut rng = StdRng::seed_from_u64(380791);
+        for n in 0..=27 {
+            deck.shuffle(&mut rng);
+            for seat in 0..4 {
+                let mut counts = [27; 4];
+                counts[seat] = n;
+                let plan = remaining(
+                    &deck[..n],
+                    ((n + seat) % 13 + 2) as u8,
+                    &deck[n..27],
+                    seat,
+                    counts,
+                    &[],
+                );
+                assert_eq!(plan.turns == 0, n == 0);
+                assert!(plan.secure <= plan.controls && plan.controls <= plan.turns);
+                assert!(usize::from(plan.turns) <= n);
+            }
+        }
+        // Library callers can bypass HTTP validation.
+        assert_eq!(remaining(&[53], 2, &[255], 0, [1, 2, 3, 4], &[]).turns, 0);
+        assert_eq!(remaining(&[53], 2, &[], 0, [usize::MAX; 4], &[]).turns, 0);
+        assert_eq!(remaining(&[53], 2, &[], 4, [1, 2, 3, 4], &[]).turns, 0);
+    }
+
+    #[test]
+    fn replay_counts_a_known_joker_in_the_right_hand() {
+        let played: Vec<_> = (0..108)
+            .filter(|id| ![52, 53, 8, 12].contains(id))
+            .collect();
+        let evaluate =
+            |history: &[crate::game::Event]| remaining(&[52], 2, &played, 0, [1; 4], history);
+        let mut tribute = event(1, &[53]);
+        tribute.action = "tribute".into();
+        tribute.to = Some(2);
+        assert_eq!(evaluate(&[]).secure, 0);
+        assert_eq!(evaluate(std::slice::from_ref(&tribute)).secure, 1);
+        let mut invalid = tribute.clone();
+        invalid.to = Some(4);
+        assert_eq!(evaluate(&[invalid]).turns, 0);
+        let mut invalid = tribute.clone();
+        invalid.seat = usize::MAX;
+        assert_eq!(evaluate(&[invalid]).turns, 0);
+        tribute.play.as_mut().unwrap().cards[0] = 255;
+        assert_eq!(evaluate(&[tribute]).turns, 0);
+    }
+
+    #[test]
+    fn completed_endgame_search_uses_only_the_view_and_is_reproducible() {
+        let mut v = table(&[8, 9, 53]);
+        let public: Vec<_> = (0..108)
+            .filter(|id| ![8, 9, 53, 32, 44, 45, 46].contains(id))
+            .collect();
+        v.played = &public;
+        v.counts = [3, 2, 1, 1];
+        let a = suggest(&v);
+        assert!(a.iter().all(|p| p.plan.endgame));
+        let mut reversed = public.clone();
+        reversed.reverse();
+        v.played = &reversed;
+        assert_eq!(
+            serde_json::to_value(&a).unwrap(),
+            serde_json::to_value(suggest(&v)).unwrap()
+        );
+        // An incomplete public tally cannot justify a hidden deal.
+        v.played = &reversed[1..];
+        assert!(suggest(&v).iter().all(|p| !p.plan.endgame));
     }
 
     #[test]
@@ -581,6 +946,16 @@ mod tests {
                 assert_eq!(options.iter().any(|a| a.play.is_none()), g.top.is_some());
                 for option in &options {
                     assert!(!option.reason.is_empty());
+                    let plan = &option.plan;
+                    assert!(plan.secure <= plan.controls && plan.controls <= plan.turns);
+                    assert!(plan.bombs <= plan.controls && plan.weak <= plan.turns - plan.controls);
+                    assert_eq!(
+                        plan.turns == 0,
+                        option
+                            .play
+                            .as_ref()
+                            .is_some_and(|p| p.cards.len() == v.hand.len())
+                    );
                     if let Some(p) = &option.play {
                         assert!(p.cards.iter().all(|c| v.hand.contains(c)));
                         assert!(resolve(&p.cards, level).contains(p));

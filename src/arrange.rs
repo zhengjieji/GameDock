@@ -3,7 +3,13 @@
 use crate::cards::{moves, rank, resolve, wild, Play};
 use serde::Serialize;
 use std::collections::HashMap;
+mod layout;
+mod options;
+mod reserve;
 mod strategy;
+pub use options::{
+    arrange_declared, arrange_options, ArrangementOption, ArrangementOptions, Recovery,
+};
 use strategy::{Group, Strategy};
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,9 +89,9 @@ impl Inventory {
     }
 }
 
-struct Candidate {
+struct Candidate<'a> {
     demand: u128,
-    play: Play,
+    play: &'a Play,
     group: Group,
     cost: i32,
 }
@@ -96,9 +102,9 @@ struct Plan {
     first: usize,
 }
 
-struct Search {
+struct Search<'a> {
     guards: u128,
-    candidates: Vec<Candidate>,
+    candidates: Vec<Candidate<'a>>,
     // Bucket mask and all plays covering that bucket, rarest first.
     order: Vec<(u128, Vec<usize>)>,
     plans: HashMap<u128, Plan>,
@@ -109,17 +115,37 @@ struct Search {
     count_only: bool,
 }
 
-impl Search {
-    fn new(inventory: &Inventory, all: Vec<Play>, strategy: &Strategy, count_only: bool) -> Self {
+#[derive(Clone, Copy, PartialEq)]
+enum SearchKind {
+    Suited,
+    Ranks,
+    Proof,
+}
+
+impl<'a> Search<'a> {
+    fn new(inventory: &Inventory, all: &'a [Play], strategy: &Strategy, kind: SearchKind) -> Self {
+        let count_only = kind == SearchKind::Proof;
         let mut candidates: Vec<Candidate> = vec![];
         let mut index: HashMap<u128, usize> = HashMap::new();
         for play in all {
-            let demand = inventory.demand(&play);
-            let group = Group::new(&play);
+            let demand = inventory.demand(play);
+            // Once reserved flushes have been set aside, suit-blind
+            // planning may count a run only as an ordinary straight.
+            let straight;
+            let evaluated = if kind == SearchKind::Ranks && play.kind == "flush" {
+                straight = Play {
+                    kind: "straight".into(),
+                    ..play.clone()
+                };
+                &straight
+            } else {
+                play
+            };
+            let group = Group::new(evaluated);
             let cost = if count_only {
                 GROUP_PRIORITY
             } else {
-                strategy.cost(&play)
+                strategy.cost(evaluated)
             };
             if let Some(&i) = index.get(&demand) {
                 if cost < candidates[i].cost {
@@ -167,12 +193,11 @@ impl Search {
             candidates,
             order,
             plans: HashMap::new(),
-            budget: if count_only {
-                2_000_000
-            } else if fewest {
-                800_000
-            } else {
-                520_000
+            budget: match kind {
+                SearchKind::Proof => 2_000_000,
+                SearchKind::Ranks => 950_000,
+                SearchKind::Suited if fewest => 800_000,
+                SearchKind::Suited => 520_000,
             },
             exhausted: false,
             max_len,
@@ -355,15 +380,15 @@ impl Search {
     }
 }
 
-fn cover(hand: &[u8], strategy: &Strategy, all: Vec<Play>, count_only: bool) -> Arrangement {
-    let level = strategy.level;
-    let inventory = Inventory::new(hand, level, if count_only { &[] } else { &all });
-    let mut search = Search::new(&inventory, all, strategy, count_only);
-    search.solve(inventory.start, hand.len());
-    let plan = search.select(inventory.start, hand.len(), strategy);
+fn materialize(
+    plan: &[usize],
+    search: &Search,
+    inventory: &Inventory,
+    strategy: &Strategy,
+) -> Vec<Play> {
     let mut used = vec![0; inventory.buckets.len()];
     let mut groups = vec![];
-    for i in plan {
+    for &i in plan {
         let c = &search.candidates[i];
         let mut play = c.play.clone();
         for id in &mut play.cards {
@@ -373,28 +398,35 @@ fn cover(hand: &[u8], strategy: &Strategy, all: Vec<Play>, count_only: bool) -> 
         }
         // A change of suit can turn a flush into a straight or vice versa.
         // Bind the declaration to the actual cards selected from each bucket.
-        if count_only || play.cards != c.play.cards {
-            play = resolve(&play.cards, level)
+        if search.count_only || play.cards != c.play.cards {
+            play = resolve(&play.cards, strategy.level)
                 .into_iter()
                 .min_by_key(|p| strategy.cost(p))
                 .expect("rank-equivalent cards always form a legal group");
         }
         groups.push(play);
     }
-    groups.sort_by_key(|p| {
-        std::cmp::Reverse((
-            match p.kind.as_str() {
-                "kings" => 99,
-                "flush" => 11,
-                "bomb" => p.cards.len() * 2,
-                _ => 0,
-            },
-            p.cards.len(),
-            p.high,
-        ))
-    });
-    let exact =
-        search.fewest && !search.exhausted || groups.len() == hand.len().div_ceil(search.max_len);
+    groups
+}
+
+fn cover(hand: &[u8], strategy: &Strategy, all: &[Play], count_only: bool) -> Arrangement {
+    let level = strategy.level;
+    let inventory = Inventory::new(hand, level, if count_only { &[] } else { all });
+    let kind = if count_only {
+        SearchKind::Proof
+    } else {
+        SearchKind::Suited
+    };
+    let mut search = Search::new(&inventory, all, strategy, kind);
+    search.solve(inventory.start, hand.len());
+    let plan = search.select(inventory.start, hand.len(), strategy);
+    let mut groups = materialize(&plan, &search, &inventory, strategy);
+    let mut exact = search.fewest && !search.exhausted;
+    if !count_only && search.exhausted {
+        exact = reserve::refine(hand, strategy, all, &search, &inventory, &mut groups);
+    }
+    layout::assign(hand, &mut groups, level);
+    exact |= groups.len() == hand.len().div_ceil(search.max_len);
     Arrangement { groups, exact }
 }
 
@@ -411,29 +443,33 @@ pub fn arrange_with_context(
     played: &[u8],
     locked: &[Vec<u8>],
 ) -> Arrangement {
-    // When the entire hand can go out, there is no later lead to recover.
-    // Control mode may explicitly prefer two stops to one large bomb.
-    if locked.is_empty() && mode != "control" && hand.len() <= 10 {
-        if let Some(last) = resolve(hand, level).into_iter().next() {
-            return Arrangement {
-                groups: vec![last],
-                exact: true,
-            };
-        }
-    }
     let all = moves(hand, level);
+    let strategy = Strategy::new(hand, level, mode, played, locked);
+    plan_for(hand, &strategy, &all)
+}
+
+fn plan_for(hand: &[u8], strategy: &Strategy, all: &[Play]) -> Arrangement {
     if all.is_empty() {
         return Arrangement {
             groups: vec![],
             exact: hand.is_empty(),
         };
     }
-    let strategy = Strategy::new(hand, level, mode, played, locked);
-    let mut plan = cover(hand, &strategy, all, false);
-    if mode == "fewest" && !plan.exact {
+    // When the entire hand can go out, there is no later lead to recover.
+    // Control mode may explicitly prefer two stops to one large bomb.
+    if strategy.locked.is_empty() && strategy.mode != "control" && hand.len() <= 10 {
+        if let Some(last) = resolve(hand, strategy.level).into_iter().next() {
+            return Arrangement {
+                groups: vec![last],
+                exact: true,
+            };
+        }
+    }
+    let mut plan = cover(hand, strategy, all, false);
+    if strategy.mode == "fewest" && !plan.exact {
         // A flush and a mixed-suit straight each cost one group. Discard
         // suit distinctions for this second, smaller minimum-count proof.
-        let proof = cover(hand, &strategy, moves(hand, level), true);
+        let proof = cover(hand, strategy, all, true);
         if proof.groups.len() < plan.groups.len() {
             return proof;
         }
@@ -567,7 +603,7 @@ mod tests {
             let minimum = brute(&hand, level);
             assert_eq!(result.groups.len(), minimum, "{hand:?}");
             let policy = Strategy::new(&hand, level, "fewest", &[], &[]);
-            let proof = cover(&hand, &policy, moves(&hand, level), true);
+            let proof = cover(&hand, &policy, &moves(&hand, level), true);
             verify(&hand, level, &proof);
             assert!(proof.exact);
             assert_eq!(proof.groups.len(), minimum);
@@ -583,6 +619,67 @@ mod tests {
             verify(&hand, 2, &result);
             hand.reverse();
             assert_eq!(result.groups, arrange(&hand, 2, mode).groups);
+        }
+    }
+
+    #[test]
+    fn filling_a_straight_instead_of_a_second_flush_saves_a_bomb() {
+        // One natural club run, a pair of straights, and a four-card bomb
+        // that would be consumed by the overlapping diamond run.
+        let hand = [
+            79, 15, 13, 70, 84, 67, 14, 89, 105, 32, 87, 48, 98, 94, 21, 64, 104, 71, 28, 10, 76,
+            90, 47, 49, 77, 0, 107,
+        ];
+        let p = arrange(&hand, 7, "balanced");
+        verify(&hand, 7, &p);
+        assert!(p.groups.len() <= 8);
+        assert!(p.groups.iter().any(|g| g.kind == "bomb" && g.high == 5));
+        assert!(p.groups.iter().any(|g| g.kind == "flush" && g.high == 14));
+        assert!(
+            p.groups
+                .iter()
+                .filter(|g| g.kind == "single" && g.high <= 10)
+                .count()
+                <= 1
+        );
+    }
+
+    #[test]
+    fn forced_two_wilds_keep_complete_plans_and_certified_counts() {
+        let mut rng = StdRng::seed_from_u64(87152);
+        for level in 2..=14 {
+            let mut deck: Vec<_> = (0..108).filter(|&id| !wild(id, level)).collect();
+            for _ in 0..5 {
+                deck.shuffle(&mut rng);
+                let mut hand = deck[..25].to_vec();
+                let heart = 4 * (level - 2) + 2;
+                hand.extend([heart, heart + 54]);
+                let p = arrange(&hand, level, "fewest");
+                verify(&hand, level, &p);
+                assert!(p.exact, "{level} {hand:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_suits_with_hundreds_of_windows_keep_five_stops() {
+        for gap in [2, 3, 4, 7, 8, 9, 12, 13, 14] {
+            let hand: Vec<u8> = (0..52)
+                .filter(|&c| c % 4 <= 1 && c != 4 * (gap - 2) + 1)
+                .chain([2, 56])
+                .collect();
+            let result = arrange(&hand, 2, "control");
+            verify(&hand, 2, &result);
+            let powers: Vec<_> = result
+                .groups
+                .iter()
+                .filter(|p| Group::new(p).power())
+                .collect();
+            assert!(powers.len() >= 5, "{gap} {result:?}");
+            assert!(
+                powers.iter().filter(|p| p.kind == "flush").count() >= 4,
+                "{gap} {result:?}"
+            );
         }
     }
 

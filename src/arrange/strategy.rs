@@ -96,7 +96,7 @@ pub(super) struct Strategy {
     pub(super) level: u8,
     pub(super) mode: &'static str,
     replies: Replies,
-    locked: Vec<Group>,
+    pub(super) locked: Vec<Play>,
 }
 
 impl Strategy {
@@ -107,6 +107,35 @@ impl Strategy {
         played: &[u8],
         locked: &[Vec<u8>],
     ) -> Self {
+        Self::declared(hand, level, mode, played, locked, &[])
+            .expect("unlabelled piles need no declaration validation")
+    }
+
+    pub(super) fn declared(
+        hand: &[u8],
+        level: u8,
+        mode: &str,
+        played: &[u8],
+        locked: &[Vec<u8>],
+        declarations: &[Option<(String, u8)>],
+    ) -> Result<Self, String> {
+        if !declarations.is_empty() && declarations.len() != locked.len() {
+            return Err("锁定组与牌型数量不一致".into());
+        }
+        let mut pinned = Vec::new();
+        for (i, cards) in locked.iter().enumerate() {
+            let mut choices = resolve(cards, level).into_iter();
+            if let Some(Some((kind, high))) = declarations.get(i) {
+                let play = choices
+                    .find(|p| p.kind == *kind && p.high == *high)
+                    .ok_or_else(|| format!("第 {} 个锁定组与所选牌型不符", i + 1))?;
+                pinned.push(play);
+            } else if let Some(default) = choices.next() {
+                pinned.push(default);
+            }
+            // A manual pile with no legal declaration is still known,
+            // but cannot contribute a stopper or a recovery.
+        }
         let mut known = 0_u128;
         for &id in hand.iter().chain(played).chain(locked.iter().flatten()) {
             if id < 108 {
@@ -118,17 +147,12 @@ impl Strategy {
             "control" => "control",
             _ => "balanced",
         };
-        Self {
+        Ok(Self {
             level,
             mode,
             replies: Replies::new(known, level),
-            // A custom pile can be a reminder rather than a legal play. Its
-            // cards still count as seen, but it cannot cover another lead.
-            locked: locked
-                .iter()
-                .filter_map(|cards| resolve(cards, level).first().map(Group::new))
-                .collect(),
-        }
+            locked: pinned,
+        })
     }
 
     pub(super) fn cost(&self, p: &Play) -> i32 {
@@ -138,11 +162,11 @@ impl Strategy {
         let wilds = p.wild_as.len() as i32;
         let burden = match p.kind.as_str() {
             "kings" => -340,
-            "flush" => -154 - 2 * high + 12 * wilds,
+            "flush" => -265 - 2 * high + 16 * wilds,
             "bomb" => {
                 // Six cards cross the straight-flush boundary. Keep a large
                 // bomb together unless explicitly optimizing for more stops.
-                -66 - 2 * high - 14 * (n - 4) - if n >= 6 { 84 } else { 0 } + 8 * wilds
+                -99 - 2 * high - 14 * (n - 4) - if n >= 6 { 130 } else { 0 } + 8 * wilds
             }
             _ => {
                 let higher = i32::from(self.replies.above[group.family][group.high]);
@@ -161,8 +185,8 @@ impl Strategy {
                     0
                 };
                 let loose = match p.kind.as_str() {
-                    "single" => 18 + 8 * (12 - high).max(0) + if high <= 10 { 50 } else { 0 },
-                    "pair" => 18 + 3 * (11 - high).max(0) + if high <= 10 { 44 } else { 0 },
+                    "single" => 42 + 9 * (12 - high).max(0) + if high <= 10 { 72 } else { 0 },
+                    "pair" => 20 + 3 * (11 - high).max(0) + if high <= 10 { 66 } else { 0 },
                     _ => 0,
                 };
                 let wild_cost =
@@ -178,57 +202,64 @@ impl Strategy {
         // edge weights nonnegative for the dynamic program's lower bounds.
         let priority = match self.mode {
             "fewest" => GROUP_PRIORITY,
-            "control" => 75 * (n - 4 * i32::from(group.power())),
+            "control" => 84 * (n - 4 * i32::from(group.power())),
             _ => 0,
         };
         100 * n + burden + priority
     }
 
-    // A high play can recover a lead only when an intervening same-type
-    // answer is possible. Pair each stopper at most once. A bomb can
-    // rescue any one remaining lead, regardless of its family.
     pub(super) fn uncovered(&self, groups: impl Iterator<Item = Group>) -> i32 {
-        let mut ranks = [[0_u8; 27]; ORDINARY];
+        self.match_replies(groups, |_, _, _, _| {})
+    }
+
+    // The optimizer and the hand comparison must agree on the actual pairs.
+    // Indices refer to the supplied groups followed by the legal pinned plays.
+    pub(super) fn match_replies(
+        &self,
+        groups: impl Iterator<Item = Group>,
+        mut record: impl FnMut(usize, usize, usize, usize),
+    ) -> i32 {
+        let mut ranks = [[(0_u8, 0_usize); 27]; ORDINARY];
         let mut len = [0; ORDINARY];
         let mut powers = 0;
-        for g in groups.chain(self.locked.iter().copied()) {
+        for (i, g) in groups.chain(self.locked.iter().map(Group::new)).enumerate() {
             if g.power() {
                 powers += 1;
             } else if len[g.family] < 27 {
-                ranks[g.family][len[g.family]] = g.high as u8;
+                ranks[g.family][len[g.family]] = (g.high as u8, i);
                 len[g.family] += 1;
             }
         }
         let mut penalty = 0;
         let mut weak = 0;
         for (f, row) in ranks.iter_mut().enumerate() {
-            let mut end = len[f];
-            if end == 0 {
+            let n = len[f];
+            if n == 0 {
                 continue;
             }
-            row[..end].sort_unstable();
-            let higher = self.replies.above[f];
-            let mut start = 0;
-            while start < end {
-                let low = usize::from(row[start]);
-                start += 1;
-                let risk = i32::from(higher[low]);
-                if risk == 0 {
-                    break;
-                }
-                let high = usize::from(row[end - 1]);
-                let between = if high > low {
-                    i32::from(higher[low] - higher[high - 1])
-                } else {
-                    0
-                };
-                if between * 2 >= risk {
-                    penalty -= 40 * between / risk;
-                    end -= 1;
-                } else if risk >= 3 {
-                    weak += 1;
-                }
+            row[..n].sort_unstable();
+            let higher = &self.replies.above[f];
+            let risk = |i: usize| higher[usize::from(row[i].0)];
+            // A tie with our planned reply also stops us from recovering.
+            let missed = |i: usize| higher[usize::from(row[i].0) - 1];
+            // Match the greatest number of disjoint pairs covering at least
+            // half the possible answering ranks. For k pairs, lowering any lead
+            // or raising any reply preserves eligibility. Hence it suffices to
+            // test the k lowest against the k highest, in ascending order.
+            // Spending the strongest reply on the lowest lead can strand a
+            // second lead that only the strongest reply could cover.
+            let pairs = (1..=n / 2)
+                .rev()
+                .find(|&k| (0..k).all(|i| risk(i) > 0 && risk(i) >= 2 * missed(n - k + i)))
+                .unwrap_or(0);
+            for i in 0..pairs {
+                let j = n - pairs + i;
+                let possible = risk(i);
+                let covered = possible - missed(j);
+                penalty -= 40 * i32::from(covered) / i32::from(possible);
+                record(row[i].1, row[j].1, covered as usize, possible as usize);
             }
+            weak += (pairs..n - pairs).filter(|&i| risk(i) >= 3).count() as i32;
         }
         let free = (weak - powers - 1).max(0);
         // The last group can simply go out. Multiple leads with no way
@@ -298,5 +329,61 @@ mod tests {
         );
         let no_answer = Strategy::new(&cards, 2, "balanced", &gone, &[]);
         assert_eq!(no_answer.uncovered([low, high].into_iter()), 0);
+    }
+
+    #[test]
+    fn disjoint_pairs_match_exhaustive_search_in_every_family() {
+        // Branch independently on leaving the first group unmatched or
+        // pairing it with each unused group. No ordering assumption here.
+        fn brute(row: &[u8; 18], cards: &[Group], mask: usize) -> usize {
+            if mask == 0 {
+                return 0;
+            }
+            let i = mask.trailing_zeros() as usize;
+            let rest = mask ^ (1 << i);
+            let mut best = brute(row, cards, rest);
+            for j in i + 1..cards.len() {
+                if rest & (1 << j) == 0 {
+                    continue;
+                }
+                let low = cards[i].high.min(cards[j].high);
+                let high = cards[i].high.max(cards[j].high);
+                if low == high || row[low] == 0 {
+                    continue;
+                }
+                let wins = (low + 1..high).filter(|&h| row[h - 1] > row[h]).count();
+                if 2 * wins >= usize::from(row[low]) {
+                    best = best.max(1 + brute(row, cards, rest ^ (1 << j)));
+                }
+            }
+            best
+        }
+        let mut rng = StdRng::seed_from_u64(7218);
+        let mut deck: Vec<_> = (0..108).collect();
+        for seen in [0, 34, 64, 92, 104] {
+            deck.shuffle(&mut rng);
+            let strategy = Strategy::new(&[], 7, "balanced", &deck[..seen], &[]);
+            for family in 0..ORDINARY {
+                let row = &strategy.replies.above[family];
+                for _ in 0..16 {
+                    let mut ranks: Vec<_> = (2..=17).chain(2..=17).collect();
+                    ranks.shuffle(&mut rng);
+                    let cards: Vec<_> = ranks
+                        .into_iter()
+                        .take(8)
+                        .map(|high| Group { family, high })
+                        .collect();
+                    let mut used = 0usize;
+                    strategy.match_replies(cards.iter().copied(), |i, j, covered, possible| {
+                        let pair = (1 << i) | (1 << j);
+                        assert_eq!(used & pair, 0);
+                        assert!(cards[i].high < cards[j].high);
+                        assert!(covered > 0 && covered * 2 >= possible && covered <= possible);
+                        used |= pair;
+                    });
+                    assert_eq!(used.count_ones() as usize / 2, brute(row, &cards, 0xff));
+                }
+            }
+        }
     }
 }

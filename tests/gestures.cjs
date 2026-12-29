@@ -187,6 +187,7 @@ async function playLiveDeal(p) {
 async function fanOut(p, original, before, phone) {
   async function capture(stage) {
     if (!process.env.SHOTS) return;
+    await p.locator('#rack .moving-faces').first().waitFor({ state: 'detached' });
     const { width, height } = p.viewportSize();
     await p.screenshot({ path: process.env.SHOTS + '/' + stage + '-' + width + 'x' + height + '.png' });
   }
@@ -412,13 +413,17 @@ async function manual(p) {
   );
 }
 
-async function touch(p, steps) {
-  await expectLayout(p, sample, 'touch starts from the same deal');
+async function touchInput(p) {
   const cdp = await p.context().newCDPSession(p);
   async function finger(type, pos) {
     const touchPoints = pos ? [{ x: pos[0], y: pos[1], id: 1, radiusX: 2, radiusY: 2 }] : [];
     await cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints });
   }
+  return { finger, detach: () => cdp.detach() };
+}
+async function touch(p, steps) {
+  await expectLayout(p, sample, 'touch starts from the same deal');
+  const { finger, detach } = await touchInput(p);
   // Move through the rack and decelerate at the target before lifting the finger.
   async function dragFinger(from, to) {
     const [sx, sy] = await point(p, from);
@@ -464,8 +469,197 @@ async function touch(p, steps) {
   await selected(p, [], 'tapping the lock must not select a card');
   await expectLayout(p, [[2], [43, 41], [31], [27], [40, 23, 22, 21, 20], [19], [15]], 'touch unlock');
   assert.equal(await p.locator('.drag-ghost,.drop-line,.selection-frame').count(), 0);
-  await cdp.detach();
+  await detach();
   console.log('PASS touch tap, swipe, reverse, cancel, box, drag and undo with ' + steps + '-step drags');
+}
+
+async function reflow(p) {
+  const before = await layout(p);
+  await arrange(p);
+  await checkRack(p);
+  // Inspect both ends of a real move before the compositor advances the clock.
+  const movement = await button(p, 'undo').evaluate((undo) => {
+    const buttons = (root) => [...root.querySelectorAll('[data-card]')];
+    const box = (el) => el.getBoundingClientRect();
+    const previous = new Map(
+      buttons(document.querySelector('#rack')).map((el) => [el.dataset.card, box(el)])
+    );
+    undo.click();
+    let count = 0,
+      error = 0;
+    for (const layer of document.querySelectorAll('#rack .moving-faces')) {
+      if (!layer.inert || layer.querySelector('[data-card]')) throw Error('duplicate card hit target');
+      const originals = buttons(layer.parentElement);
+      for (const [i, copy] of [...layer.children].entries()) {
+        const animation = copy.getAnimations().find((a) => a.effect.getKeyframes()[0].transform);
+        if (!animation) continue;
+        count++;
+        animation.pause();
+        const card = originals[i];
+        const dest = box(card);
+        const start = previous.get(card.dataset.card);
+        const duration = animation.effect.getTiming().duration;
+        for (const [time, target] of [
+          [0, start],
+          [duration, dest],
+        ]) {
+          animation.currentTime = time;
+          const r = box(copy);
+          error = Math.max(
+            error,
+            ...['x', 'y', 'width', 'height'].map((k) => Math.abs(r[k] - target[k]))
+          );
+        }
+        animation.currentTime = duration / 2;
+      }
+    }
+    return { count, error };
+  });
+  assert.ok(movement.count > 1, 'rearrangement moves individual physical cards');
+  assert.ok(movement.error < 0.3, 'flight begins and ends on the same card: ' + movement.error);
+  await expectLayout(p, before);
+  await p.mouse.click(...(await point(p, 43)));
+  await selected(p, [43], 'a new input interrupts motion at the final hit target');
+  assert.equal(await p.locator('.moving-faces, #rack [data-card][style*="opacity"]').count(), 0);
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await click(p, 'redo');
+  assert.equal(await p.locator('.moving-faces').count(), 0, 'reduced motion skips reflow');
+  await checkRack(p);
+  console.log('PASS physical card motion, interruptible targets and reduced motion');
+}
+
+// Fix just the opening snapshot. Every swipe uses the real rules service.
+async function openingReply(p, hand, top) {
+  await p.routeWebSocket('**/ws', () => {});
+  await p.route('**/api/create', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const s = json.state;
+    s.hand = hand;
+    s.counts[s.me] = s.hand.length;
+    s.turn = s.me;
+    s.leader = (s.me + 3) % 4;
+    s.top = { ...top, wild_as: [] };
+    s.events = [{ action: 'play', seat: s.leader, play: s.top }];
+    s.trick = 0;
+    await route.fulfill({ response, json });
+  });
+}
+async function straightReply(p) {
+  const anchors = () =>
+    p.locator('#hand-tools button:not(.mini), .actions button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const r = button.getBoundingClientRect();
+        return [button.dataset.do, r.x, r.y, r.width, r.height];
+      })
+    );
+  const layout = await anchors();
+  await drag(p, await point(p, 43), await point(p, 19));
+  await button(p, 'restore-selection').waitFor();
+  await p.waitForSelector('[data-do=play]:enabled');
+  await selected(
+    p,
+    [38, 32, 29, 27, 22],
+    'seven touched cards contain two winning straights, use jack high'
+  );
+  assert.deepEqual(await anchors(), layout, 'adding restore leaves existing buttons in place');
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/smart-swipe.png' });
+  await button(p, 'restore-selection').tap();
+  await selected(p, [43, 38, 32, 29, 27, 22, 19], 'touch restore on the smallest landscape layout');
+  console.log('PASS straight selection and stable action positions on a phone');
+}
+async function replies(p) {
+  let picks = 0,
+    plays = 0;
+  p.on('request', (req) => {
+    if (req.url().endsWith('/api/pick')) picks++;
+    if (req.url().endsWith('/api/act')) plays++;
+  });
+  async function sweep(ids) {
+    await p.mouse.move(...(await point(p, ids[0])));
+    await p.mouse.down();
+    for (const id of ids.slice(1)) await p.mouse.move(...(await point(p, id)));
+    await selected(p, ids, 'preview every touched card');
+    await p.mouse.up();
+  }
+  async function assisted(ids, why) {
+    await button(p, 'restore-selection').waitFor();
+    await p.waitForSelector('[data-do=play]:enabled');
+    await selected(p, ids, why);
+  }
+  const raw = [43, 42, 38];
+  const { finger, detach } = await touchInput(p);
+  await finger('Start', await point(p, 43));
+  for (const id of raw.slice(1)) await finger('Move', await point(p, id));
+  await finger('End');
+  await detach();
+  await assisted([43, 42], 'touch overshoot selects a winning pair');
+  await button(p, 'restore-selection').tap();
+  await selected(p, raw, 'restore the swept region');
+  await click(p, 'lock');
+  const locked = p.waitForResponse('**/api/pick');
+  await sweep(raw);
+  assert.ok((await locked).ok());
+  await settle(p);
+  await selected(p, raw, 'never split a locked pile');
+  await click(p, 'undo');
+  await sweep([43, 42, 38, 39]);
+  await assisted([39, 38], 'use the lower of two winning pairs');
+  await p.keyboard.press('Control+z');
+  await selected(p, [43, 42, 38, 39], 'undo selection before hand edits');
+  await click(p, 'clear');
+  await sweep([39, 38, 35, 31, 20, 21]);
+  await assisted([39, 38], 'preserve the four sevens');
+  await click(p, 'clear');
+  await sweep([2, 42, 38, 39]);
+  await assisted([39, 38], 'preserve the wild card when a natural pair wins');
+  await click(p, 'clear');
+  const count = picks;
+  await sweep([23, 22, 21, 20]);
+  await p.waitForSelector('[data-do=play]:enabled');
+  await selected(p, [23, 22, 21, 20], 'an intentional bomb stays intact');
+  await click(p, 'clear');
+  await p.mouse.click(...(await point(p, 35)));
+  await sweep([43, 42, 38, 35]);
+  await selected(p, [43, 42, 38, 35], 'a swipe extends the previous precise selection');
+  await click(p, 'clear');
+  await click(p, 'box');
+  await drag(p, await point(p, 43), await point(p, 38));
+  await selected(p, [43, 42, 39, 38], 'box selection remains exact');
+  await click(p, 'clear');
+  await click(p, 'settings');
+  await p.uncheck('#smart-swipe');
+  await click(p, 'close');
+  await Promise.all([p.waitForResponse('**/api/resolve'), sweep(raw)]);
+  await settle(p);
+  await selected(p, raw, 'disabled assistance leaves raw selection intact');
+  assert.equal(picks, count, 'no pick request for precise or disabled gestures');
+  await click(p, 'clear');
+  await click(p, 'settings');
+  assert.equal(await p.isChecked('#smart-swipe'), false);
+  await p.check('#smart-swipe');
+  await click(p, 'close');
+  let release;
+  const wait = new Promise((resolve) => {
+    release = resolve;
+  });
+  await p.route(
+    '**/api/pick',
+    async (route) => {
+      await wait;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await Promise.all([p.waitForRequest('**/api/pick'), sweep(raw)]);
+  await click(p, 'clear');
+  const late = p.waitForResponse('**/api/pick');
+  release();
+  assert.ok((await late).ok());
+  await settle(p);
+  await selected(p, [], 'late advice cannot undo a cancellation');
+  assert.equal(plays, 0, 'gestures never play cards automatically');
+  console.log('PASS reversible mouse and touch replies, locks, exact input and stale responses');
 }
 
 (async () => {
@@ -508,7 +702,7 @@ async function touch(p, steps) {
       console.log('PASS resize while hand script is loading');
     }
     await checkStartup();
-    async function visit(width, height, hand, hasTouch = false) {
+    async function visit(width, height, hand, hasTouch = false, setup) {
       const p = await browser.newPage({
         viewport: { width, height },
         hasTouch,
@@ -516,12 +710,34 @@ async function touch(p, steps) {
       });
       p.setDefaultTimeout(7000);
       p.on('pageerror', (e) => errors.push(e.message));
+      if (setup) await setup(p);
       await deal(p, origin, hand);
       return p;
     }
     const live = await visit(1366, 850);
     await playLiveDeal(live);
     await live.close();
+    const motion = await visit(1366, 900, deck);
+    await reflow(motion);
+    await motion.close();
+    const following = await visit(844, 390, undefined, true, (p) =>
+      openingReply(p, [2, 43, 42, 39, 38, 35, 31, 23, 22, 21, 20], {
+        kind: 'pair',
+        high: 6,
+        cards: [16, 17],
+      })
+    );
+    await replies(following);
+    await following.close();
+    const straight = await visit(667, 375, undefined, true, (p) =>
+      openingReply(p, [43, 38, 32, 29, 27, 22, 19, 15], {
+        kind: 'straight',
+        high: 10,
+        cards: [17, 20, 24, 28, 33],
+      })
+    );
+    await straightReply(straight);
+    await straight.close();
     // A tall desktop window remains playable. On a touch device portrait mode asks for rotation.
     for (const mobile of [false, true]) {
       const viewports = sizes.filter((size) => phones.includes(size) === mobile);

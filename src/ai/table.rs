@@ -1,7 +1,139 @@
-//! Public evidence for the next trick. No opponent hand is sampled or inspected.
+//! Public evidence for the next trick and the feasible pool for each seat.
 use super::{power, Play, View};
-use crate::cards::{rank, strength, wild};
+use crate::cards::{beats, rank, resolve, strength, wild};
 use crate::game::Event;
+
+pub(super) fn mask(ids: &[u8]) -> u128 {
+    ids.iter().fold(0, |m, &id| m | (1u128 << id))
+}
+
+pub(super) fn cards(mut bits: u128) -> impl Iterator<Item = u8> {
+    std::iter::from_fn(move || {
+        if bits == 0 {
+            return None;
+        }
+        let id = bits.trailing_zeros() as u8;
+        bits &= bits - 1;
+        Some(id)
+    })
+}
+
+pub(super) struct Pool {
+    pub free: u128,
+    pub held: [u128; 4],
+    pub possible: [u128; 4],
+    pub complete: bool,
+    // What each seat declined while holding its current cards. Evidence
+    // is directional and soft: anyone may deliberately pass a winner.
+    pub declined: [Option<Play>; 4],
+}
+
+impl Pool {
+    // Can the seat go out on a single, pair or triple? Every outstanding
+    // transfer must fit. Wilds do not stand for jokers or form an arbitrary
+    // rank without a natural card.
+    fn exit_high(&self, v: &View<'_>, s: usize) -> u8 {
+        let n = v.counts[s] as u8;
+        if !(1..=3).contains(&n) {
+            return 0;
+        }
+        let mut count = [0; 18];
+        let mut wilds = 0;
+        let mut fixed_wild = false;
+        let mut required = 0;
+        for id in cards(self.possible[s]) {
+            let high = strength(id, v.level);
+            if wild(id, v.level) {
+                wilds += 1;
+                fixed_wild |= self.held[s] & (1 << id) != 0;
+            } else {
+                count[high as usize] += 1;
+                if self.held[s] & (1 << id) != 0 {
+                    if required != 0 && required != high {
+                        return 0;
+                    }
+                    required = high;
+                }
+            }
+        }
+        for high in (2..=17).rev() {
+            if (required != 0 && required != high) || (fixed_wild && high > 15) {
+                continue;
+            }
+            let natural = count[high as usize];
+            let available = if high <= 15 { wilds } else { 0 };
+            if natural + available >= n && (natural > 0 || high == 15) {
+                return high;
+            }
+        }
+        0
+    }
+
+    pub fn new(v: &View<'_>) -> Self {
+        let mine = mask(v.hand);
+        let public = mask(v.played) | v.top.map_or(0, |p| mask(&p.cards));
+        let mut free = ((1u128 << 108) - 1) & !(mine | public);
+        let mut held = [0; 4];
+        let mut cap = [17; 4];
+        let mut declined: [Option<Play>; 4] = Default::default();
+        let mut top: Option<(usize, &Play)> = None;
+        for e in v.history {
+            match (&*e.action, &e.play, e.to) {
+                ("tribute" | "return", Some(p), Some(to)) => {
+                    let gift = mask(&p.cards) & free;
+                    held[e.seat] &= !gift;
+                    held[to] |= gift;
+                    if e.action == "tribute" {
+                        cap[e.seat] = p.high;
+                    }
+                }
+                ("play", Some(p), _) => {
+                    declined[e.seat] = None;
+                    top = Some((e.seat, p));
+                }
+                ("pass", _, _) if !e.timeout => {
+                    if let Some((leader, p)) = top {
+                        if leader % 2 != e.seat % 2 && p.cards.len() == v.counts[e.seat] {
+                            declined[e.seat] = Some(p.clone());
+                        }
+                    }
+                }
+                ("wind", _, _) => top = None,
+                _ => {}
+            }
+        }
+        held[v.seat] = mine;
+        free &= !held.iter().fold(0, |all, hand| all | hand);
+        let complete = public & mine == 0
+            && free.count_ones() as usize
+                + held.iter().map(|h| h.count_ones() as usize).sum::<usize>()
+                == v.counts.iter().sum::<usize>()
+            && (0..4).all(|s| held[s].count_ones() as usize <= v.counts[s]);
+        let possible = std::array::from_fn(|s| {
+            let mut range = held[s];
+            if v.counts[s] > held[s].count_ones() as usize {
+                range |= free;
+                if cap[s] < 17 {
+                    // A tribute must be the highest non-wild before the
+                    // exchange. The returned card was not subject to it.
+                    for id in cards(free) {
+                        if !wild(id, v.level) && strength(id, v.level) > cap[s] {
+                            range &= !(1u128 << id);
+                        }
+                    }
+                }
+            }
+            range
+        });
+        Self {
+            free,
+            held,
+            possible,
+            complete,
+            declined,
+        }
+    }
+}
 
 const KINDS: [&str; 7] = [
     "single", "pair", "triple", "full", "straight", "tube", "plate",
@@ -56,13 +188,16 @@ impl Reads {
 }
 
 pub(super) struct Table {
+    pub pool: Pool,
     pub partner: usize,
     pub partner_leads: bool,
     pub partner_first: bool,
     pub block: bool,
     pub urgent: bool,
+    pub yield_exit: bool,
     pub opponents: [usize; 2],
     reads: Reads,
+    exit_high: [u8; 4],
     max_foe: usize,
     highest: [u8; KINDS.len()],
     bombs: [u8; 11],
@@ -88,29 +223,20 @@ impl Table {
     pub fn new(v: &View<'_>) -> Self {
         let partner = (v.seat + 2) % 4;
         let opponents = [(v.seat + 1) % 4, (v.seat + 3) % 4];
-        let mut seen = 0u128;
-        for id in v
-            .hand
-            .iter()
-            .chain(v.played)
-            .chain(v.top.into_iter().flat_map(|p| &p.cards))
-        {
-            seen |= 1u128 << id;
-        }
+        let pool = Pool::new(v);
+        let foe_pool = pool.possible[opponents[0]] | pool.possible[opponents[1]];
         let mut count = [0u8; 18];
         let mut ranks = [0u8; 17];
         let mut suited = [[0u8; 17]; 4];
         let mut wilds = 0;
-        for id in 0..108 {
-            if seen & (1u128 << id) == 0 {
-                if wild(id, v.level) {
-                    wilds += 1;
-                } else {
-                    let r = rank(id) as usize;
-                    count[strength(id, v.level) as usize] += 1;
-                    ranks[r] += 1;
-                    suited[(id % 54 % 4) as usize][r] += 1;
-                }
+        for id in cards(foe_pool) {
+            if wild(id, v.level) {
+                wilds += 1;
+            } else {
+                let r = rank(id) as usize;
+                count[strength(id, v.level) as usize] += 1;
+                ranks[r] += 1;
+                suited[(id % 54 % 4) as usize][r] += 1;
             }
         }
         let same_rank = |size: u8, full: bool| {
@@ -129,6 +255,9 @@ impl Table {
                 .unwrap_or(0) as u8
         };
         let mut t = Self {
+            exit_high: std::array::from_fn(|s| pool.exit_high(v, s)),
+            yield_exit: false,
+            pool,
             partner,
             partner_leads: v.top.is_some() && v.leader == partner,
             partner_first: v.counts[opponents[0]] == 0,
@@ -161,6 +290,15 @@ impl Table {
                 .take_while(|&seat| seat != v.leader)
                 .any(|seat| seat != partner && t.danger(v, seat, top));
             t.urgent = t.block || (!t.partner_leads && v.counts[v.leader] <= 2);
+            // Only the previous seat's lead still allows our partner to
+            // answer. If the next seat had led, passing closes the trick.
+            t.yield_exit = v.leader == opponents[1]
+                && !t.block
+                && v.counts[partner] == top.cards.len()
+                && t.can_exit(v, partner, top)
+                && !t.earlier_chance(partner, top)
+                && ((top.kind == "single" && top.high <= 10)
+                    || (top.kind == "pair" && top.high <= 9 && t.affinity(partner, top) > 0));
         }
         t
     }
@@ -206,11 +344,31 @@ impl Table {
         // doesn't give it a special advantage. Guard exact shape exits.
         let n = v.counts[seat];
         n == p.cards.len()
+            && self.can_exit(v, seat, p)
             && if power(p) {
                 self.can_beat(n, p)
             } else {
                 !self.ceiling(p) && (n <= 3 || self.affinity(seat, p) > 0)
             }
+    }
+
+    pub fn can_exit(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {
+        if v.counts[seat] <= 3 {
+            return v.counts[seat] == p.cards.len() && self.exit_high[seat] > p.high;
+        }
+        let range = self.pool.possible[seat];
+        if range.count_ones() as usize == v.counts[seat] {
+            return resolve(&cards(range).collect::<Vec<_>>(), v.level)
+                .iter()
+                .any(|q| beats(q, p));
+        }
+        true
+    }
+
+    pub fn earlier_chance(&self, seat: usize, p: &Play) -> bool {
+        self.pool.declined[seat]
+            .as_ref()
+            .is_some_and(|q| q.kind == p.kind && q.high <= p.high && q.cards.len() == p.cards.len())
     }
 }
 

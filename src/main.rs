@@ -9,9 +9,9 @@ use axum::{
     Json, Router,
 };
 use guandanlab::{
-    ai::{suggest, Advice, View},
-    arrange::arrange_with_context,
-    cards::{resolve, strength, Play},
+    ai::{assess, remaining, suggest, Advice, View},
+    arrange::arrange_declared,
+    cards::{moves, resolve, strength, Play},
     game::{Event, Game},
 };
 use rand::{seq::SliceRandom, Rng};
@@ -55,6 +55,8 @@ struct Decision {
     top: Option<Play>,
     played: Vec<u8>,
     actual: Option<Play>,
+    assessment: Option<Advice>,
+    trick: usize,
     index: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     timeout: bool,
@@ -78,12 +80,17 @@ impl Decision {
                 .flat_map(|p| p.cards.iter().copied())
                 .collect(),
             actual: None,
+            assessment: None,
+            trick: 0,
             index: game.events.len(),
             timeout: false,
         }
     }
     fn advice(&self, events: &[Event]) -> Vec<Advice> {
-        suggest(&View {
+        suggest(&self.view(events))
+    }
+    fn view<'a>(&'a self, events: &'a [Event]) -> View<'a> {
+        View {
             hand: &self.hand,
             seat: self.seat,
             level: self.level,
@@ -92,7 +99,7 @@ impl Decision {
             top: self.top.as_ref(),
             played: &self.played,
             history: &events[..self.index],
-        })
+        }
     }
 }
 // Everyone starts play with 27 cards after any exchanges. The AI only
@@ -354,9 +361,16 @@ impl Room {
         if let Some(d) = step.as_mut() {
             d.actual = g.events.get(d.index).and_then(|e| e.play.clone());
             d.timeout = timeout;
+            d.trick = self.trick;
         }
-        if let Some(d) = step {
-            self.advice[me].push(d.advice(&g.events));
+        if let Some(mut d) = step {
+            let advice = d.advice(&g.events);
+            d.assessment = advice
+                .iter()
+                .find(|x| x.play == d.actual)
+                .cloned()
+                .or_else(|| assess(&d.view(&g.events), d.actual.as_ref()));
+            self.advice[me].push(advice);
             self.decisions[me].push(d);
         }
         self.begin_turn();
@@ -415,6 +429,10 @@ struct Command {
     high: u8,
     pace: u64,
     mode: String,
+    compare: bool,
+    declarations: Vec<Option<(String, u8)>>,
+    exchanges: Vec<(String, usize, usize, u8)>,
+    counts: [usize; 4],
     seconds: Option<u64>,
     paused: Option<bool>,
 }
@@ -504,6 +522,33 @@ fn valid_arrangement(req: &Command) -> bool {
             .chain(&req.played),
     )
 }
+// Rebuild only the publicly revealed transfers for a local replay.
+fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
+    if req.exchanges.len() > 4 {
+        return Err("进还贡记录过多".into());
+    }
+    req.exchanges
+        .iter()
+        .map(|(action, seat, to, id)| {
+            if !matches!(action.as_str(), "tribute" | "return")
+                || *seat >= 4
+                || *to >= 4
+                || seat == to
+                || *id >= 108
+            {
+                return Err("进还贡记录无效".into());
+            }
+            Ok(Event {
+                seat: *seat,
+                action: action.clone(),
+                play: resolve(&[*id], req.level).into_iter().next(),
+                to: Some(*to),
+                report: None,
+                timeout: false,
+            })
+        })
+        .collect()
+}
 fn valid_hand(cards: &[u8], level: u8) -> bool {
     (2..=14).contains(&level) && (1..=27).contains(&cards.len()) && distinct_cards(cards.iter())
 }
@@ -539,8 +584,10 @@ async fn api(
     if !origin_ok(&headers) {
         return Err(err("请从牌桌所在的网址操作"));
     }
-    if path == "resolve" || path == "arrange" {
-        if !valid_hand(&req.cards, req.level) {
+    if matches!(path.as_str(), "resolve" | "arrange" | "pick" | "remaining") {
+        if !(valid_hand(&req.cards, req.level)
+            || (path == "remaining" && req.cards.is_empty() && (2..=14).contains(&req.level)))
+        {
             return Err(err("手牌或级牌无效"));
         }
         if path == "resolve" {
@@ -552,6 +599,24 @@ async fn api(
         if !valid_arrangement(&req) {
             return Err(err("手牌、锁定组和已出牌有重复或无效的牌"));
         }
+        if path == "pick"
+            && !matches!(
+                req.kind.as_str(),
+                "single" | "pair" | "triple" | "full" | "straight" | "tube" | "plate"
+            )
+        {
+            return Err(err("请选择普通跟牌牌型"));
+        }
+        if path == "remaining"
+            && (!req.locked.is_empty()
+                || req
+                    .seat
+                    .is_none_or(|i| i >= 4 || req.counts[i] != req.cards.len())
+                || req.counts.iter().any(|&n| n > 27)
+                || req.counts.iter().sum::<usize>() + req.played.len() != 108)
+        {
+            return Err(err("余牌张数与已出牌不符"));
+        }
         let permit = s
             .workers
             .clone()
@@ -559,11 +624,37 @@ async fn api(
             .map_err(|_| err("正在理牌，稍后再试"))?;
         let res = tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            arrange_with_context(&req.cards, req.level, &req.mode, &req.played, &req.locked)
+            match path.as_str() {
+                "remaining" => {
+                    let history = exchange_history(&req)?;
+                    Ok(json!(remaining(
+                        &req.cards,
+                        req.level,
+                        &req.played,
+                        req.seat.unwrap(),
+                        req.counts,
+                        &history
+                    )))
+                }
+                "pick" => Ok(json!(moves(&req.cards, req.level)
+                    .into_iter()
+                    .filter(|p| p.kind == req.kind && p.high > req.high)
+                    .collect::<Vec<_>>())),
+                _ => arrange_declared(
+                    &req.cards,
+                    req.level,
+                    &req.mode,
+                    &req.played,
+                    &req.locked,
+                    &req.declarations,
+                    req.compare,
+                ),
+            }
         })
         .await
-        .map_err(|_| err("理牌失败"))?;
-        return Ok(Json(json!(res)));
+        .map_err(|_| err("计算失败"))?
+        .map_err(err)?;
+        return Ok(Json(res));
     }
     if path == "deal" {
         return Ok(Json(json!(&deck()[..27])));
@@ -767,6 +858,7 @@ fn routes() -> Router {
         .route("/hand.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/hand.js"))}))
         .route("/clock.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/clock.js"))}))
         .route("/app.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/app.js"))}))
+        .route("/strategy.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/strategy.js"))}))
         .route("/style.css",get(||async {([("content-type","text/css; charset=utf-8")],include_str!("../web/style.css"))}))
         .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
         .route("/api/{route}",post(api))

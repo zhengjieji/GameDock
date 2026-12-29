@@ -242,8 +242,7 @@ header button.brand:hover {
 }
 
 /* Play surface */
-.panel,
-.studying .desk {
+.panel {
   background: white;
   border-radius: var(--radius);
   box-shadow:
@@ -675,9 +674,6 @@ main.at-table {
   position: relative;
   flex: none;
   padding: 0 0 0.375rem;
-}
-.studying .desk {
-  padding: 1rem var(--edge);
 }
 .decision {
   display: grid;
@@ -1317,8 +1313,8 @@ body.in-lobby {
 }
 .portal {
   display: grid;
-  grid-template-columns: 37% 1fr;
-  width: min(740px, 100%);
+  grid-template-columns: 42% 1fr;
+  width: min(840px, 100%);
   overflow: hidden;
   border-radius: 20px;
   background: white;
@@ -1334,11 +1330,32 @@ body.in-lobby {
   align-content: center;
 }
 .portal .entry-modes {
-  align-content: start;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  background: #f0f3f4;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 3px;
+}
+.setup {
+  display: grid;
+  gap: 16px;
+  padding: 36px 40px;
+}
+.portal .entry-modes button {
+  justify-content: center;
+  font-size: 15px;
+  height: 40px;
   gap: 6px;
-  padding: 43px 24px;
-  border-right: 1px solid #e8ecec;
-  background: #fbfcfc;
+  padding: 0 5px;
+}
+.portal .entry-modes button[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 1px 4px #14373922;
+}
+.portal .entry-modes .icon {
+  width: 17px;
+  height: 17px;
 }
 .entry-modes button {
   border: none;
@@ -1363,7 +1380,7 @@ body.in-lobby {
   gap: 26px;
   min-width: 0;
 }
-.portal .entry-form {
+.waiting .entry-form {
   padding: 40px 44px;
 }
 .form-rows > * {
@@ -1438,7 +1455,9 @@ body.in-lobby {
   height: 42px;
 }
 .seat-map {
-  background: #12474a;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 48%, #20555a, #0e343f);
   color: white;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1502,17 +1521,26 @@ body.in-lobby {
     font-size: 15px;
     border-radius: 14px;
   }
+  .setup {
+    gap: 6px;
+    padding: 14px 18px;
+  }
   .portal .entry-modes {
-    padding: 18px 12px;
-    gap: 4px;
+    padding: 3px;
   }
   .portal .entry-modes button {
-    height: 42px;
-    gap: 10px;
+    height: 34px;
+    font-size: 14px;
+    gap: 4px;
+  }
+  .portal .entry-modes .icon {
+    display: none;
   }
   .portal .entry-form {
+    gap: 12px;
+  }
+  .waiting .entry-form {
     padding: 16px 24px;
-    gap: 16px;
   }
   .form-rows > * {
     height: 46px;
@@ -1532,30 +1560,11 @@ main:not(.at-table) > .bar {
   min-height: 40px;
   padding: 0;
 }
-.exercise {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin: 0 0 14px;
-}
-.compact .eyebrow {
-  font-size: 15px;
-  color: var(--ink);
-}
-.remaining {
-  margin-left: auto;
-  color: var(--dim);
-}
-.small-cards {
-  --cw: 44px;
-}
-
 @media (min-width: 961px) {
   .compact-links {
     display: none;
   }
 }
-.compare,
 .blank,
 .lobby {
   padding: 26px;
@@ -1590,8 +1599,7 @@ main:not(.at-table) > .bar {
   gap: 4px;
   text-align: left;
 }
-.list b,
-.compare .bar small {
+.list b {
   color: var(--blue);
 }
 .seats {
@@ -1636,20 +1644,6 @@ main:not(.at-table) > .bar {
 .invite strong {
   font-size: 24px;
   letter-spacing: 3px;
-}
-.resultrow {
-  display: grid;
-  grid-template-columns: 75px 1fr 1.4fr;
-  align-items: center;
-  gap: 15px;
-  border-top: 1px solid #edf0f1;
-  padding: 12px 0;
-}
-.resultrow:last-child {
-  padding-bottom: 0;
-}
-.compare .bar {
-  margin-bottom: 16px;
 }
 .stack {
   display: grid;
@@ -1772,7 +1766,6 @@ hr {
     padding: 0 2px;
   }
   .lobby,
-  .compare,
   .blank {
     padding: 14px;
   }
@@ -1789,17 +1782,6 @@ hr {
   }
   .list small {
     font-size: 11px;
-  }
-  .resultrow {
-    grid-template-columns: 42px 1fr 1.4fr;
-    gap: 6px;
-  }
-  .exercise {
-    gap: 9px;
-    flex-wrap: wrap;
-  }
-  .remaining {
-    font-size: 12px;
   }
   dialog,
   dialog.wide {
@@ -1820,4 +1802,336 @@ hr {
   dialog .bar > button {
     padding-inline: 7px;
   }
+}
+/* The replay shares the live hand and action baselines. */
+.in-review .head :is(nav, .tools) {
+  display: none;
+}
+.reviewbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.reviewbar > div {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.reviewbar > div:last-child {
+  justify-content: end;
+}
+.reviewbar strong {
+  color: var(--gold);
+  padding-inline: 0.5rem;
+}
+.playing .reviewbar button,
+.playing #jump {
+  color: var(--paper);
+  background: none;
+}
+.playing .reviewbar button:disabled {
+  opacity: 0.38;
+}
+.playing #jump {
+  min-width: 11.5rem;
+  text-align: center;
+  text-align-last: center;
+  background: var(--glass);
+}
+#jump option {
+  color: var(--ink);
+}
+.compare {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 0.5rem;
+}
+.resultrow {
+  width: 24rem;
+  display: grid;
+  grid-template-rows: 1.7rem 5.4rem 1.7rem;
+  justify-items: center;
+  align-items: center;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+.resultrow + .resultrow {
+  border-left: 1px solid var(--rule);
+}
+.resultrow strong {
+  font-weight: 500;
+}
+.resultrow > b {
+  color: white;
+  font-size: 1.375rem;
+}
+.resultrow.recommended strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.compare .small-cards {
+  --cw: min(3.25rem, calc(22rem / (var(--n) * 0.61 + 0.39)));
+}
+.compare .pass {
+  font-size: 1.5rem;
+}
+.in-review .caption {
+  color: var(--paper);
+  font-size: 1.125rem;
+}
+.variation-list section {
+  padding-block: 14px;
+  display: grid;
+  gap: 6px;
+}
+.variation-list section:first-child {
+  padding-top: 0;
+}
+.variation-list section + section {
+  border-top: 1px solid var(--line);
+}
+.variation-list section > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.variation-list strong {
+  color: var(--blue);
+}
+.variation-list small,
+.variation-list span {
+  color: var(--dim);
+  font-size: 14px;
+}
+
+/* Compare against the real rack, at full card size, with no changes until Apply. */
+dialog.plan-sheet[open] {
+  position: fixed;
+  inset: calc(50dvh - 19rem) 0 auto;
+  margin: 0 auto;
+  width: 60rem;
+  max-width: 60rem;
+  border-radius: 1.25rem;
+  gap: 1rem;
+  padding: 1.375rem 1.75rem;
+  font-size: 1.125rem;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  box-shadow: 0 0.5rem 2rem #03282f38;
+}
+dialog.plan-sheet::backdrop {
+  backdrop-filter: none;
+  background: linear-gradient(#05181c78 0 calc(50% - 2rem), transparent 50%);
+}
+.plan-sheet .dlg-title {
+  grid-column: 1/-1;
+}
+.plan-sheet .dlg-title h2 {
+  font-size: 1.375rem;
+}
+.plan-sheet button {
+  min-height: 2.875rem;
+  font-size: 1.125rem;
+  padding: 0 1.25rem;
+  border-radius: 0.625rem;
+}
+.plan-sheet .dlg-title button {
+  width: 2.875rem;
+  padding: 0;
+}
+.plan-sheet .icon {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+#strategies {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: 0.875rem;
+  background: #eef1f3;
+  justify-self: start;
+}
+#strategies button {
+  background: none;
+  border: none;
+  min-width: 7rem;
+}
+#strategies button[aria-pressed='true'] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 3px #172b4224;
+  font-weight: 600;
+}
+#metrics,
+#returns {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+#metrics {
+  font-size: 1.125rem;
+}
+#metrics b {
+  font-size: 1.5rem;
+  margin-right: 0.35rem;
+}
+#metrics span:last-child:not(:has(b)) {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 1rem;
+}
+#returns {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  color: var(--dim);
+  font-size: 1.0625rem;
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+#returns span {
+  color: var(--ink);
+}
+.plan-sheet [data-do='apply-plan'] {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 8.5rem;
+}
+.seat-map .chair .backs {
+  width: 36px;
+  height: 32px;
+  margin-bottom: 4px;
+}
+.seat-map .chair .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-bottom: 3px;
+  color: #d0e3e5;
+}
+#setup-table div.chair:not(.c0) {
+  color: #e7f4f2;
+}
+#setup-table div.chair.c2 {
+  color: #ffdfac;
+}
+.chair.occupied strong {
+  color: inherit;
+}
+.seat-map .chair span {
+  font-weight: 500;
+}
+.collecting {
+  pointer-events: none;
+}
+.map-level {
+  --cw: clamp(38px, 9dvh, 62px);
+  --index: calc(var(--cw) * 0.32);
+  --step: calc(var(--cw) * 0.47);
+  --oh: calc(var(--cw) * 1.37);
+}
+.map-level .face small {
+  font-size: calc(var(--cw) * 0.19);
+}
+.seat-map button {
+  color: #f3fffd;
+  font-size: 15px;
+  border: 1px solid #ffffff42;
+  background: #ffffff12;
+  padding: 0 14px;
+  min-height: 42px;
+  width: auto;
+}
+.seat-map button:hover:enabled {
+  background: #ffffff24;
+}
+.seat-map button[aria-pressed='true'] {
+  background: #ffda95;
+  color: #183339;
+  border-color: #ffda95;
+}
+#setup-table .chair.c0 strong {
+  color: var(--gold, #ffdfac);
+  font-weight: 600;
+  font-size: 18px;
+}
+#setup-table .chair span {
+  color: inherit;
+  font-size: 14px;
+}
+#setup-table .c2 span {
+  color: #ffdfac;
+}
+#setup-table .c0 {
+  width: 180%;
+  max-width: 180%;
+}
+#setup-table button.map-level {
+  font-weight: 500;
+}
+.results {
+  gap: 18px;
+  --blue: #10665b;
+  --accent: #e4f1ee;
+}
+.results .next-level {
+  font-size: 16px;
+  color: var(--dim);
+}
+.results h1 {
+  font-size: 28px;
+}
+.results .inline button {
+  min-height: 42px;
+  min-width: 92px;
+}
+.result-links {
+  gap: 0;
+}
+.result-links button {
+  font-size: 14px;
+  color: var(--dim);
+}
+@media (max-height: 540px) {
+  .results {
+    gap: 8px;
+    margin-top: 0;
+    padding: 14px 20px 6px;
+  }
+  .results h1 {
+    font-size: 21px;
+  }
+  .results .seat {
+    padding: 8px 2px;
+  }
+  .results .inline button {
+    min-height: 36px;
+  }
+}
+.compare button.resultrow {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  gap: 0;
+  font-weight: 400;
+}
+.compare button.resultrow + .resultrow,
+.compare .resultrow + button.resultrow {
+  border-left: 1px solid var(--rule);
+}
+.compare button.resultrow:enabled:hover {
+  background: #ffffff09;
+}
+.resultrow .face b {
+  color: inherit;
+}
+#setup-table button[aria-pressed='true'] {
+  color: #142d31;
+  background: #ffda95;
+}
+#setup-table button[aria-pressed='true']:hover {
+  background: #ffe2ac;
 }

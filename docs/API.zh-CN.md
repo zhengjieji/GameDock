@@ -41,6 +41,8 @@ finally:
 | `deal` | `{}` | 随机 27 张牌的 ID 数组 |
 | `resolve` | `level` 为 2–14，`cards` 为 1–27 个不重复的 ID | 用完所选牌的所有合法声明，无解返回 `[]` |
 | `arrange` | `level`、未锁定的 `cards`，可选 `mode`、`locked` 和 `played` | `groups` 只含 `cards` 中的牌。`exact: true` 表示已证明这些牌的分组数最少。 |
+| `pick` | `level`、划过的 `cards`、目标 `kind` 和 `high` | 从中选出更大的同型牌，用于张数固定的普通牌型。 |
+| `remaining` | `level`、`seat`、余牌 `cards`、已出牌 `played` 和四家余牌数 `counts` | 重练走法的余牌评估。 |
 
 以上命令无需房间。`arrange` 默认使用 `balanced`（综合），兼顾减少散牌和保留回手机会。`fewest`（少手）优先减少手数，`control`（保炸）优先保留炸弹和同花顺。
 
@@ -50,6 +52,14 @@ finally:
 
 - `cards` 至少包含一张未锁定的牌。`locked` 是锁定组的二维 ID 数组，每组 1–10 张，由客户端保留。锁定组和 `cards` 合计最多 27 张。
 - `played` 是本副此前所有 `play` 事件中已出牌的一维 ID 数组，不含进贡和还贡。两个可选数组均默认为 `[]`。三个字段内及字段之间的 ID 均不能重复。
+
+可用 `declarations` 指定锁定组的牌型，顺序与 `locked` 一致。每项为 `[kind, high]`，自动判断时填 `null`。例如打 2 时，`[4,8,12,16,2]` 可声明为普通顺子 `["straight",6]` 或同花顺 `["flush",6]`。
+
+给 `arrange` 加上 `compare: true` 会改为返回 `options` 数组，所选模式排在第一项。每项列出共用同一方案的 `modes`、可移动的 `groups`、`exact`、手数 `turns`、单张 `singles`、小单 `low_singles`、小对 `low_pairs`、普通炸弹 `bombs`、同花顺 `flushes` 和四王炸 `kings`。小单和小对的比较点数至多为 10。统计包含可出的锁定组，无法作为一手打出的锁定组另计入 `unresolved`。
+
+`recoveries` 中的每组领牌 `lead` 与回手 `reply` 不重复用牌。将未知牌合在一起，能压住领牌的同型点数有 `possible` 档，回手能再压住其中 `covered` 档。能覆盖至少一半才计入。点数档数不能换算为胜率。
+
+`remaining` 接收行动后的状态。每家从 27 张起按公开出牌计算 `counts`，其和加上 `played` 的长度应为 108。可用 `exchanges` 依次传入公开的进还贡，每项为 `[action, 交出座位, 收到座位, 实体牌 ID]`，`action` 为 `tribute` 或 `return`。该接口只用来比较余牌指标。
 
 每个出牌对象包含 `cards`、`kind`、`high` 和 `wild_as`。最后一项按红心级牌在 `cards` 中出现的顺序列出配牌含义。
 
@@ -87,6 +97,8 @@ finally:
 在 `play` 阶段，`top` 为空表示轮到领牌。`events` 中每条事件含座位 `seat`、动作 `action`、出牌对象 `play` 和目标座位 `to`。只有触发报牌的那次出牌事件带 `event.report`。首次领牌后，`trick` 指向 `events` 中最近一次领牌的下标。
 
 进入 `round_end` 或 `match_end` 后，`state.review[i]` 和 `state.advice[i]` 分别是你同一次出牌或过牌的决策记录与建议。每条记录保存行动前的 `hand`、`seat`、`level`、`leader`、`top`、`counts`、`reports` 和 `played`，其中 `counts` 仍只显示自己的张数。`index` 指向 `events` 中的对应事件，`actual` 为实际出牌，过牌时为 `null`。
+
+决策记录另含本轮领出事件下标 `trick` 和实际走法的评估 `assessment`。评估和建议都含 `plan`。`role` 分为争头游 `run`、接应 `support`、拦截 `block` 和整理手牌 `develop`。行动后的余牌按一套可行方案分为 `turns` 手，含弱单 `weak`、各类炸牌 `bombs` 和预计能控牌的 `controls`。其中根据公开牌与各家余牌张数可以确定对手压不住的组数为 `secure`。`endgame` 表示是否使用了限量残局推演。
 
 教练只依据你当时的手牌和 `index` 之前的公开记录给出建议。各家余牌数由已出牌推算。建议按牌理排序，不估算胜率或 EV。请在下一副开始前读取复盘。
 

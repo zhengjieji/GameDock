@@ -1,12 +1,14 @@
 """Exercise a packaged server over loopback. Run python tests/session.py <binary>."""
 
+import argparse
 import http.client
 import json
 from pathlib import Path
 import subprocess
-import sys
 import time
 from urllib.parse import urlsplit
+
+from match import match
 
 
 def private_counts(seat, hand):
@@ -87,7 +89,7 @@ def hand_limits(table):
     assert len(set(hand)) == len(hand) == 27 and min(hand) >= 0 and max(hand) < 108
     # A double deck has two physical copies of every face.
     cards = list(range(0, 52, 4)) + list(range(54, 106, 4)) + [107]
-    for endpoint in ("resolve", "arrange"):
+    for endpoint in ("resolve", "arrange", "pick"):
         for invalid in ([], [13, 13], [108], [255], cards + [53], list(range(108))):
             table.post(endpoint, cards=invalid, level=7, status=400)
         for invalid in ([-1], [256]):
@@ -111,6 +113,35 @@ def hand_limits(table):
     for mode in ("fewest", "control"):
         plan = table.post("arrange", cards=cards, level=2, mode=mode)
         assert sorted(c for group in plan["groups"] for c in group["cards"]) == cards
+    plans = table.post("arrange", cards=list(range(0, 28, 4)), level=9, locked=[[9, 10]], compare=True)["options"]
+    assert 1 <= len(plans) <= 3
+    assert sorted(m for p in plans for m in p["modes"]) == ["balanced", "control", "fewest"]
+    for p in plans:
+        assert p["turns"] == len(p["groups"]) + 1 and not p["unresolved"]
+        assert sorted(c for g in p["groups"] for c in g["cards"]) == list(range(0, 28, 4))
+        assert all(x["lead"]["kind"] == x["reply"]["kind"] and
+                   0 < x["covered"] <= x["possible"] for x in p["recoveries"])
+    pin = table.post("arrange", cards=[50], level=9, locked=[[9, 14]], compare=True)["options"][0]
+    assert pin["unresolved"] == 1 and pin["turns"] == 1 and not pin["exact"]
+    follow = table.post("pick", cards=[4, 5, 12, 13, 14, 50], level=7, kind="pair", high=3)
+    assert follow and all(p["kind"] == "pair" and p["high"] == 5 for p in follow)
+    assert table.post("pick", cards=[4, 5], level=7, kind="pair", high=3) == []
+    table.post("remaining", seat=6, cards=[3], level=9, status=400)
+    table.post("remaining", seat=0, cards=[3], level=9, counts=[1, 1, 1, 1], status=400)
+    table.post("remaining", seat=2, cards=[0], played=[0], level=9, status=400)
+    last = table.post("remaining", seat=1, cards=[], level=9, counts=[27, 0, 27, 27], played=list(range(27)))
+    assert last["turns"] == 0 and last["weak"] == 0
+    hand = dict(level=2, cards=[50], locked=[[4, 8, 12, 16, 2]], compare=True)
+    normal = table.post("arrange", **hand, declarations=[["straight", 6]])["options"][0]
+    suited = table.post("arrange", **hand, declarations=[["flush", 6]])["options"][0]
+    assert normal["flushes"] == 0 and suited["flushes"] == 1
+    table.post("arrange", **hand, declarations=[["bomb", 6]], status=400)
+    table.post("arrange", **hand, declarations=[None, None], status=400)
+    residue = dict(level=2, cards=[0], seat=2, counts=[27, 27, 1, 27], played=list(range(1, 27)))
+    for invalid in (["play", 1, 0, 27], ["tribute", 5, 0, 27], ["return", 3, 0, 108]):
+        table.post("remaining", **residue, exchanges=[invalid], status=400)
+    plan = table.post("remaining", **residue, exchanges=[["tribute", 1, 0, 53], ["return", 0, 1, 30]])
+    assert plan["turns"] == 1
     copies = table.post("resolve", cards=[13, 67], level=7)
     assert len(copies) == 1 and copies[0]["kind"] == "pair"
     assert sorted(copies[0]["cards"]) == [13, 67]
@@ -235,7 +266,14 @@ def friends(table):
             assert "tracked_counts" not in step
             event = view["events"][step["index"]]
             assert event["seat"] == i and event["play"] == step["actual"]
-            assert choices
+            assert choices and 0 <= step["trick"] <= index
+            assert step["assessment"]["play"] == step["actual"]
+            for move in [step["assessment"], *choices]:
+                plan = move["plan"]
+                assert plan["role"] in ("block", "run", "develop", "support")
+                assert 0 <= plan["weak"] <= plan["turns"] <= len(held)
+                assert 0 <= plan["secure"] <= plan["controls"] <= plan["turns"]
+                assert (plan["turns"] == 0) == (bool(move["play"]) and len(move["play"]["cards"]) == len(held))
             for choice in choices:
                 assert choice["reason"]
                 if choice["play"]:
@@ -361,7 +399,15 @@ def clocks(table):
         table.post("leave", i)
 
 
-def main(binary):
+def four_seat_match(table):
+    match(table, friends=True)
+
+
+def solo_match(table):
+    match(table, friends=False)
+
+
+def main(binary, include_solo):
     with subprocess.Popen(
         [str(Path(binary).resolve()), "--bind", "127.0.0.1:0"],
         stdout=subprocess.PIPE, encoding="utf-8",
@@ -369,7 +415,10 @@ def main(binary):
         try:
             url = urlsplit(server.stdout.readline().split()[1])
             assert url.hostname == "127.0.0.1" and url.port
-            for check in (hand_limits, host_change, friends, solo, clocks):
+            checks = [hand_limits, host_change, friends, solo, clocks, four_seat_match]
+            if include_solo:
+                checks.append(solo_match)
+            for check in checks:
                 table = Table(url)
                 try:
                     check(table)
@@ -385,4 +434,8 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--solo-match", action="store_true", help="also play against three timed bots")
+    args = parser.parse_args()
+    main(args.binary, args.solo_match)

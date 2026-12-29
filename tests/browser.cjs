@@ -34,7 +34,7 @@ async function checkTable(page, live = true) {
       )
         errors.push(['card outside rack', card.dataset.card, b.toJSON(), rack.toJSON()]);
     }
-    if (!live) return errors;
+
     const game = rect('#game');
     const { innerWidth: width, innerHeight: height } = window;
     if (game.width <= 0 || Math.abs((game.width * 9) / 16 - game.height) > 1)
@@ -63,6 +63,15 @@ async function checkTable(page, live = true) {
     }
     if (rect('#controls').bottom > rack.top + 1 || rect('#hand-tools').top < rack.bottom - 1)
       errors.push('actions must be above cards and arrangement below');
+    if (!live) {
+      const rows = [...document.querySelectorAll('.compare .resultrow')];
+      for (const row of rows) {
+        const b = row.getBoundingClientRect();
+        if (b.bottom > rect('.decision').top + 1 || row.scrollWidth > row.clientWidth + 1)
+          errors.push(['card comparison overflow', row.outerHTML.slice(0, 60), b.toJSON()]);
+      }
+      return errors;
+    }
     const seats = [...document.querySelectorAll('.felt .player')];
     if (seats.length !== 3 || seats.some((el) => !el.getBoundingClientRect().width))
       errors.push('all three other seats must be visible');
@@ -159,7 +168,10 @@ async function clockAndTimeout(phone) {
   assert.equal(await read(), saved, 'pause persists through refresh and stops the clock');
   await phone.locator('.pause-cover [data-do=pause]').tap();
   await phone.waitForSelector('.pause-cover', { state: 'detached' });
+  await click('modes');
+  await phone.waitForSelector('#strategies');
   await phone.waitForFunction(() => document.querySelectorAll('#rack [data-card]').length < 27);
+  assert.equal(await phone.locator('dialog[open]').count(), 0, 'timeout must dismiss plans');
   assert.match(await phone.innerText('#toast'), /超时/);
   await checkTable(phone);
   await click('actions');
@@ -214,6 +226,7 @@ async function clockAndTimeout(phone) {
       await p.goto(origin + hash);
       return p;
     }
+    await require('./motion.cjs').checkMotion(visit, origin);
     await checkSeats(visit, screenshot);
     const phone = await rotateAndFullscreen(visit, audioCalls);
     await clockAndTimeout(phone);
@@ -228,6 +241,35 @@ async function clockAndTimeout(phone) {
         .evaluateAll((els) => els.map((e) => Number(e.dataset.card)).sort((a, b) => a - b));
     await see('.portal');
     await shot('lobby');
+    const preferred = await p.evaluate(() =>
+      suggestedCards({ kind: 'pair', high: 3, cards: [4, 5] }, [
+        { cards: [4, 8, 12, 16, 20] },
+        { cards: [5, 58] },
+      ])
+    );
+    assert.deepEqual(preferred, [58, 5]);
+    await p.selectOption('#level', '12');
+    await see('.map-level [aria-label^=Q]');
+    await p.click('[data-entry=create]');
+    await p.fill('#nickname', '陈一');
+    await p.selectOption('#level', '11');
+    await p.click('[data-entry=join]');
+    assert.equal(await p.inputValue('#nickname'), '陈一');
+    await p.fill('#code', 'abc234');
+    await p.click('[data-position="2"]');
+    await p.click('[data-entry=create]');
+    assert.equal(await p.inputValue('#level'), '11');
+    await p.click('[data-entry=join]');
+    assert.equal(await p.inputValue('#code'), 'ABC234');
+    assert.equal(await p.inputValue('#seat'), '2');
+    assert.equal(
+      await p.locator('[data-position="2"]').evaluate((el) => getComputedStyle(el).color),
+      'rgb(20, 45, 49)'
+    );
+    await shot('join');
+    await p.click('[data-entry=solo]');
+    assert.equal(await p.inputValue('#level'), '12');
+    await p.selectOption('#level', '2');
     await click('solo');
     await see('#rack');
     await see('[data-do=hint]');
@@ -277,16 +319,31 @@ async function clockAndTimeout(phone) {
     await checkTable(p);
     assert.equal(await p.locator('#rack .fixed').count(), 1, 'only the two chosen cards are locked');
     const locked = await layout(p);
+    const snapshot = () => p.evaluate(() => ({ groups, depth: snapshots.length }));
+    const beforePlan = await snapshot();
     const pair = [...picked].sort((a, b) => a - b);
     assert.deepEqual(await pinnedIDs(), pair);
     await click('modes');
-    const oldRack = await p.locator('#rack').elementHandle();
+    await p.click('[data-mode="control"]');
+    assert.deepEqual(await cards(), hand);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => !preview);
+    assert.deepEqual(await layout(p), locked, 'Cancel restores exact hand layout');
     const arrangement = p.waitForResponse((r) => r.url().endsWith('/api/arrange'));
+    await click('modes');
     await p.click('[data-mode="fewest"]');
+    await shot('plan');
+    assert.equal(
+      await p.locator('#strategies [aria-pressed="true"]').getAttribute('data-mode'),
+      'fewest'
+    );
+    assert.match(await p.innerText('#metrics'), /小单/);
+    await click('apply-plan');
     const response = await arrangement;
     assert.ok(response.ok(), await response.text());
     const request = response.request().postDataJSON();
-    assert.equal(request.mode, 'fewest');
+    assert.equal(request.compare, true);
+    assert.equal(await p.evaluate(() => get('mode')), 'fewest');
     assert.deepEqual(
       request.locked.map((group) => group.sort((a, b) => a - b)),
       [pair]
@@ -296,12 +353,18 @@ async function clockAndTimeout(phone) {
       pair.every((id) => !request.cards.includes(id)),
       'locked cards are not rearranged'
     );
-    await oldRack.waitForElementState('hidden');
+
     assert.deepEqual(await pinnedIDs(), pair, 'the chosen pair stays together');
     assert.deepEqual(await cards(), hand);
     await checkTable(p);
     await shot('locked');
-    await click('undo');
+    // Card positions alone cannot detect a change from a rank pile to a declared play.
+    const applied = await snapshot();
+    if (JSON.stringify(applied.groups) !== JSON.stringify(beforePlan.groups)) {
+      assert.equal(applied.depth, beforePlan.depth + 1);
+      await click('undo');
+    }
+    assert.deepEqual(await snapshot(), beforePlan, 'undo also restores declarations and lock state');
     assert.deepEqual(await layout(p), locked, 'undo restores all stacks');
     await checkTable(p);
     assert.deepEqual(await pinnedIDs(), pair);
@@ -320,11 +383,25 @@ async function clockAndTimeout(phone) {
     assert.deepEqual(await cards(), hand);
     await p.selectOption('#pace', '150');
     await p.waitForSelector('#pace option[value="150"]:checked', { state: 'attached' });
+    const arrangedAgain = p.waitForResponse((r) => r.url().endsWith('/api/arrange'));
     await click('arrange');
-    await see('[data-do="undo"]:enabled');
+    const again = await arrangedAgain;
+    assert.equal(again.request().postDataJSON().mode, 'fewest');
+    const expected = (await again.json()).groups.map((g) => g.cards);
+    await p.waitForFunction(
+      (plan) => JSON.stringify(plan) === JSON.stringify(groups.map((g) => g.cards)),
+      expected
+    );
+    assert.deepEqual(await layout(p), expected);
     await checkTable(p);
     await shot('arranged');
     let n = 0;
+    let unseen;
+    const singleAt = async (id) => {
+      await p.locator('#rack [data-card="' + id + '"]').click({ position: { x: 5, y: 5 } });
+      await see('[data-do="play"]:enabled');
+      await click('play');
+    };
     let checkedClose = false;
     let captured = false;
     for (; n < 100; n++) {
@@ -349,7 +426,16 @@ async function clockAndTimeout(phone) {
       }
       if (n === 1) await shot('in-play');
       const after = p.waitForResponse((r) => r.url().endsWith('/api/act'));
-      if (move.includes('建议过牌')) await click('pass');
+      if (!n) {
+        const others = await p.evaluate(() =>
+          room.hand.filter(
+            (c) => !coach.some((x) => x.play?.cards.length === 1 && x.play.cards[0] % 54 === c % 54)
+          )
+        );
+        unseen = others.find((c) => c % 54 !== others[0] % 54);
+        await click('clear');
+        await singleAt(others[0]);
+      } else if (move.includes('建议过牌')) await click('pass');
       else {
         await click('play');
         if (await p.isVisible('dialog.declare[open]')) await click('declare');
@@ -362,20 +448,67 @@ async function clockAndTimeout(phone) {
     }
     assert.ok(n > 1 && n < 100, 'a round must complete');
     await shot('end');
+    await click('focus-review');
+    assert.equal(await p.inputValue('#jump'), '0');
+    await p.locator('.reviewbar [data-do=table]').click();
     await click('thisReview');
     await see('#jump');
     assert.equal(await p.locator('#jump option').count(), n);
+    assert.equal(
+      await p.locator('.resultrow').count(),
+      3,
+      'show the chosen and recommended leads side by side'
+    );
+    assert.ok(
+      await p
+        .locator('.compare .face b')
+        .evaluateAll((els) =>
+          els.every((el) => getComputedStyle(el).color === getComputedStyle(el.closest('.face')).color)
+        ),
+      'ranks must inherit suit color'
+    );
+    await checkTable(p, false);
+    assert.deepEqual(await layout(p), expected, 'restore actual layout from the turn');
+    await p.locator('.resultrow.recommended').click();
+    assert.equal(
+      await p.locator('#rack [aria-pressed=true]').count(),
+      await p.locator('.recommended .face').count()
+    );
+    await shot('review-start');
+    await click('retry');
+    const evaluated = p.waitForResponse((r) => r.url().endsWith('/api/remaining'));
+    await singleAt(unseen);
+    const remaining = await evaluated;
+    assert.equal(remaining.request().postDataJSON().cards.length, 26);
+    await see('.compare');
+    assert.match(await p.innerText('.compare'), /重练[\s\S]*弱单/);
     await click('forward');
     assert.equal(await p.inputValue('#jump'), '1');
+    await p.keyboard.press('ArrowLeft');
+    assert.equal(await p.inputValue('#jump'), '0');
+    await click('scene');
+    await see('.felt');
+    await checkTable(p);
+    await click('actions');
+    assert.match(await p.innerText('dialog'), /本副还没有人出牌/);
+    await p.locator('dialog [data-do=close]').click();
+    await click('scene');
+    await click('alternatives');
+    await see('.variation-list');
+    await p.locator('dialog [data-do=close]').click();
     await p.selectOption('#jump', String(n - 1));
     const before = await cards();
     await see('.resultrow');
     await checkTable(p, false);
     await shot('review');
+    await p.setViewportSize({ width: 667, height: 375 });
+    await checkTable(p, false);
+    await shot('review-phone');
     await click('retry');
     assert.equal(await p.locator('.resultrow').count(), 0);
     assert.deepEqual(await cards(), before);
-    await checkTable(p, false);
+    await checkTable(p);
+    assert.equal(await p.locator('.recommended,.compare,[data-do=alternatives]').count(), 0);
     if (await op('pass').isVisible()) await click('pass');
     else {
       await p
@@ -386,7 +519,9 @@ async function clockAndTimeout(phone) {
     }
     await see('.resultrow');
     assert.match(await p.innerText('.compare'), /重练/);
-    await click('table');
+    await checkTable(p, false);
+    await p.locator('.reviewbar [data-do=table]').click();
+    await p.setViewportSize({ width: 1366, height: 850 });
     await click('next');
     await p.waitForFunction(() => document.querySelector('.score')?.textContent.includes('第 2 副'));
     for (let i = 0; i < 5; i++) {
@@ -415,7 +550,17 @@ async function clockAndTimeout(phone) {
     const invite = await host.innerText('.invite strong');
     const guest = await visit(667, 375, '#join=' + invite);
     await guest.fill('#nickname', '同伴');
-    await guest.selectOption('#seat', '2');
+    await guest.tap('[data-position="2"]');
+    assert.equal(await guest.inputValue('#seat'), '2');
+    await guest.fill('#code', '');
+    await guest.locator('#code').evaluate((el, code) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'http://127.0.0.1/#join=' + code.toLowerCase());
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+      );
+    }, invite);
+    assert.equal(await guest.inputValue('#code'), invite);
     await guest.tap('[data-do="join"]');
     await host.getByText('同伴', { exact: true }).waitFor();
     await screenshot(host, 'waiting');

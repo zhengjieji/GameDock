@@ -18,7 +18,9 @@ pub(super) struct Plan {
 impl Plan {
     fn group(p: &Play, t: &Table) -> Self {
         let bomb = power(p);
-        let control = bomb
+        let secure = t.secure(p);
+        let control = secure
+            || bomb
             || t.ceiling(p)
             || match p.kind.as_str() {
                 "single" => p.high >= 15,
@@ -48,7 +50,7 @@ impl Plan {
             debt,
             turns: 1,
             controls: control.into(),
-            secure: t.secure(p).into(),
+            secure: secure.into(),
             bombs: bomb.into(),
             weak: weak.into(),
             returns: [0; 7],
@@ -89,6 +91,7 @@ pub(super) struct Planner {
     unit: [u128; 108],
     guards: u128,
     rows: Vec<(u128, Vec<Group>)>,
+    flushes: Vec<(u8, u128)>,
     cache: HashMap<u128, Plan>,
     budget: usize,
 }
@@ -130,14 +133,18 @@ impl Planner {
             unit: std::array::from_fn(|id| offsets[bucket(id as u8)]),
             guards,
             rows: vec![],
+            flushes: vec![],
             cache: HashMap::new(),
-            budget: if hand.len() <= 12 { 300_000 } else { 18_000 },
+            budget: if hand.len() <= 12 { 300_000 } else { 9_000 },
         };
         planner.all = planner.key(hand);
         let mut groups = Vec::<Group>::new();
         let mut index = HashMap::new();
         for p in actions {
             let need = planner.key(&p.cards);
+            if p.kind == "flush" {
+                planner.flushes.push((p.high, need));
+            }
             let plan = Plan::group(p, t);
             let i = *index.entry(need).or_insert_with(|| {
                 groups.push(Group {
@@ -163,11 +170,28 @@ impl Planner {
             ));
         }
         planner.rows.sort_by_key(|row| row.1.len());
+        planner.flushes.sort_unstable_by(|a, b| b.cmp(a));
         planner
     }
 
     pub fn key(&self, ids: &[u8]) -> u128 {
         ids.iter().map(|&id| self.unit[id as usize]).sum()
+    }
+
+    /// Best *available* flush, even if the chosen cover uses its cards in
+    /// other groups. This is a tie-break, never another counted control.
+    pub fn flush_high(&self, cards: u128) -> u8 {
+        self.flushes
+            .iter()
+            .find(|(_, need)| ((cards | self.guards) - need) & self.guards == self.guards)
+            .map_or(0, |&(high, _)| high)
+    }
+
+    pub fn continuation(&mut self, cards: u128, candidates: usize) -> Plan {
+        // A rich opening hand can exhaust the initial search. Reserve
+        // work for later candidates, including alternative kickers.
+        self.budget = self.budget.max(3000 / candidates.max(1));
+        self.solve(cards)
     }
 
     pub fn solve(&mut self, cards: u128) -> Plan {
@@ -192,13 +216,15 @@ impl Planner {
             if self.budget == 0 && best.debt != i32::MAX {
                 break;
             }
-            self.budget = self.budget.saturating_sub(1);
             let g = self.rows[row].1[i];
             if ((cards | self.guards) - g.need) & self.guards != self.guards
                 || g.plan.debt >= best.debt
             {
                 continue;
             }
+            // Charge legal branches only. A long row of overlapping
+            // straights that no longer fit mustn't starve other branches.
+            self.budget = self.budget.saturating_sub(1);
             let candidate = self.solve(cards - g.need).with(g.plan);
             if (candidate.debt, candidate.turns) < (best.debt, best.turns) {
                 best = candidate;

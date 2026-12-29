@@ -1,4 +1,5 @@
 //! Run with scripts/compare_ai.py. Each deal starts fresh, without tribute.
+#[allow(dead_code)]
 mod ai;
 mod cards;
 #[allow(dead_code)]
@@ -14,6 +15,7 @@ struct Stats {
     ns: Vec<u64>,
     wins: [usize; 3],
     actual: usize,
+    searches: usize,
 }
 impl Stats {
     fn report(&mut self, name: &str, games: usize) {
@@ -32,6 +34,12 @@ impl Stats {
             self.actual,
         );
         println!("  decisions={n} mean_us={mean:.2} p95_us={p95:.2} max_us={max:.2}");
+        if self.searches > 0 {
+            println!(
+                "  decisions with completed endgame search={}",
+                self.searches
+            );
+        }
     }
 }
 
@@ -57,7 +65,7 @@ fn round(
         let leader = g.leader;
         let start = Instant::now();
         let chosen = if is_new && !control {
-            ai::suggest(&ai::View {
+            let pick = ai::suggest(&ai::View {
                 hand,
                 seat,
                 level,
@@ -69,8 +77,9 @@ fn round(
             })
             .into_iter()
             .next()
-            .unwrap()
-            .play
+            .unwrap();
+            stats[1].searches += usize::from(pick.plan.endgame);
+            pick.play
         } else {
             old::suggest(&old::View {
                 hand,
@@ -80,6 +89,8 @@ fn round(
                 top,
                 leader,
                 played: &played,
+                #[cfg(not(feature = "legacy"))]
+                history: &g.events,
             })
             .into_iter()
             .next()

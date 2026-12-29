@@ -41,6 +41,8 @@ Card IDs are integers from 0 to 107. For `f = id % 54`, 52 and 53 are the small 
 | `deal` | `{}` | Array of 27 random IDs |
 | `resolve` | `level` (2–14), `cards` (1–27 distinct IDs) | All declarations using every selected card, or `[]` |
 | `arrange` | `level`, unlocked `cards`, optional `mode`, `locked` and `played` | `groups` covers only `cards`. `exact: true` certifies the minimum group count for those cards. |
+| `pick` | `level`, selected `cards`, target `kind` and `high` | Subsets of the same kind with greater strength. For fixed-length patterns only. |
+| `remaining` | `level`, `seat`, remaining `cards`, public `played`, remaining `counts` for all four seats | A hand plan for an alternate play in review. |
 
 These commands work without a room. For `arrange`, choose `balanced` (default) to reduce loose cards while keeping ways to regain the lead, `fewest` to minimize groups or `control` to preserve bombs and straight flushes.
 
@@ -50,6 +52,14 @@ These commands work without a room. For `arrange`, choose `balanced` (default) t
 
 - Send at least one unlocked card. `locked` is an array of piles, each with 1–10 IDs. Keep these piles on the client. Together with `cards` they can contain at most 27 cards.
 - `played` is a flat array of IDs from earlier `play` events in this deal. Exclude exchanges. Both optional arrays default to `[]`. IDs must be unique across all three fields.
+
+To pin a specific declaration for a wild card, supply `declarations` in `locked` order. Each item is `[kind, high]` or `null` for automatic interpretation. For example, at level 2 the pile `[4,8,12,16,2]` can be declared `["straight",6]` or `["flush",6]`.
+
+Set `compare: true` on `arrange` to receive an `options` array instead. The requested mode comes first. Each option lists equivalent `modes`, playable `groups`, an `exact` flag and counts for `turns`, `singles`, `low_singles`, `low_pairs`, `bombs`, `flushes` and `kings`. Low groups have strength at most 10. Counts include playable locked piles. `unresolved` counts other locked piles excluded from the totals.
+
+Each entry in `recoveries` pairs a `lead` with a disjoint `reply`. Of the `possible` higher strengths of the same type that unseen cards could form, the reply beats `covered`. A pair qualifies when it covers at least half. These counts treat all unseen cards as one pool and do not measure odds.
+
+For `remaining`, send the position after the move. Derive `counts` from 27 cards per seat and the public plays. The counts plus the length of `played` must total 108. Optional `exchanges` contains the public transfers in order, each `[action, from, to, card_id]` with action `tribute` or `return`. Use its group metrics only.
 
 A play contains `cards`, `kind`, `high` and `wild_as`. The last field lists substitutions in the order wild hearts appear in `cards`.
 
@@ -87,6 +97,8 @@ State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo
 During `play`, a null `top` means a fresh lead. Each entry in `events` has `seat`, `action`, `play` and `to` (target seat). Only the announcing play includes `event.report`. After the first lead, `trick` indexes the latest lead in `events`.
 
 At `round_end` or `match_end`, pair `state.review[i]` with `state.advice[i]` for your plays and passes. Each decision captures `hand`, `seat`, `level`, `leader`, `top`, `counts`, `reports` and `played` **before** the action. The same seat privacy rules apply. `index` points to the action in `events`, and `actual` is the play or `null` for a pass.
+
+A decision also includes the trick start index `trick` and an `assessment` for the move you made. Both assessments and suggestions include `plan`. Its `role` is `run`, `support`, `block` or `develop`. The estimated partition after the move has `turns` groups, including `weak` loose singles, `bombs` of all types and `controls` likely to win the lead. The `secure` subset rules out an opposing reply given public cards and hand sizes. `endgame` indicates use of a bounded finish search.
 
 Suggestions use your cards and public actions before `index`. The coach infers remaining counts from those plays. It ranks moves without estimating win rates or EV. Read the review before starting the next deal.
 

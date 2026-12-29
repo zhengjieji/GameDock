@@ -1,16 +1,18 @@
 //! Run with scripts/compare_arrange.py. Each sample is one 27-card hand.
-mod arrange;
+pub mod arrange;
 #[allow(dead_code)]
 mod cards;
 mod old;
 
 use cards::{moves, resolve, Play};
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+use std::time::Instant;
 
 #[derive(Default)]
 struct Stats {
     flush_hands: usize,
     bombs: usize,
+    singles: usize,
     low_singles: usize,
     low_pairs: usize,
     groups: usize,
@@ -36,15 +38,17 @@ impl Stats {
         expected.sort_unstable();
         assert_eq!(ids, expected);
         self.flush_hands += usize::from(groups.iter().any(|p| p.kind == "flush"));
+        self.singles += groups.iter().filter(|p| p.kind == "single").count();
         self.groups += groups.len();
         self.proven += usize::from(exact);
     }
 
     fn report(&self, mode: &str, version: &str, n: usize) {
         println!(
-            "{mode:8} {version} {:11} {:6} {:11} {:9} {:6} {:6.3} {:6}",
+            "{mode:8} {version} {:11} {:6} {:7} {:11} {:9} {:6} {:6.3} {:6}",
             self.flush_hands,
             self.bombs,
+            self.singles,
             self.low_singles,
             self.low_pairs,
             self.groups,
@@ -58,9 +62,12 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let n: usize = args.next().unwrap().parse().unwrap();
     let seed: u64 = args.next().unwrap().parse().unwrap();
+    let mut examples: usize = args.next().unwrap().parse().unwrap();
     let mut rng = StdRng::seed_from_u64(seed);
     let mut deck: Vec<u8> = (0..108).collect();
     let mut possible = 0;
+    let mut alternatives = [0; 3];
+    let mut timings = Vec::with_capacity(n);
     let mut stats =
         ["balanced", "control", "fewest"].map(|mode| (mode, Stats::default(), Stats::default()));
     for i in 0..n {
@@ -69,15 +76,43 @@ fn main() {
         let hand = &deck[..27];
         let level = 2 + (i % 13) as u8;
         possible += usize::from(moves(hand, level).iter().any(|p| p.kind == "flush"));
+        let now = Instant::now();
+        let comparison = arrange::arrange_options(hand, level, "balanced", &[], &[]);
+        timings.push(now.elapsed());
+        alternatives[comparison.options.len() - 1] += 1;
         for (mode, before, after) in &mut stats {
             let a = old::arrange(hand, level, mode);
             let b = arrange::arrange(hand, level, mode);
+            if examples > 0 && *mode == "balanced" && a.groups != b.groups {
+                println!("deal {} level={level} cards={hand:?}", i + 1);
+                for (label, groups) in [("old", &a.groups), ("new", &b.groups)] {
+                    let summary = groups
+                        .iter()
+                        .map(|p| format!("{}{}{:?}", p.kind, p.high, p.cards))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    println!("{label}: {summary}");
+                }
+                examples -= 1;
+            }
+            let option = comparison
+                .options
+                .iter()
+                .find(|o| o.modes.contains(mode))
+                .unwrap();
+            assert_eq!(option.turns, b.groups.len());
+            assert_eq!(option.groups, b.groups, "{mode} at {level}: {hand:?}");
             before.record(hand, level, &a.groups, a.exact);
             after.record(hand, level, &b.groups, b.exact);
         }
     }
     println!("hands={n} seed={seed} hands_with_possible_straight_flush={possible}");
-    println!("mode     ver flush_hands  bombs low_singles low_pairs groups   mean proven");
+    timings.sort_unstable();
+    println!(
+        "hands_with_1_2_3_choices={alternatives:?} compare_p50={:?} compare_p95={:?} compare_max={:?}",
+        timings[n / 2], timings[n * 95 / 100], timings[n - 1]
+    );
+    println!("mode     ver flush_hands  bombs singles low_singles low_pairs groups   mean proven");
     for (mode, before, after) in stats {
         before.report(mode, "old", n);
         after.report(mode, "new", n);
