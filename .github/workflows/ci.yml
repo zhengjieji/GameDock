@@ -41,6 +41,8 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
+          node tests/gestures.cjs "$BIN"
+          node tests/sound.cjs
           node tests/browser.cjs "$BIN"
       - name: Package and verify the executable
         run: python scripts/package.py "$BIN" "${{ runner.os }}-${{ runner.arch }}"
