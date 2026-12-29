@@ -193,6 +193,8 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.ok(Math.abs(+await read('#decisions [data-peak-ev]')-aa.ev)<.000051);
     await shot('review');
     await click('#decisions [data-repeat]');
+    assert.equal(await p.locator('#decisions .dv-board').count(),0);
+    assert.deepEqual((await p.locator('#decisions .dv-hole .dv-face').allTextContents()).sort(),['A♠','A♥'].sort());
     await click('#decisions [data-move="1"]');
     assert.ok(Math.abs(+await read('#decisions [data-repeat-ev]')-aa.ev)<.000051);
     await p.keyboard.press('Escape');

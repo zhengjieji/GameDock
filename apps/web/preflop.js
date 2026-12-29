@@ -365,6 +365,7 @@ function stableAlternatives(position,runs){
       label:name(t,a,true).replace(' 筹码',''),frequency:a.f,ev:a.ev,played:t.mix?(i?r.q:1-r.q):Number(rep(r.i)===i)
     }]:[]);
     return {id:spotID(t),board:[],hand:combo(t.hero),actor:identity(t),context,pot:p.pot,mix:t.mix,line,
+      stack:p.seats[p.actor].stack,price:p.legal.call_add,
       source:exact?'双人全压 · 求解策略':review?'翻前模拟 · 三次训练均值':'翻前模拟 · 自我对弈',
       uncertain:!!(t.study||r.conflict||(!exact&&(r.close||!(review?review.clear:r.unique)))),
       note:t.study?'明牌复习':r.conflict?(r.verified?r.reason:'本题尚无一致结论。'):!exact&&r.close?'估值接近，无法区分。':''};

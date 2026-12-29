@@ -4,7 +4,7 @@
 window.PokerDecisions=(()=>{
   const streets={0:'翻前',3:'翻牌',4:'转牌',5:'河牌'};
   const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-  const fmt=(v,d=4)=>Math.abs(v)<1e-11?'0':Math.abs(v)<10**-d?String(+v.toPrecision(3)):String(+v.toFixed(d));
+  const fmt=(v,d=4)=>String(+v.toFixed(d));
   const pct=x=>x>0&&x<.0001?'&lt;0.01%':x<1&&x>.9999?'&gt;99.99%':fmt(100*x,2)+'%';
   const suits={s:'♠',h:'♥',c:'♣',d:'♦'};
   const cards=list=>list.map(c=>'<span class="dv-'+c[1]+'">'+c[0]+suits[c[1]]+'</span>').join(' ');
@@ -12,6 +12,7 @@ window.PokerDecisions=(()=>{
   const peak=line=>Math.max(...line.map(r=>r.ev));
   const policy=line=>line.reduce((v,r)=>v+r.frequency*r.ev,0);
   const loss=a=>Math.max(0,peak(a.line)-ev(a.line));
+  const gap=v=>v>1e-10&&v<.0001?'&lt;0.0001':fmt(v);
   const ratio=a=>loss(a)/a.pot;
   const validRow=r=>r&&typeof r.label==='string'&&Number.isFinite(r.ev)&&
     [r.frequency,r.played].every(v=>Number.isFinite(v)&&v>=0&&v<=1+1e-7);
@@ -42,7 +43,7 @@ window.PokerDecisions=(()=>{
         const w=weights?weights[i]:r.played;
         return '<div data-dv-line="'+i+'" class="'+(w?'dv-played ':'')+(r.ev===top?'dv-top':'')+'"><span>'+esc(r.label)+
           '</span><span>'+(a.mix?pct(w):w?'✓':'')+'</span><span>'+pct(r.frequency)+
-          '</span><b>'+fmt(r.ev)+'</b><span>'+fmt(top-r.ev)+'</span></div>';
+          '</span><b>'+fmt(r.ev)+'</b><span>'+gap(top-r.ev)+'</span></div>';
       }).join('')+'</div><div class="dv-policy">'+(a.source.startsWith('翻前模拟')?'训练策略':'策略')+
         ' EV <b data-policy-value>'+fmt(policy(a.line))+'</b></div>';
   }
@@ -94,7 +95,9 @@ window.PokerDecisions=(()=>{
       return '<div class="dv-context">'+esc(a.source)+' · 底池 '+fmt(a.pot)+(a.context?' · '+esc(a.context):'')+'</div>';
     }
     function verdict(a){
-      return a.uncertain?'仅比较':loss(a)<1e-10?'最高 EV':'损失 '+fmt(loss(a))+' · '+pct(ratio(a));
+      if(a.uncertain)return '仅比较';
+      if(loss(a)<1e-10)return '最高 EV';
+      return (a.board.length&&ratio(a)<=.005?'容差内 · 差 ':'损失 ')+gap(loss(a))+' · '+pct(ratio(a));
     }
     function render(){
       const all=available(),body=dialog.querySelector('.dv-list');
@@ -129,17 +132,38 @@ window.PokerDecisions=(()=>{
       render();
       if(!dialog.open)dialog.showModal();
     }
+    function layout(a){
+      const paint=list=>list.map(c=>'<span class="dv-face dv-'+c[1]+'">'+
+        (c[0]==='T'?'10':c[0])+'<span>'+suits[c[1]]+'</span></span>').join('');
+      const stack=Number.isSafeInteger(a.stack)?'剩余 '+a.stack:'';
+      const opponent=Number.isSafeInteger(a.opponent)?'对手 '+a.opponent:'';
+      const price=Number.isSafeInteger(a.price)&&a.price>0?'跟注 '+a.price:opponent;
+      const line=a.path==null?a.context:[a.path,price===opponent?'':opponent].filter(Boolean).join(' · ');
+      return '<section class="dv-scene"><div class="dv-price"><span>'+streets[a.board.length]+
+        '</span><b>底池 '+fmt(a.pot)+'</b><span>'+price+'</span></div>'+
+        (a.board.length?'<div class="dv-board" aria-label="公共牌">'+paint(a.board)+'</div>':'')+
+        '<div class="dv-seat"><b>'+esc(a.actor)+'</b><div class="dv-hole" aria-label="你的手牌">'+
+        paint(a.hand)+'</div><span>'+stack+'</span></div></section>'+
+        (line?'<div class="dv-context">'+esc(line)+'</div>':'');
+    }
     function repeat(a,standalone=false){
       if(!allowed()||!a||blocked(a.id))return;
       retry=a;
       const question=()=>{
         dialog.innerHTML='<div class="dv-head">'+(standalone?'':'<button data-back>‹ 复盘</button>')+'<h2 id="dv-title">重练 · 不计分</h2>'+
-          '<button data-close aria-label="关闭复盘">×</button></div><div class="dv-retry">'+heading(a)+context(a)+
+          '<button data-close aria-label="关闭复盘">×</button></div><div class="dv-retry">'+layout(a)+
           '<form>'+a.line.map((r,i)=>a.mix?'<label>'+esc(r.label)+' <input type="number" min="0" max="100" step=".01" inputmode="decimal" placeholder="0"> %</label>':
             '<button type="button" data-move="'+i+'">'+esc(r.label)+'</button>').join('')+
-          (a.mix?'<button class="primary">提交分配</button><span role="alert"></span>':'')+'</form></div>';
+          (a.mix?'<span role="status">剩余 100%</span><button class="primary">提交分配</button><span role="alert"></span>':'')+'</form></div>';
         dialog.scrollTop=0;
         const form=dialog.querySelector('form');
+        const shares=()=>[...form.querySelectorAll('input')].map(x=>Math.round(Number(x.value)*100));
+        const remaining=()=>10000-shares().reduce((s,x)=>s+x,0);
+        if(a.mix)form.oninput=()=>{
+          const left=remaining();
+          form.querySelector('[role=status]').textContent=(left<0?'超出 ':'剩余 ')+fmt(Math.abs(left)/100,2)+'%';
+          form.querySelector('[role=alert]').textContent='';
+        };
         form.onclick=e=>{
           const b=e.target.closest('[data-move]');
           if(b)answer(a.line.map((_,i)=>Number(i===+b.dataset.move)));
@@ -147,11 +171,10 @@ window.PokerDecisions=(()=>{
         form.onsubmit=e=>{
           e.preventDefault();
           if(!a.mix)return;
-          const units=[...form.querySelectorAll('input')].map(x=>Math.round(Number(x.value)*100));
-          if(units.reduce((s,x)=>s+x,0)!==10000){
+          if(remaining()!==0){
             form.querySelector('[role=alert]').textContent='频率合计需要等于 100%。';return;
           }
-          answer(units.map(x=>x/10000));
+          answer(shares().map(x=>x/10000));
         };
         if(!dialog.open)dialog.showModal();
         form.querySelector('input,button').focus({preventScroll:true});
@@ -160,10 +183,13 @@ window.PokerDecisions=(()=>{
         const next=ev(a.line,weights),delta=next-ev(a.line);
         const form=dialog.querySelector('form');
         const replay={...a,line:a.line.map((r,i)=>({...r,played:weights[i]}))};
-        form.innerHTML='<div role="status">本次 EV <b data-repeat-ev>'+fmt(next)+'</b> · 相比原答 '+
-          (delta>1e-11?'+':'')+fmt(delta)+' · '+verdict(replay)+'</div>'+
-          breakdown(a,weights)+'<button type="button">再练一次</button>';
+        const improvement=Math.abs(delta)<.00005?'与原答持平':'比原答'+(delta>0?'高 ':'低 ')+gap(Math.abs(delta));
+        form.innerHTML='<div class="dv-change" role="status"><span>本次 EV <b data-repeat-ev>'+fmt(next)+'</b> · '+improvement+
+          '</span><span>'+verdict(replay)+'</span></div>'+breakdown(a,weights)+
+          '<button type="button">再练一次</button>';
         form.querySelector('button').onclick=question;
+        form.querySelector('button').focus({preventScroll:true});
+        form.scrollIntoView({block:'nearest'});
       };
       question();
     }

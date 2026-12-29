@@ -287,6 +287,11 @@ function reply(spot,bet,kind,exclude=[]){
     const previous=await p.innerText('#session-stats');
     await recent.locator('[data-repeat]').click();
     assert.equal(await history.locator('[data-dv-line],[data-peak-ev]').count(),0);
+    assert.deepEqual(await history.locator('.dv-hole .dv-face').allTextContents(),parts(facingRaise.row.combo).map(face));
+    assert.deepEqual(await history.locator('.dv-board .dv-face').allTextContents(),facingRaise.node.board.map(face));
+    assert.equal(await history.locator('.dv-price b').textContent(),'底池 '+facingRaise.node.pot);
+    assert.equal(await history.locator('.dv-price span').last().textContent(),'跟注 '+(raised-committed));
+    assert.equal(await history.locator('.dv-seat>span').textContent(),'剩余 '+(stack-committed));
     await history.locator('[data-move="1"]').click();
     close(await history.locator('[data-repeat-ev]').innerText(),facingRaise.row.action_ev[1]+committed);
     await history.locator('[data-back]').click();

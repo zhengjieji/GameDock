@@ -2190,6 +2190,8 @@
     const pre=q.origin?.pre;
     const opening=pre?.title?pre.title+' · ':'';
     return {id:key(q),hand:parts(c.combo),board:n.board.slice(),actor:position(n.actor),pot:n.pot,line,
+      stack:context.left[n.actor],price:context.bets[other(n.actor)]-context.bets[n.actor],
+      path:[pre?.title,route].filter(Boolean).join(' · '),opponent:context.left[other(n.actor)],
       source:streets[n.board.length]+(locked?' · 锁定策略':' · 求解策略'),context:opening+stacks+(route?' · '+route:''),
       uncertain:!!(q.openStudy||g.uncertain),mix:!!g.weights,
       note:q.openStudy?'明牌复习':g.uncertain?(qualityReason(g)||'当前解不足以判分。'):''};
