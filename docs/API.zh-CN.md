@@ -57,7 +57,11 @@ finally:
 
 给 `arrange` 加上 `compare: true` 会改为返回 `options` 数组，所选模式排在第一项。每项列出共用同一方案的 `modes`、可移动的 `groups`、`exact`、手数 `turns`、单张 `singles`、小单 `low_singles`、小对 `low_pairs`、普通炸弹 `bombs`、同花顺 `flushes` 和四王炸 `kings`。小单和小对的比较点数至多为 10。统计包含可出的锁定组，无法作为一手打出的锁定组另计入 `unresolved`。
 
+`straight_flushes` 列出未锁定手牌可组成的同花顺，同一花色和最高点数保留一种，优先少用逢人配。要保留一组，将其 ID 从 `cards` 移至 `locked`，在 `declarations` 对应位置填入 `["flush", high]` 后重新比较。
+
 `recoveries` 中的每组领牌 `lead` 与回手 `reply` 不重复用牌。将未知牌合在一起，能压住领牌的同型点数有 `possible` 档，回手能再压住其中 `covered` 档。能覆盖至少一半才计入。点数档数不能换算为胜率。
+
+每套方案的 `secure` 数组列出外面未见牌合在一起也压不住的牌组，包含已声明的锁定组。判定时考虑炸弹、同花顺和四王炸。「综合」模式会搜索先出这些牌组、最后一手出完的方案。
 
 `remaining` 接收行动后的状态。每家从 27 张起按公开出牌计算 `counts`，其和加上 `played` 的长度应为 108。可用 `exchanges` 依次传入公开的进还贡，每项为 `[action, 交出座位, 收到座位, 实体牌 ID]`，`action` 为 `tribute` 或 `return`。该接口只用来比较余牌指标。
 
@@ -67,7 +71,7 @@ finally:
 
 ## 房间命令
 
-`hint` 和 `act` 可附带 `layout`，按组列出未锁定的实体牌 ID。牌型声明、点数构成、配牌和同花顺机会相同时，教练优先选用完整的牌组。实际出牌始终采用 `cards` 中的 ID。
+`hint` 和 `act` 可附带 `layout`，按组列出未锁定的实体牌 ID。锁定组另用 `locked` 传入。教练会优先使用未锁定的同牌副本，并在相近的同型走法中尽量保留锁定组。锁定不限制合法出牌。牌型声明、点数构成、配牌和同花顺机会相同时，教练优先选用完整的牌组。对于三带二，教练还会比较不同带对的余牌结构，条件合适时保留手里的整组。实际出牌始终采用 `cards` 中的 ID。
 
 `create` 和 `join` 返回私有座位令牌 `token` 和该座位看到的 `state`。邀请好友只分享 `state.code`。之后的房间命令都带上 `code` 和 `token`。除了 `state` 和 `leave`，还需把最新的 `state.seq` 作为 `seq` 提交。
 
@@ -92,15 +96,18 @@ finally:
 | 字段 | 含义 |
 | --- | --- |
 | `counts` | 按座位排列的四项数组。只有 `counts[me]` 是自己的实时余牌数，其余三项均为 `null`。 |
+| `can_beat` | 仅在轮到本座位跟牌时出现。`false` 表示拆组后也没有合法跟牌。是否自动过牌由客户端设置。 |
 | `reports` | 四个座位的公开报数，初始均为 `null`。每人本副首次出到剩 1–10 张时记下当时的张数。此后即使出完也保留原报数，下一副清空。 |
 | `finish` | 按名次排列的座位号。某家出完后，界面用名次代替报数。双下时只列头游、二游，其余情况结算时列出全部四人。 |
 | `winner` | 获胜队伍编号，结算前为 `null`。 |
 
 在 `play` 阶段，`top` 为空表示轮到领牌。`events` 中每条事件含座位 `seat`、动作 `action`、出牌对象 `play` 和目标座位 `to`。只有触发报牌的那次出牌事件带 `event.report`。首次领牌后，`trick` 指向 `events` 中最近一次领牌的下标。
 
-进入 `round_end` 或 `match_end` 后，`state.review[i]` 和 `state.advice[i]` 分别是你同一次出牌或过牌的决策记录与建议。每条记录保存行动前的 `hand`、`seat`、`level`、`leader`、`top`、`counts`、`reports` 和 `played`，其中 `counts` 仍只显示自己的张数。`index` 指向 `events` 中的对应事件，`actual` 为实际出牌，过牌时为 `null`。
+进入 `round_end` 或 `match_end` 后，`state.review[i]` 和 `state.advice[i]` 分别是你同一次出牌或过牌的决策记录与建议。每条记录保存行动前的 `hand`、`seat`、`level`、`levels`、`leader`、`top`、`counts`、`reports` 和 `played`，其中 `counts` 仍只显示自己的张数。`index` 指向 `events` 中的对应事件，`actual` 为实际出牌，过牌时为 `null`。
 
 决策记录另含本轮领出事件下标 `trick` 和实际走法的评估 `assessment`。评估和建议都含 `plan`。`role` 分为争头游 `run`、接应 `support`、拦截 `block` 和整理手牌 `develop`。行动后的余牌按一套可行方案分为 `turns` 手，含弱单 `weak`、各类炸牌 `bombs` 和预计能控牌的 `controls`。其中根据公开牌与各家余牌张数可以确定对手压不住的组数为 `secure`。`endgame` 表示是否使用了限量残局推演。
+
+每条建议和评估都在 `plan` 同级返回 `groups` 和 `exact`。`groups` 恰好覆盖本次行动后的所有实体牌，过牌时覆盖整手，组数等于 `plan.turns`。服务端比较少手与综合方案，优先保住能够连续领出的收官路线。只有 `exact: true` 才表示已证明手数最少。`remaining` 则把这两个字段和各项评估数值一起放在返回对象的顶层。三带二之后若可另组同花顺，`available_flush` 会给出具体的五张牌，与当前分组共用实体牌，不重复计数。
 
 教练只依据你当时的手牌和 `index` 之前的公开记录给出建议。各家余牌数由已出牌推算。建议按牌理排序，不估算胜率或 EV。请在下一副开始前读取复盘。
 

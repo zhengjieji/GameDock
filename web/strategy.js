@@ -2,14 +2,16 @@
 
 // Preview never writes the stored layout. Only Apply enters the undo stack.
 let preview = null;
-function mergePins(plan) {
+function mergePins(plan, flush) {
   const ordered = [...plan.groups];
+  if (flush) ordered.unshift({ ...flush, locked: true });
   groups.forEach((g, i) => {
     if (g.locked) ordered.splice(Math.min(i, ordered.length), 0, g);
   });
   return ordered;
 }
-async function arrange(compare = false) {
+async function arrange(compare = false, preference = mode, initial = false) {
+  const before = checks;
   const pinsInOrder = groups.filter((g) => g.locked);
   const locked = pinsInOrder.map((g) => g.cards);
   const declarations = pinsInOrder.map((g) =>
@@ -25,7 +27,7 @@ async function arrange(compare = false) {
       : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
   const holder = $('rack');
   if (compare) modal('理牌方案', '<div role="status">正在比较…</div>', 'plan-sheet');
-  const request = { cards, level: level(), mode, played, locked, declarations, compare };
+  const request = { cards, level: level(), mode: preference, played, locked, declarations, compare };
   let result;
   try {
     result = await api('arrange', request);
@@ -35,38 +37,86 @@ async function arrange(compare = false) {
     throw e;
   }
   if (ticket !== generation || !$('rack')) return;
-  if (!compare) return setLayout(mergePins(result));
+  if (!compare) {
+    if (before !== checks || gesture || dialog.open || (initial && manual)) return;
+    if (initial) {
+      mode = preference;
+      save('mode', mode);
+    }
+    return setLayout(mergePins(result));
+  }
   if (!dialog.open || !dialog.classList.contains('plan-sheet') || holder !== $('rack')) return;
-  preview = { plans: result.options, ticket, request };
+  preview = {
+    plans: result.options,
+    ticket,
+    request,
+    base: request,
+    flushes: result.straight_flushes || [],
+  };
   modal(
     '理牌方案',
     '<div id="strategies" role="group" aria-label="理牌偏好">' +
-      Object.entries(modeName)
-        .map(([m, name]) => btn('mode', name, '', false, 'data-mode="' + m + '"'))
+      '<div id="metrics"><span>策略</span><span>手数</span><span>单张</span><span>小单</span><span>小对</span><span>炸弹</span><span>同花顺</span><span>回手</span></div>' +
+      Object.keys(modeName)
+        .map((m) => btn('mode', '', '', false, 'data-mode="' + m + '"'))
         .join('') +
-      '</div><div id="metrics"></div><div id="returns"></div>' +
-      btn('apply-plan', '采用方案', 'primary'),
+      '</div><div class="plan-foot"><div id="returns"></div>' +
+      btn('apply-plan', '采用方案', 'primary') +
+      '</div>',
     'plan-sheet'
   );
+  if (cards.length > 5 && preview.flushes.length) {
+    const select = document.createElement('select');
+    select.id = 'flush-choice';
+    select.setAttribute('aria-label', '指定同花顺');
+    select.add(new Option('同花顺 · 自动', ''));
+    preview.flushes.forEach((p, i) => select.add(new Option('保留 ' + flushName(p), String(i))));
+    select.onchange = () => refreshPlan(select.value);
+    $('title').after(select);
+  }
   choosePlan(mode);
   refreshPlan();
 }
+function flushName(p) {
+  const card = p.cards.find((c) => !wild(c, level()));
+  const low = p.high === 5 ? 'A' : levels[p.high - 4];
+  return (
+    sign(card) +
+    ' ' +
+    low +
+    '–' +
+    levels[p.high] +
+    (p.wild_as.length ? ' · 配' + p.wild_as.map(wildName).join(' / ') : '')
+  );
+}
 // An opponent can play while the comparison is open. Never apply a layout
 // evaluated against a superseded public pool, including out-of-order replies.
-async function refreshPlan() {
+async function refreshPlan(flushKey) {
   const active = preview;
-  if (tab !== 'table' || !active || !dialog.open || active.ticket !== generation) return;
-  const played = room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
-  if (played.length === active.request.played.length) return;
+  if (!active || !dialog.open || active.ticket !== generation) return;
+  const { base } = active;
+  const played =
+    tab === 'review'
+      ? base.played
+      : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
+  if (flushKey === undefined && played.length === active.request.played.length) return;
+  if (flushKey !== undefined) active.flushKey = flushKey;
+  const pinned = active.flushes[active.flushKey];
   const apply = dialog.querySelector('[data-do=apply-plan]');
   if (!apply) return;
   apply.disabled = true;
-  const request = (active.request = { ...active.request, played });
+  const request = (active.request = { ...base, played });
+  if (pinned) {
+    request.cards = base.cards.filter((id) => !pinned.cards.includes(id));
+    request.locked = [...base.locked, pinned.cards];
+    request.declarations = [...base.declarations, ['flush', pinned.high]];
+  }
   try {
     const data = await api('arrange', request);
     if (preview !== active || active.request !== request || active.ticket !== generation || !dialog.open)
       return;
     active.plans = data.options;
+    active.pinned = pinned;
     choosePlan(active.m);
     apply.disabled = false;
   } catch (e) {
@@ -79,38 +129,76 @@ async function refreshPlan() {
 }
 function choosePlan(m) {
   if (!preview || preview.ticket !== generation) return;
-  const p = preview.plans.find((o) => o.modes.includes(m));
-  if (!p) return;
-  const candidate = mergePins(p);
-  Object.assign(preview, { m, candidate });
-  for (const b of dialog.querySelectorAll('[data-mode]'))
-    b.setAttribute('aria-pressed', String(m === b.dataset.mode));
-  const metric = (value, name) => '<span><b>' + value + '</b>' + name + '</span>';
-  $('metrics').innerHTML =
-    metric(p.turns, p.unresolved ? '手可出' : '手') +
-    metric(p.low_singles, '小单') +
-    metric(p.low_pairs, '小对') +
-    metric(p.bombs + p.kings, '炸弹') +
-    metric(p.flushes, '同花顺') +
-    (p.unresolved
-      ? '<span>' + p.unresolved + ' 组自选牌未计入</span>'
-      : p.modes.length > 1
-        ? '<span>与' +
-          p.modes
-            .filter((k) => k !== m)
-            .map((k) => modeName[k])
-            .join('、') +
-          '相同</span>'
-        : '');
-  $('returns').innerHTML = p.recoveries.length
-    ? '<strong>同型回手</strong>' +
-      p.recoveries
-        .map((x) => '<span>' + label(x.lead, level()) + ' → ' + highName(x.reply, level()) + '</span>')
-        .join('')
-    : '没有合适的同型回手';
+  const byMode = (key) => preview.plans.find((o) => o.modes.includes(key));
+  const plan = byMode(m);
+  if (!plan) return;
+  const candidate = mergePins(plan, preview.pinned);
+  Object.assign(preview, { m, candidate, plan });
+  for (const b of dialog.querySelectorAll('[data-mode]')) {
+    const key = b.dataset.mode,
+      p = byMode(key);
+    const data = [
+      modeName[key],
+      p.turns,
+      p.singles,
+      p.low_singles,
+      p.low_pairs,
+      p.bombs + p.kings,
+      p.flushes,
+      p.recoveries.length,
+    ];
+    b.setAttribute('aria-pressed', String(m === key));
+    b.setAttribute(
+      'aria-label',
+      Array.from($('metrics').children, (c, i) => (i ? c.textContent + ' ' + data[i] : data[i])).join(
+        '，'
+      )
+    );
+    b.innerHTML = data.map((v) => '<span>' + v + '</span>').join('');
+  }
+  const links = plan.recoveries.map(({ lead, reply }, i) =>
+    btn(
+      'recovery',
+      types[lead.kind] + ' ' + highName(lead, level()) + ' → ' + highName(reply, level()),
+      '',
+      false,
+      'aria-pressed="false" data-return="' + i + '"'
+    )
+  );
+  if (plan.secure?.length)
+    links.unshift(
+      btn(
+        'recovery',
+        plan.secure.length + ' 手无人能压',
+        '',
+        false,
+        'aria-pressed="false" data-return="safe"'
+      )
+    );
+  $('returns').innerHTML =
+    (plan.unresolved ? '<span>' + plan.unresolved + ' 组自选牌另计</span>' : '') +
+    (links.length ? links.join('') : '暂无同型回手');
   finishMotion?.();
   $('rack').innerHTML = candidate.map(groupMarkup).join('');
   sizes(candidate);
+}
+function showRecovery(button) {
+  if (!preview || preview.ticket !== generation) return;
+  const key = button.dataset.return;
+  const on = button.getAttribute('aria-pressed') !== 'true';
+  for (const b of $('returns').querySelectorAll('button'))
+    b.setAttribute('aria-pressed', String(on && b === button));
+  const { plan, candidate } = preview;
+  const pair = plan.recoveries[key];
+  for (const el of $('rack').querySelectorAll('.group')) {
+    const cards = candidate[Number(el.dataset.group)].cards;
+    const same = (p) => !!p && eqCards(p.cards, cards);
+    el.classList.toggle('plan-open', on && same(pair?.lead));
+    el.classList.toggle(
+      'plan-reply',
+      on && (key === 'safe' ? plan.secure.some(same) : same(pair?.reply))
+    );
+  }
 }
 function leavePreview(apply = false) {
   const x = preview;
@@ -131,7 +219,7 @@ dialog.addEventListener('close', () => {
   if (!dialog.open) leavePreview();
 });
 function layoutHand() {
-  sizes(preview?.candidate || groups);
+  sizes(preview?.candidate || residualLayout() || groups);
 }
 
 const roles = { run: '抢先走', support: '送对家', develop: '理顺手牌', block: '拦对手' };
@@ -168,10 +256,74 @@ function reviewScene(d) {
     finish: d.entry.finish.filter((i) => !left[i]),
   };
 }
+// Each row owns a disjoint continuation. Keep it separate from the
+// editable rack so returning to the original decision restores exact IDs.
+function remainderChoices(d) {
+  const best = d.entry.advice?.[d.index]?.[0];
+  const actual = d.tried ? d.attempt : d.actual;
+  const chosen = d.tried ? d.retryPlan : d.assessment;
+  const rows = [{ key: 'chosen', line: chosen, label: d.tried ? '重练余牌' : '我的余牌' }];
+  if (best && !equivalent(actual, best.play)) rows.push({ key: 'best', line: best, label: '建议余牌' });
+  return rows.filter((r) => Array.isArray(r.line?.groups));
+}
+function residualLayout() {
+  if (tab !== 'review' || !replay?.revealed || !replay.residual) return null;
+  return remainderChoices(replay).find((r) => r.key === replay.residual)?.line.groups ?? null;
+}
+function residualFlush() {
+  return remainderChoices(replay).find((r) => r.key === replay.residual)?.line.available_flush;
+}
+function locateFlush(b) {
+  const p = residualFlush();
+  if (!p) return;
+  const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', String(on));
+  for (const c of $('rack').querySelectorAll('[data-card]')) {
+    c.classList.toggle('reserved', on && p.cards.includes(Number(c.dataset.card)));
+  }
+}
+function reviewDock(d) {
+  const parts = d.revealed ? remainderChoices(d) : [];
+  if (!parts.length)
+    return (
+      '<div class="seat-meta"><strong>第 ' +
+      d.entry.round +
+      ' 副</strong><span class="mine">' +
+      d.hand.length +
+      ' 张</span></div>'
+    );
+  return (
+    '<div class="rack-switch" role="group" aria-label="复盘手牌">' +
+    [{ key: '', label: '原手牌' }, ...parts]
+      .map((r) =>
+        btn(
+          'residual',
+          r.label,
+          '',
+          false,
+          'data-part="' + r.key + '" aria-pressed="' + ((d.residual || '') === r.key) + '"'
+        )
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function seeRemainder(key) {
+  if (tab !== 'review' || !replay?.revealed) return;
+  const savedRedo = redoStack;
+  tidyInput();
+  redoStack = savedRedo;
+  checks++;
+  generation++;
+  selected = [];
+  choices = [];
+  replay.residual = key;
+  render();
+}
 function stats(plan) {
   if (!plan) return '';
   if (!plan.turns) return '走完';
-  return '余 ' + plan.turns + ' 手　' + plan.weak + ' 弱单　' + plan.controls + ' 控';
+  return '余 ' + plan.turns + ' 手　' + plan.weak + ' 弱单　' + plan.bombs + ' 炸';
 }
 function reviewTop() {
   const d = replay,
@@ -231,7 +383,8 @@ function reviewTop() {
       '</div><span>' +
       summary +
       '</span>';
-    const cls = 'resultrow' + (highlight ? ' recommended' : '');
+    const cls =
+      'resultrow' + (highlight ? ' recommended' : '') + (pick && pick === d.residual ? ' examining' : '');
     if (pick && p)
       return btn(
         'show-cards',
@@ -317,8 +470,13 @@ async function retryMove(play) {
   if (d.revealed || d.sending) return;
   d.sending = true;
   try {
-    let plan = d.entry.advice?.[d.index]?.find((a) => equivalent(a.play, play))?.plan;
-    if (!plan && equivalent(play, d.actual)) plan = d.assessment?.plan;
+    const exactPlay = (p) => equivalent(p, play) && (!p || eqCards(p.cards, play.cards));
+    const line =
+      d.entry.advice?.[d.index]?.find((a) => exactPlay(a.play)) ||
+      (exactPlay(d.actual) ? d.assessment : null);
+    let plan = line?.groups
+      ? { ...line.plan, groups: line.groups, exact: line.exact, available_flush: line.available_flush }
+      : null;
     if (!plan) {
       const used = play?.cards || [],
         counts = countsAt(d);

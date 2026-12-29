@@ -7,10 +7,25 @@ use super::{
 };
 use crate::cards::{beats, moves};
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+use std::collections::HashMap;
 
 const MAX_DEALS: usize = 20;
 const NODE_LIMIT: usize = 45_000;
 type Hands = [u128; 4];
+const MATCH_BONUS: i32 = 5;
+const LIMIT: i32 = 3 + MATCH_BONUS;
+
+// Ownership is fixed within a deal. Its unplayed union and current trick
+// determine the rest of the tree, including who receives a wind.
+#[derive(PartialEq, Eq, Hash)]
+struct Position {
+    remaining: u128,
+    first: Option<usize>,
+    leader: usize,
+    seat: usize,
+    top: Option<(usize, u8, u8)>,
+}
+type Cache = HashMap<Position, i32>;
 
 fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
     // Enumerate small spaces exactly. In larger ones, draw without
@@ -26,6 +41,18 @@ fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
     let mut ids: Vec<_> = cards(pool.free).collect();
     if seats.len() != ids.len() {
         return vec![];
+    }
+    // With only one other live hand the complement is known. No need
+    // to enumerate subsets in order to discover this single allocation.
+    if let Some(&s) = seats.first() {
+        if seats.last() == Some(&s) {
+            if pool.free & !pool.possible[s] != 0 {
+                return vec![];
+            }
+            let mut h = pool.held;
+            h[s] |= pool.free;
+            return vec![h];
+        }
     }
     let mut deals = vec![];
     fn visit(
@@ -80,6 +107,7 @@ struct Search {
     options: [Vec<Action>; 4],
     duplicate: u128,
     us: usize,
+    at_ace: [bool; 2],
 }
 
 #[derive(Clone, Copy)]
@@ -111,6 +139,22 @@ impl Search {
             options,
             duplicate,
             us: v.seat % 2,
+            at_ace: v.levels.map(|rank| v.level == 14 && rank == 14),
+        }
+    }
+
+    fn value(&self, first: usize, gain: i32) -> i32 {
+        // Finishing first alone cannot pass A. Second or third with
+        // partner on A wins the match, irrespective of remaining levels.
+        let bonus = if gain >= 2 && self.at_ace[first % 2] {
+            MATCH_BONUS
+        } else {
+            0
+        };
+        if first % 2 == self.us {
+            gain + bonus
+        } else {
+            -gain - bonus
         }
     }
 
@@ -157,7 +201,7 @@ impl Search {
                     _ => 0,
                 };
                 if gain > 0 {
-                    return Err(if first % 2 == self.us { gain } else { -gain });
+                    return Err(self.value(first, gain));
                 }
             }
         }
@@ -187,14 +231,54 @@ impl Search {
         mut alpha: i32,
         mut beta: i32,
         budget: &mut usize,
+        cache: &mut Cache,
     ) -> Option<i32> {
         *budget = budget.checked_sub(1)?;
         let state = match state {
             Err(score) => return Some(score),
             Ok(state) => state,
         };
+        let key = Position {
+            remaining: state.hands.into_iter().fold(0, |a, b| a | b),
+            first: state.first,
+            leader: state.leader,
+            seat: state.seat,
+            top: state.top.map(|p| {
+                let kind = match p.kind.as_str() {
+                    "bomb" => 7,
+                    "flush" => 8,
+                    "kings" => 9,
+                    _ => super::table::kind(p).expect("legal declaration"),
+                };
+                (kind, p.high, p.cards.len() as u8)
+            }),
+        };
+        if let Some(&score) = cache.get(&key) {
+            return Some(score);
+        }
+        let (lo, hi) = if let Some(first) = state.first {
+            let max = if state.hands.iter().filter(|&&h| h == 0).count() == 2 {
+                2
+            } else {
+                3
+            };
+            let a = self.value(first, max);
+            let b = self.value(first, 1);
+            (a.min(b), a.max(b))
+        } else {
+            (self.value(1 - self.us, 3), self.value(self.us, 3))
+        };
+        if lo >= beta {
+            return Some(lo);
+        }
+        if hi <= alpha {
+            return Some(hi);
+        }
         let maximize = state.seat % 2 == self.us;
-        let mut best = if maximize { -4 } else { 4 };
+        let mut best = if maximize { -LIMIT - 1 } else { LIMIT + 1 };
+        let initial = (alpha, beta);
+        alpha = alpha.max(lo);
+        beta = beta.min(hi);
         let legal = self.options[state.seat]
             .iter()
             .filter(|a| {
@@ -203,7 +287,7 @@ impl Search {
             })
             .map(|a| Some((&a.play, a.used)));
         for action in legal.chain(state.top.map(|_| None)) {
-            let score = self.solve(self.after(state, action), alpha, beta, budget)?;
+            let score = self.solve(self.after(state, action), alpha, beta, budget, cache)?;
             if maximize {
                 best = best.max(score);
                 alpha = alpha.max(best);
@@ -215,7 +299,11 @@ impl Search {
                 break;
             }
         }
-        debug_assert!(best.abs() <= 3);
+        debug_assert!(best.abs() <= LIMIT);
+        // Do not reuse a cut-off bound as an exact score.
+        if initial.0 < best && best < initial.1 {
+            cache.insert(key, best);
+        }
         Some(best)
     }
 }
@@ -239,7 +327,9 @@ fn first_out(v: &View<'_>) -> Option<usize> {
 
 pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<()> {
     let n = v.counts.iter().sum::<usize>();
-    if !pool.complete || n > 10 || choices.len() < 2 || choices.len() > 24 {
+    let two_left = v.counts.iter().filter(|&&n| n > 0).count() == 2;
+    let max_cards = if two_left { 18 } else { 12 };
+    if !pool.complete || n > max_cards || choices.len() < 2 || choices.len() > 32 {
         return None;
     }
     let first = first_out(v);
@@ -253,6 +343,7 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
     let mut budget = NODE_LIMIT;
     let mut totals = vec![0; choices.len()];
     for hands in deals {
+        let mut cache = Cache::new();
         let search = Search::new(hands, v);
         let weight = search.weight(pool, hands);
         let state = State {
@@ -264,7 +355,14 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
         };
         for (c, total) in choices.iter().zip(&mut totals) {
             let action = c.play.as_ref().map(|p| (p, mask(&p.cards)));
-            *total += weight * search.solve(search.after(state, action), -3, 3, &mut budget)?;
+            *total += weight
+                * search.solve(
+                    search.after(state, action),
+                    -LIMIT,
+                    LIMIT,
+                    &mut budget,
+                    &mut cache,
+                )?;
         }
     }
     // Apply only after completing every deal, never a biased partial result.
@@ -273,6 +371,18 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
     for (choice, total) in choices.iter_mut().zip(totals) {
         if total == best_total && choice.score < best_prior {
             choice.reason = match first {
+                _ if v.level == 14
+                    && v.levels[v.seat % 2] == 14
+                    && first.is_none_or(|s| s % 2 == v.seat % 2) =>
+                {
+                    "过 A 要拿头游、对家至少第三，按余牌推演争取两人都走。"
+                }
+                _ if v.level == 14
+                    && v.levels[1 - v.seat % 2] == 14
+                    && first.is_none_or(|s| s % 2 != v.seat % 2) =>
+                {
+                    "对方正在打 A，按余牌推演优先拦住对方过 A。"
+                }
                 Some(seat) if seat % 2 == v.seat % 2 => {
                     "对家已拿头游，推演余牌后这样更利于争取高名次。"
                 }
@@ -298,11 +408,18 @@ mod tests {
     // continuation, regenerating its legal moves after each play.
     fn oracle(g: &Game, team: usize) -> i32 {
         if let Some(winner) = g.winner {
-            let points = i32::from(g.levels[winner] - g.level);
+            let mate = (g.finish[0] + 2) % 4;
+            let rank = g.finish.iter().position(|&s| s == mate).unwrap();
+            let points = 4 - rank as i32
+                + if g.phase == "match_end" {
+                    MATCH_BONUS
+                } else {
+                    0
+                };
             return if winner == team { points } else { -points };
         }
         let maximize = g.turn % 2 == team;
-        let mut best = if maximize { -4 } else { 4 };
+        let mut best = if maximize { -LIMIT } else { LIMIT };
         let plays = moves(&g.hands[g.turn], g.level);
         let legal = plays
             .iter()
@@ -336,35 +453,92 @@ mod tests {
             [vec![2, 56], vec![12], vec![16], vec![53, 107]],
         ] {
             for seat in 0..4 {
-                let mut g = Game::new((0..108).collect(), 2, seat);
-                g.hands.clone_from(&hands);
-                let cards = g.hands.each_ref().map(|h| mask(h));
-                let v = View {
-                    seat,
-                    level: 2,
-                    top: None,
-                    leader: seat,
-                    played: &[],
-                    history: &[],
-                    counts: hands.each_ref().map(|h| h.len()),
-                    hand: &hands[seat],
-                };
-                let search = Search::new(cards, &v);
-                let state = State {
-                    seat,
-                    leader: seat,
-                    hands: cards,
-                    first: None,
-                    top: None,
-                };
-                let mut budget = NODE_LIMIT;
-                assert_eq!(
-                    search.solve(Ok(state), -3, 3, &mut budget),
-                    Some(oracle(&g, seat % 2)),
-                    "{hands:?} seat {seat}"
-                );
+                for (level, levels) in [(2, [2, 2]), (14, [14, 10]), (14, [10, 14]), (14, [14, 14])]
+                {
+                    let mut g = Game::new((0..108).collect(), level, seat);
+                    g.levels = levels;
+                    g.hands.clone_from(&hands);
+                    let cards = g.hands.each_ref().map(|h| mask(h));
+                    let v = View {
+                        seat,
+                        level,
+                        levels,
+                        top: None,
+                        leader: seat,
+                        played: &[],
+                        history: &[],
+                        counts: hands.each_ref().map(|h| h.len()),
+                        hand: &hands[seat],
+                    };
+                    let search = Search::new(cards, &v);
+                    let state = State {
+                        seat,
+                        leader: seat,
+                        hands: cards,
+                        first: None,
+                        top: None,
+                    };
+                    let mut budget = NODE_LIMIT;
+                    assert_eq!(
+                        search.solve(Ok(state), -LIMIT, LIMIT, &mut budget, &mut Cache::new()),
+                        Some(oracle(&g, seat % 2)),
+                        "{hands:?} seat {seat} levels {levels:?}"
+                    );
+                }
             }
         }
+    }
+
+    #[test]
+    fn two_live_hands_can_resolve_beyond_the_sampled_table_limit() {
+        // Partner first, opponent second. Their partner led an ace.
+        // Passing concedes third place to the remaining full house.
+        // The low bomb guarantees we can lead our own final combination.
+        let mut g = Game::new((0..108).collect(), 2, 0);
+        g.hands = [
+            vec![16, 17, 18, 19, 4, 5, 8, 9, 12, 13],
+            vec![20, 21, 22, 44, 45],
+            vec![],
+            vec![],
+        ];
+        g.finish = vec![2, 3];
+        g.top = Some(resolve(&[48], 2).remove(0));
+        g.leader = 1;
+        for (seat, id) in [(2, 30), (3, 31), (1, 48)] {
+            g.events.push(Event {
+                seat,
+                action: "play".into(),
+                play: Some(resolve(&[id], 2).remove(0)),
+                timeout: false,
+                report: None,
+                to: None,
+            });
+        }
+        let played: Vec<_> = (0..108)
+            .filter(|c| !g.hands.iter().any(|h| h.contains(c)))
+            .collect();
+        let v = View {
+            seat: 0,
+            level: 2,
+            levels: [2; 2],
+            hand: &g.hands[0],
+            counts: [10, 5, 0, 0],
+            played: &played,
+            history: &g.events,
+            leader: 1,
+            top: g.top.as_ref(),
+        };
+        let deals = assignments(&v, &Pool::new(&v));
+        assert_eq!(deals, [g.hands.each_ref().map(|h| mask(h))]);
+        let picks = super::super::suggest(&v);
+        assert!(picks.iter().all(|a| a.plan.endgame));
+        let p = picks[0].play.as_ref().unwrap();
+        assert_eq!(p.kind, "bomb");
+        g.apply(0, "play", &p.cards, &p.kind, p.high).unwrap();
+        g.apply(1, "pass", &[], "", 0).unwrap();
+        g.apply(0, "play", &[4, 5, 8, 9, 12, 13], "tube", 5)
+            .unwrap();
+        assert_eq!(g.finish[2], 0);
     }
 
     #[test]
@@ -395,6 +569,7 @@ mod tests {
             leader: 0,
             history: &history,
             level: 2,
+            levels: [2; 2],
         };
         let pool = Pool::new(&v);
         let deals = assignments(&v, &pool);
@@ -421,6 +596,7 @@ mod tests {
                 leader: 0,
                 history: &[],
                 level: 2,
+                levels: [2; 2],
             };
             let pool = Pool::new(&v);
             let deals = assignments(&v, &pool);

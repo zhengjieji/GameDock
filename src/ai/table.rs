@@ -94,7 +94,14 @@ impl Pool {
                 ("pass", _, _) if !e.timeout => {
                     if let Some((leader, p)) = top {
                         if leader % 2 != e.seat % 2 && p.cards.len() == v.counts[e.seat] {
-                            declined[e.seat] = Some(p.clone());
+                            // A later pass on a dearer play doesn't erase
+                            // an earlier chance to finish over a cheap one.
+                            if declined[e.seat]
+                                .as_ref()
+                                .is_none_or(|old| old.kind != p.kind || old.high > p.high)
+                            {
+                                declined[e.seat] = Some(p.clone());
+                            }
                         }
                     }
                 }
@@ -194,6 +201,7 @@ pub(super) struct Table {
     pub partner_first: bool,
     pub block: bool,
     pub urgent: bool,
+    pub closing: bool,
     pub yield_exit: bool,
     pub opponents: [usize; 2],
     reads: Reads,
@@ -265,6 +273,7 @@ impl Table {
             max_foe: v.counts[opponents[0]].max(v.counts[opponents[1]]),
             block: false,
             urgent: false,
+            closing: false,
             reads: Reads::from_events(v.history),
             highest: [
                 same_rank(1, false),
@@ -289,7 +298,15 @@ impl Table {
                 .map(|offset| (v.seat + offset) % 4)
                 .take_while(|&seat| seat != v.leader)
                 .any(|seat| seat != partner && t.danger(v, seat, top));
-            t.urgent = t.block || (!t.partner_leads && v.counts[v.leader] <= 2);
+            // Three cards can be a triple, five a straight or full house,
+            // six a tube or a plate. A player cashing in a trump or high
+            // control with that exact count is often clearing a last lead.
+            let left = v.counts[v.leader];
+            t.closing = !t.partner_leads
+                && matches!(left, 3 | 5 | 6)
+                && (power(top) || top.high >= 13 || t.ceiling(top))
+                && t.finish_shape(v, v.leader);
+            t.urgent = t.block || t.closing || (!t.partner_leads && left <= 2);
             // Only the previous seat's lead still allows our partner to
             // answer. If the next seat had led, passing closes the trick.
             t.yield_exit = v.leader == opponents[1]
@@ -305,6 +322,45 @@ impl Table {
 
     pub fn secure(&self, p: &Play) -> bool {
         !self.can_beat(self.max_foe, p)
+    }
+
+    fn finish_shape(&self, v: &View<'_>, seat: usize) -> bool {
+        let n = v.counts[seat];
+        let range = self.pool.possible[seat];
+        if range.count_ones() as usize == n {
+            return !resolve(&cards(range).collect::<Vec<_>>(), v.level).is_empty();
+        }
+        match n {
+            3 => self.exit_high[seat] > 0,
+            5 => self.highest[3] > 0 || self.highest[4] > 0,
+            6 => self.highest[5] > 0 || self.highest[6] > 0,
+            _ => false,
+        }
+    }
+
+    // Use the public return/tribute and exhausted ranks. Only say a
+    // teammate has a guaranteed answer when every feasible hand wins.
+    pub fn known_exit(&self, v: &View<'_>, p: &Play) -> bool {
+        let n = v.counts[self.partner];
+        if n == 0 || n != p.cards.len() {
+            return false;
+        }
+        let range = self.pool.possible[self.partner];
+        if n == 1 {
+            return range != 0 && cards(range).all(|id| strength(id, v.level) > p.high);
+        }
+        range.count_ones() as usize == n
+            && resolve(&cards(range).collect::<Vec<_>>(), v.level)
+                .iter()
+                .any(|q| beats(q, p))
+    }
+
+    pub fn next_can_answer(&self, v: &View<'_>, p: &Play) -> bool {
+        let seat = self.opponents[0];
+        if v.counts[seat] == 1 {
+            return self.can_exit(v, seat, p);
+        }
+        self.can_beat(v.counts[seat], p)
     }
 
     pub fn passed_pair(&self) -> bool {
@@ -392,6 +448,7 @@ mod tests {
                     hand: mine,
                     seat: 0,
                     level,
+                    levels: [level; 2],
                     counts: [mine.len(), n, 0, 0],
                     top: None,
                     leader: 0,

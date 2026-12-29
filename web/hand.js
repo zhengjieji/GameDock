@@ -21,7 +21,7 @@ function groupMarkup(g, i) {
     g.kind === 'rank'
       ? { 1: '单张', 2: '对子', 3: '三张' }[g.cards.length] || '炸弹'
       : types[g.kind] || '自组';
-  const title = wilds.length ? '配' + wilds.join('·') : label;
+  const title = wilds.length ? label + ' · 配' + wilds.join('·') : label;
   return (
     '<div class="group' +
     (g.locked ? ' fixed' : '') +
@@ -36,7 +36,7 @@ function groupMarkup(g, i) {
     title +
     '">' +
     (manual ? icon('grip') : '') +
-    (g.cards.length === 1 ? '' : title) +
+    (g.cards.length === 1 ? '' : label) +
     '</button>' +
     (g.locked
       ? btn(
@@ -51,6 +51,13 @@ function groupMarkup(g, i) {
   );
 }
 function rack() {
+  const rest = residualLayout();
+  if (rest)
+    return (
+      '<div id="rack" class="rack residue" role="group" aria-label="余牌" inert>' +
+      (rest.length ? rest.map(groupMarkup).join('') : '<span class="no-cards">已出完</span>') +
+      '</div>'
+    );
   return (
     '<div id="rack" class="rack" role="group" aria-label="手牌">' +
     groups.map(groupMarkup).join('') +
@@ -67,12 +74,12 @@ function sizes(layout = groups) {
   const w = 78;
   const advance = Math.min(82, (1228 - w) / Math.max(1, layout.length - 1));
   const depth = Math.max(1, ...layout.map((g) => g.cards.length + Number(!!g.locked)));
-  const step = Math.min(36, 218 / Math.max(1, depth - 1));
+  const step = Math.min(36, 210 / Math.max(1, depth - 1));
   for (const [name, value] of Object.entries({
     cw: w,
     oh: 104,
     step,
-    foot: 28,
+    foot: 36,
     need: 351,
     gap: advance - w,
     exposed: Math.min(advance, w),
@@ -234,7 +241,7 @@ function reflectSelection(ids) {
   const a = $('rack');
   // A plan preview has its own piles. A late resolve or a live room update
   // must not apply the current hand's selection to those different columns.
-  if (!a || preview?.candidate) return;
+  if (!a || preview?.candidate || a.classList.contains('residue')) return;
   for (const el of a.querySelectorAll('[data-card]')) {
     const c = Number(el.dataset.card);
     el.setAttribute('aria-pressed', String(ids.includes(c)));
@@ -622,12 +629,13 @@ document.addEventListener('keydown', (e) => {
   swipe = null;
   finishMotion?.();
   if (e.key === 'Escape') {
+    if (residualLayout()) return seeRemainder('');
     if (gesture) cancelGesture();
-    else if (selected.length || boxMode) clearSelection();
-    else if (manual) run('manual').catch(fail);
+    else if (manual && !selected.length && !boxMode) run('manual').catch(fail);
+    else clearSelection();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && $('rack')) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && $('rack') && !residualLayout()) {
     e.preventDefault();
     if (!e.shiftKey && canRestoreSelection()) restoreSelection().catch(fail);
     else replaceLayout(!e.shiftKey);
@@ -637,6 +645,19 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !manual) document.querySelector('[data-do="play"]:enabled')?.click();
 });
 function tools() {
+  const rest = residualLayout();
+  const flush = rest && residualFlush();
+  if (rest)
+    return (
+      (flush
+        ? btn('locate-flush', '同花顺 ' + flushName(flush), 'mini', false, 'aria-pressed="false"')
+        : '') +
+      '<span class="rest-count">' +
+      rest.flatMap((g) => g.cards).length +
+      ' 张 · ' +
+      rest.length +
+      ' 手</span>'
+    );
   if (tab === 'table' && room.phase !== 'play') return '';
   const any = selected.length > 0;
   const undo = ib('undo', 'undo', '撤销理牌', !snapshots.length);

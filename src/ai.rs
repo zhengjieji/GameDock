@@ -12,6 +12,8 @@ pub struct View<'a> {
     pub hand: &'a [u8],
     pub seat: usize,
     pub level: u8,
+    /// Team ranks at the start of this deal, indexed by seat parity.
+    pub levels: [u8; 2],
     pub counts: [usize; 4],
     pub top: Option<&'a Play>,
     pub leader: usize,
@@ -68,7 +70,12 @@ impl Table {
         if !has_beat {
             return (0, "没有能压过这一手的牌。".into());
         }
-        let (score, reason) = if self.block {
+        let (score, reason) = if v.leader == self.opponents[1]
+            && v.top
+                .is_some_and(|p| self.known_exit(v, p) && !self.next_can_answer(v, p))
+        {
+            (870, "下家无法拦截，对家可以直接接完。")
+        } else if self.block {
             (-44, "后面有对手可能一手走完，过牌有风险。")
         } else if self.yield_exit {
             (260, "对家还没跟牌，留这手小牌给对家试着接走。")
@@ -81,6 +88,8 @@ impl Table {
                 }
                 _ => (180, "对家暂时领先，留住大牌让对家争取再领。"),
             }
+        } else if self.closing {
+            (-15, "对手刚出强牌，剩牌张数有一手走完的可能。")
         } else if self.urgent {
             (-44, "若让出牌权，对方可能很快收尾。")
         } else if bomb_only {
@@ -125,6 +134,13 @@ impl Table {
         }
 
         let mate = v.counts[self.partner];
+        if v.top.is_none() && self.known_exit(v, p) && !self.next_can_answer(v, p) {
+            return (
+                850 + score.clamp(-20, 20),
+                "下家无法拦截，对家可以直接接完。".into(),
+                "support",
+            );
+        }
         // Lead all provably unanswerable groups before the last exposed
         // group. With a partner already finishing, let them hold the lead.
         if safe && left.secure + 1 >= left.turns && (!self.partner_leads || mate > 2 || self.block)
@@ -132,7 +148,7 @@ impl Table {
             let reason = if tail {
                 format!("对手压不住，余下 {} 张可一手走完。", v.hand.len() - n)
             } else {
-                format!("先连走控牌，再出最后一手，还剩 {} 手。", left.turns)
+                "先连走控牌，把可能被压的牌留到最后。".into()
             };
             return (
                 600 - 10 * i32::from(left.turns) + score.clamp(-4, 4),
@@ -141,12 +157,29 @@ impl Table {
             );
         }
         if tail {
+            // A teammate who still holds a long hand need not keep the
+            // trick for us. Cash in an intact control to put our last
+            // combination on lead, even if a bigger bomb is still unseen.
+            if self.partner_leads && mate > 10 && !self.block && !split && (bomb || same_control) {
+                return (
+                    220 + if same_control { 20 } else { 0 } + score.clamp(-8, 8),
+                    format!("对家手牌还多，接手后余下 {} 张可一起走。", v.hand.len() - n),
+                    "run",
+                );
+            }
             score += 60 + if bomb { 133 } else { 0 } + if same_control { 44 } else { 0 };
         }
         // Raising reopens the trick for players who passed earlier,
         // including the last leader. Don't give them a cheap last play.
-        if v.top.is_some() && !bomb && self.opponents.iter().any(|&s| self.danger(v, s, p)) {
+        let exposes_exit =
+            v.top.is_some() && !bomb && self.opponents.iter().any(|&s| self.danger(v, s, p));
+        if exposes_exit {
             score -= 52;
+            if self.urgent && n == 1 && high < 13 {
+                // A cheap raise is not a block if the very next player
+                // can still run out. Prefer committing an intact bomb.
+                score -= 64;
+            }
         }
         let mut reason = None;
         if v.top.is_none() {
@@ -202,7 +235,7 @@ impl Table {
                     score += 54;
                     reason = Some("对家让过小对，可能剩两张散牌，先送小单。");
                 }
-                if mate > 0 {
+                if mate >= n {
                     score += mate_signal * if support { 11 } else { 5 };
                     if reason.is_none() && support && mate_signal > 0 {
                         reason = Some("对家出过同型牌，领小牌给对家上手。");
@@ -230,14 +263,22 @@ impl Table {
         } else if self.urgent {
             if bomb {
                 score += if self.block { 186 } else { 158 };
+            } else if self.block && n == 1 && !exposes_exit {
+                // Known returns and exhausted ranks can make a middle
+                // card enough. Save the joker for the following trick.
+                score += 190 - 3 * high;
             } else {
                 score += 72 + if self.block { high * 4 } else { high };
                 if same_control {
                     score += if self.block { 80 } else { 24 };
                 }
             }
-            reason = Some(if self.block {
+            reason = Some(if self.block && n == 1 && !exposes_exit {
+                "按公开牌面，这张就能封住对手最后一张。"
+            } else if self.block {
                 "后面有对手可能一手出完，抬高接牌门槛。"
+            } else if self.closing {
+                "对手刚出强牌，抢回牌权防止下一手走完。"
             } else if v.counts[v.leader] == 0 {
                 "争取截住这一手，避免对方接风。"
             } else {
@@ -250,7 +291,7 @@ impl Table {
         {
             score += if bomb { 124 } else { 155 };
             role = "run";
-            reason = Some("余牌最多只一手缺少控制，争取连续领出。");
+            reason = Some("抢回牌权，争取用剩下的大牌连续领出。");
         } else if bomb
             && !self.partner_leads
             && mate == 1
@@ -274,6 +315,12 @@ impl Table {
             "用强牌抢回主动，消耗一次控场机会。".into()
         } else if same_control {
             "按已知牌面，没有更大的同型牌。".into()
+        } else if p.kind == "single" && !wild(p.cards[0], v.level) && rank_count(v, p) == 2 {
+            if left.turns < before.turns {
+                "拆对走单，余牌可以重新组合，减少出牌手数。".into()
+            } else {
+                "拆对走单，保留其余牌组等下次接手。".into()
+            }
         } else if left.weak < before.weak {
             "减少小单张，收尾时更容易出完。".into()
         } else if v.top.is_some() {
@@ -299,6 +346,50 @@ struct Choice {
     endgame: bool,
 }
 
+fn rank_count(v: &View<'_>, p: &Play) -> usize {
+    let rank = crate::cards::rank(p.cards[0]);
+    v.hand
+        .iter()
+        .filter(|&&c| crate::cards::rank(c) == rank)
+        .count()
+}
+
+// Taking a low single by splitting a pair can shorten a cover by one
+// while also costing a stop. When there is no greater need to regain
+// the lead, prefer the isolated card if it leaves fewer weak singles,
+// more control and no loss of a bomb or straight-flush opportunity.
+fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice]) {
+    if t.urgent || t.partner_leads || t.yield_exit || v.top.is_none_or(|p| p.kind != "single") {
+        return;
+    }
+    let Some(first) = choices.first().filter(|c| !c.endgame && c.left.weak > 0) else {
+        return;
+    };
+    let Some(p) = &first.play else {
+        return;
+    };
+    if p.kind != "single" || p.high > 11 || t.ceiling(p) || rank_count(v, p) != 2 {
+        return;
+    }
+    let a = first.left;
+    let Some(i) = choices.iter().position(|c| {
+        let b = c.left;
+        c.play
+            .as_ref()
+            .is_some_and(|q| q.kind == "single" && q.high <= 11 && rank_count(v, q) == 1)
+            && b.weak < a.weak
+            && b.controls > a.controls
+            && b.secure >= a.secure
+            && b.bombs >= a.bombs
+            && c.flush_high >= first.flush_high
+            && b.turns <= a.turns + 1
+    }) else {
+        return;
+    };
+    choices[..=i].rotate_right(1);
+    choices[0].reason = "先走散单，不拆对子，留下更多控牌。".into();
+}
+
 impl Choice {
     fn advice(self) -> Advice {
         Advice {
@@ -321,6 +412,52 @@ impl Plan {
             endgame,
         }
     }
+}
+
+/// Pick from the current seat's legal tribute or return choices. A return
+/// starts from 28 cards. Remove the candidate before generating any moves.
+pub fn exchange(hand: &[u8], level: u8, options: &[u8]) -> u8 {
+    if let [only] = options {
+        return *only;
+    }
+    *options
+        .iter()
+        .min_by_key(|&&id| {
+            let rest: Vec<_> = hand.iter().copied().filter(|&c| c != id).collect();
+            let view = View {
+                seat: 0,
+                level,
+                levels: [level; 2],
+                hand: &rest,
+                counts: [27; 4],
+                top: None,
+                leader: 0,
+                played: &[],
+                history: &[],
+            };
+            let t = Table::new(&view);
+            let actions = moves(&rest, level);
+            let mut planner = Planner::new(&rest, level, &actions, &t);
+            let plan = planner.solve(planner.all);
+            let cost = plan.debt + 5 * i32::from(plan.turns) - 30 * i32::from(plan.bombs);
+            (
+                cost,
+                std::cmp::Reverse(planner.flush_high(planner.all)),
+                crate::cards::strength(id, level),
+                id,
+            )
+        })
+        .expect("a pending exchange must have legal options")
+}
+
+/// Recount a supplied legal cover of the residual hand. Opposing resources
+/// are unchanged by our play, so use the same decision-time public view.
+pub fn from_groups(plan: &mut Outlook, groups: &[Play], view: &View<'_>) {
+    let t = Table::new(view);
+    *plan = groups
+        .iter()
+        .fold(Plan::default(), |p, g| p.with(Plan::group(g, &t)))
+        .outlook(plan.role, plan.endgame);
 }
 
 /// Evaluate the cards remaining after a declaration in a replay.
@@ -353,6 +490,7 @@ pub fn remaining(
         hand,
         seat,
         level,
+        levels: [level; 2],
         counts,
         played,
         leader: seat,
@@ -393,7 +531,20 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
     for p in actions {
         bomb_only &= power(&p);
         let rest = planner.all - planner.key(&p.cards);
-        let left = planner.continuation(rest, candidates);
+        let left = if actual == Some(&p) && v.hand.len() > 12 {
+            // An off-list replay choice deserves its own search budget.
+            // It may have been the last of hundreds of legal kickers.
+            let residual: Vec<_> = v
+                .hand
+                .iter()
+                .copied()
+                .filter(|id| !p.cards.contains(id))
+                .collect();
+            let mut fresh = Planner::new(&residual, v.level, &moves(&residual, v.level), &table);
+            fresh.solve(fresh.all)
+        } else {
+            planner.continuation(rest, candidates)
+        };
         let (score, reason, role) = table.score(v, &p, before, left, role);
         choices.push(Choice {
             score,
@@ -423,6 +574,7 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
     }
     endgame::rank(v, &table.pool, &mut choices);
     choices.sort_by_key(|c| std::cmp::Reverse((c.score, c.flush_high)));
+    preserve_pair(v, &table, &mut choices);
     if let Some((best, others)) = choices.split_first_mut() {
         if !best.endgame && !table.urgent && best.flush_high > 0 {
             if let Some(p) = best.play.as_ref().filter(|p| p.kind == "full") {
@@ -449,9 +601,64 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
 
 /// Best first, with up to three distinct declarations plus a legal pass.
 pub fn suggest(v: &View<'_>) -> Vec<Advice> {
+    suggest_with_locks(v, &[])
+}
+
+/// Respect a player's pinned piles when the position allows it. A lock
+/// cannot change the legal actions, a forced finish or a searched endgame.
+pub fn suggest_with_locks(v: &View<'_>, locked: &[Vec<u8>]) -> Vec<Advice> {
+    let mut choices = evaluate(v, None);
+    if !locked.is_empty() {
+        let pinned = |id: u8| locked.iter().any(|g| g.contains(&id));
+        let partial = |g: &[u8], p: &Play| {
+            g.iter().any(|id| p.cards.contains(id)) && !g.iter().all(|id| p.cards.contains(id))
+        };
+        for p in choices.iter_mut().filter_map(|c| c.play.as_mut()) {
+            // The generator emits one canonical copy per face. First try
+            // to keep the exact declaration with an unpinned duplicate.
+            for g in locked {
+                if !partial(g, p) {
+                    continue;
+                }
+                for &id in g {
+                    let twin = if id >= 54 { id - 54 } else { id + 54 };
+                    if pinned(twin) || !v.hand.contains(&twin) || p.cards.contains(&twin) {
+                        continue;
+                    }
+                    if let Some(c) = p.cards.iter_mut().find(|c| **c == id) {
+                        *c = twin
+                    }
+                }
+            }
+        }
+        let splits = |p: &Play| locked.iter().any(|g| partial(g, p));
+        if let Some(first) = choices.first().filter(|c| {
+            !c.endgame
+                && c.role != "block"
+                && c.play
+                    .as_ref()
+                    .is_some_and(|p| splits(p) && p.cards.len() < v.hand.len())
+        }) {
+            // Prefer an intact play of the same type first. Do not promote
+            // a costly bomb or a pass just to preserve a lock.
+            let best = first.play.as_ref().unwrap();
+            let alt = choices.iter().position(|c| {
+                c.play.as_ref().is_some_and(|p| {
+                    p.kind == best.kind
+                        && p.cards.len() == best.cards.len()
+                        && !splits(p)
+                        && c.score >= first.score - if p.high == best.high { 80 } else { 36 }
+                })
+            });
+            if let Some(i) = alt {
+                choices[..=i].rotate_right(1);
+                choices[0].reason = "保留锁定组，用其余牌接着打。".into();
+            }
+        }
+    }
     let mut picks = Vec::<Advice>::new();
     let mut plays = 0;
-    for c in evaluate(v, None) {
+    for c in choices {
         if let Some(p) = &c.play {
             if plays == 3
                 || picks.iter().any(|a| {
@@ -499,12 +706,238 @@ mod tests {
             hand,
             seat: 0,
             level: 2,
+            levels: [2; 2],
             counts: [hand.len(), 8, 8, 8],
             top: None,
             leader: 0,
             played: &[],
             history: &[],
         }
+    }
+
+    #[test]
+    fn preserve_the_selected_diamond_run_when_the_other_six_can_play() {
+        // 5D 6D 7D 7H(8D) 9D is the user's chosen straight flush.
+        let hand = [
+            13, 17, 21, 22, 29, 32, 34, 88, 35, 48, 49, 51, 46, 100, 16, 71, 19, 12, 15, 37, 38,
+            39, 53, 23, 24, 6, 3,
+        ];
+        let mut v = table(&hand);
+        v.level = 7;
+        v.levels = [7; 2];
+        v.counts = [27; 4];
+        let keep = vec![13, 17, 21, 22, 29];
+        let choices = suggest_with_locks(&v, std::slice::from_ref(&keep));
+        let first = choices[0].play.as_ref().unwrap();
+        assert!(
+            first.cards.iter().all(|c| !keep.contains(c))
+                || keep.iter().all(|c| first.cards.contains(c)),
+            "{first:?}"
+        );
+        for p in choices.iter().filter_map(|c| c.play.as_ref()) {
+            assert!(resolve(&p.cards, 7).contains(p));
+        }
+    }
+    #[test]
+    fn preserving_structure_in_the_exchange_can_change_the_suit_or_rank() {
+        // Either ace is a legal tribute. The club is the end of a flush.
+        let hand = [32, 36, 40, 44, 48, 49, 4, 7];
+        assert_eq!(exchange(&hand, 2, &[48, 49]), 49);
+        // The isolated eight is a better return than breaking the low run.
+        let hand = [4, 8, 12, 16, 20, 26, 33, 34];
+        assert_eq!(exchange(&hand, 2, &[4, 8, 12, 16, 20, 26]), 26);
+        let hand: Vec<u8> = (0..28).collect();
+        assert!([4, 8].contains(&exchange(&hand, 2, &[4, 8])));
+    }
+
+    #[test]
+    fn a_rich_opening_and_off_list_actual_have_independent_covers() {
+        let hand = [
+            48, 49, 103, 50, 51, 16, 17, 20, 23, 24, 2, 44, 46, 47, 41, 43, 29, 83, 31, 0, 1, 12,
+            13, 67, 4, 6, 33,
+        ];
+        let mut v = table(&hand);
+        v.counts = [27; 4];
+        let opening = &suggest(&v)[0];
+        assert_eq!(opening.plan.bombs, 1);
+        assert!(opening.plan.turns <= 5);
+        let declared = resolve(&[1], 2).remove(0);
+        let actual = assess(&v, Some(&declared)).unwrap();
+        // AAAAA / 667788 / KKKQQ / 999 / 55533 / 2 / T
+        assert!(actual.plan.turns <= 7, "{actual:?}");
+        assert_eq!(actual.plan.bombs, 1);
+        let groups = [
+            vec![48, 49, 103, 50, 51],
+            vec![16, 17, 20, 23, 24, 2],
+            vec![44, 46, 47, 41, 43],
+            vec![29, 83, 31],
+            vec![12, 13, 67, 4, 6],
+            vec![0],
+            vec![33],
+        ]
+        .map(|ids| resolve(&ids, 2).remove(0));
+        let mut plan = actual.plan.clone();
+        from_groups(&mut plan, &groups, &v);
+        assert_eq!((plan.turns, plan.bombs, plan.weak), (7, 1, 1));
+        assert_eq!(plan.role, actual.plan.role);
+    }
+
+    #[test]
+    fn read_a_strong_control_with_five_or_six_left_as_a_possible_last_lead() {
+        let mut v = table(&[8, 9, 10, 11, 20, 36]);
+        let high = resolve(&[48, 49], 2).remove(0);
+        let low = resolve(&[4, 5], 2).remove(0);
+        v.leader = 3;
+        for left in [3, 5, 6] {
+            v.counts[3] = left;
+            v.top = Some(&low);
+            assert!(suggest(&v)[0].play.is_none());
+            v.top = Some(&high);
+            let advice = &suggest(&v)[0];
+            assert_eq!(advice.plan.role, "block");
+            assert_eq!(advice.play.as_ref().unwrap().kind, "bomb");
+        }
+    }
+
+    #[test]
+    fn take_over_a_long_partner_hand_to_cash_the_last_plate() {
+        // Played round, level five. Partner took our straight with a
+        // ten-high straight and the next seat passed. A four-jack bomb
+        // is not invincible, but leaves exactly QQQKKK.
+        let hand = [101, 36, 40, 100, 92, 95, 99, 37, 41, 38];
+        let top = resolve(&[70, 20, 26, 85, 86], 5).remove(0);
+        let mut v = table(&hand);
+        v.level = 5;
+        v.levels = [5, 2];
+        v.leader = 2;
+        v.top = Some(&top);
+        v.played = &[
+            32, 33, 34, 54, 3, 48, 102, 50, 4, 7, 82, 83, 31, 88, 35, 89, 1, 55, 56, 57, 61, 11,
+            66, 19, 23, 63, 13, 17, 22, 24, 70, 20, 26, 85, 86,
+        ];
+        v.counts = [10, 22, 22, 19];
+        let pick = &suggest(&v)[0];
+        assert_eq!(pick.play.as_ref().unwrap().cards, [36, 37, 38, 92]);
+        assert_eq!((pick.plan.turns, pick.plan.role), (1, "run"));
+        v.counts[2] = 2;
+        assert!(suggest(&v)[0].play.is_none());
+    }
+
+    #[test]
+    fn a_later_high_pass_does_not_hide_an_earlier_cheap_exit() {
+        let mut v = table(&[12, 20, 21, 37]);
+        v.counts[2] = 1;
+        let history = [
+            event(1, &[8]),
+            event(2, &[]),
+            event(3, &[44]),
+            event(0, &[]),
+            event(1, &[]),
+            event(2, &[]),
+        ];
+        let test = resolve(&[12], 2).remove(0);
+        v.history = &history;
+        assert!(Table::new(&v).earlier_chance(2, &test));
+        let mut changed = history.to_vec();
+        changed.extend([
+            event(3, &[4]),
+            event(0, &[]),
+            event(1, &[]),
+            event(2, &[48]),
+        ]);
+        v.history = &changed;
+        assert!(!Table::new(&v).earlier_chance(2, &test));
+    }
+
+    #[test]
+    fn keep_a_pair_when_shortening_the_hand_would_also_lose_a_stop() {
+        let hand = [
+            92, 90, 50, 27, 100, 93, 99, 36, 14, 72, 81, 18, 26, 76, 80, 95, 78, 29, 94, 97, 51, 13,
+        ];
+        let top = resolve(&[8], 9).remove(0);
+        let mut v = table(&hand);
+        v.level = 9;
+        v.levels = [9, 9];
+        v.counts = [22, 21, 27, 27];
+        v.played = &[86, 34, 35, 54, 1, 40, 42, 96, 7, 61, 8];
+        v.top = Some(&top);
+        v.leader = 1;
+        let advice = suggest(&v);
+        let best = &advice[0];
+        assert_eq!(best.play.as_ref().unwrap().cards, [76]);
+        assert_eq!(
+            (best.plan.turns, best.plan.controls, best.plan.weak),
+            (7, 4, 0)
+        );
+        let split = advice
+            .iter()
+            .find(|a| a.play.as_ref().is_some_and(|p| p.high == 5))
+            .unwrap();
+        assert_eq!(
+            (split.plan.turns, split.plan.controls, split.plan.weak),
+            (6, 3, 1)
+        );
+        assert!(split.reason.contains("拆对"));
+    }
+
+    #[test]
+    fn block_a_known_last_card_as_cheaply_as_possible() {
+        let mut gift = event(0, &[16]);
+        gift.action = "return".into();
+        gift.to = Some(1);
+        let history = [gift];
+        let top = resolve(&[4], 2).remove(0);
+        let mut v = table(&[12, 24, 53, 29, 37]);
+        v.top = Some(&top);
+        v.leader = 2;
+        v.counts[1] = 1;
+        v.history = &history;
+        // The six returned publicly is still held. The eight suffices.
+        assert_eq!(best(&v).cards, [24]);
+        v.history = &[];
+        assert_eq!(best(&v).cards, [53]);
+        v.hand = &[8, 9, 10, 11, 12, 20, 28];
+        v.counts[0] = 7;
+        assert_eq!(best(&v).kind, "bomb");
+    }
+
+    #[test]
+    fn split_a_bomb_only_to_feed_a_publicly_known_last_card() {
+        let mut v = table(&[4, 5, 6, 7, 40, 44]);
+        v.counts = [6, 0, 1, 8];
+        let mut gift = event(3, &[20]);
+        gift.action = "return".into();
+        gift.to = Some(2);
+        let history = [gift];
+        v.history = &history;
+        let advice = &suggest(&v)[0];
+        assert_eq!(advice.play.as_ref().unwrap().cards, [4]);
+        assert_eq!(advice.plan.role, "support");
+        let low = resolve(&[12], 2).remove(0);
+        v.top = Some(&low);
+        v.leader = 3;
+        assert!(suggest(&v)[0].play.is_none());
+        // An opposing single in between revokes the guaranteed feed.
+        v.counts[1] = 1;
+        assert!(best(&v).high > low.high);
+    }
+
+    #[test]
+    fn the_same_cards_can_call_for_a_different_line_when_defending_ace() {
+        let ids = [89, 15, 104, 97, 74, 6, 61, 54];
+        let played: Vec<_> = (0..108).filter(|c| !ids.contains(c)).collect();
+        let mut v = table(&ids[..3]);
+        v.played = &played;
+        v.level = 14;
+        v.counts = [3, 2, 2, 1];
+        v.levels = [14, 10];
+        let attack = &suggest(&v)[0];
+        assert!(attack.plan.endgame);
+        assert_eq!(attack.play.as_ref().unwrap().cards, [89]);
+        v.levels = [10, 14];
+        let defend = &suggest(&v)[0];
+        assert!(defend.plan.endgame);
+        assert_eq!(defend.play.as_ref().unwrap().kind, "pair");
     }
 
     #[test]
@@ -935,6 +1368,7 @@ mod tests {
                     seat,
                     hand: &g.hands[seat],
                     level,
+                    levels: [level; 2],
                     counts: std::array::from_fn(|i| g.hands[i].len()),
                     top: g.top.as_ref(),
                     leader: g.leader,

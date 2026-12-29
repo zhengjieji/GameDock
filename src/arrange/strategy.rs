@@ -4,6 +4,9 @@
 use super::GROUP_PRIORITY;
 use crate::cards::{rank, resolve, strength, wild, Play};
 
+const RECOVERY: i32 = 40;
+const LOOSE_COST: i32 = 48;
+pub(super) const MAX_DISCOUNT: i32 = 13 * RECOVERY + 2 * LOOSE_COST;
 const ORDINARY: usize = 7;
 const POWER: usize = ORDINARY;
 const FAMILY: [&str; ORDINARY] = [
@@ -33,6 +36,7 @@ impl Group {
 // A full house needs a disjoint pair; a run can spend each outside wild once.
 struct Replies {
     above: [[u8; 18]; ORDINARY],
+    power: (u8, u8),
 }
 
 impl Replies {
@@ -52,6 +56,13 @@ impl Replies {
                 suits[r] |= 1 << (c % 54 % 4);
             }
         }
+        // Power follows the same ordering as cards::beats. Each wildcard
+        // can fill at most one missing face in a straight flush.
+        let mut power = if ranks[15] == 2 && ranks[16] == 2 {
+            (u8::MAX, 17)
+        } else {
+            (0, 0)
+        };
         let mut possible = [[false; 18]; ORDINARY];
         for r in 2..=16 {
             let high = match r {
@@ -60,6 +71,10 @@ impl Replies {
                 _ => r,
             };
             let extra = if r <= 14 { wilds } else { 0 };
+            let size = ranks[r] + extra;
+            if size >= 4 {
+                power = power.max((2 * size, high as u8));
+            }
             possible[0][high] = ranks[r] > 0 || (high == 15 && wilds > 0);
             possible[1][high] = ranks[r] + extra >= 2 && (ranks[r] > 0 || high == 15);
             possible[2][high] = ranks[r] + extra >= 3;
@@ -72,10 +87,19 @@ impl Replies {
             for high in length..=14 {
                 let mut need = 0;
                 let mut colors = 0_u8;
+                let mut faces = [0_u8; 4];
                 for i in high + 1 - length..=high {
                     let r = if i == 1 { 14 } else { i };
                     need += copies.saturating_sub(ranks[r]);
                     colors |= suits[r];
+                    if family == 4 {
+                        for (suit, count) in faces.iter_mut().enumerate() {
+                            *count += (suits[r] >> suit) & 1;
+                        }
+                    }
+                }
+                if family == 4 && faces.iter().any(|&n| n + wilds >= 5) {
+                    power = power.max((11, high as u8));
                 }
                 // Five cards forced into a single suit are a straight flush.
                 possible[family][high] =
@@ -88,7 +112,20 @@ impl Replies {
                 row[h] = row[h + 1] + u8::from(available[h + 1]);
             }
         }
-        Self { above }
+        Self { above, power }
+    }
+
+    fn secure(&self, p: &Play) -> bool {
+        let tier = match p.kind.as_str() {
+            "kings" => u8::MAX,
+            "bomb" => 2 * p.cards.len() as u8,
+            "flush" => 11,
+            _ => {
+                let group = Group::new(p);
+                return self.power.0 == 0 && self.above[group.family][group.high] == 0;
+            }
+        };
+        (tier, p.high) >= self.power
     }
 }
 
@@ -97,6 +134,7 @@ pub(super) struct Strategy {
     pub(super) mode: &'static str,
     replies: Replies,
     pub(super) locked: Vec<Play>,
+    pub(super) unresolved: bool,
 }
 
 impl Strategy {
@@ -151,8 +189,13 @@ impl Strategy {
             level,
             mode,
             replies: Replies::new(known, level),
+            unresolved: pinned.len() != locked.len(),
             locked: pinned,
         })
+    }
+
+    pub(super) fn secure(&self, p: &Play) -> bool {
+        self.replies.secure(p)
     }
 
     pub(super) fn cost(&self, p: &Play) -> i32 {
@@ -202,10 +245,31 @@ impl Strategy {
         // edge weights nonnegative for the dynamic program's lower bounds.
         let priority = match self.mode {
             "fewest" => GROUP_PRIORITY,
-            "control" => 84 * (n - 4 * i32::from(group.power())),
+            "control" => {
+                84 * (n - 4 * i32::from(group.power()))
+                    - if p.kind == "flush" && wilds == 0 {
+                        72
+                    } else {
+                        0
+                    }
+            }
+            // A small bomb can justify one more ordinary group. Count a
+            // six-card bomb as at least as valuable as a flush. A low loose
+            // group or attaching an independent level/joker pair to a
+            // triple costs another tempo. Re-evaluate this in the cover:
+            // an extra small lead may not have a corresponding return.
+            "balanced" => match p.kind.as_str() {
+                "bomb" if n < 6 => -36,
+                "flush" if wilds > 0 => -60,
+                "flush" => -72,
+                _ if group.power() => -96,
+                "single" | "pair" if high <= 10 => 48 + LOOSE_COST,
+                "full" if strength(p.cards[3], self.level) >= 15 => 96,
+                _ => 48,
+            },
             _ => 0,
         };
-        100 * n + burden + priority
+        125 * n + burden + priority
     }
 
     pub(super) fn uncovered(&self, groups: impl Iterator<Item = Group>) -> i32 {
@@ -232,6 +296,7 @@ impl Strategy {
         }
         let mut penalty = 0;
         let mut weak = 0;
+        let mut loose = 0;
         for (f, row) in ranks.iter_mut().enumerate() {
             let n = len[f];
             if n == 0 {
@@ -252,18 +317,39 @@ impl Strategy {
                 .rev()
                 .find(|&k| (0..k).all(|i| risk(i) > 0 && risk(i) >= 2 * missed(n - k + i)))
                 .unwrap_or(0);
+            let mut best_return = 0;
             for i in 0..pairs {
                 let j = n - pairs + i;
                 let possible = risk(i);
                 let covered = possible - missed(j);
-                penalty -= 40 * i32::from(covered) / i32::from(possible);
+                penalty -= RECOVERY * i32::from(covered) / i32::from(possible);
+                // Refund at most one loose lead in each family. Repeated
+                // leads in the same family expose the hand even when the
+                // replies are disjoint. This measures ranks, not odds.
+                if self.mode == "balanced"
+                    && f <= 1
+                    && row[i].0 <= 10
+                    && 5 * covered >= 4 * possible
+                {
+                    best_return =
+                        best_return.max(LOOSE_COST * i32::from(covered) / i32::from(possible));
+                }
                 record(row[i].1, row[j].1, covered as usize, possible as usize);
+            }
+            penalty -= best_return;
+            if f <= 1 {
+                loose += (pairs..n - pairs)
+                    .filter(|&i| row[i].0 <= 10 && risk(i) >= 3)
+                    .count() as i32;
             }
             weak += (pairs..n - pairs).filter(|&i| risk(i) >= 3).count() as i32;
         }
         let free = (weak - powers - 1).max(0);
         // The last group can simply go out. Multiple leads with no way
         // back are a liability even if the raw group count is small.
+        if self.mode == "balanced" {
+            penalty += LOOSE_COST * ((loose - 1).max(0) + (len[0] as i32 - 4).max(0));
+        }
         penalty + 14 * free + 8 * (free - 2).max(0)
     }
 }
@@ -273,6 +359,46 @@ mod tests {
     use super::*;
     use crate::cards::moves;
     use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+
+    #[test]
+    fn security_matches_direct_enumeration_including_all_powers() {
+        use crate::cards::beats;
+        let mut rng = StdRng::seed_from_u64(39045);
+        let mut deck: Vec<u8> = (0..108).collect();
+        for level in 2..=14 {
+            for outside in [0, 3, 5, 8, 12, 18, 26] {
+                deck.shuffle(&mut rng);
+                let known = deck[outside..].iter().fold(0, |m, c| m | (1_u128 << c));
+                let replies = Replies::new(known, level);
+                let answers = moves(&deck[..outside], level);
+                for p in moves(&deck[outside..outside + 19], level) {
+                    assert_eq!(
+                        replies.secure(&p),
+                        answers.iter().all(|a| !beats(a, &p)),
+                        "lead {p:?} at {level} against {:?}",
+                        &deck[..outside]
+                    );
+                }
+            }
+        }
+        let cases: &[(&[u8], &[u8])] = &[
+            // The wildcard fills a gap in a higher same-suit run.
+            (&[4, 8, 12, 16, 20], &[9, 13, 17, 25, 2]),
+            // An ace-low flush also beats an ordinary five-card bomb.
+            (&[24, 25, 26, 27, 78], &[48, 0, 4, 8, 12]),
+            // A six-card bomb beats a flush, even with a wildcard.
+            (&[32, 36, 40, 44, 48], &[4, 5, 6, 7, 58, 2]),
+            // Four jokers beat even the longest bomb.
+            (&[4, 5, 6, 7, 58, 59, 60, 61, 2, 56], &[52, 53, 106, 107]),
+            (&[53], &[12, 13, 14, 15]),
+        ];
+        for &(ours, outside) in cases {
+            let known = (0..108)
+                .filter(|c| !outside.contains(c))
+                .fold(0, |m, c| m | (1_u128 << c));
+            assert!(!Replies::new(known, 2).secure(&resolve(ours, 2)[0]));
+        }
+    }
 
     #[test]
     fn remaining_answer_ranges_match_direct_enumeration() {

@@ -4,6 +4,7 @@ mod ai;
 mod cards;
 #[allow(dead_code)]
 mod game;
+#[allow(dead_code)]
 mod old;
 
 use game::Game;
@@ -69,6 +70,7 @@ fn round(
                 hand,
                 seat,
                 level,
+                levels: g.levels,
                 counts,
                 top,
                 leader,

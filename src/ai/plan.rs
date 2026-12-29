@@ -16,7 +16,7 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    fn group(p: &Play, t: &Table) -> Self {
+    pub(super) fn group(p: &Play, t: &Table) -> Self {
         let bomb = power(p);
         let secure = t.secure(p);
         let control = secure
@@ -61,7 +61,7 @@ impl Plan {
         plan
     }
 
-    fn with(mut self, p: Self) -> Self {
+    pub(super) fn with(mut self, p: Self) -> Self {
         self.debt += p.debt;
         self.turns += p.turns;
         self.controls += p.controls;
@@ -169,7 +169,14 @@ impl Planner {
                     .collect(),
             ));
         }
-        planner.rows.sort_by_key(|row| row.1.len());
+        // Anchor natural bombs before enumerating all the ways to split
+        // them into different straights and kickers. This also gives the
+        // bounded search a cheap intact line when the hand has many wild
+        // combinations. Revisit the split whenever it pays off.
+        planner.rows.sort_by_key(|(mask, row)| {
+            let copies = (planner.all & mask) >> mask.trailing_zeros();
+            (copies < 4, row.len())
+        });
         planner.flushes.sort_unstable_by(|a, b| b.cmp(a));
         planner
     }

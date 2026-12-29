@@ -3,12 +3,14 @@
 use crate::cards::{moves, rank, resolve, wild, Play};
 use serde::Serialize;
 use std::collections::HashMap;
+mod finish;
 mod layout;
 mod options;
 mod reserve;
 mod strategy;
 pub use options::{
-    arrange_declared, arrange_options, ArrangementOption, ArrangementOptions, Recovery,
+    arrange_declared, arrange_options, straight_flushes, ArrangementOption, ArrangementOptions,
+    Recovery,
 };
 use strategy::{Group, Strategy};
 
@@ -354,8 +356,9 @@ impl<'a> Search<'a> {
                     } else {
                         continue;
                     };
-                    // At most thirteen disjoint recoveries in a 27-card hand.
-                    if prefix_cost + c.cost + rest - 13 * 40 >= score {
+                    // At most thirteen disjoint recoveries and one loose
+                    // lead discount per family (singles and pairs).
+                    if prefix_cost + c.cost + rest - strategy::MAX_DISCOUNT >= score {
                         continue;
                     }
                     trial.clear();
@@ -426,6 +429,7 @@ fn cover(hand: &[u8], strategy: &Strategy, all: &[Play], count_only: bool) -> Ar
         exact = reserve::refine(hand, strategy, all, &search, &inventory, &mut groups);
     }
     layout::assign(hand, &mut groups, level);
+    finish::refine(hand, strategy, &search, &inventory, &mut groups);
     exact |= groups.len() == hand.len().div_ceil(search.max_len);
     Arrangement { groups, exact }
 }

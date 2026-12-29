@@ -1393,6 +1393,18 @@ body.in-lobby {
 .form-rows > * + * {
   border-top: 1px solid #e8ecec;
 }
+.portal .form-rows:has(#deal-mode) > * {
+  height: 43.5px;
+}
+dialog.declare .preferred {
+  border-color: var(--blue);
+  background: var(--accent);
+}
+dialog.declare strong {
+  margin-left: auto;
+  color: var(--blue);
+  font-size: 0.9em;
+}
 .form-rows :is(select, input) {
   width: 60%;
   border: 0;
@@ -1544,6 +1556,13 @@ body.in-lobby {
   }
   .form-rows > * {
     height: 46px;
+  }
+  .portal .form-rows:has(#deal-mode) > * {
+    height: 34.5px;
+  }
+  .portal .form-rows:has(#deal-mode) select {
+    height: 100%;
+    min-height: 0;
   }
   .entry-form .launch,
   .waiting-note {
@@ -1881,6 +1900,41 @@ hr {
   color: var(--paper);
   font-size: 1.125rem;
 }
+.rack-switch {
+  display: flex;
+  gap: 0.125rem;
+  background: #04262c63;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+}
+.rack-switch button {
+  color: var(--muted);
+  border: 0;
+  background: none;
+  border-radius: 0.625rem;
+  height: 2.625rem;
+  min-height: 0;
+  font-size: 1.0625rem;
+  padding: 0 0.875rem;
+}
+.rack-switch button[aria-pressed='true'],
+.rack-switch button:hover:enabled {
+  background: var(--glass);
+  color: var(--paper);
+}
+.rest-count {
+  color: var(--muted);
+  margin-right: 0.875rem;
+}
+.residue .no-cards {
+  margin: auto;
+  color: var(--muted);
+  font-size: 1.375rem;
+}
+.compare :is(button, div).resultrow.examining {
+  background: var(--glass);
+  border-radius: 0.75rem;
+}
 .variation-list section {
   padding-block: 14px;
   display: grid;
@@ -1910,95 +1964,180 @@ hr {
 /* Compare against the real rack, at full card size, with no changes until Apply. */
 dialog.plan-sheet[open] {
   position: fixed;
-  inset: calc(50dvh - 19rem) 0 auto;
+  inset: calc(50dvh - 21.75rem) 0 auto;
   margin: 0 auto;
-  width: 60rem;
-  max-width: 60rem;
-  border-radius: 1.25rem;
-  gap: 1rem;
-  padding: 1.375rem 1.75rem;
+  width: 61rem;
+  max-width: 61rem;
+  border-radius: 1.125rem;
+  gap: 0.25rem;
+  padding: 0.5rem 1.25rem 0.625rem;
   font-size: 1.125rem;
-  grid-template-columns: 1fr auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   box-shadow: 0 0.5rem 2rem #03282f38;
+  font-variant-numeric: tabular-nums;
 }
 dialog.plan-sheet::backdrop {
   backdrop-filter: none;
-  background: linear-gradient(#05181c78 0 calc(50% - 2rem), transparent 50%);
+  background: linear-gradient(#06202580 0 calc(50% - 4rem), transparent 50%);
 }
-.plan-sheet .dlg-title {
-  grid-column: 1/-1;
+body:has(dialog.plan-sheet[open]) :is(.head, .felt, .compare, .decision, .dock) {
+  visibility: hidden;
 }
 .plan-sheet .dlg-title h2 {
   font-size: 1.375rem;
 }
+#flush-choice {
+  margin-right: auto;
+  margin-left: 0.875rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #e6f3f0;
+  color: #095950;
+  font-weight: 550;
+  padding: 0 0.5rem;
+  font-size: 1.1rem;
+  height: 2.5rem;
+  min-height: 0;
+  max-width: 25rem;
+}
+.residue .pile .face.reserved {
+  background: #ffedc1;
+  box-shadow: inset 0 0 0 0.15rem #ffbc43;
+}
+.at-table .rack:not(.overlap) .face.wild:not(:last-child) small {
+  top: calc(var(--cw) * 0.085);
+  bottom: auto;
+  font-size: calc(var(--cw) * 0.155);
+  line-height: 1;
+}
+.at-table .rack:not(.overlap) .face.wild:not(:last-child)[aria-pressed='true'] small {
+  visibility: hidden;
+}
+#hand-tools [data-do='locate-flush'] {
+  background: var(--glass);
+  margin-right: 0.625rem;
+}
+.playing button,
+.playing select {
+  -webkit-tap-highlight-color: transparent;
+}
 .plan-sheet button {
-  min-height: 2.875rem;
+  height: 2.75rem;
+  min-height: 0;
   font-size: 1.125rem;
-  padding: 0 1.25rem;
+  padding: 0 1.125rem;
   border-radius: 0.625rem;
 }
 .plan-sheet .dlg-title button {
-  width: 2.875rem;
+  width: 2.75rem;
   padding: 0;
+  height: 2.5rem;
 }
 .plan-sheet .icon {
   width: 1.4rem;
   height: 1.4rem;
 }
-#strategies {
-  display: flex;
-  gap: 0.125rem;
-  padding: 0.25rem;
-  border-radius: 0.875rem;
-  background: #eef1f3;
-  justify-self: start;
-}
-#strategies button {
-  background: none;
-  border: none;
-  min-width: 7rem;
-}
-#strategies button[aria-pressed='true'] {
-  background: white;
-  color: var(--blue);
-  box-shadow: 0 1px 3px #172b4224;
-  font-weight: 600;
-}
 #metrics,
-#returns {
-  grid-column: 1/-1;
-  display: flex;
+#strategies button {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(7, 1fr);
+  gap: 0;
+  text-align: center;
   align-items: center;
-  gap: 1.5rem;
+  padding: 0;
+  width: 100%;
 }
 #metrics {
-  font-size: 1.125rem;
-}
-#metrics b {
-  font-size: 1.5rem;
-  margin-right: 0.35rem;
-}
-#metrics span:last-child:not(:has(b)) {
-  margin-left: auto;
-  color: var(--dim);
   font-size: 1rem;
+  color: var(--dim);
+  height: 2rem;
+}
+#strategies button {
+  border: none;
+  background: none;
+  font-weight: 500;
+}
+#strategies button:enabled:hover,
+#returns button:hover {
+  background: #f0f4f5;
+}
+#strategies button[aria-pressed='true'],
+#returns button[aria-pressed='true'] {
+  background: #e1f3ef;
+  color: #075950;
+  font-weight: 650;
+}
+#strategies button span:first-child {
+  position: relative;
+}
+#strategies button[aria-pressed='true'] span:first-child::before {
+  content: '';
+  position: absolute;
+  top: 45%;
+  left: 1.2rem;
+  width: 0.7rem;
+  height: 0.35rem;
+  transform: translateY(-50%) rotate(-45deg);
+  border-left: 0.15rem solid;
+  border-bottom: 0.15rem solid;
+}
+.plan-foot,
+#returns {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.plan-foot {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+  justify-content: space-between;
 }
 #returns {
-  border-top: 1px solid var(--line);
-  padding-top: 1rem;
-  color: var(--dim);
+  gap: 0.5rem;
+  white-space: nowrap;
   font-size: 1.0625rem;
-  flex-wrap: wrap;
-  row-gap: 0.25rem;
+  color: var(--dim);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-#returns span {
+#returns::-webkit-scrollbar {
+  display: none;
+}
+#returns button {
+  flex: none;
+}
+#returns button {
   color: var(--ink);
+  font-size: 1.0625rem;
+  padding: 0 0.75rem;
+  height: 2.625rem;
+}
+#returns button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 0.1rem #419287;
 }
 .plan-sheet [data-do='apply-plan'] {
-  grid-column: 2;
-  grid-row: 2;
-  min-width: 8.5rem;
+  min-width: 9rem;
+  background: #0b675b;
+}
+.plan-sheet [data-do='apply-plan']:enabled:hover {
+  background: #075950;
+}
+.plan-open .face {
+  background: #ffebc3;
+  box-shadow: inset 0 0 0 0.125rem #ffbc43;
+}
+.plan-reply .face {
+  background: #c5f4ed;
+  box-shadow: inset 0 0 0 0.125rem #4acdbd;
+}
+:is(.plan-open, .plan-reply) .group-foot button {
+  font-weight: 650;
+}
+.at-table .plan-open .group-label {
+  color: #ffda95;
+}
+.at-table .plan-reply .group-label {
+  color: #94ecdb;
 }
 .seat-map .chair .backs {
   width: 36px;
@@ -2134,4 +2273,28 @@ dialog.plan-sheet::backdrop {
 }
 #setup-table button[aria-pressed='true']:hover {
   background: #ffe2ac;
+}
+
+/* Keep the active player's deadline and close button above long logs. */
+dialog:has(#dialog-clock) {
+  scroll-padding-top: 64px;
+}
+.dlg-title:has(#dialog-clock) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+  box-shadow:
+    0 -24px white,
+    0 6px white;
+}
+#dialog-clock {
+  margin-left: auto;
+  font-size: clamp(12px, 1rem, 16px);
+  font-weight: 600;
+  color: var(--dim);
+  white-space: nowrap;
+}
+#dialog-clock.urgent {
+  color: var(--red);
 }

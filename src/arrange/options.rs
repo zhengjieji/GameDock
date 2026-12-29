@@ -27,6 +27,9 @@ pub struct ArrangementOption {
     pub flushes: usize,
     pub kings: usize,
     pub recoveries: Vec<Recovery>,
+    /// Even pooling all unaccounted cards cannot beat any of these plays.
+    /// Includes pinned groups and tests all stronger power plays.
+    pub secure: Vec<Play>,
     /// Pinned piles with no legal declaration, excluded from the counts.
     pub unresolved: usize,
 }
@@ -65,6 +68,12 @@ impl ArrangementOption {
             flushes: count("flush", 17),
             kings: count("kings", 17),
             recoveries,
+            secure: plays
+                .iter()
+                .copied()
+                .filter(|p| strategy.secure(p))
+                .cloned()
+                .collect(),
             unresolved,
             groups: plan.groups,
         }
@@ -74,6 +83,23 @@ impl ArrangementOption {
 #[derive(Debug, Clone, Serialize)]
 pub struct ArrangementOptions {
     pub options: Vec<ArrangementOption>,
+    /// One physical realization per suit and high card, fewest wilds first.
+    pub straight_flushes: Vec<Play>,
+}
+
+pub fn straight_flushes(all: &[Play], level: u8) -> Vec<Play> {
+    let suit = |p: &Play| {
+        p.cards
+            .iter()
+            .copied()
+            .find(|&id| !crate::cards::wild(id, level))
+            .map(|id| id % 54 % 4)
+            .unwrap_or_default()
+    };
+    let mut found: Vec<_> = all.iter().filter(|p| p.kind == "flush").cloned().collect();
+    found.sort_by_key(|p| (std::cmp::Reverse(p.high), suit(p), p.wild_as.len()));
+    found.dedup_by_key(|p| (p.high, suit(p)));
+    found
 }
 
 /// Keep the selected policy first. Generate legal plays once and share
@@ -138,7 +164,10 @@ fn compare_plans(hand: &[u8], mut strategy: Strategy, locked: usize) -> Arrangem
     for p in &mut options {
         p.exact = Some(p.turns) == proven;
     }
-    ArrangementOptions { options }
+    ArrangementOptions {
+        options,
+        straight_flushes: straight_flushes(&all, level),
+    }
 }
 
 #[cfg(test)]
@@ -146,6 +175,116 @@ mod tests {
     use super::*;
     use crate::arrange::arrange_with_context;
     use crate::cards::{beats, resolve};
+
+    #[test]
+    fn save_the_wild_for_an_unbeatable_pair_instead_of_a_shorter_full_house() {
+        // KK, 77, 4, a level 2 and the heart 2. The outside pool can
+        // answer both our singles, but it cannot put together a single pair.
+        let hand = [74, 3, 2, 8, 77, 45, 44];
+        let outside = [53, 7, 9, 57, 92, 13, 46, 34, 16];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !outside.contains(id))
+            .collect();
+        let result = arrange_options(&hand, 2, "balanced", &played, &[]);
+        let plan = &result.options[0];
+        assert_eq!((plan.turns, plan.secure.len()), (4, 3));
+        assert!(plan.secure.iter().all(|p| p.kind == "pair"));
+        assert!(plan
+            .groups
+            .iter()
+            .any(|p| p.kind == "single" && p.high == 15));
+        let short = result
+            .options
+            .iter()
+            .find(|o| o.modes.contains(&"fewest"))
+            .unwrap();
+        assert_eq!((short.turns, short.secure.len()), (3, 1));
+        for p in &plan.secure {
+            assert!(moves(&outside, 2).iter().all(|a| !beats(a, p)));
+        }
+        // With the last single pinned, every other group must be secure.
+        let pinned = arrange_options(&[74, 2, 8, 77, 45, 44], 2, "balanced", &played, &[vec![3]]);
+        assert_eq!(pinned.options[0].secure, plan.secure);
+        let pinned = arrange_options(&[3, 2, 8, 45, 44], 2, "balanced", &played, &[vec![74, 77]]);
+        assert_eq!(pinned.options[0].secure.len(), 3);
+        assert!(pinned.options[0].secure.iter().any(|p| p.cards == [74, 77]));
+    }
+
+    #[test]
+    fn shorten_the_exit_by_releasing_an_unneeded_bomb() {
+        let hand = [5, 7, 59, 36, 102, 93, 96, 42];
+        let outside = [23, 71, 4, 48, 14, 46, 54, 43, 19, 10];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !outside.contains(id))
+            .collect();
+        let result = arrange_options(&hand, 12, "balanced", &played, &[]);
+        let plan = &result.options[0];
+        assert_eq!((plan.turns, plan.secure.len()), (2, 2));
+        assert!(plan.secure.iter().any(|p| p.kind == "full" && p.high == 14));
+        assert!(plan
+            .secure
+            .iter()
+            .any(|p| p.kind == "triple" && p.high == 3));
+        let control = result
+            .options
+            .iter()
+            .find(|o| o.modes.contains(&"control"))
+            .unwrap();
+        assert_eq!(control.bombs, 1);
+    }
+
+    #[test]
+    fn an_expensive_diamond_run_remains_an_explicit_control_choice() {
+        // A wildcard can complete a K-high flush. Keeping it leaves nine
+        // turns including a low pair. Releasing it fills the A-2-3 double
+        // run and leaves a single nine as our last loose card.
+        let hand = [
+            86, 78, 62, 99, 8, 68, 73, 49, 41, 31, 3, 5, 48, 1, 21, 91, 96, 13, 83, 39, 76, 65, 12,
+            97, 44, 26, 20,
+        ];
+        let comparison = arrange_options(&hand, 8, "balanced", &[], &[]);
+        let balanced = &comparison.options[0];
+        assert_eq!(
+            (balanced.turns, balanced.low_pairs, balanced.singles),
+            (6, 0, 1)
+        );
+        assert!(balanced
+            .groups
+            .iter()
+            .any(|p| p.kind == "tube" && p.high == 3));
+        assert_eq!(balanced.modes, ["balanced", "fewest"]);
+        let control = comparison
+            .options
+            .iter()
+            .find(|o| o.mode == "control")
+            .unwrap();
+        assert_eq!(control.flushes, 1);
+        assert!(control
+            .groups
+            .iter()
+            .any(|p| p.kind == "flush" && p.high == 13));
+    }
+
+    #[test]
+    fn six_aces_keep_their_tier_over_a_wheel_and_five_aces() {
+        let hand = [
+            81, 49, 63, 48, 91, 11, 60, 84, 76, 86, 51, 22, 44, 100, 10, 90, 16, 102, 52, 105, 27,
+            104, 101, 93, 2, 23, 25,
+        ];
+        let comparison = arrange_options(&hand, 9, "balanced", &[], &[]);
+        let balanced = &comparison.options[0];
+        assert_eq!((balanced.turns, balanced.low_singles), (7, 1));
+        assert!(balanced
+            .groups
+            .iter()
+            .any(|p| p.kind == "bomb" && p.high == 14 && p.cards.len() == 6));
+        let control = comparison
+            .options
+            .iter()
+            .find(|o| o.modes.contains(&"control"))
+            .unwrap();
+        assert_eq!((control.bombs, control.flushes), (1, 1));
+    }
 
     #[test]
     fn honor_the_pinned_wildcard_declaration_in_both_paths() {

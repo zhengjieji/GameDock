@@ -3,9 +3,40 @@
 let clockState = null,
   clockStart = 0;
 function syncClock(data) {
+  // State polling and the socket can deliver two readings of the same turn.
+  if (
+    clockState?.code === data.code &&
+    clockState.seq === data.seq &&
+    clockState.elapsed_ms > data.elapsed_ms
+  )
+    return;
   clockStart = performance.now();
   clockState = data;
   refreshClock();
+}
+function expiredDialog(old, next) {
+  if (!old || old.code !== next.code) return false;
+  if (old.round !== next.round || (!isEnd(old) && isEnd(next))) return true;
+  if (!old.seconds || !old.events || !next.events) return false;
+  // The first tribute is private until the other payer acts. Conversely,
+  // reconnecting after a full circuit can leave the same seat on turn.
+  if (old.turn === old.me && old.turn !== next.turn) return true;
+  return next.events.slice(old.events.length).some((e) => e.seat === next.me && e.timeout);
+}
+function dialogCountdown(seconds) {
+  if (!dialog.open) return;
+  let timer = $('dialog-clock');
+  if (seconds == null) return timer?.remove();
+  if (!timer) {
+    timer = document.createElement('span');
+    timer.id = 'dialog-clock';
+    timer.setAttribute('role', 'timer');
+    timer.setAttribute('aria-live', 'off');
+    $('title').after(timer);
+  }
+  const text = '剩余 ' + seconds + ' 秒';
+  if (timer.textContent !== text) timer.textContent = text;
+  timer.classList.toggle('urgent', seconds <= 5);
 }
 function clockFace(r) {
   return (
@@ -19,12 +50,16 @@ function clockFace(r) {
 function refreshClock() {
   const r = clockState,
     el = $('turn-clock');
-  if (!r || tab !== 'table' || !el || isEnd(r) || r.phase === 'lobby' || r.turn == null) return;
+  if (!r || tab !== 'table' || !el || isEnd(r) || r.phase === 'lobby' || r.turn == null) {
+    dialogCountdown(null);
+    return;
+  }
   const running = r.paused ? 0 : performance.now() - clockStart;
   const bot = !r.humans[r.turn];
   const elapsed = r.elapsed_ms + running;
   const left = r.remaining_ms == null ? null : Math.max(0, r.remaining_ms - running);
   const seconds = left == null ? Math.floor(elapsed / 1000) : Math.ceil(left / 1000);
+  dialogCountdown(!r.paused && !bot && left != null && r.turn === r.me ? seconds : null);
   const ratio = r.turn_ms ? Math.max(0, Math.min(1, left / r.turn_ms)) : 1;
   const caption = bot
     ? '•••'

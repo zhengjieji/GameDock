@@ -270,6 +270,12 @@ def friends(table):
             assert step["assessment"]["play"] == step["actual"]
             for move in [step["assessment"], *choices]:
                 plan = move["plan"]
+                rest = move["groups"]
+                played_ids = move["play"]["cards"] if move["play"] else []
+                assert len(rest) == plan["turns"]
+                assert sorted(c for group in rest for c in group["cards"]) == sorted(set(held) - set(played_ids))
+                assert sum(g["kind"] in ("bomb", "flush", "kings") for g in rest) == plan["bombs"]
+                assert isinstance(move["exact"], bool)
                 assert plan["role"] in ("block", "run", "develop", "support")
                 assert 0 <= plan["weak"] <= plan["turns"] <= len(held)
                 assert 0 <= plan["secure"] <= plan["controls"] <= plan["turns"]

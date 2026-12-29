@@ -2,6 +2,7 @@
 pub mod arrange;
 #[allow(dead_code)]
 mod cards;
+#[allow(dead_code, unused_imports)]
 mod old;
 
 use cards::{moves, resolve, Play};
@@ -117,4 +118,39 @@ fn main() {
         before.report(mode, "old", n);
         after.report(mode, "new", n);
     }
+    #[cfg(feature = "endings")]
+    endings(args.next().unwrap().parse().unwrap(), seed);
+}
+
+/// Compare the selected partitions, not the tactical search. Giving the
+/// opponents every unseen card overestimates the replies they can make.
+#[cfg(feature = "endings")]
+fn endings(samples: usize, seed: u64) {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut deck: Vec<u8> = (0..108).collect();
+    let mut bins = [[0_usize; 2]; 2];
+    for i in 0..samples {
+        deck.shuffle(&mut rng);
+        let size = 6 + i % 7;
+        let (hand, unseen) = deck.split_at(size);
+        let (outside, gone) = unseen.split_at(3 + i % 9);
+        let level = 2 + (i % 13) as u8;
+        let before = old::arrange_with_context(hand, level, "balanced", gone, &[]);
+        let after = arrange::arrange_with_context(hand, level, "balanced", gone, &[]);
+        let replies = moves(outside, level);
+        let run = |groups: &[Play]| {
+            let exposed = groups
+                .iter()
+                .filter(|p| replies.iter().any(|q| cards::beats(q, p)))
+                .count();
+            usize::from(exposed <= 1)
+        };
+        bins[run(&before.groups)][run(&after.groups)] += 1;
+    }
+    let [[_, gained], [lost, both]] = bins;
+    println!(
+        "endings={samples} runouts_old={} runouts_new={} gained={gained} lost={lost}",
+        both + lost,
+        both + gained
+    );
 }

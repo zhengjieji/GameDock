@@ -1,3 +1,4 @@
+mod review;
 use axum::{
     extract::{
         ws::{Message, WebSocket},
@@ -9,12 +10,13 @@ use axum::{
     Json, Router,
 };
 use guandanlab::{
-    ai::{assess, remaining, suggest, Advice, View},
+    ai::{assess, exchange, remaining, suggest, suggest_with_locks, Advice, View},
     arrange::arrange_declared,
-    cards::{moves, rank, resolve, strength, wild, Play},
+    cards::{beats, moves, rank, resolve, wild, Play},
     game::{Event, Game},
 };
 use rand::{seq::SliceRandom, Rng};
+use review::Line;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -45,6 +47,7 @@ struct Player {
 struct Decision {
     hand: Vec<u8>,
     level: u8,
+    levels: [u8; 2],
     seat: usize,
     leader: usize,
     counts: [Option<usize>; 4],
@@ -55,7 +58,7 @@ struct Decision {
     top: Option<Play>,
     played: Vec<u8>,
     actual: Option<Play>,
-    assessment: Option<Advice>,
+    assessment: Option<Line>,
     trick: usize,
     index: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -66,6 +69,7 @@ impl Decision {
         Self {
             hand: game.hands[game.turn].clone(),
             level: game.level,
+            levels: game.levels,
             seat: game.turn,
             leader: game.leader,
             counts: private_counts(game, game.turn),
@@ -89,26 +93,43 @@ impl Decision {
     fn advice(&self, events: &[Event]) -> Vec<Advice> {
         suggest(&self.view(events))
     }
-    fn grouped_advice(&self, events: &[Event], layout: &[Vec<u8>]) -> Vec<Advice> {
-        let mut advice = self.advice(events);
-        if layout.is_empty()
-            || layout.iter().any(|g| g.is_empty() || g.len() > 10)
-            || !distinct_cards(layout.iter().flatten())
-            || !layout.iter().flatten().all(|c| self.hand.contains(c))
+    fn grouped_advice(
+        &self,
+        events: &[Event],
+        layout: &[Vec<u8>],
+        locked: &[Vec<u8>],
+    ) -> Vec<Line> {
+        let view = self.view(events);
+        let all = layout.iter().chain(locked);
+        if all.clone().any(|g| g.is_empty() || g.len() > 10)
+            || !distinct_cards(all.clone().flatten())
+            || !all.flatten().all(|c| self.hand.contains(c))
         {
-            return advice;
+            return self
+                .advice(events)
+                .into_iter()
+                .map(|a| Line::new(&view, a))
+                .collect();
+        }
+        let mut advice = suggest_with_locks(&view, locked);
+        if layout.is_empty() {
+            return advice.into_iter().map(|a| Line::new(&view, a)).collect();
         }
         let protected = flush_faces(&self.hand, self.level);
         for p in advice.iter_mut().filter_map(|x| x.play.as_mut()) {
             prefer_whole_pile(p, layout, self.level, &protected);
         }
         advice
+            .into_iter()
+            .map(|a| Line::on_rack(&view, a, layout))
+            .collect()
     }
     fn view<'a>(&'a self, events: &'a [Event]) -> View<'a> {
         View {
             hand: &self.hand,
             seat: self.seat,
             level: self.level,
+            levels: self.levels,
             leader: self.leader,
             counts: self.tracked_counts,
             top: self.top.as_ref(),
@@ -247,7 +268,7 @@ struct Room {
     level: u8,
     game: Option<Game>,
     decisions: [Vec<Decision>; 4],
-    advice: [Vec<Vec<Advice>>; 4],
+    advice: [Vec<Vec<Line>>; 4],
     trick: usize,
     solo: bool,
     seq: u64,
@@ -385,6 +406,12 @@ impl Room {
             v.as_object_mut()
                 .unwrap()
                 .append(data.as_object_mut().unwrap());
+            if g.phase == "play" && g.turn == me {
+                if let Some(top) = &g.top {
+                    v["can_beat"] =
+                        json!(moves(&g.hands[me], g.level).iter().any(|p| beats(p, top)));
+                }
+            }
             if end {
                 v["review"] = json!(self.decisions[me]);
                 v["advice"] = json!(self.advice[me]);
@@ -421,12 +448,15 @@ impl Room {
             d.trick = self.trick;
         }
         if let Some(mut d) = step {
-            let advice = d.grouped_advice(&g.events, &r.layout);
+            let advice = d.grouped_advice(&g.events, &r.layout, &r.locked);
             d.assessment = advice
                 .iter()
-                .find(|x| x.play == d.actual)
+                .find(|x| x.advice.play == d.actual)
                 .cloned()
-                .or_else(|| assess(&d.view(&g.events), d.actual.as_ref()));
+                .or_else(|| {
+                    let v = d.view(&g.events);
+                    assess(&v, d.actual.as_ref()).map(|a| Line::new(&v, a))
+                });
             self.advice[me].push(advice);
             self.decisions[me].push(d);
         }
@@ -498,19 +528,10 @@ struct Command {
 fn bot_choice(g: &Game) -> Command {
     if g.phase != "play" {
         let options = g.exchange_options();
-        let selected = options
-            .iter()
-            .min_by_key(|&&c| {
-                let n = g.hands[g.turn]
-                    .iter()
-                    .filter(|&&x| guandanlab::cards::rank(x) == guandanlab::cards::rank(c))
-                    .count();
-                (n, strength(c, g.level))
-            })
-            .expect("exchange options");
+        let selected = exchange(&g.hands[g.turn], g.level, &options);
         return Command {
             action: g.phase.clone(),
-            cards: vec![*selected],
+            cards: vec![selected],
             ..Command::default()
         };
     }
@@ -685,14 +706,31 @@ async fn api(
             match path.as_str() {
                 "remaining" => {
                     let history = exchange_history(&req)?;
-                    Ok(json!(remaining(
+                    let mut plan = remaining(
                         &req.cards,
                         req.level,
                         &req.played,
                         req.seat.unwrap(),
                         req.counts,
-                        &history
-                    )))
+                        &history,
+                    );
+                    let seat = req.seat.unwrap();
+                    let view = View {
+                        hand: &req.cards,
+                        level: req.level,
+                        levels: [req.level; 2],
+                        seat,
+                        leader: seat,
+                        played: &req.played,
+                        counts: req.counts,
+                        top: None,
+                        history: &history,
+                    };
+                    let rest = review::cover(&view, None, &mut plan);
+                    let mut result = json!(plan);
+                    result["groups"] = json!(rest.groups);
+                    result["exact"] = json!(rest.exact);
+                    Ok(result)
                 }
                 "pick" => Ok(json!(moves(&req.cards, req.level)
                     .into_iter()
@@ -848,9 +886,11 @@ async fn api(
                     .as_ref()
                     .filter(|g| g.turn == me && g.phase == "play")
                     .ok_or_else(|| err("等待出牌"))?;
-                return Ok(Json(json!(
-                    Decision::current(g).grouped_advice(&g.events, &req.layout)
-                )));
+                return Ok(Json(json!(Decision::current(g).grouped_advice(
+                    &g.events,
+                    &req.layout,
+                    &req.locked
+                ))));
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {

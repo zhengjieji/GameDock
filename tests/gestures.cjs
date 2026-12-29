@@ -714,6 +714,7 @@ async function replies(p) {
       await deal(p, origin, hand);
       return p;
     }
+    await require('./strategy.cjs').checkPlans(visit);
     const live = await visit(1366, 850);
     await playLiveDeal(live);
     await live.close();

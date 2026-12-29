@@ -137,7 +137,7 @@ async function rotateAndFullscreen(visit, audioCalls) {
 }
 
 // Exercise clock controls and timeouts through a real user session.
-async function clockAndTimeout(phone) {
+async function clockAndTimeout(phone, visit) {
   const click = (action) =>
     phone
       .locator('[data-do="' + action + '"]')
@@ -155,6 +155,7 @@ async function clockAndTimeout(phone) {
   assert.deepEqual(await layout(phone), organized, 'refresh retains the exact arrangement');
   await phone.waitForFunction(() => !document.querySelector('#clock-value').textContent.endsWith(':00'));
   await click('settings');
+  assert.equal(await phone.locator('#dialog-clock').count(), 0, 'unlimited games have no countdown');
   await phone.selectOption('#clock-setting', '5');
   await phone.waitForSelector('#turn-clock.urgent');
   await phone.waitForSelector('#clock-value.urgent');
@@ -170,12 +171,16 @@ async function clockAndTimeout(phone) {
   await phone.waitForSelector('.pause-cover', { state: 'detached' });
   await click('modes');
   await phone.waitForSelector('#strategies');
+  const timers = require('./timed-play.cjs');
+  await timers.checkCountdown(phone);
+  await screenshot(phone, 'timed-plan');
   await phone.waitForFunction(() => document.querySelectorAll('#rack [data-card]').length < 27);
   assert.equal(await phone.locator('dialog[open]').count(), 0, 'timeout must dismiss plans');
   assert.match(await phone.innerText('#toast'), /超时/);
   await checkTable(phone);
   await click('actions');
   assert.match(await phone.innerText('.log'), /超时/);
+  await timers.checkTimedPass(visit, screenshot);
   await phone.close();
   console.log('PASS saved hand, clock, pause, refresh, resume and timeout');
 }
@@ -228,8 +233,9 @@ async function clockAndTimeout(phone) {
     }
     await require('./motion.cjs').checkMotion(visit, origin);
     await checkSeats(visit, screenshot);
+    await require('./assistance.cjs').checkAssistance(visit, screenshot);
     const phone = await rotateAndFullscreen(visit, audioCalls);
-    await clockAndTimeout(phone);
+    await clockAndTimeout(phone, visit);
     const p = await visit(1366, 850);
     const op = (action, page = p) => page.locator('[data-do="' + action + '"]').first();
     const click = async (action, page = p) => op(action, page).click();
@@ -475,6 +481,27 @@ async function clockAndTimeout(phone) {
       await p.locator('.recommended .face').count()
     );
     await shot('review-start');
+    for (const part of ['chosen', 'best']) {
+      await p.click('[data-part="' + part + '"]');
+      const line = await p.evaluate(
+        (key) => (key === 'chosen' ? replay.assessment : replay.entry.advice[replay.index][0]),
+        part
+      );
+      assert.deepEqual(
+        await layout(p),
+        line.groups.map((g) => g.cards)
+      );
+      assert.equal(line.groups.length, line.plan.turns);
+      assert.ok(await p.locator('#rack').evaluate((r) => r.inert));
+      await checkTable(p, false);
+    }
+    await shot('review-rest');
+    await p.keyboard.press('Escape');
+    assert.deepEqual(
+      await layout(p),
+      expected,
+      'restore the editable original after comparing remainders'
+    );
     await click('retry');
     const evaluated = p.waitForResponse((r) => r.url().endsWith('/api/remaining'));
     await singleAt(unseen);
@@ -482,6 +509,12 @@ async function clockAndTimeout(phone) {
     assert.equal(remaining.request().postDataJSON().cards.length, 26);
     await see('.compare');
     assert.match(await p.innerText('.compare'), /重练[\s\S]*弱单/);
+    await p.click('[data-part="chosen"]');
+    assert.deepEqual(
+      await layout(p),
+      (await remaining.json()).groups.map((g) => g.cards)
+    );
+    await p.click('[data-part=""]');
     await click('forward');
     assert.equal(await p.inputValue('#jump'), '1');
     await p.keyboard.press('ArrowLeft');

@@ -128,7 +128,15 @@ function face(c, l, as = '', pick = false) {
     (j ? '王' : pip(c)) +
     '</i></span>' +
     (j ? GDArt.joker(value === 16) : '<em>' + pip(c) + '</em>') +
-    (w ? '<small>' + (as && wildName(as) !== levels[l] ? '作' + wildName(as) : '配') + '</small>' : '');
+    (w
+      ? '<small>' +
+        (as && wildName(as) !== levels[l]
+          ? pick
+            ? '→' + wildName(as).replace(/[♣♦♥♠]/, '')
+            : '作' + wildName(as)
+          : '配') +
+        '</small>'
+      : '');
   const classes =
     'face' +
     (red(c) ? ' red' : '') +
@@ -196,6 +204,7 @@ function modal(title, html, cls = '') {
     '</div>' +
     html;
   if (!dialog.open) dialog.showModal();
+  refreshClock();
 }
 async function api(path, req = {}) {
   const response = await fetch('/api/' + path, {
@@ -384,7 +393,8 @@ function receive(data) {
   }
   room = data;
   if (data.events?.length > old?.events?.length && old.round === room.round) {
-    const late = data.events.slice(old.events.length).find((e) => e.timeout);
+    const timedOut = data.events.slice(old.events.length).filter((e) => e.timeout);
+    const late = timedOut.find((e) => e.seat === room.me) || timedOut[0];
     if (late)
       toast(
         (late.seat === room.me ? '你' : room.names[late.seat]) +
@@ -420,12 +430,13 @@ function receive(data) {
   }
   if (
     dialog.open &&
-    dialog.classList.contains('plan-sheet') &&
-    (old?.round !== room.round ||
-      old?.phase !== room.phase ||
-      old?.paused !== room.paused ||
-      !eqCards(old.hand, room.hand) ||
-      (room.seconds && room.turn === room.me && old.turn !== room.turn))
+    (expiredDialog(old, room) ||
+      (dialog.classList.contains('plan-sheet') &&
+        (old?.round !== room.round ||
+          old?.phase !== room.phase ||
+          old?.paused !== room.paused ||
+          !eqCards(old.hand, room.hand) ||
+          (room.seconds && room.turn === room.me && old.turn !== room.turn))))
   ) {
     leavePreview();
     generation++;
@@ -451,8 +462,31 @@ function receive(data) {
     hintIndex = 0;
     if (dialog.classList.contains('declare')) dialog.close();
   }
+  const hadLayout =
+    !old &&
+    get('layout', null, sessionStorage)?.code === room.code &&
+    get('layout', null, sessionStorage)?.round === room.round;
   render(old);
   refreshPlan();
+  const firstHand =
+    room.phase === 'play' &&
+    old?.phase !== 'play' &&
+    room.hand.length === 27 &&
+    !room.events.some((e) => e.action === 'play');
+  const initial = get('deal-mode', 'rank');
+  if (
+    firstHand &&
+    modeName[initial] &&
+    !room.paused &&
+    !manual &&
+    !dialog.open &&
+    !selected.length &&
+    !groups.some((g) => g.kind !== 'rank') &&
+    !hadLayout
+  ) {
+    arrange(false, initial, true).catch(fail);
+  }
+  queuePass();
 }
 function currentReview() {
   return history.find((e) => e.key === room.code + '-' + room.round) ?? room;
@@ -751,6 +785,8 @@ function lobbyForm(mode, code = '', name = get('name', '')) {
       '</label>' +
       '<label>出牌速度' +
       paceSelect('solo-pace', get('pace', 850)) +
+      '</label><label>发牌后理牌' +
+      dealMode() +
       '</label>'
     : '<label>昵称<input id="nickname" maxlength="10" placeholder="玩家" autocomplete="nickname" value="' +
       esc(name) +
@@ -1038,13 +1074,7 @@ function render(old) {
     '</div></div>' +
     rack() +
     '<div class="dock">' +
-    (tab === 'table'
-      ? seatLabel(room.me, room)
-      : '<div class="seat-meta"><strong>第 ' +
-        replay.entry.round +
-        ' 副</strong><span class="mine">' +
-        replay.hand.length +
-        ' 张</span></div>') +
+    (tab === 'table' ? seatLabel(room.me, room) : reviewDock(replay)) +
     '<div id="hand-tools" class="inline">' +
     tools() +
     '</div></div></section>';
@@ -1161,6 +1191,70 @@ function animateTurn(old, previousField) {
     }
   }
 }
+// Only a server-confirmed forced pass can be automated. A new state,
+// a modal or an active gesture cancels the scheduled action.
+let passTimer;
+function forcedPass() {
+  return (
+    tab === 'table' &&
+    own() &&
+    room.phase === 'play' &&
+    room.top &&
+    room.can_beat === false &&
+    !room.paused
+  );
+}
+function queuePass() {
+  clearTimeout(passTimer);
+  const current = room;
+  const allowed = () =>
+    room === current && forcedPass() && get('auto-pass', false) && !dialog.open && !manual;
+  if (!allowed()) return;
+  passTimer = setTimeout(() => {
+    if (!allowed()) return;
+    if (gesture || busy) return queuePass();
+    play(null).catch(fail);
+  }, 620);
+}
+dialog.addEventListener('close', queuePass);
+let resolving = 0;
+function selectionLabel(legal, s) {
+  if (!selected.length) {
+    if (boxMode) return '拖动框选手牌';
+    if (forcedPass()) return get('auto-pass', false) ? '无牌可压 · 自动过牌' : '无牌可压';
+    return '';
+  }
+  if (resolving === checks) return '';
+  if (selected.length > 10) return '一次最多出 10 张';
+  if (!choices.length) return '这 ' + selected.length + ' 张不成牌型';
+  if (legal.length === 1) return label(legal[0], s.level);
+  if (legal.length > 1) return '可选 ' + legal.length + ' 种牌型';
+  const top = s.top;
+  if (top.kind === 'kings') return '四王炸无法压过';
+  if (['bomb', 'flush'].includes(top.kind)) return '需大于' + label(top, s.level);
+  if (!choices.some((p) => p.kind === top.kind)) return '请跟' + types[top.kind] + '，或出炸弹';
+  return '需大于' + label(top, s.level);
+}
+function dealMode(id = 'deal-mode') {
+  return (
+    '<select id="' +
+    id +
+    '" aria-label="发牌后理牌">' +
+    Object.entries({ rank: '按点数', ...modeName })
+      .map(
+        ([k, name]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (get('deal-mode', 'rank') === k ? 'selected' : '') +
+          '>' +
+          name +
+          '</option>'
+      )
+      .join('') +
+    '</select>'
+  );
+}
 function controls() {
   if (manual) return manualBar();
   const live = tab === 'table',
@@ -1175,17 +1269,7 @@ function controls() {
   const hint = coach[hintIndex];
   const status = hint
     ? '建议' + label(hint.play, s.level) + ' · ' + hint.reason
-    : !selected.length
-      ? boxMode
-        ? '拖动框选手牌'
-        : ''
-      : legal.length === 1
-        ? label(legal[0], s.level)
-        : legal.length
-          ? '选择牌型'
-          : choices.length
-            ? '不能压过上手'
-            : '已选 ' + selected.length + ' 张';
+    : selectionLabel(legal, s);
   return (
     '<span class="caption' +
     (hint ? ' coach' : '') +
@@ -1208,12 +1292,14 @@ async function choose(cards, keepCoach = false) {
     hintIndex = 0;
   }
   selected = cards;
+  resolving = cards.length && cards.length <= 10 && !options.length ? ticket : 0;
   choices = [];
   mark();
   if (!cards.length || cards.length > 10 || options.length) return;
   const data = await api('resolve', { cards, level: level() });
   if (ticket === checks) {
     choices = data;
+    resolving = 0;
     mark();
   }
 }
@@ -1229,6 +1315,10 @@ function declare(arr, fn) {
   arr = arr.filter((p, i) => arr.findIndex((q) => p.kind === q.kind && p.high === q.high) === i);
   if (!arr.length) return;
   if (arr.length === 1) return fn(arr[0]);
+  const hint = coach[hintIndex]?.play;
+  const preferred = hint || groups.find((g) => g.high && eqCards(g.cards, selected));
+  const match = arr.find((p) => p.kind === preferred?.kind && p.high === preferred.high);
+  if (match) arr = [match, ...arr.filter((p) => p !== match)];
   modal(
     '选择牌型',
     '<div class="stack">' +
@@ -1236,8 +1326,12 @@ function declare(arr, fn) {
         .map((p, i) =>
           btn(
             'declare',
-            label(p, level()) + '<small>' + p.wild_as.map(wildName).join(' / ') + '</small>',
-            '',
+            label(p, level()) +
+              '<small>' +
+              p.wild_as.map(wildName).join(' / ') +
+              '</small>' +
+              (p === match ? '<strong>' + (hint ? '建议' : '已理牌') + '</strong>' : ''),
+            p === match ? 'preferred' : '',
             false,
             'data-idx="' + i + '"'
           )
@@ -1255,13 +1349,16 @@ function declare(arr, fn) {
   );
 }
 function visiblePiles() {
-  return groups.filter((g) => !g.locked).map((g) => g.cards);
+  return {
+    layout: groups.filter((g) => !g.locked).map((g) => g.cards),
+    locked: groups.filter((g) => g.locked).map((g) => g.cards),
+  };
 }
 async function play(p) {
   if (tab === 'review') return retryMove(p);
   if (!own() || busy || room.paused) return;
   const fields = p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' };
-  await command('act', { ...fields, layout: visiblePiles() });
+  await command('act', { ...fields, ...visiblePiles() });
 }
 // Prefer the grouped copy of an identical face for a suggestion. Played
 // cards in a review always use their original physical IDs.
@@ -1283,8 +1380,19 @@ async function hint() {
   if (coach.length === 1) return choose([]);
   if (coach.length) hintIndex = (hintIndex + 1) % coach.length;
   else {
-    const next = await api('hint', authData({ layout: visiblePiles() }));
-    if (room !== r || tab !== 'table') return;
+    const before = checks,
+      layout = generation;
+    const next = await api('hint', authData(visiblePiles()));
+    if (
+      room !== r ||
+      tab !== 'table' ||
+      before !== checks ||
+      layout !== generation ||
+      dialog.open ||
+      gesture ||
+      manual
+    )
+      return;
     coach = next;
     hintIndex = 0;
   }
@@ -1380,6 +1488,12 @@ function settings() {
       (room.solo
         ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
         : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
+      '<label class="check">发牌后理牌' +
+      dealMode('next-mode') +
+      '</label>' +
+      '<label class="check">无牌可压时自动过牌<input id="auto-pass" type="checkbox" ' +
+      (get('auto-pass', false) ? 'checked' : '') +
+      '></label>' +
       '<label class="check">滑选跟牌<input id="smart-swipe" type="checkbox" ' +
       (get('smart-swipe', true) ? 'checked' : '') +
       '></label>' +
@@ -1396,6 +1510,11 @@ function settings() {
       '</div><hr>' +
       btn('leave', '离开牌桌', 'danger')
   );
+  $('next-mode').onchange = () => save('deal-mode', $('next-mode').value);
+  $('auto-pass').onchange = () => {
+    save('auto-pass', $('auto-pass').checked);
+    mark();
+  };
   $('smart-swipe').onchange = () => save('smart-swipe', $('smart-swipe').checked);
   $('motion').onchange = () => {
     save('motion', $('motion').checked);
@@ -1471,7 +1590,10 @@ async function run(op, b) {
     case 'manual':
       manual = !manual;
       boxMode = false;
-      if (!manual) clearSelection();
+      if (!manual) {
+        clearSelection();
+        queuePass();
+      }
       paintRack();
       break;
     case 'left':
@@ -1551,6 +1673,7 @@ async function run(op, b) {
       save('start-level', Number($('level').value));
       save('seconds', Number($('solo-seconds').value));
       save('pace', Number($('solo-pace').value));
+      save('deal-mode', $('deal-mode').value);
       return solo(Number($('level').value));
     case 'friends':
       friends();
@@ -1635,13 +1758,20 @@ async function run(op, b) {
       return arrange(true);
     case 'mode':
       return choosePlan(b.dataset.mode);
+    case 'recovery':
+      return showRecovery(b);
+    case 'locate-flush':
+      return locateFlush(b);
     case 'apply-plan':
       leavePreview(true);
       dialog.close();
       break;
     case 'restore-selection':
       return restoreSelection();
+    case 'residual':
+      return seeRemainder(b.dataset.part);
     case 'show-cards': {
+      if (replay.residual) seeRemainder('');
       const picked =
         b.dataset.pick === 'best'
           ? replay.entry.advice[replay.index][0].play

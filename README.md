@@ -20,18 +20,22 @@ Select 单人对战 in the lobby, choose a level and tap 开始对战. The table
 
 - **Select cards.** Tap a card, swipe across several, or tap a group label. Start a swipe on a selected card to deselect. Trace back before releasing to correct it. Drag from a gap or use the box tool to draw a rectangle. Tap the table or press Esc to clear. When you swipe across too many cards to follow a play, 滑选跟牌 can narrow the selection to a legal reply. Tap 还原滑选 to undo the suggestion. You always confirm the play.
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. You can also split, group, undo or redo. Choose 完成理牌 to return to play.
-- **Arrange (一键理牌).** Balanced mode (综合) considers loose cards, straight flushes and whether you can regain the lead with a higher play of the same type. 少手 prioritizes fewer plays and 保炸 favors bombs. Select cards and press 组牌 to keep them together. Tap the lock to release them. Tap the arrow next to 一键理牌 to preview each arrangement on your hand. 采用方案 applies the layout and saves your preferred mode. You can still play any legal combination.
-- **Review (复盘).** Choose 看分歧 after a deal to jump to a turn where your play differed from the coach's. Compare the remaining groups, loose singles and likely controls. Tap a play to locate its cards, 看牌桌 to see the trick, or 重练 to retry without seeing the suggestion. The coach uses public actions and the cards you held. Its recommendations are heuristics, with no win probability or EV estimate.
+- **Arrange (一键理牌).** Choose 综合 to balance loose cards against ways to regain the lead, 少手 to play out in fewer turns, or 保炸 to favor bombs and straight flushes. The arrow opens a comparison. If a straight flush is available, choose its suit and range to pin it and compare the rest of the hand. Tap a recovery such as 对子 6 → A to highlight the two pairs. To keep a group together, select it and tap 组牌. Tap its lock to release it. The coach tries to preserve locked groups. You can still split one to play.
+- **Review (复盘).** Tap 看分歧 to jump to a decision where you and the coach chose different moves. Switch between 原手牌, 我的余牌 and 建议余牌 to compare the original hand with what each move leaves. Tap 看牌桌 to see the previous plays or 重练 to try again with the suggestion hidden. The coach uses your cards and public actions. It gives a heuristic recommendation without a win probability or EV estimate.
+
+![Comparing layouts and highlighting a lead and a possible reply](docs/arrange.png)
 
 ## Reading the table
 
 The highlighted rank after 打 is the level for this deal. The two team ranks appear beside it. Each player reports once per deal, when a play first leaves them with 1–10 cards. 报 8 means the player had eight cards at that point. Their place replaces the report when they finish.
 
-Bots weigh whether to race, support a partner or block an opponent. They use their own cards and public plays. Passing on a low pair can affect what a bot leads to its partner. When at most ten cards remain across the table, bots can compare possible distributions of the unseen cards and play out the finish. The search has a fixed budget.
+Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. With up to 12 cards left across the table, or 18 when only two players remain, bots can play out candidate distributions of the unseen cards within a fixed search budget.
+
+Use 发牌后理牌 to choose a layout for new deals. The default sorts by rank. Enable 无牌可压时自动过牌 in 牌桌设置 to skip turns when there is no legal reply. If you can beat the play, even by breaking up a group, the decision stays with you.
 
 ## Turn timer
 
-Solo games start with an elapsed timer. You can set a turn limit in 牌桌设置 and pause at any time. Friend rooms default to 30 seconds per turn. When time runs out, the server passes if possible and makes a legal move if required. Reconnecting preserves the deadline.
+Solo games start with an elapsed timer. You can set a turn limit in 牌桌设置 and pause at any time. Friend rooms default to 30 seconds per turn. When time runs out, the server passes if possible and makes a legal move if required. The countdown stays visible while you compare groups. Reconnecting preserves the deadline.
 
 ## Invite friends
 
@@ -53,11 +57,11 @@ python tests/session.py target/release/guandanlab
 
 Use the `.exe` suffix on Windows. CI runs the native tests and builds archives for Windows, Linux and both Mac architectures. The Linux job also plays a full deal in Chromium.
 
-The session suite plays a full four-seat match. Add `--solo-match` to also play against three timed bots. To repeat a paired comparison against v0.3.0, build once in a clone containing `473bf00`, then run the following commands. The first swaps the teams on each deal. The second uses identical hands for both engines.
+The session suite plays a full four-seat match. Add `--solo-match` to also play against three timed bots. To repeat a paired comparison against v0.4.0, build once in a clone containing `5667575`, then run the following commands. The first swaps the teams on each deal. The second compares the same hands and checks whether a player on lead can run out all but the last group without a possible reply from the pooled unseen cards.
 
 ```sh
 python scripts/compare_ai.py --pairs 2080 --seed 20261229
-python scripts/compare_arrange.py --hands 320 --seed 5124017
+python scripts/compare_arrange.py --hands 640 --seed 5124017 --endings 10000
 ```
 
 [Roadmap](docs/ROADMAP.md)
