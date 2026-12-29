@@ -1,0 +1,10 @@
+/target/
+/dist/
+/qa/
+/node_modules/
+*.log
+*.pdb
+.env
+.DS_Store
+__pycache__/
+*.pyc

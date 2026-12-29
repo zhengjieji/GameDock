@@ -1,0 +1,125 @@
+"""Exercise platform authentication, ownership, recovery and room boundaries."""
+
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import quote, urlsplit
+import json
+import os
+import secrets
+import subprocess
+import sys
+
+
+def exercise(url, key):
+    def call(user, command, *, scope="", status=200, trusted=True, **fields):
+        headers = {"Content-Type": "application/json", "X-Platform-User": user,
+                   "X-Platform-Name": quote("昵称" if user == "owner" else user)}
+        if trusted:
+            headers["X-Platform-Key"] = key
+        if scope:
+            headers["X-Platform-Room"] = scope
+        http = HTTPConnection(url.hostname, url.port, timeout=10)
+        try:
+            if command == "resume":
+                http.request("GET", "/api/platform/resume", headers=headers)
+            else:
+                http.request("POST", "/api/" + command, json.dumps(fields).encode(), headers)
+            response = http.getresponse()
+            payload = json.load(response)
+            assert response.status in (status if isinstance(status, tuple) else (status,)), (
+                command, user, response.status, status, payload.get("error"))
+            assert response.getheader("Cache-Control") == "no-store"
+            assert ("removed_user" in payload) == (command == "kick" and response.status == 200)
+            return payload
+        finally:
+            http.close()
+
+    call("owner", "create", trusted=False, status=401, level=2)
+    for name in ("Bot 1", "b O t 2", "ＢＯＴ３", "Bot-4", "Bo\u200bt 1"):
+        call("owner", "create", status=400, level=2, name=name)
+    call("owner", "resume", trusted=False, status=401)
+    call("g123", "resume", status=401)
+    assert not call("owner", "resume")["active"]
+    host = call("owner", "create", level=2, seconds=0)
+    code = host["state"]["code"]
+    auth = dict(code=code, token=host["token"])
+    call("owner", "extend", status=400, seq=host["state"]["seq"], **auth)
+    call("player1", "join", code=code, name="昵 称", status=400)
+    assert host["state"]["names"][0] == "昵称"
+    assert call("owner", "resume") == {**auth, "active": True, "host": True, "can_join": True, "solo": False}
+    call("owner", "create", level=2, status=400)
+    call("player1", "state", **auth, status=400)
+    call("player1", "leave", **auth, status=400)
+    call("g123", "join", code=code, scope="AAAA01", status=400)
+    call("g123", "create", solo=True, level=2, scope=code, status=400)
+    call("g123", "create", level=2, scope=code, status=400)
+    second = call("player1", "create", level=2)
+    other = second["state"]["code"]
+    call("player1", "join", code=code, status=400)
+
+    # Two tabs joining different rooms must settle on exactly one seat.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        joins = list(pool.map(
+            lambda c: call("u12", "join", code=c, status=(200, 400)), (code, other)))
+    assert sum("token" in j for j in joins) == 1
+    seat = next(j for j in joins if "token" in j)
+    active = call("u12", "resume")
+    assert call("u12", "join", code=active["code"])["token"] == seat["token"] == active["token"]
+    call("u12", "leave", code=active["code"], token=active["token"])
+    assert not call("u12", "resume")["active"]
+    call("player1", "leave", code=other, token=second["token"])
+    call("owner", "join", code=other, status=400)
+
+    guest = call("g123", "join", scope=code, code=code, seat=3, name="Guest 1")
+    guest_auth = dict(code=code, token=guest["token"], scope=code)
+    call("u12", "join", code=code, name="guest１", status=400)
+    assert not call("g123", "resume", scope=code)["host"]
+    assert call("g123", "join", code=code, scope=code)["token"] == guest["token"]
+    seq = guest["state"]["seq"]
+    call("g123", "kick", seat=0, seq=seq, **guest_auth, status=400)
+    call("g123", "transfer", seat=0, seq=seq, **guest_auth, status=400)
+    call("owner", "kick", seat=0, seq=seq, **auth, status=400)
+    call("owner", "kick", seat=3, seq=seq - 1, **auth, status=409)
+    change = call("owner", "transfer", seat=3, seq=seq, **auth)
+    assert change["owner"] == 3
+    assert call("g123", "resume", scope=code)["host"]
+    back = call("g123", "transfer", seat=0, seq=change["seq"], **guest_auth)
+    after = call("owner", "kick", seat=3, seq=back["seq"], **auth)
+    assert after["removed_user"] == "g123" and not after["humans"][3]
+    assert not call("g123", "resume", scope=code)["active"]
+    call("g123", "state", **guest_auth, status=400)
+    call("g123", "join", code=code, scope=code, name="new", status=400)
+    call("owner", "state", **auth)
+    for user, i in zip(("u1", "u2", "u3"), (1, 2, 3)):
+        seated = call(user, "join", code=code, seat=i)
+    assert not call("owner", "resume")["can_join"]
+    game = call("owner", "start", seq=seated["state"]["seq"], **auth)
+    assert not call("owner", "resume")["can_join"]
+    call("owner", "kick", seat=2, seq=game["seq"], status=400, **auth)
+    assert call("owner", "join", code=code)["token"] == host["token"]
+    call("owner", "leave", **auth)
+    assert call("u1", "resume")["host"]
+    assert not call("owner", "resume")["active"]
+    print("PASS platform scope, private seats, atomic joins, recovery, moderation and room closure")
+
+
+def main(binary):
+    with TemporaryDirectory(dir=".") as scratch:
+        file = Path(scratch, "platform-key")
+        key = secrets.token_hex(32)
+        file.write_text(key + "\n", encoding="ascii")
+        with subprocess.Popen(
+            [str(Path(binary).resolve()), "--bind", "127.0.0.1:0"],
+            env={**os.environ, "GUANDANLAB_PLATFORM_KEY_FILE": str(file.resolve())},
+            stdout=subprocess.PIPE, encoding="utf-8",
+        ) as server:
+            try:
+                exercise(urlsplit(server.stdout.readline().split()[1]), key)
+            finally:
+                server.terminate()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

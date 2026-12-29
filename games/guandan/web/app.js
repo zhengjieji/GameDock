@@ -1,0 +1,2115 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const main = $('main'),
+  dialog = $('dialog');
+const esc = (x) =>
+  String(x ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
+const ico = {
+  solo: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/>',
+  enter: '<path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6M3 12h13m-5-5 5 5-5 5"/>',
+  expand: '<path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/>',
+  shrink: '<path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>',
+  grip: '<path stroke-width="3" d="M9 5h0m0 7h0m0 7h0m6-14h0m0 7h0m0 7h0"/>',
+  redo: '<path d="m15 4 6 6-6 6m6-6H10a7 6 0 0 0 0 12"/>',
+  manual:
+    '<rect x="9" y="3" width="12" height="16" rx="2"/><path d="M5.5 6 2 7.5l4 14 9-2M15 8v6m-3-3h6"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
+  resume: '<path d="M6 4v16l13-8z" fill="currentColor"/>',
+  time: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  players:
+    '<circle cx="9" cy="7" r="3.8"/><path d="M2 21v-2a7 6 0 0 1 14 0v2 M16 4a4 4 0 0 1 0 7 M18 14q4 1 4 6"/>',
+  layers: '<path d="M2 8 12 3 22 8 12 13Z M2 12l10 5 10-5 M2 16l10 5 10-5"/>',
+  hint: '<path d="M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9Z M10 21h4"/>',
+  undo: '<path d="M9 4 3 10l6 6 M3 10h11a7 6 0 0 1 0 12"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/>',
+  x: '<path d="m6 6 12 12 M6 18 18 6"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  prev: '<path d="M15 5 8 12l7 7"/>',
+  menu: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  down: '<path d="m5 9 7 7 7-7"/>',
+  restart: '<path d="M3 12a9 9 0 1 1 3 7M3 4v8h8"/>',
+  list: '<path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/>',
+};
+const icon = (name) =>
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">' +
+  ico[name] +
+  '</svg>';
+const btn = (op, text, cls = '', disabled = false, attr = '') =>
+  '<button data-do="' +
+  op +
+  '" class="' +
+  cls +
+  '" ' +
+  (disabled ? 'disabled ' : '') +
+  attr +
+  '>' +
+  text +
+  '</button>';
+const ib = (op, name, label, disabled = false) =>
+  btn(op, icon(name), 'ic', disabled, 'aria-label="' + label + '" title="' + label + '"');
+const hub = window.GameHub;
+const storePrefix = hub ? 'gd1.' + hub.id + '.' : 'gd1.';
+const get = (key, fallback = null, store = localStorage) => {
+  try {
+    return JSON.parse(store.getItem(storePrefix + key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const save = (key, value, store = localStorage) => {
+  try {
+    store.setItem(storePrefix + key, JSON.stringify(value));
+  } catch {}
+};
+const displayName = (fallback = '') => hub?.name || get('name', fallback);
+const levels = ['', '', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '小王', '大王'];
+const types = {
+  single: '单张',
+  pair: '对子',
+  triple: '三张',
+  full: '三带二',
+  straight: '顺子',
+  tube: '三连对',
+  plate: '钢板',
+  bomb: '炸弹',
+  flush: '同花顺',
+  kings: '四王炸',
+};
+const rank = (c) => (c % 54 < 52 ? 2 + Math.floor((c % 54) / 4) : 15 + (c % 54) - 52);
+const suit = (c) => (c % 54) % 4;
+const red = (c) => rank(c) === 16 || (rank(c) < 15 && [1, 2].includes(suit(c)));
+const sign = (c) => (rank(c) >= 15 ? '' : '♣♦♥♠'[suit(c)]);
+const nameOf = (c) => levels[rank(c)] + sign(c);
+const wild = (c, l) => rank(c) === l && suit(c) === 2;
+const weight = (c, l) => (rank(c) > 14 ? rank(c) + 1 : rank(c) === l ? 15 : rank(c));
+const wildName = (t) =>
+  (t || '').replace('T', '10').replace(/[CDHS]/, (s) => '♣♦♥♠'['CDHS'.indexOf(s)]);
+const highName = (p, l) =>
+  p.high === 15 ? levels[l] : p.high === 16 ? '小王' : p.high === 17 ? '大王' : levels[p.high] || '';
+const label = (p, l) =>
+  !p
+    ? '过牌'
+    : p.kind === 'kings'
+      ? '四王炸'
+      : p.kind === 'bomb'
+        ? p.cards.length + ' 张 ' + highName(p, l) + ' 炸'
+        : ['tube', 'plate', 'straight', 'flush'].includes(p.kind)
+          ? types[p.kind] + ' · 到 ' + highName(p, l)
+          : types[p.kind] + ' ' + highName(p, l);
+const textPlay = (p, l) =>
+  p ? p.cards.map(nameOf).join(' ') + (p.wild_as?.length ? ' · ' + label(p, l) : '') : '过牌';
+function beats(p, t) {
+  const power = (x) =>
+    x.kind === 'kings' ? 99 : x.kind === 'flush' ? 11 : x.kind === 'bomb' ? x.cards.length * 2 : 0;
+  if (!t) return true;
+  return power(p) !== power(t) ? power(p) > power(t) : p.kind === t.kind && p.high > t.high;
+}
+// All four pips use the same square coordinate system and optical center.
+const suitPath = [
+  'M12 1a5.2 5.2 0 0 1 4 8.6A5.35 5.35 0 1 1 13.4 17c.35 2.4 1.44 4.37 3.1 6h-9c1.66-1.63 2.75-3.6 3.1-6A5.35 5.35 0 1 1 8 9.6 5.2 5.2 0 0 1 12 1Z',
+  'M12 0 21.5 12 12 24 2.5 12Z',
+  'M12 22.4C10 20.22 1 13.24 1 7.5 1 1 8.8-.7 12 5.2 15.2-.7 23 1 23 7.5 23 13.24 14 20.22 12 22.4Z',
+  'M12 0.6C8.2 5.2 1.4 9 1.4 14a5.35 5.35 0 0 0 9.4 3.4C10.1 20.4 8.8 22 7.3 23.4h9.4c-1.5-1.4-2.8-3-3.5-6a5.35 5.35 0 0 0 9.4-3.4C22.6 9 15.8 5.2 12 .6Z',
+];
+const pip = (c) =>
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' +
+  suitPath[suit(c)] +
+  '"/></svg>';
+function face(c, l, as = '', pick = false, exposed = false) {
+  const value = rank(c),
+    j = value > 14,
+    w = wild(c, l);
+  const val = j ? (value === 16 ? '大' : '小') : levels[value];
+  const content =
+    '<span aria-hidden="true"><b>' +
+    val +
+    '</b><i>' +
+    (j ? '王' : pip(c)) +
+    '</i></span>' +
+    (j ? GDArt.joker(value === 16) : '<em>' + pip(c) + '</em>') +
+    (w
+      ? '<small>' +
+        (as && wildName(as) !== levels[l]
+          ? pick
+            ? '→' + wildName(as).replace(/[♣♦♥♠]/, '')
+            : '作' + wildName(as)
+          : '配') +
+        '</small>'
+      : '');
+  const classes =
+    'face' +
+    (red(c) ? ' red' : '') +
+    (w ? ' wild' : '') +
+    (j ? ' joker' : '') +
+    (value === 10 ? ' ten' : '');
+  return pick
+    ? '<button class="' +
+        classes +
+        '" data-card="' +
+        c +
+        '" aria-label="' +
+        nameOf(c) +
+        (w ? ' 逢人配' : '') +
+        '" aria-pressed="false">' +
+        content +
+        '</button>'
+    : '<span class="' + classes + '"' + (exposed ? ' data-shown="' + c + '"' : '') +
+      ' role="img" aria-label="' + nameOf(c) + '">' + content + '</span>';
+}
+function faces(p, l, pick = false) {
+  if (!p) return '<span class="pass">过</span>';
+  let i = 0;
+  return p.cards.map((c) => face(c, l, wild(c, l) ? p.wild_as?.[i++] : '', pick)).join('');
+}
+const eqCards = (a, b) => a.length === b.length && a.every((c) => b.includes(c));
+const equivalent = (p, q) =>
+  p === q ||
+  !!(
+    p &&
+    q &&
+    p.kind === q.kind &&
+    p.high === q.high &&
+    p.cards
+      .map((c) => c % 54)
+      .sort()
+      .join() ===
+      q.cards
+        .map((c) => c % 54)
+        .sort()
+        .join()
+  );
+function natural(cards, l) {
+  const map = new Map();
+  for (const c of [...cards].sort((a, b) => weight(b, l) - weight(a, l) || suit(b) - suit(a) || a - b)) {
+    const key = rank(c);
+    if (!map.has(key)) map.set(key, { cards: [], kind: 'rank' });
+    map.get(key).cards.push(c);
+  }
+  return [...map.values()];
+}
+let toastTimer;
+function toast(text) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(() => ($('toast').hidden = true), 2600);
+}
+function modal(title, html, cls = '') {
+  dialog.className = cls;
+  dialog.innerHTML =
+    '<div class="dlg-title"><h2 id="title">' +
+    title +
+    '</h2>' +
+    ib('close', 'x', '关闭') +
+    '</div>' +
+    html;
+  if (!dialog.open) dialog.showModal();
+  refreshClock();
+}
+async function api(path, req = {}) {
+  const response = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+    signal: AbortSignal.timeout?.(12000),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    if (response.status === 409) sync();
+    throw Object.assign(Error(data.error || '操作失败，请重试'), { status: response.status });
+  }
+  return data;
+}
+let tab = 'table',
+  resumable = null,
+  room = null,
+  auth = get('seat', null, sessionStorage),
+  ws = null,
+  watching = null;
+let busy = false,
+  options = [],
+  choices = [],
+  selected = [],
+  groups = [],
+  snapshots = [],
+  lastHand = '',
+  generation = 0,
+  checks = 0;
+let coach = [],
+  hintIndex = 0,
+  replay = null,
+  savedRound = '',
+  mode = get('mode', 'balanced');
+let history = [...get('solo-reviews', []), ...get('friend-reviews', [], sessionStorage)]
+  .sort((a, b) => b.at - a.at)
+  .slice(0, 12);
+function storeReviews() {
+  save(
+    'solo-reviews',
+    history.filter((r) => r.solo)
+  );
+  save(
+    'friend-reviews',
+    history.filter((r) => !r.solo),
+    sessionStorage
+  );
+}
+let tableLayout;
+let beat, lastMessage, retries = 0;
+function storeHandLayout() {
+  if (tab === 'table' && room?.hand && lastHand === handKey()) {
+    save('layout', { code: room.code, round: room.round, lastHand, groups }, sessionStorage);
+  }
+}
+function preserve() {
+  if (!$('rack') || !state()?.hand || lastHand !== handKey()) return;
+  const saved = { groups, snapshots, redoStack, lastHand, code: room?.code, round: room?.round };
+  if (tab === 'table') tableLayout = saved;
+}
+function restore(layout) {
+  resetCards();
+  if (!layout || !state()?.hand || layout.lastHand !== handKey()) return;
+  if (tab === 'table' && (layout.code !== room.code || layout.round !== room.round)) return;
+  ({ groups, snapshots, redoStack, lastHand } = layout);
+}
+const modeName = { balanced: '综合', fewest: '少手', control: '保炸' };
+const state = () => (tab === 'table' ? room : replay);
+const level = () => state().level;
+const entrusted = (r) => Boolean(r?.autoplay?.[r.me]);
+const own = () => room && room.turn === room.me && !entrusted(room);
+const isEnd = (r) => r?.phase?.endsWith('_end');
+const instant = () =>
+  get('motion', true) === false || matchMedia('(prefers-reduced-motion:reduce)').matches;
+function authData(x = {}) {
+  return { ...auth, seq: room?.seq, ...x };
+}
+function closeFeed() {
+  clearInterval(beat);
+  clearTimeout(watching);
+  if (ws) {
+    ws.onclose = null;
+    ws.onmessage = null;
+    ws.close();
+    ws = null;
+  }
+}
+function interrupted(lost) {
+  $('connection').hidden = !lost;
+  if (!lost) retries = 0;
+}
+function listen() {
+  closeFeed();
+  if (!auth) return;
+  const conn = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
+  ws = conn;
+  lastMessage = Date.now();
+  beat = setInterval(() => {
+    if (Date.now() - lastMessage > 14000) {
+      closeFeed();
+      interrupted(true);
+      listen();
+    } else if (conn.readyState === WebSocket.OPEN) conn.send('ping');
+  }, 5000);
+  conn.onopen = () => {
+    if (conn === ws) conn.send(JSON.stringify(auth));
+  };
+  conn.onmessage = (e) => {
+    if (conn !== ws) return;
+    lastMessage = Date.now();
+    interrupted(false);
+    if (e.data !== 'pong') receive(JSON.parse(e.data));
+  };
+  conn.onclose = (event) => {
+    if (conn !== ws || !auth) return;
+    if (event.code === 4410) return idleRoom();
+    clearInterval(beat);
+    interrupted(true);
+    watching = setTimeout(async () => {
+      await sync();
+      if (conn === ws) listen();
+    }, Math.min(8000, 900 * 2 ** retries++));
+  };
+}
+async function sync() {
+  const key = auth;
+  if (!key) return;
+  try {
+    const data = await api('state', key);
+    if (key === auth) {
+      interrupted(false);
+      receive(data);
+    }
+  } catch (e) {
+    if (key !== auth) return;
+    if (/已闲置/.test(e.message)) return idleRoom();
+    if (/房间不存在|失效|移出房间|重新登录/.test(e.message) || e.status === 401) {
+      forget();
+      if (hub?.guest || e.status === 401) expiredInvite(e.message);
+      else toast(e.message);
+    } else interrupted(true);
+  }
+}
+function expiredInvite(message) {
+  modal('无法进入房间', '<p>' + esc(message) + '</p>' + btn('logout', '返回登录', 'primary'));
+}
+function idleRoom() {
+  forget();
+  modal('房间已关闭', '<p>等候室已闲置 30 分钟。</p>' +
+    (hub?.guest ? btn('logout', '返回登录', 'primary') : btn('close', '返回大厅', 'primary')));
+}
+function forget() {
+  closeFeed();
+  interrupted(false);
+  dialog.close();
+  resumable = null;
+  auth = null;
+  room = null;
+  save('seat', null, sessionStorage);
+  save('layout', null, sessionStorage);
+  tab = 'table';
+  resetCards();
+  render();
+}
+async function enter(route, req) {
+  if (busy) return;
+  busy = true;
+  let res;
+  try {
+    res = await api(route, req);
+  } catch (e) {
+    if (hub && !auth && /请先离开当前好友房/.test(e.message)) {
+      dialog.close();
+      await boot();
+    }
+    throw e;
+  } finally {
+    busy = false;
+  }
+  const old = auth;
+  closeFeed();
+  if (old && old.token !== res.token) api('leave', old).catch(() => {});
+  auth = { token: res.token, code: res.state.code };
+  save('seat', auth, sessionStorage);
+  tab = 'table';
+  room = null;
+  resetCards();
+  dialog.close();
+  receive(res.state);
+  listen();
+}
+async function solo(l = 2, name = displayName('我')) {
+  await enter('create', {
+    name,
+    level: l,
+    solo: true,
+    pace: get('pace', 850),
+    seconds: get('seconds', 0),
+  });
+}
+async function command(route, fields = {}) {
+  if (busy) return;
+  busy = true;
+  const key = auth;
+  try {
+    const data = await api(route, authData(fields));
+    delete data.removed_user;
+    if (key === auth) receive(data);
+  } finally {
+    busy = false;
+  }
+}
+function receive(data) {
+  if (!auth || auth.code !== data.code || room?.seq > data.seq) return;
+  syncClock(data);
+  if (room?.seq === data.seq) return;
+  const old = room;
+  if (
+    old?.phase === 'play' &&
+    old.turn === old.me &&
+    data.round === old.round &&
+    data.events?.[old.events.length]?.seat === old.me &&
+    tab === 'table' &&
+    lastHand === handKey()
+  ) {
+    const saved = get('decision-layouts', {}, sessionStorage);
+    const key = old.code + '-' + old.round;
+    const steps = saved.key === key ? saved.steps : {};
+    steps[old.events.length] = groups;
+    save('decision-layouts', { key, steps }, sessionStorage);
+  }
+  room = data;
+  if (data.lobby_expiring && !old?.lobby_expiring && (tab !== 'table' || dialog.open))
+    toast('房间即将关闭，请回到好友房继续等待');
+  if (dialog.open && dialog.querySelector('#roster')) {
+    if (old?.phase === 'lobby' && room.phase !== 'lobby') dialog.close();
+    else refreshSlot('roster', roster(room));
+  }
+  if (data.events?.length > old?.events?.length && old.round === room.round) {
+    const timedOut = data.events.slice(old.events.length).filter((e) => e.timeout);
+    const late = timedOut.find((e) => e.seat === room.me) || timedOut[0];
+    if (late)
+      toast(
+        (late.seat === room.me ? '你' : room.names[late.seat]) +
+          '超时，已自动' +
+          (late.action === 'pass'
+            ? '过牌'
+            : late.action === 'tribute'
+              ? '进贡'
+              : late.action === 'return'
+                ? '还贡'
+                : '出牌')
+      );
+  }
+  if (isEnd(data)) archive(data);
+  const returning = tab !== 'table';
+  if (returning) {
+    const nextDeal = isEnd(old) && old.round !== data.round;
+    if (!data.solo && !isEnd(data) && data.phase !== 'lobby' &&
+        (nextDeal || (own() && (old?.turn !== data.me || entrusted(old))))) {
+      dialog.close();
+      leavePreview();
+      tab = 'table';
+      restore(tableLayout);
+      if (!nextDeal) toast('轮到你了');
+    } else {
+      if (!replay && isEnd(data) && !isEnd(old)) render();
+      else nav();
+      return;
+    }
+  }
+  if (
+    dialog.open &&
+    (expiredDialog(old, room) ||
+      (dialog.classList.contains('plan-sheet') &&
+        (old?.round !== room.round ||
+          old?.phase !== room.phase ||
+          old?.paused !== room.paused ||
+          !eqCards(old.hand, room.hand) ||
+          (room.seconds && room.turn === room.me && old.turn !== room.turn))))
+  ) {
+    leavePreview();
+    generation++;
+    dialog.close();
+  }
+  if (old?.round !== room.round || old?.phase === 'lobby') resetCards();
+  if (entrusted(old) !== entrusted(room)) {
+    cancelGesture();
+    tidyInput();
+    selected = [];
+    choices = [];
+    coach = [];
+    hintIndex = 0;
+    generation++;
+    checks++;
+  }
+  if (gesture && old?.turn === old?.me && room.turn !== room.me) cancelGesture();
+  if (
+    old?.turn === old?.me &&
+    old &&
+    (room.phase !== old.phase || room.events?.length !== old.events?.length)
+  ) {
+    selected = [];
+    choices = [];
+    checks++;
+  }
+  if (
+    old?.events?.length !== room.events?.length ||
+    old?.round !== room.round ||
+    old?.turn !== room.turn
+  ) {
+    coach = [];
+    hintIndex = 0;
+    if (dialog.classList.contains('declare')) dialog.close();
+  }
+  const hadLayout =
+    !old &&
+    get('layout', null, sessionStorage)?.code === room.code &&
+    get('layout', null, sessionStorage)?.round === room.round;
+  render(returning ? undefined : old);
+  refreshPlan();
+  const firstHand =
+    room.phase === 'play' &&
+    old?.phase !== 'play' &&
+    room.hand.length === 27 &&
+    !room.events.some((e) => e.action === 'play');
+  const initial = get('deal-mode', 'rank');
+  if (
+    firstHand &&
+    modeName[initial] &&
+    !room.paused &&
+    !manual &&
+    !dialog.open &&
+    !selected.length &&
+    !groups.some((g) => g.kind !== 'rank') &&
+    !hadLayout
+  ) {
+    arrange(false, initial, true).catch(fail);
+  }
+  queuePass();
+}
+function currentReview() {
+  return history.find((e) => e.key === room.code + '-' + room.round) ?? room;
+}
+function archive(data) {
+  const key = data.code + '-' + data.round;
+  if (savedRound === key) return;
+  savedRound = key;
+  const entry = { ...data, key, at: Date.now() };
+  delete entry.hand;
+  const saved = get('decision-layouts', {}, sessionStorage);
+  if (saved.key === key) entry.layouts = saved.steps;
+  history = [entry, ...history.filter((e) => e.key !== key)].slice(0, 12);
+  storeReviews();
+}
+function nav() {
+  const tableTab = document.querySelector('nav [data-do=table]');
+  tableTab.textContent = !room ? '大厅' : room.phase === 'lobby' ? '好友房' : '牌桌';
+  document.body.classList.toggle('in-lobby', tab === 'table' && (!room || room.phase === 'lobby'));
+  for (const el of document.querySelectorAll('nav button'))
+    el.classList.toggle('active', el.dataset.do === tab);
+  $('friends').hidden = !room || room.phase === 'lobby';
+  $('profile').hidden = !hub || (!!room && room.phase !== 'lobby');
+  if (hub) $('profile').innerHTML = icon('solo') + '<span>' + esc(hub.name) + '</span>';
+  $('friends').innerHTML = icon('players') + (room && !room.solo ? room.code : '好友房');
+  document.body.classList.toggle('still', instant());
+}
+function resetCards() {
+  tidyInput();
+  groups = [];
+  snapshots = [];
+  selected = [];
+  lastHand = '';
+  coach = [];
+  choices = [];
+  options = [];
+  generation++;
+  checks++;
+}
+function handKey() {
+  return [tab, level(), ...state().hand].join('-');
+}
+function syncHand() {
+  const h = state().hand,
+    k = handKey();
+  if (k === lastHand) return;
+  tidyInput();
+  const old = groups.flatMap((g) => g.cards);
+  if (old.length > h.length && h.every((c) => old.includes(c))) {
+    groups = groups
+      .flatMap((g) => {
+        const cards = g.cards.filter((c) => h.includes(c));
+        return cards.length === g.cards.length ? [g] : natural(cards, level());
+      })
+      .filter((g) => g.cards.length);
+  } else {
+    const saved = get('layout', null, sessionStorage);
+    const layout =
+      tab === 'review'
+        ? replay.entry.layouts?.[replay.entry.review[replay.index].index]
+        : saved && saved.code === room.code && saved.round === room.round && saved.lastHand === k
+          ? saved.groups
+          : null;
+    if (
+      Array.isArray(layout) &&
+      layout.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10) &&
+      eqCards(
+        h,
+        layout.flatMap((g) => g.cards)
+      )
+    )
+      groups = layout;
+    else groups = natural(h, level());
+  }
+  lastHand = k;
+  generation++;
+  storeHandLayout();
+  checks++;
+  snapshots = [];
+  choices = [];
+  selected = [];
+  coach = [];
+  hintIndex = 0;
+}
+function remember() {
+  redoStack = [];
+  snapshots.push(structuredClone(groups));
+  if (snapshots.length > 40) snapshots.shift();
+}
+// Keep a pressed button alive while the server resolves the current selection.
+function refreshSlot(id, html) {
+  const slot = $(id);
+  if (!slot || slot.lastMarkup === html) return;
+  slot.innerHTML = html;
+  slot.lastMarkup = html;
+}
+function mark() {
+  reflectSelection(gesture?.preview ?? selected);
+  if ($('hand-tools')) refreshSlot('hand-tools', tools());
+  if ($('controls')) refreshSlot('controls', controls());
+  main.querySelector('.desk')?.classList.toggle('manual', manual);
+}
+const places = ['头游', '二游', '三游', '末游'];
+function seatLabel(i, r) {
+  const pos = (i + 4 - r.me) % 4;
+  const finish = r.finish.indexOf(i);
+  const report = r.reports?.[i];
+  const status =
+    finish >= 0 ? places[finish] : pos === 0 ? r.hand.length + ' 张' : report ? '报 ' + report : '';
+  return (
+    '<div class="seat-meta"><strong>' +
+    (disconnected(r, i) ? '<small class="disconnected">离线</small>' : pos === 2 ? '<small>对家</small>' : '') +
+    esc(r.names[i]) +
+    '</strong>' +
+    (pos === 0 && r.autoplay?.[i] && !isEnd(r) && finish < 0 ? '<small class="delegated">托管</small>' : '') +
+    (status
+      ? '<span class="' + (finish >= 0 ? 'place' : pos ? 'report' : 'mine') + '">' + status + '</span>'
+      : '') +
+    '</div>'
+  );
+}
+function seatInfo(i, r, hero = false) {
+  const active = !isEnd(r) && i === r.turn;
+  const pos = (i + 4 - r.me) % 4,
+    n = r.finish.indexOf(i);
+  return (
+    '<div class="player p' +
+    pos +
+    (active ? ' turn' : '') +
+    (hero ? ' hero' : '') +
+    '">' +
+    (hero
+      ? ''
+      : '<div class="backs' +
+        (n >= 0 ? ' out-of-play' : '') +
+        '" aria-hidden="true"><i></i><i></i>' +
+        (r.autoplay?.[i] && n < 0 ? '<b class="auto-seat">AI</b>' : '') + '</div>') +
+    (hero ? '' : seatLabel(i, r)) +
+    (active
+      ? '<div class="timing">' + clockFace(r) + (r.humans[i] && !r.autoplay?.[i] ? '<b id="clock-value"></b>' : '') + '</div>'
+      : '') +
+    '</div>'
+  );
+}
+function past(r) {
+  const out = [];
+  for (let n = r.events.length - 1; n >= (r.trick || 0); n--) {
+    const e = r.events[n];
+    if (e.action === 'wind') break;
+    if (out.some((x) => x.seat === e.seat)) break;
+    if (r.phase === 'play' && !['play', 'pass'].includes(e.action)) break;
+    out.push({ ...e, index: n });
+  }
+  if (r.phase === 'play' && !r.top) return [];
+  return out;
+}
+function stage(r, old) {
+  const hands = past(r)
+    .map((e) => {
+      const pos = (e.seat + 4 - r.me) % 4,
+        n = e.play?.cards.length || 0;
+      const fresh = old && old.round === r.round && e.index >= old.events.length;
+      const active = e.seat === r.leader && e.action === 'play';
+      return (
+        '<div data-out="' +
+        e.seat +
+        '" class="out o' +
+        pos +
+        (fresh ? ' fresh' : '') +
+        (active ? ' lead' : '') +
+        '" style="--n:' +
+        n +
+        '">' +
+        faces(e.play, r.level) +
+        (active && r.top && (n >= 3 || r.top.wild_as.length)
+          ? '<div class="lead-tag">' +
+            label(r.top, r.level) +
+            (r.top.wild_as.length ? ' · 配 ' + r.top.wild_as.map(wildName).join(' / ') : '') +
+            '</div>'
+          : '') +
+        '</div>'
+      );
+    })
+    .join('');
+  const t = r.turn === r.me ? (entrusted(r) ? 'AI 代你' : '你') : esc(r.names[r.turn]);
+  const title = r.phase === 'tribute' ? '进贡' : r.phase === 'return' ? '还贡' : !r.top ? '领出' : '';
+  const last = r.events.at(-1);
+  const lead = last?.action === 'wind' ? '接风' : last?.action === 'resist' ? '抗贡' : '';
+  const empty = !hands || !r.top;
+  return (
+    '<section class="felt" aria-label="牌桌">' +
+    [1, 2, 3].map((offset) => seatInfo((r.me + offset) % 4, r)).join('') +
+    (empty && r.phase === 'play'
+      ? '<div class="center"><div>' +
+        (lead ? lead + ' · ' : '') +
+        (r.turn === r.me && !entrusted(r) ? '请你先出' : t + '领出') +
+        '</div></div>'
+      : '') +
+    hands +
+    (title && r.phase !== 'play'
+      ? '<div class="center exchanging">' + t + ' · ' + title + '</div>'
+      : '') +
+    '</section>'
+  );
+}
+function scoreboard(r) {
+  const us = r.me % 2;
+  return (
+    '<div class="score"><span class="level" title="红心 ' +
+    levels[r.level] +
+    ' 为逢人配">打 <b>' +
+    levels[r.level] +
+    '</b></span><span class="teams"><span>我方 <b>' +
+    levels[r.levels[us]] +
+    '</b></span><span>对方 <b>' +
+    levels[r.levels[1 - us]] +
+    '</b></span></span>' +
+    '<span class="deal-no">第 ' +
+    r.round +
+    ' 副</span></div>'
+  );
+}
+function fullscreenButton() {
+  if (!document.fullscreenEnabled) return '';
+  return document.fullscreenElement
+    ? ib('fullscreen', 'shrink', '退出全屏')
+    : ib('fullscreen', 'expand', '全屏');
+}
+async function showTable() {
+  try {
+    if (document.fullscreenElement) {
+      if (matchMedia('(orientation:landscape)').matches) await document.exitFullscreen();
+      else await screen.orientation.lock('landscape');
+      return;
+    }
+    await document.documentElement.requestFullscreen();
+    if (matchMedia('(pointer:coarse)').matches && screen.orientation?.lock)
+      await screen.orientation.lock('landscape');
+  } catch {
+    if (matchMedia('(orientation:portrait)').matches) toast('请将设备横过来');
+    else if (!document.fullscreenElement) toast('此浏览器暂不支持全屏');
+  }
+}
+$('rotate').querySelector('button').hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => {
+  const el = $('live-bar').querySelector('[data-do=fullscreen]');
+  if (el) el.outerHTML = fullscreenButton();
+});
+function table() {
+  const r = room;
+  if (!r) return lobby();
+  if (r.phase === 'lobby') return waiting(r);
+  const h =
+    '<div class="bar gamebar">' +
+    scoreboard(r) +
+    '<div class="inline">' +
+    (!isEnd(r) && r.hand.length
+      ? btn('autoplay', entrusted(r) ? '取消托管' : 'AI 托管', 'auto-toggle', r.paused,
+          'aria-pressed="' + entrusted(r) + '"')
+      : '') +
+    (r.owner === r.me && !isEnd(r) ? paceSelect('pace', r.pace) : '') +
+    (r.solo && !isEnd(r)
+      ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
+      : '') +
+    ib('actions', 'list', '出牌记录') +
+    fullscreenButton() +
+    ib('settings', 'menu', '牌桌设置') +
+    '</div></div>';
+  $('live-bar').innerHTML = h;
+  if (isEnd(r)) return settled(r);
+  return '';
+}
+let entryMode = hub?.guest ? 'join' : 'solo';
+const speeds = [
+  [1300, '慢速'],
+  [850, '标准'],
+  [440, '快速'],
+  [150, '极速'],
+];
+function paceSelect(id, value) {
+  return (
+    '<select id="' +
+    id +
+    '" aria-label="出牌速度">' +
+    speeds
+      .map(
+        ([ms, name]) =>
+          '<option value="' + ms + '"' + (ms === value ? ' selected' : '') + '>' + name + '</option>'
+      )
+      .join('') +
+    '</select>'
+  );
+}
+function lobbyForm(mode, code = '', name = displayName()) {
+  const join = mode === 'join';
+  const soloMode = mode === 'solo';
+  const fields = soloMode
+    ? '<label>起始级牌' +
+      levelSelect(get('start-level', 2)) +
+      '</label>' +
+      '<label>出牌时限' +
+      clockSelect(get('seconds', 0), 'solo-seconds') +
+      '</label>' +
+      '<label>出牌速度' +
+      paceSelect('solo-pace', get('pace', 850)) +
+      '</label><label>发牌后理牌' +
+      dealMode() +
+      '</label>'
+    : '<label>昵称<input id="nickname" maxlength="10" placeholder="玩家" autocomplete="nickname" value="' +
+      esc(name) +
+      '"></label>' +
+      (join
+        ? '<label>房间号<input id="code" placeholder="6 位房间号" maxlength="6" autocomplete="off" autocapitalize="characters" value="' +
+          esc(hub?.room || code) +
+          '"' + (hub?.guest ? ' readonly' : '') + '></label>' +
+          '<label>座位<select id="seat" aria-label="座位"><option value="">自动入座</option><option value="2">房主对家</option><option value="1">房主下家</option><option value="3">房主上家</option></select></label>'
+        : '<label>起始级牌' +
+          levelSelect(2) +
+          '</label><label>出牌时限' +
+          clockSelect(get('friend-seconds', 30), 'friend-seconds') +
+          '</label>');
+  return (
+    '<div class="form-rows">' +
+    fields +
+    '</div>' +
+    btn(mode, soloMode ? '开始对战' : join ? '加入房间' : '创建房间', 'primary launch')
+  );
+}
+function entryTabs(mode, inDialog) {
+  if (hub?.guest) return '<h2>加入好友房</h2>';
+  const labels = [
+    ['solo', 'solo', '单人对战'],
+    ['create', 'players', '创建房间'],
+    ['join', 'enter', '加入房间'],
+  ];
+  return (
+    '<div class="entry-modes" role="group" aria-label="对战方式">' +
+    labels
+      .slice(inDialog ? 1 : 0)
+      .map(([op, glyph, text]) =>
+        btn(
+          'entry',
+          icon(glyph) + text,
+          '',
+          false,
+          'data-entry="' + op + '" aria-pressed="' + (op === mode) + '"'
+        )
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function positionMap(variant, l, name = '', seat = '') {
+  const join = variant === 'join';
+  const positions = ['我', '下家', '对家', '上家'];
+  const slice = [0, 1, 2, 3]
+    .map((i) => {
+      if (join && i !== 0)
+        return btn(
+          'pick-seat',
+          positions[i],
+          'chair c' + i,
+          false,
+          'data-position="' + i + '" aria-pressed="' + (String(i) === seat) + '"'
+        );
+      const who = join
+        ? '房主'
+        : i === 0
+          ? esc(name.trim()) || (variant === 'solo' ? '我' : '房主')
+          : variant === 'solo'
+            ? 'AI'
+            : '空位';
+      return (
+        '<div class="chair c' +
+        i +
+        '">' +
+        (i === 0
+          ? '<strong>' + who + '</strong>'
+          : (variant === 'solo'
+              ? '<div class="backs" aria-hidden="true"><i></i><i></i></div>'
+              : icon('solo')) +
+            '<span>' +
+            positions[i] +
+            (variant === 'solo' ? ' · Bot ' + i : '') +
+            '</span>') +
+        '</div>'
+      );
+    })
+    .join('');
+  return (
+    slice +
+    (join
+      ? btn('pick-seat', '自动', 'map-level', false, 'data-position="" aria-pressed="' + !seat + '"')
+      : mapRank(l))
+  );
+}
+function mapRank(l) {
+  const heart = (l - 2) * 4 + 2;
+  return '<div class="map-level" aria-label="打 ' + levels[l] + '">' + face(heart, l) + '</div>';
+}
+function drawMap() {
+  const panel = $('setup-table');
+  if (panel)
+    panel.innerHTML = positionMap(
+      entryMode,
+      Number($('level')?.value),
+      $('nickname')?.value || displayName(),
+      $('seat')?.value
+    );
+}
+function lobby() {
+  if (resumable)
+    return '<section class="resume-seat"><h2>好友房 ' + esc(resumable.code) +
+      '</h2><div class="inline">' + btn('leave', '离开房间', 'danger') +
+      btn('resume-seat', '回到座位', 'primary') + '</div></section>';
+  return (
+    '<section class="portal" aria-label="游戏大厅"><div class="seat-map" id="setup-table">' +
+    positionMap(entryMode, entryMode === 'solo' ? get('start-level', 2) : 2, displayName()) +
+    '</div><div class="setup">' +
+    entryTabs(entryMode, false) +
+    '<div class="entry-form">' +
+    lobbyForm(entryMode) +
+    '</div></div></section>'
+  );
+}
+function switchEntry(b) {
+  const mode = b.dataset.entry;
+  const pane = b.closest('.portal, dialog');
+  if (b.getAttribute('aria-pressed') === 'true') return;
+  const prev = pane.querySelector('[aria-pressed=true][data-entry]');
+  const fields = pane.querySelector('.entry-form');
+  const saved = (pane.drafts ??= {});
+  saved[prev.dataset.entry] = Object.fromEntries(
+    Array.from(fields.querySelectorAll('select,input'), (el) => [el.id, el.value])
+  );
+  if (fields.querySelector('#nickname')) saved.name = fields.querySelector('#nickname').value;
+  if (pane !== dialog) entryMode = mode;
+  for (const opt of pane.querySelectorAll('[data-entry]'))
+    opt.setAttribute('aria-pressed', String(opt === b));
+  fields.innerHTML = lobbyForm(mode, saved.join?.code, saved.name);
+  for (const el of fields.querySelectorAll('select'))
+    if (saved[mode]?.[el.id] != null) el.value = saved[mode][el.id];
+  if (pane !== dialog) drawMap();
+  if (mode === 'join') pane.querySelector('#code').focus();
+}
+function cleanCode(value) {
+  return (value.match(/#join=([A-Z2-9]{6})/i)?.[1] || value)
+    .replace(/[\s-]/g, '')
+    .toUpperCase()
+    .slice(0, 6);
+}
+document.addEventListener('paste', (e) => {
+  if (e.target.id !== 'code' || e.target.readOnly || !e.clipboardData) return;
+  e.preventDefault();
+  e.target.value = cleanCode(e.clipboardData.getData('text'));
+  e.target.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'code') e.target.value = cleanCode(e.target.value);
+  if (e.target.closest('.portal') && ['nickname', 'level', 'seat'].includes(e.target.id)) drawMap();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.key !== 'Enter' || e.repeat || !e.target.matches('.entry-form input')) return;
+  e.preventDefault();
+  e.target.closest('.entry-form').querySelector('.launch')?.click();
+});
+function disconnected(r, i) {
+  return r.humans?.[i] && r.online?.[i] === false;
+}
+function canInvite(r) {
+  return !hub?.guest && r.phase === 'lobby' && r.humans.includes(false);
+}
+function waiting(r) {
+  const host = r.owner === r.me;
+  const seat = (offset) => {
+    const i = (offset + r.me) % 4;
+    const name = r.names[i];
+    return (
+      '<div class="chair c' +
+      offset +
+      (name ? ' occupied' : '') +
+      '"><span>' +
+      ['我', '下家', '对家', '上家'][offset] +
+      (disconnected(r, i) ? ' · 离线' : i === r.owner ? ' · 房主' : '') +
+      '</span><strong>' +
+      (name ? esc(name) : '空位') +
+      '</strong></div>'
+    );
+  };
+  return (
+    '<section class="portal waiting" aria-label="好友房">' +
+    '<div class="seat-map">' +
+    [0, 1, 2, 3].map(seat).join('') +
+    mapRank(r.level) +
+    '</div>' +
+    '<div class="entry-form"><div class="form-rows">' +
+    '<div class="invite"><strong>' +
+    r.code +
+    '</strong>' +
+    (canInvite(r) ? btn('copy', '复制邀请', 'quiet') : '') +
+    '</div>' +
+    (r.lobby_expiring ? '<div class="idle-warning">房间即将关闭' + btn('extend', '继续等待', 'quiet') + '</div>' : '') +
+    '<label>出牌时限' +
+    (host ? clockSelect(r.seconds) : '<b>' + (r.seconds ? '倒计时 ' + r.seconds + ' 秒' : '不限时') + '</b>') +
+    '</label><div class="room-line">' +
+    btn('friends', host ? '管理房间' : '房间成员', 'quiet') +
+    btn('leave', '离开房间', 'quiet danger') +
+    '</div></div>' +
+    (host ? btn('start', r.humans.includes(false) ? 'AI 补位并开局' : '开始对战', 'primary launch') :
+      '<div class="waiting-note">等待房主开局</div>') +
+    '</div></section>'
+  );
+}
+function finishPlace(r, seat) {
+  const index = r.finish.indexOf(seat);
+  return index < 0 ? '双下' : places[index];
+}
+function arrangedRemainder(r, seat, width) {
+  const hand = r.end_hands[seat];
+  if (!hand.length) return '';
+  const plan = r.end_groups[seat];
+  // Each complete play owns a separate strip. Tighten the overlap equally
+  // across the whole hand before narrowing the last card of each strip.
+  const n = hand.length, piles = plan.length;
+  const gap = Math.min(0.75, width / (n * 3.5));
+  const usable = width - (piles - 1) * gap;
+  const spread = Math.min(2.25, Math.max(Math.min(1.45, usable / n), (usable - piles * 3.5) / Math.max(1, n - piles)));
+  const tail = Math.min(3.5, (usable - (n - piles) * spread) / piles);
+  const size = Math.min(1.4375, Math.min(spread, tail) * 0.735);
+  return '<div class="remaining" style="--strip-gap:' + gap + 'rem;--tail:' + tail +
+    'rem;--stride:' + spread + 'rem;--pip-size:' + size + 'rem">' +
+    plan.map((p) => {
+      let nextWild = 0;
+      const assigned = p.wild_as.map(wildName).filter((v) => v !== levels[r.level]);
+      const kind = p.kind === 'single' ? '' : types[p.kind];
+      const as = assigned.length ? '配' + assigned.join('、') : '';
+      const full = as ? kind + ' · ' + as : kind;
+      const space = tail + (p.cards.length - 1) * spread;
+      const caption = as && space < full.length - 0.5 ? as : full;
+      const font = Math.min(1, space / Math.max(1, caption.length));
+      const strip = p.cards.map((id) =>
+        face(id, r.level, wild(id, r.level) ? p.wild_as[nextWild++] : '', false, true)
+      ).join('');
+      const title = label(p, r.level) + (assigned.length ? ' · 配' + assigned.join('、') : '');
+      return '<div class="end-set" data-kind="' + esc(p.kind) + '" title="' + esc(title) +
+        '"><div class="small-cards">' + strip + '</div><small style="font-size:' +
+        font + 'rem">' + esc(caption) + '</small></div>';
+    }).join('') + '</div>';
+}
+function endSeat(r, offset) {
+  const i = (r.me + offset) % 4;
+  const cards = r.end_hands[i];
+  const last = r.events.at(-1);
+  const winningPlay = !cards.length && last?.seat === i && last.action === 'play' ? last.play : null;
+  const info = cards.length ? '余 ' + cards.length + ' 张' : winningPlay ? '最后一手' : '';
+  const who = ['你', '下家', '对家', '上家'][offset];
+  const label = offset ? esc(r.names[i]) : '你';
+  return (
+    '<div class="end-seat side-' + offset + '" data-seat="' + i + '" aria-label="' + who + '">' +
+    '<div class="end-name">' +
+    (offset === 2 ? '<span>对家</span>' : '') +
+    '<strong>' + label + '</strong><b>' + finishPlace(r, i) + '</b>' +
+    (info ? '<span>' + info + '</span>' : '') +
+    (r.ready?.[i] && offset ? '<span class="seat-ready">已准备</span>' : '') +
+    '</div>' +
+    (cards.length
+      ? arrangedRemainder(r, i, offset % 2 ? 36.5 : 71)
+      : winningPlay
+        ? '<div class="small-cards last-play" style="--n:' + winningPlay.cards.length + '">' +
+          faces(winningPlay, r.level) + '</div>'
+        : '') +
+    '</div>'
+  );
+}
+function matchBoard(r) {
+  const us = r.me % 2;
+  return (
+    '<section class="results" aria-label="全场成绩"><div class="final-card">' +
+    '<span>翻山成功 · 共 ' + r.round + ' 副</span><h1>' + (r.winner === us ? '我方' : '对方') + '获胜</h1>' +
+    '<div class="final-teams">' +
+    [us, 1 - us].map((team) =>
+      '<div><strong>' + (team === us ? '我方' : '对方') + '　' + levels[r.levels[team]] + '</strong>' +
+      [team, team + 2].sort((a, b) => r.finish.indexOf(a) - r.finish.indexOf(b))
+        .map((i) => '<div><span>' + esc(r.names[i]) + '</span><b>' + finishPlace(r, i) + '</b></div>').join('') +
+      '</div>').join('') +
+    '</div><div class="controlbar">' +
+    btn('reveal-end', '查看余牌') + btn('thisReview', '本副复盘') + btn('finish', '返回大厅', 'primary') +
+    '</div></div></section>'
+  );
+}
+let viewedFinal = '';
+function settled(r) {
+  const final = r.phase === 'match_end';
+  if (final && viewedFinal !== r.code + '-' + r.round) return matchBoard(r);
+  const ready = r.ready?.[r.me];
+  const waiting = r.humans.filter((human, i) => human && !r.away?.[i] && !r.ready?.[i]).length;
+  const diff = differences(r).length;
+  const winner = r.winner === r.me % 2 ? '我方' : '对方';
+  return (
+    '<section class="round-showdown" aria-label="本副亮牌">' +
+    [2, 3, 1, 0].map((pos) => endSeat(r, pos)).join('') +
+    '<div class="round-note">' + winner + (r.finish.length === 2 ? '双上' : '胜') +
+    (final ? '　·　翻山成功' : '　·　下副打 <b>' + levels[r.levels[r.winner]] + '</b>') +
+    '</div><div class="controlbar">' +
+    btn('thisReview', '本副复盘') +
+    (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
+    (final ? btn('final', '全场成绩', 'primary')
+      : btn('next', r.solo ? '下一副' : ready ? '等待 ' + waiting + ' 人' : '准备', 'primary', ready)) +
+    '</div></section>'
+  );
+}
+function render(old) {
+  const oldRack = $('rack');
+  const previousField = main.querySelector('.felt');
+  const keepRack =
+    oldRack &&
+    old &&
+    tab === 'table' &&
+    !isEnd(room) &&
+    room.phase === old.phase &&
+    !room.paused &&
+    !old.paused &&
+    room.hand &&
+    lastHand === handKey() &&
+    !options.length &&
+    !room.options?.length;
+  if (!keepRack) cancelGesture();
+  const studying = tab === 'review' && !!replay;
+  main.classList.toggle(
+    'at-table',
+    studying || (tab === 'table' && !!room && room.phase !== 'lobby')
+  );
+  document.body.classList.toggle('in-review', studying);
+  const playing = main.classList.contains('at-table');
+  document.body.classList.toggle('playing', playing);
+  if (!playing) $('live-bar').replaceChildren();
+
+  nav();
+  main.removeAttribute('aria-busy');
+  if (studying && replay.allSeats) {
+    main.innerHTML = fourSeatView(replay);
+    return;
+  }
+  if (tab === 'review' && !replay) {
+    main.innerHTML = library();
+    return;
+  }
+  let content = tab === 'review' ? reviewTop() : table();
+  if (tab === 'table' && (!room || room.phase === 'lobby' || isEnd(room))) {
+    main.innerHTML = content;
+    return;
+  }
+  syncHand();
+  options = tab === 'table' && own() ? room.options : [];
+  if (tab === 'table') content += stage(room, old);
+  content +=
+    '<section class="desk"><div class="decision">' +
+    (tab === 'table' ? seatInfo(room.me, room, true) : '') +
+    '<div class="controlbar" id="controls">' +
+    controls() +
+    '</div></div>' +
+    rack() +
+    '<div class="dock">' +
+    (tab === 'table' ? seatLabel(room.me, room) : reviewDock(replay)) +
+    '<div id="hand-tools" class="inline">' +
+    tools() +
+    '</div></div></section>';
+
+  if (tab === 'table' && room.paused)
+    content +=
+      '<div class="pause-cover"><strong>已暂停</strong>' +
+      btn('pause', icon('resume') + '继续对局', 'primary') +
+      (entrusted(room) ? btn('autoplay', '取消托管') : '') +
+      '</div>';
+  if (keepRack) {
+    const next = document.createElement('template');
+    next.innerHTML = content;
+    const desk = main.querySelector('.desk');
+    const nextDesk = next.content.querySelector('.desk');
+    desk.querySelector('.hero').replaceWith(nextDesk.querySelector('.hero'));
+    desk.querySelector('.dock .seat-meta').replaceWith(nextDesk.querySelector('.dock .seat-meta'));
+    nextDesk.remove();
+    for (const el of [...main.children]) if (el !== desk) el.remove();
+    desk.before(next.content);
+  } else main.innerHTML = content;
+  layoutHand();
+  mark();
+  if (keepRack && gesture?.preview) reflectSelection(gesture.preview);
+  if (tab === 'table') {
+    main.querySelector('.desk').inert = !!room.paused || entrusted(room);
+    refreshClock();
+  }
+  if (tab === 'table' && !room.paused && !instant()) animateTurn(old, previousField);
+}
+// No input is queued behind motion. Even at the fastest speed a play settles
+// before the next AI seat can act.
+function animateTurn(old, previousField) {
+  const field = main.querySelector('.felt');
+  if (!old || old.round !== room.round) {
+    if (room.events.some((e) => e.action === 'play')) return;
+    $('rack')
+      .querySelectorAll('.group')
+      .forEach((g, i) =>
+        g.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 145,
+          delay: Math.min(180, i * 12),
+          fill: 'backwards',
+          id: 'deal',
+        })
+      );
+    return;
+  }
+  const duration = Math.min(230, room.pace * 0.7);
+  const fromSeat = (el, from) => {
+    const b = el.getBoundingClientRect();
+    return (
+      (from.x + from.width / 2 - b.x - b.width / 2) * 0.68 +
+      'px ' +
+      (from.y + from.height / 2 - b.y - b.height / 2) * 0.68 +
+      'px'
+    );
+  };
+  for (const el of field.querySelectorAll('.fresh')) {
+    const seat = Number(el.dataset.out);
+    const pos = (seat - room.me + 4) % 4;
+    const source = pos ? field.querySelector('.p' + pos) : $('rack');
+    const pass = el.querySelector('.pass');
+    el.animate(
+      [
+        {
+          translate: pass ? '0 .4rem' : fromSeat(el, source.getBoundingClientRect()),
+          opacity: 0,
+          scale: pass ? 1 : 0.84,
+        },
+        { translate: '0 0', opacity: el.classList.contains('lead') ? 1 : 0.79, scale: 1 },
+      ],
+      {
+        duration: pass ? duration * 0.6 : duration,
+        easing: 'cubic-bezier(.2,.64,.34,1)',
+        id: pass ? 'pass' : 'play',
+      }
+    );
+  }
+  if (old.top && !room.top && previousField) {
+    const center = field.getBoundingClientRect();
+    for (const el of previousField.querySelectorAll('.out:has(.face)')) {
+      el.querySelector('.lead-tag')?.remove();
+      el.classList.remove('fresh');
+      el.removeAttribute('data-out');
+      el.classList.add('collecting');
+      el.setAttribute('aria-hidden', 'true');
+      field.append(el);
+      const anim = el.animate(
+        [{ opacity: 0.65 }, { translate: fromSeat(el, center), scale: 0.7, opacity: 0 }],
+        { duration: duration * 0.8, easing: 'ease-in', id: 'collect' }
+      );
+      anim.onfinish = anim.oncancel = () => el.remove();
+    }
+    field.querySelector('.center')?.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration,
+      delay: duration * 0.5,
+      fill: 'backwards',
+      id: 'lead',
+    });
+  }
+  for (const i of [1, 2, 3]) {
+    const k = (room.me + i) % 4;
+    if (
+      (room.reports?.[k] && room.reports[k] !== old.reports?.[k]) ||
+      (room.finish.includes(k) && !old.finish.includes(k))
+    ) {
+      field.querySelector('.p' + i + ' .seat-meta span')?.animate(
+        [
+          { opacity: 0.1, scale: 0.86 },
+          { opacity: 1, scale: 1 },
+        ],
+        { duration: Math.min(room.pace * 0.9, 280), easing: 'ease-out', id: 'report' }
+      );
+    }
+  }
+}
+// Only a server-confirmed forced pass can be automated. A new state,
+// a modal or an active gesture cancels the scheduled action.
+let passTimer;
+function forcedPass() {
+  return (
+    tab === 'table' &&
+    own() &&
+    room.phase === 'play' &&
+    room.top &&
+    room.can_beat === false &&
+    !room.paused
+  );
+}
+function queuePass() {
+  clearTimeout(passTimer);
+  const current = room;
+  const allowed = () =>
+    room === current && forcedPass() && get('auto-pass', false) && !dialog.open && !manual;
+  if (!allowed()) return;
+  passTimer = setTimeout(() => {
+    if (!allowed()) return;
+    if (gesture || busy) return queuePass();
+    play(null).catch(fail);
+  }, 620);
+}
+dialog.addEventListener('close', queuePass);
+let resolving = 0;
+function selectionLabel(legal, s) {
+  if (!selected.length) {
+    if (forcedPass()) return get('auto-pass', false) ? '无牌可压 · 自动过牌' : '无牌可压';
+    return '';
+  }
+  if (resolving === checks) return '';
+  if (selected.length > 10) return '一次最多出 10 张';
+  if (!choices.length) return '这 ' + selected.length + ' 张不成牌型';
+  if (legal.length === 1) return label(legal[0], s.level);
+  if (legal.length > 1) return '可选 ' + legal.length + ' 种牌型';
+  const top = s.top;
+  if (top.kind === 'kings') return '四王炸无法压过';
+  if (['bomb', 'flush'].includes(top.kind)) return '需大于' + label(top, s.level);
+  if (!choices.some((p) => p.kind === top.kind)) return '请跟' + types[top.kind] + '，或出炸弹';
+  return '需大于' + label(top, s.level);
+}
+function dealMode(id = 'deal-mode') {
+  return (
+    '<select id="' +
+    id +
+    '" aria-label="发牌后理牌">' +
+    Object.entries({ rank: '按点数', ...modeName })
+      .map(
+        ([k, name]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (get('deal-mode', 'rank') === k ? 'selected' : '') +
+          '>' +
+          name +
+          '</option>'
+      )
+      .join('') +
+    '</select>'
+  );
+}
+function controls() {
+  if (manual) return manualBar();
+  const live = tab === 'table',
+    s = state();
+  if (!live && s.revealed) return reviewActions(s);
+  if (live && s.phase !== 'play') {
+    const a = s.phase === 'tribute' ? '进贡' : '还贡';
+    return own() ? btn('exchange', a, 'primary', !s.options.includes(selected[0])) : '';
+  }
+  if (live && !own()) return '';
+  const legal = choices.filter((p) => beats(p, s.top));
+  const hint = coach[hintIndex];
+  const suggested = hint && (hint.play ? 'play' : 'pass');
+  return (
+    '<span class="caption" aria-live="polite">' +
+    (hint ? '' : esc(selectionLabel(legal, s))) +
+    '</span><div class="inline actions"' +
+    (hint ? ' data-hint="' + suggested + '"' : '') +
+    '>' +
+    (live || s.top ? btn('pass', '过牌', suggested === 'pass' ? 'primary' : 'secondary', !s.top) : '') +
+    (live && s.solo
+      ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一个') : '提示', 'quiet')
+      : '') +
+    btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !legal.length) +
+    '</div>'
+  );
+}
+
+async function choose(cards, keepCoach = false) {
+  const ticket = ++checks;
+  if (!keepCoach) {
+    coach = [];
+    hintIndex = 0;
+  }
+  selected = cards;
+  resolving = cards.length && cards.length <= 10 && !options.length ? ticket : 0;
+  choices = [];
+  mark();
+  if (!cards.length || cards.length > 10 || options.length) return;
+  const data = await api('resolve', { cards, level: level() });
+  if (ticket === checks) {
+    choices = data;
+    resolving = 0;
+    mark();
+  }
+}
+function lock(p) {
+  const i = groups.findIndex((g) => g.cards.some((c) => p.cards.includes(c)));
+  const next = splitAround(p.cards, i, false);
+  const j = next.findIndex((g) => eqCards(g.cards, p.cards));
+  next[j] = { ...p, locked: true };
+  setLayout(next);
+}
+function declare(arr, fn) {
+  arr = arr.filter((p, i) => arr.findIndex((q) => p.kind === q.kind && p.high === q.high) === i);
+  if (!arr.length) return;
+  if (arr.length === 1) return fn(arr[0]);
+  const hint = coach[hintIndex]?.play;
+  const preferred = hint || groups.find((g) => g.high && eqCards(g.cards, selected));
+  const match = arr.find((p) => p.kind === preferred?.kind && p.high === preferred.high);
+  if (match) arr = [match, ...arr.filter((p) => p !== match)];
+  modal(
+    '选择牌型',
+    '<div class="stack">' +
+      arr
+        .map((p, i) =>
+          btn(
+            'declare',
+            label(p, level()) +
+              '<small>' +
+              p.wild_as.map(wildName).join(' / ') +
+              '</small>' +
+              (p === match && !hint ? '<strong>已理牌</strong>' : ''),
+            p === match ? 'preferred' : '',
+            false,
+            'data-idx="' + i + '"'
+          )
+        )
+        .join('') +
+      '</div>',
+    'declare'
+  );
+  dialog.querySelectorAll('[data-idx]').forEach(
+    (el) =>
+      (el.onclick = () => {
+        dialog.close();
+        Promise.resolve(fn(arr[el.dataset.idx])).catch(fail);
+      })
+  );
+}
+function pinFields(pins) {
+  return {
+    locked: pins.map((g) => g.cards),
+    declarations: pins.map((g) => types[g.kind] && Number.isInteger(g.high) ? [g.kind, g.high] : null),
+  };
+}
+function visiblePiles() {
+  return {
+    layout: groups.filter((g) => !g.locked).map((g) => g.cards),
+    ...pinFields(groups.filter((g) => g.locked)),
+  };
+}
+async function play(p) {
+  if (tab === 'review') return retryMove(p);
+  if (!own() || busy || room.paused) return;
+  const fields = p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' };
+  await command('act', { ...fields, ...visiblePiles() });
+}
+// Highlight the exact IDs used by the server to compute the remainder.
+async function hint() {
+  const r = room;
+  if (coach.length === 1) return choose([]);
+  if (coach.length) hintIndex = (hintIndex + 1) % coach.length;
+  else {
+    const before = checks,
+      layout = generation;
+    const next = await api('hint', authData(visiblePiles()));
+    if (
+      room !== r ||
+      tab !== 'table' ||
+      before !== checks ||
+      layout !== generation ||
+      dialog.open ||
+      gesture ||
+      manual
+    )
+      return;
+    coach = next.map(({ play }) => ({ play }));
+    hintIndex = 0;
+  }
+  const p = coach[hintIndex]?.play;
+  await choose(p ? p.cards.slice() : [], true);
+}
+function library() {
+  return (
+    '<div class="bar"><h2>我的复盘</h2>' +
+    (history.length ? btn('clear-history', '清空', 'quiet') : '') +
+    '</div>' +
+    (!history.length
+      ? '<section class="panel blank"><h2>还没有打完的牌局</h2>' +
+        btn('table', room ? '回到牌桌' : '回到大厅', 'primary') +
+        '</section>'
+      : '<div class="panel list">' +
+        history
+          .map(
+            (r) =>
+              '<button data-do="history" data-id="' +
+              esc(r.key) +
+              '"><span><strong>第 ' +
+              r.round +
+              ' 副 · 打 ' +
+              levels[r.level] +
+              '</strong>' +
+              '<small>' +
+              new Date(r.at).toLocaleString('zh-CN') +
+              ' · ' +
+              (r.solo ? '单人' : '好友房') +
+              '</small></span><span>' +
+              r.review.length +
+              ' 次决策</span><b>' +
+              (r.winner === r.me % 2 ? '胜' : '负') +
+              '</b>' +
+              icon('next') +
+              '</button>'
+          )
+          .join('') +
+        '</div><p class="minor">最近 12 副 · 好友房复盘仅保留在当前标签页</p>')
+  );
+}
+function openStep(entry, index, revealed = true) {
+  if (!entry?.review?.length) return toast('这一副没有出牌决策');
+  if (!entry.review[index]) return;
+  tab = 'review';
+  replay = { entry, ...entry.review[index], index, revealed, tried: false };
+  resetCards();
+  render();
+}
+function levelSelect(val) {
+  return (
+    '<select id="level" aria-label="起始级牌">' +
+    levels
+      .slice(2, 15)
+      .map(
+        (l, i) =>
+          '<option value="' + (i + 2) + '" ' + (i + 2 === val ? 'selected' : '') + '>' + l + '</option>'
+      )
+      .join('') +
+    '</select>'
+  );
+}
+function roster(r) {
+  const host = r.me === r.owner;
+  return [0, 1, 2, 3].map((offset) => {
+    const i = (r.me + offset) % 4;
+    const manage = host && i !== r.me && r.humans[i];
+    const status = disconnected(r, i) ? (r.away[i] && r.autoplay[i] ? '离线托管' : '离线') :
+      r.autoplay[i] ? '托管' : i === r.owner ? '房主' : '';
+    const attr = 'data-seat="' + i + '"';
+    return '<div><span>' + ['我', '下家', '对家', '上家'][offset] +
+      '</span><strong>' + (esc(r.names[i]) || '空位') + '</strong><small>' + status + '</small>' +
+      (manage && !disconnected(r, i) ? btn('transfer', '转让', 'quiet', false, attr) : '') +
+      (manage && ['lobby', 'round_end'].includes(r.phase) ? btn('kick', '移出', 'quiet danger', false, attr) : '') +
+      '</div>';
+  }).join('');
+}
+function friends(code = '') {
+  const playing = room && !room.solo;
+  modal(
+    '好友房',
+    playing
+      ? '<div class="invite"><strong>' +
+          room.code +
+          '</strong>' +
+          (canInvite(room) ? btn('copy', '复制邀请链接') : '') +
+          '</div><div id="roster">' + roster(room) + '</div>' +
+          btn('leave', '离开房间', 'danger')
+      : entryTabs(code ? 'join' : 'create', true) +
+          '<div class="entry-form">' +
+          lobbyForm(code ? 'join' : 'create', code) +
+          '</div>' +
+          (room ? '<small>进入好友房将离开当前牌桌。</small>' : ''),
+    'entry-dialog'
+  );
+}
+function settings() {
+  modal(
+    '牌桌设置',
+    (main.classList.contains('at-table')
+      ? '<div class="inline compact-links">' +
+        btn('friends', '好友房') +
+        btn('review', '复盘') +
+        btn('help', '规则') +
+        '</div>'
+      : '') +
+      (room.solo
+        ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
+        : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
+      '<label class="check">发牌后理牌' +
+      dealMode('next-mode') +
+      '</label>' +
+      '<label class="check">无牌可压时自动过牌<input id="auto-pass" type="checkbox" ' +
+      (get('auto-pass', false) ? 'checked' : '') +
+      '></label>' +
+      '<label class="check">滑选跟牌<input id="smart-swipe" type="checkbox" ' +
+      (get('smart-swipe', true) ? 'checked' : '') +
+      '></label>' +
+      '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
+      (get('motion', true) ? 'checked' : '') +
+      '></label>' +
+      (room.solo ? '<label>昵称<input id="nickname" maxlength="10" value="' +
+      esc(displayName('我')) +
+      '"></label>' +
+      '<div class="bar"><label>起始级牌 ' +
+      levelSelect(2) +
+      '</label>' +
+      btn('new', '重新开局', 'primary') +
+      '</div>' : '') + '<hr>' +
+      (hub ? btn('profile', '账号设置', 'quiet') : '') +
+      btn('leave', '离开牌桌', 'danger')
+  );
+  $('next-mode').onchange = () => save('deal-mode', $('next-mode').value);
+  $('auto-pass').onchange = () => {
+    save('auto-pass', $('auto-pass').checked);
+    mark();
+  };
+  $('smart-swipe').onchange = () => save('smart-swipe', $('smart-swipe').checked);
+  $('motion').onchange = () => {
+    save('motion', $('motion').checked);
+    nav();
+  };
+}
+function rules() {
+  modal(
+    '规则与操作',
+    '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
+      '<h3>十张报牌</h3><p>剩 10 张及以下时，每次出牌都会更新张数。走完显示名次。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。点「AI 托管」可让 AI 代打这一副，随时可收回。</p>' +
+      '<h3>复盘</h3><p>点选你的出牌或建议牌，在手牌里查看位置。余牌手数来自一套可行分组，控牌数是其中有希望拿回牌权的组数。分歧表示走法不同。</p>' +
+      '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
+      '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
+      '<h3>接风与进贡</h3><p>出完的最后一手无人压，由对家领出。下一副按名次进贡和还贡，两张大王可抗贡。可选牌会高亮。</p></article>',
+    'wide'
+  );
+}
+function movesLog() {
+  const r = tab === 'review' ? reviewScene(replay) : room;
+  modal(
+    tab === 'review' ? '此前出牌' : '出牌记录',
+    '<div class="log">' +
+      (r.events
+        .map(
+          (e) =>
+            '<div><span>' +
+            esc(r.names[e.seat]) +
+            (e.timeout ? ' · 超时' : e.autoplay ? ' · AI 托管' : '') +
+            '</span><b>' +
+            ({ wind: '接风', tribute: '进贡', return: '还贡', resist: '抗贡' }[e.action] || '') +
+            (e.play ? textPlay(e.play, r.level) : e.action === 'pass' ? '过牌' : '') +
+            (e.to != null ? ' → ' + esc(r.names[e.to]) : '') +
+            (e.report ? ' · 报 ' + e.report : '') +
+            '</b></div>'
+        )
+        .join('') || '本副还没有人出牌') +
+      '</div>'
+  );
+  dialog.scrollTop = dialog.scrollHeight;
+}
+
+function fail(e) {
+  if (hub?.guest && /房间不存在|失效|移出房间|重新登录|牌局已经开始/.test(e.message)) return expiredInvite(e.message);
+  toast(e.message || '请再试一次');
+  if (dialog.open) {
+    dialog.querySelector('.problem')?.remove();
+    const p = document.createElement('p');
+    p.className = 'problem';
+    p.textContent = e.message;
+    dialog.append(p);
+  }
+}
+async function run(op, b) {
+  switch (op) {
+    case 'fullscreen':
+      return showTable();
+    case 'autoplay':
+      if (room?.hand?.length && !isEnd(room) && (!room.paused || entrusted(room)))
+        await command('autoplay', { round: room.round, enabled: !entrusted(room) });
+      break;
+    case 'pause':
+      if (room.solo) {
+        await command('pause', { paused: !room.paused });
+      }
+      break;
+    case 'clear':
+      clearSelection();
+      break;
+    case 'unlock':
+      setLayout(groups.map((g, i) => (i === +b.dataset.idx ? { ...g, locked: false } : g)));
+      break;
+    case 'manual':
+      manual = !manual;
+      if (!manual) {
+        clearSelection();
+        queuePass();
+      }
+      paintRack();
+      break;
+    case 'left':
+      moveSelection(-1);
+      break;
+    case 'right':
+      moveSelection(1);
+      break;
+    case 'split':
+      ungroup(selected);
+      break;
+    case 'redo':
+      replaceLayout(false);
+      break;
+    case 'close':
+      leavePreview();
+      dialog.close();
+      break;
+    case 'reconnect':
+      return boot();
+    case 'profile':
+      dialog.close();
+      return hub.account();
+    case 'logout':
+      return hub.logout();
+    case 'resume-seat':
+      auth = resumable;
+      resumable = null;
+      save('seat', auth, sessionStorage);
+      return boot();
+    case 'transfer':
+    case 'kick': {
+      const seat = Number(b.dataset.seat);
+      const kick = op === 'kick';
+      const name = esc(room.names[seat]);
+      modal(kick ? '移出 ' + name + '？' : '转让房主给 ' + name + '？',
+        (kick && hub ? '<p>该玩家将无法再次加入本房间。</p>' : '') +
+        '<div class="inline end">' + btn('friends', '取消') +
+        btn('confirm-member', kick ? '确认移出' : '确认转让', kick ? 'danger' : 'primary', false,
+          'data-action="' + op + '" data-seat="' + seat + '" data-revision="' + room.seq + '"') + '</div>');
+      break;
+    }
+    case 'confirm-member': {
+      const seat = Number(b.dataset.seat);
+      const seq = Number(b.dataset.revision);
+      // A new guest can have the same seat number after a lobby change.
+      if (room.seq !== seq && room.phase === 'lobby') {
+        friends();
+        return toast('房间已更新，请重新选择');
+      }
+      await command(b.dataset.action, { seat });
+      dialog.close();
+      toast(b.dataset.action === 'kick' ? '已移出房间' : '已转让房主');
+      break;
+    }
+    case 'table':
+      if (tab !== 'table') {
+        preserve();
+        tab = 'table';
+        restore(tableLayout);
+        render();
+      }
+      break;
+    case 'review':
+      if (tab === 'table' && room && !isEnd(room) && room.phase !== 'lobby') {
+        if (room.solo && !room.paused) await command('pause', { paused: true });
+        if (!room.solo && own()) return toast('请先完成当前出牌');
+      }
+      dialog.close();
+      preserve();
+      tab = 'review';
+      replay = null;
+      resetCards();
+      render();
+      break;
+    case 'clear-history':
+      modal(
+        '清空复盘记录？',
+        '<p>删除此浏览器保存的全部牌局复盘。</p>' + btn('erase', '清空记录', 'danger')
+      );
+      break;
+    case 'erase':
+      history = [];
+      storeReviews();
+      dialog.close();
+      render();
+      break;
+    case 'thisReview':
+      openReplay(currentReview());
+      break;
+    case 'reveal-end':
+    case 'final':
+      viewedFinal = op === 'reveal-end' ? room.code + '-' + room.round : '';
+      render();
+      break;
+    case 'finish':
+      if (room?.phase === 'match_end') {
+        await api('leave', auth);
+        forget();
+        if (hub?.guest) return hub.logout();
+      }
+      break;
+    case 'history':
+      openReplay(history.find((r) => r.key === b.dataset.id));
+      break;
+    case 'four-seats':
+      return openReplay(replay.entry, replay.entry.review[replay.index].index + 1);
+    case 'analyze':
+      return analyzeReplay();
+    case 'back':
+      openStep(replay.entry, replay.index - 1);
+      break;
+    case 'forward':
+      if (replay.index + 1 === replay.entry.review.length) return run('review');
+      openStep(replay.entry, replay.index + 1);
+      break;
+    case 'retry':
+      openStep(replay.entry, replay.index, false);
+      break;
+    case 'pick-seat':
+      $('seat').value = b.dataset.position;
+      drawMap();
+      break;
+    case 'entry':
+      switchEntry(b);
+      break;
+    case 'solo':
+      save('start-level', Number($('level').value));
+      save('seconds', Number($('solo-seconds').value));
+      save('pace', Number($('solo-pace').value));
+      save('deal-mode', $('deal-mode').value);
+      return solo(Number($('level').value));
+    case 'friends':
+      friends();
+      break;
+    case 'help':
+      rules();
+      break;
+    case 'settings':
+      settings();
+      break;
+    case 'actions':
+      movesLog();
+      break;
+    case 'new':
+      save('name', $('nickname').value.trim() || '我');
+      await solo(Number($('level').value), $('nickname').value.trim() || displayName('我'));
+      break;
+    case 'create':
+    case 'join': {
+      const form = b.closest('.entry-form');
+      const name = form.querySelector('#nickname').value.trim() || hub?.name || '';
+      const code = hub?.room || cleanCode(form.querySelector('#code')?.value || '');
+      const place = form.querySelector('#seat')?.value;
+      if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
+      const fields =
+        op === 'join'
+          ? { code, offset: place ? Number(place) : null }
+          : {
+              level: Number(form.querySelector('#level').value),
+              seconds: Number(form.querySelector('#friend-seconds').value),
+            };
+      await enter(op, { name, ...fields });
+      if (op === 'create') save('friend-seconds', fields.seconds);
+      save('name', name);
+      window.history.replaceState(null, '', location.pathname);
+      break;
+    }
+    case 'copy': {
+      if (!canInvite(room)) break;
+      const link = hub ? await hub.invite(room.code) : location.origin + '/#join=' + room.code;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast('邀请链接已复制');
+      } catch {
+        modal('邀请好友', '<input aria-label="邀请链接" id="link" readonly value="' + esc(link) + '">');
+        $('link').select();
+      }
+      break;
+    }
+    case 'leave':
+      modal(
+        room?.solo ? '离开牌桌？' : '离开房间？',
+        '<p>' +
+          (room?.solo ? '本局进度将不再保留。' : room?.phase === 'lobby' ?
+            (room.humans.filter(Boolean).length === 1 ? '离开后房间将关闭。' : '离开后将释放你的座位。') :
+            '离开后不保留座位。对局中将由 AI 接替。') +
+          '</p><div class="inline end">' + btn('close', '取消') +
+          btn('quit', '确认离开', 'danger') + '</div>'
+      );
+      break;
+    case 'quit': {
+      const pending = resumable;
+      try {
+        await api('leave', auth || pending);
+      } catch (e) {
+        if (!/房间不存在|失效|移出房间/.test(e.message)) throw e;
+      }
+      forget();
+      if (hub?.guest) return hub.logout();
+      if (pending) return boot();
+      break;
+    }
+    case 'extend':
+    case 'start':
+      await command(op);
+      break;
+    case 'next':
+      if (room?.phase === 'round_end' && !room.ready[room.me])
+        await command('next', { round: room.round });
+      break;
+    case 'exchange':
+      await command('act', { action: room.phase, cards: selected });
+      break;
+    case 'lock':
+      if (choices.length) return declare(choices, lock);
+      if (selected.length && selected.length <= 10) lock(freeGroup(selected.slice()));
+      break;
+    case 'undo':
+      replaceLayout(true);
+      break;
+    case 'reset-hand':
+      resetHand();
+      break;
+    case 'arrange':
+      return arrange();
+    case 'modes':
+      return arrange(true);
+    case 'mode':
+      return choosePlan(b.dataset.mode);
+    case 'recovery':
+      return showRecovery(b);
+    case 'locate-flush':
+      return locateFlush(b);
+    case 'apply-plan':
+      leavePreview(true);
+      dialog.close();
+      break;
+    case 'restore-selection':
+      return restoreSelection();
+    case 'residual':
+      return seeRemainder(b.dataset.part);
+    case 'show-cards': {
+      if (replay.residual) seeRemainder('');
+      const picked =
+        b.dataset.pick === 'best'
+          ? replay.entry.advice[replay.index][0].play
+          : replay.tried
+            ? replay.attempt
+            : replay.actual;
+      if (picked) {
+        const ids = picked.cards;
+        return choose(eqCards(ids, selected) ? [] : ids.slice());
+      }
+      break;
+    }
+    case 'scene':
+      replay.scene = !replay.scene;
+      render();
+      break;
+    case 'difference':
+      openDifference(replay.entry, replay.index);
+      break;
+    case 'focus-review':
+      openDifference(currentReview());
+      break;
+    case 'alternatives':
+      alternatives();
+      break;
+    case 'hint':
+      return hint();
+    case 'pass':
+      if (state().top) return play(null);
+      break;
+    case 'play':
+      return declare(
+        choices.filter((p) => beats(p, state().top)),
+        play
+      );
+  }
+}
+function bindTable() {
+  // Register input and layout callbacks only once all deferred scripts are ready.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-do]');
+    if (b) {
+      run(b.dataset.do, b).catch(fail);
+      return;
+    }
+    const label = e.target.closest('[data-group-btn]');
+    if (label) {
+      if (!manual || e.detail === 0) selectGroup(+label.dataset.groupBtn);
+      return;
+    }
+    const c = e.target.closest('[data-card]');
+    if (c && e.detail === 0) toggleCard(+c.dataset.card);
+    else if (e.target.closest('.felt,.desk') && !e.target.closest('#rack')) clearSelection();
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'pace') {
+      save('pace', Number(e.target.value));
+      command('pace', { pace: Number(e.target.value) }).catch(fail);
+    }
+    if (e.target.id === 'jump') openStep(replay.entry, Number(e.target.value));
+  });
+  window.addEventListener('resize', () => {
+    cancelGesture();
+    layoutHand();
+  });
+  new ResizeObserver(layoutHand).observe($('game'));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sync();
+  });
+  window.addEventListener('offline', () => {
+    if (!auth) return;
+    closeFeed();
+    interrupted(true);
+  });
+  window.addEventListener('online', () => {
+    if (!auth) return;
+    sync();
+    listen();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && auth) {
+      sync();
+      listen();
+    }
+  });
+}
+async function boot() {
+  const invite = hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1];
+  if (hub && !auth) {
+    let response;
+    try {
+      response = await fetch('/api/platform/resume', { signal: AbortSignal.timeout?.(10000) });
+      if (!response.ok) throw Error();
+    } catch {
+      main.innerHTML = '<div class="blank">暂时无法连接牌桌' + btn('reconnect', '重试') +
+        btn('logout', '返回登录', 'quiet') + '</div>';
+      return;
+    }
+    const seat = await response.json();
+    if (seat.active) {
+      resumable = { code: seat.code, token: seat.token };
+      if (seat.code === invite) {
+        auth = resumable;
+        resumable = null;
+        save('seat', auth, sessionStorage);
+      } else return render();
+    }
+  }
+  if (auth) await sync();
+  if (room) listen();
+  else if (auth) {
+    main.innerHTML = '<div class="blank">正在恢复座位…' + btn('reconnect', '重试') + '</div>';
+    listen();
+    return;
+  } else {
+    if (invite) entryMode = 'join';
+    render();
+    if (invite) $('code').value = cleanCode(invite);
+    return;
+  }
+  if (invite && room?.code !== invite) {
+    if (room.solo) friends(invite);
+    else toast('请先离开当前好友房');
+  }
+}
+window.addEventListener('DOMContentLoaded', () => {
+  bindTable();
+  boot().catch((e) => {
+    if (!auth) forget();
+    fail(e);
+  });
+});

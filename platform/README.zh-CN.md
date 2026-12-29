@@ -1,0 +1,55 @@
+# 游戏大厅
+
+[English](README.md) · 简体中文
+
+大厅、掼蛋和德州共用一个账号。注册玩家可以建房，朋友收到房间链接后可以直接以访客身份加入。
+
+## 邀请好友
+
+- **注册账号**　站点管理员在大厅点「邀请码」生成注册码。每个码只能使用一次，24 小时有效，使用前可以撤销。
+- **临时入房**　在掼蛋点「复制邀请」，在德州点「邀请好友」。链接两小时有效，邀请人仍在房内且有空位时才能加入。访客可以修改系统分配的 Guest 1 等昵称。Bot 编号留给电脑玩家。
+- **重新入座**　用原浏览器重新打开游戏。注册玩家可以换设备登录，确认接管后旧设备停止接收牌局更新。同一浏览器配置下的多个标签共用登录状态。账号登录保持 24 小时，访客保持 6 小时。
+
+## 房间规则
+
+| 发生什么 | 怎样处理 |
+| --- | --- |
+| 15 秒未收到心跳 | 显示离线，仍保留座位。关掉页面不会立即退房。 |
+| 房主连续失联 60 秒 | 在场玩家接任。原房主回座后，管理权限仍归接任者。 |
+| 玩家失联 5 分钟 | 释放座位。德州先完成当前手牌，进行中的锦标赛和掼蛋可由电脑接替。 |
+| 所有人掉线 | 多人房间从最后一次联系算起最多保留 5 分钟。最后一名真人主动离开时立即关闭。 |
+| 首局开始前 30 分钟无人操作 | 关闭等待房。掼蛋房主可在收到提醒后续时。掼蛋单人模式连续 6 小时无活动才回收。 |
+| 房主移除玩家 | 该身份不能重回本房，旧邀请链接失效。掼蛋在等待和两副牌之间可操作，德州常规桌在两手之间可操作，锦标赛限开赛前。 |
+
+访客身份依赖浏览器数据。同一个人换浏览器并得到新链接后可能以新访客身份加入。请只把新链接分享给信任的人。
+
+上述时间是本项目的默认值。[Photon](https://doc.photonengine.com/realtime/v5/troubleshooting/faq) 分开处理座位重入和空房保留，[Unity](https://docs.unity.com/en-us/mps-sdk/config-options) 分开配置房主移交与离线移除，[Discord](https://support.discord.com/hc/en-us/articles/208866998-Invites-101) 提供邀请过期和撤销机制。
+
+## 自行部署
+
+使用 Python 3.12 和单个网关进程。私有目录放在两个仓库之外，仅授权服务账号读写。在 PokerLab 根目录执行以下命令。
+
+```sh
+python -m pip install -r platform/requirements.txt
+python platform/init_owner.py --private /srv/games/private
+```
+
+分别启动两款支持平台模式的游戏。将 `GUANDANLAB_PLATFORM_KEY_FILE` 和 `POKERLAB_PLATFORM_KEY_FILE` 设为生成的 `gateway.key` 绝对路径。掼蛋和德州分别监听本机回环地址的 8892 和 8891 端口。德州存档密钥与网关密钥分开保存。
+
+```sh
+python platform/server.py --private /srv/games/private --domain games.example.org
+```
+
+将主域及其 `gd`、`poker` 子域的 HTTPS 和 WebSocket 请求转发到 127.0.0.1:8894，保留 Host 和 Origin。会话 Cookie 覆盖该域名，只在所有子域均可信时启用。只接受可信代理提供的客户端地址，禁止从外网直连游戏后端。
+
+账号与邀请保存在 SQLite，实时对局由各游戏服务维护。掼蛋进程重启会清空牌桌。德州需另外配置持久化存档才能在重启后恢复。数据库、日志文件和备份均应妥善保管。登录与连接管理参见 OWASP 的[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)与 [WebSocket 登出处理](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)。
+
+## 测试
+
+```sh
+PYTHONPATH=platform python -m unittest discover -s platform/tests -v
+node platform/tests/auth-ui.cjs
+python platform/tests/stack.py
+```
+
+浏览器测试使用 Playwright 和 Chromium。运行隔离的 HTTPS 环境前设置 `POKERLAB_BIN` 和 `GUANDANLAB_BIN`，必要时通过 `OPENSSL` 指定程序路径。给最后一条命令加上 `gd --timing` 或 `poker --timing` 可按实际时间验证房主移交。加上 `--abandoned` 可在 65 秒和 315 秒时分别检查两个无人房间。

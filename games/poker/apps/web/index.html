@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>PokerLab · 德州扑克训练室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/table.css">
+  <link rel="stylesheet" href="/review.css">
+  <link rel="stylesheet" href="/review-insight.css">
+  <link rel="stylesheet" href="/review-response.css">
+  <link rel="stylesheet" href="/review-sizes.css">
+  <link rel="stylesheet" href="/call-equity.css">
+  <link rel="stylesheet" href="/hand-review.css">
+  <link rel="stylesheet" href="/lobby.css">
+  <script defer src="/chips.js"></script>
+  <script defer src="/table.js"></script>
+  <script src="/session.js"></script>
+  <script defer src="/showdown.js"></script>
+  <script defer src="/app.js"></script>
+  <script defer src="/transport.js"></script>
+  <script defer src="/history-study.js"></script>
+  <script defer src="/review-insight.js"></script>
+  <script defer src="/review-response.js"></script>
+  <script defer src="/review-sizes.js"></script>
+  <script defer src="/call-equity.js"></script>
+  <script defer src="/review.js"></script>
+  <script defer src="/hand-review.js"></script>
+  <script defer src="/replay.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="emblem" viewBox="0 0 40 40">
+      <path fill="currentColor" d="M20 1C16 7 2 14 2 23a10 10 0 0 0 16 8l-4 7h12l-4-7a10 10 0 0 0 16-8C38 14 24 7 20 1Z"/>
+    </symbol>
+    <symbol id="coin" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2v3.4M12 18.6V22M2 12h3.4M18.6 12H22M5 5l2.3 2.3M16.7 16.7 19 19M19 5l-2.3 2.3M7.3 16.7 5 19"/></g>
+    </symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5V4q0-1-1-1H5Q3 3 3 5v9q0 2 2 2"/></g>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 24 24">
+      <path d="M3 12h17m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="bot" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3m-2 0h4M2 12v3m20-3v3m-13-3v2m6-2v2"/></g>
+    </symbol>
+    <symbol id="person" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4.2"/><path d="M4 21a8 7 0 0 1 16 0"/></g>
+    </symbol>
+  </svg>
+  <header>
+    <div class="bar">
+      <div class="brand"><svg aria-hidden="true"><use href="#emblem"/></svg>PokerLab</div>
+      <div class="space"></div>
+      <nav class="links" aria-label="功能">
+        <a class="active" aria-current="page" href="/">牌桌</a>
+        <a href="/practice">练习</a>
+        <a href="/lab">范围分析</a>
+        <button id="load-history">牌谱回放</button>
+        <a href="/tools">策略工具</a>
+      </nav>
+      <button id="help" class="circle" aria-label="使用说明">?</button>
+    </div>
+  </header>
+  <main>
+    <section class="table-area" aria-label="德州扑克桌">
+      <div class="table-head" id="table-head"></div>
+      <div id="stage" class="stage">
+        <div class="rail"><div class="felt"></div></div>
+        <div id="center"></div>
+        <div id="seats"></div>
+      </div>
+      <div id="below"></div>
+    </section>
+    <section id="setup" aria-labelledby="mode-title">
+      <button type="button" id="resume-seat" class="primary" hidden>返回牌桌</button>
+      <h1 id="mode-title">人机对战</h1>
+      <nav aria-label="对局模式" class="tabs">
+        <button data-mode="solo" aria-pressed="true">人机对战</button>
+        <button data-mode="host" aria-pressed="false">创建房间</button>
+        <button data-mode="join" aria-pressed="false">加入房间</button>
+      </nav>
+      <form id="entry">
+        <div class="setting-group">
+          <label class="setting" id="code-wrap" hidden>房间码<input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" placeholder="输入房间码"></label>
+          <label class="setting" id="name-wrap">昵称<input id="nickname" maxlength="18" autocomplete="off" required placeholder="输入昵称" value="Player"></label>
+          <fieldset id="options">
+            <div class="setting">
+              <span>牌桌</span>
+              <div class="setting-pair">
+                <select aria-label="赛制" id="game-mode"><option value="cash">常规桌</option><option value="tournament">锦标赛</option></select>
+                <select aria-label="座位数" id="capacity">
+                  <option value="2">2 人桌</option><option value="3">3 人桌</option><option value="4">4 人桌</option>
+                  <option value="5">5 人桌</option><option value="6" selected>6 人桌</option><option value="7">7 人桌</option>
+                  <option value="8">8 人桌</option><option value="9">9 人桌</option>
+                </select>
+              </div>
+            </div>
+            <div class="setting">
+              <span>对手</span>
+              <div class="setting-pair">
+                <select aria-label="AI 策略" id="bot-kind" aria-describedby="hybrid-note">
+                  <option value="">混合练习</option>
+                  <option value="book">策略库</option>
+                  <option value="hybrid">大桌混合</option>
+                  <option value="search">限时搜索</option>
+                  <option value="steady">稳健型</option>
+                  <option value="tight">谨慎型</option>
+                  <option value="loose">宽松型</option>
+                </select>
+                <select id="bots" aria-label="AI 人数"></select>
+              </div>
+            </div>
+            <small id="hybrid-note" class="strategy-note" aria-live="polite" hidden></small>
+            <div class="setting">
+              <button type="button" class="preset-toggle" aria-label="常用盲注" aria-controls="blind-presets" aria-expanded="false">盲注</button>
+              <div class="setting-pair">
+                <label class="unit"><input id="sb" type="number" inputmode="numeric" min="1" max="1000000000" required value="10"><span>小盲</span></label>
+                <label class="unit"><input id="bb" type="number" inputmode="numeric" min="1" max="1000000000" required value="20"><span>大盲</span></label>
+              </div>
+            </div>
+            <div class="presets" id="blind-presets" role="group" aria-label="常用盲注" hidden>
+              <button type="button" data-blinds="1/2">1 / 2</button>
+            <button type="button" data-blinds="2/5">2 / 5</button>
+            <button type="button" data-blinds="5/10">5 / 10</button>
+            <button type="button" data-blinds="10/20">10 / 20</button>
+            <button type="button" data-blinds="25/50">25 / 50</button>
+            </div>
+          </fieldset>
+          <div class="setting">
+            <button type="button" class="preset-toggle" id="stack-menu" aria-label="常用买入深度" aria-controls="presets" aria-expanded="false">买入</button>
+            <span id="guest-buy" hidden>买入</span>
+            <div class="setting-pair">
+              <label class="unit"><input aria-label="买入筹码" id="buyin" type="number" inputmode="numeric" min="1" max="1000000000" required value="2000"><span>筹码</span></label>
+              <label class="unit" id="depth"><input aria-label="买入深度（BB）" id="buyin-bb" type="number" inputmode="decimal" min="1" step="any" required value="100"><span>BB</span></label>
+            </div>
+          </div>
+          <div id="presets" class="presets" role="group" aria-label="常用买入深度" hidden>
+            <button type="button" data-bb="50">50 BB</button>
+            <button type="button" data-bb="100">100 BB</button>
+            <button type="button" data-bb="150">150 BB</button>
+            <button type="button" data-bb="200">200 BB</button>
+          </div>
+          <fieldset id="tourney" hidden disabled>
+            <div class="setting">
+              <span>升盲</span>
+              <div class="setting-pair">
+                <label class="unit"><input id="hands" type="number" min="1" max="1000000" required value="10"><span>手 / 级</span></label>
+                <label class="unit"><input id="levels" type="number" min="1" max="20" required value="6"><span>级</span></label>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        <div class="setting-group" id="preferences">
+          <label class="setting" id="quick-coach-option" hidden>
+            <span id="quick-coach-label">答后点评</span>
+            <input type="checkbox" id="quick-coach" aria-labelledby="quick-coach-label" title="每次行动后暂停并比较模拟 EV" disabled>
+          </label>
+          <details id="limits">
+            <summary>更多设置</summary>
+            <div id="extra-fields">
+              <label class="setting">每人前注<input id="ante" type="number" inputmode="numeric" min="0" max="1000000000" required value="0"></label>
+              <fieldset id="cash-rules">
+                <div class="split">
+                  <label>最低买入<input id="min-buy" type="number" inputmode="numeric" min="1" max="1000000000" required value="1000"></label>
+                  <label>最高买入<input id="max-buy" type="number" inputmode="numeric" min="1" max="1000000000" required value="5000"></label>
+                </div>
+                <div class="split">
+                  <label>抽水比例 %<input id="rake" type="number" step=".01" min="0" max="100" required value="0"></label>
+                  <label>每手封顶<input id="rake-cap" type="number" min="0" max="1000000000" required value="0"></label>
+                </div>
+              </fieldset>
+            </div>
+          </details>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+        <div class="entry-actions">
+          <button id="enter" type="submit" disabled><span>先入座</span></button>
+          <button id="quick-seat" class="primary" type="button" disabled><span>开始对战</span></button>
+        </div>
+      </form>
+    </section>
+    <aside class="panel" id="room-panel" hidden></aside>
+  </main>
+  <input type="file" accept=".json,application/json" id="history-file" hidden>
+  <dialog id="history" aria-labelledby="history-title">
+    <div class="row"><h2 id="history-title">牌谱回放</h2>
+      <button id="hand-report-open" hidden>整手复盘</button>
+      <button class="circle" id="close-history" aria-label="关闭">×</button></div>
+    <div id="history-body"></div>
+    <section id="hand-report" aria-label="整手复盘" hidden></section>
+  </dialog>
+  <dialog id="study" aria-labelledby="study-title">
+    <div class="row"><h2 id="study-title">河牌实验室</h2><button class="circle" id="close-study" aria-label="关闭">×</button></div>
+    <p>单挑 · 先手过牌就摊牌，或下注一次。后手面对下注只能跟注或弃牌。每个手牌组合等权。</p>
+    <form id="solve">
+      <label>公共牌<input id="river" required value="2c 5d 8s Jh Kc" spellcheck="false"></label>
+      <div id="river-cards" class="board"></div>
+      <div class="split">
+        <label>先手范围 · OOP<input id="oop" required value="AsAd 7h6h" spellcheck="false"></label>
+        <label>后手范围 · IP<input id="ip" required value="QcQd" spellcheck="false"></label>
+      </div>
+      <p>用空格分开具体组合。T 代表 10，c d h s 分别对应 ♣ ♦ ♥ ♠。</p>
+      <div class="study-numbers">
+        <label>底池<input id="pot" required type="number" min="1" max="1000000000" value="100"></label>
+        <label>下注<input id="bet" required type="number" min="1" max="1000000000" value="50"></label>
+        <label>迭代次数<input id="iterations" required type="number" min="1" max="20000" value="2000"></label>
+      </div>
+      <button class="primary" id="compute">计算策略</button>
+    </form>
+    <div id="analysis" aria-live="polite"></div>
+  </dialog>
+  <dialog id="review-insight" aria-labelledby="ri-title"></dialog>
+  <dialog id="review-sizes" aria-labelledby="rs-title"></dialog>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="row"><h2 id="dialog-title"></h2><button id="dismiss" class="circle" aria-label="关闭">×</button></div>
+    <div id="dialog-content"></div>
+  </dialog>
+  <script src="/hint.js"></script>
+</body>
+</html>

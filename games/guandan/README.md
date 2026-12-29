@@ -1,0 +1,78 @@
+# GuanDanLab
+
+English · [简体中文](README.zh-CN.md)
+
+Play Guan Dan (掼蛋) with three bots or invite friends on a trusted network. Arrange your cards at the table and revisit your decisions after each deal. One Rust executable serves the game and its Chinese-language interface.
+
+![A deal in GuanDanLab](docs/table.png)
+
+## Start a table
+
+Unpack the build for your platform and run `guandanlab` (`guandanlab.exe` on Windows). Open [127.0.0.1:8877](http://127.0.0.1:8877/) in a browser. Keep the server running while you play.
+
+To build from source, install Rust 1.87 or later and run this command from the repository root.
+
+```sh
+cargo run --release --locked
+```
+
+Select 单人对战 in the lobby, choose a level and tap 开始对战. The table keeps a 16:9 aspect ratio. Turn your phone sideways to play. Tap 全屏 for full screen where supported. Your hand stays in one row. If you split it into many groups, neighboring stacks overlap slightly so you can still see each rank and suit.
+
+- **Select cards.** Tap a card, swipe across several, or tap a group label. Start on a selected card to deselect. Trace back before releasing to correct a swipe. Drag from empty space above the cards or hold Shift and drag to select a rectangle. Tap the table or press Esc to clear. When you swipe across too many cards to follow a play, 滑选跟牌 can narrow the selection to a legal reply. Tap 还原滑选 to undo the suggestion. You always confirm the play.
+- **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. Choose 完成理牌 to return to play. Tap 一键还原 to unlock and sort the remaining cards by rank. Undo brings back the previous arrangement and its locks.
+- **Arrange (一键理牌).** Choose 综合 to balance loose cards against ways to regain the lead, 少手 to play out in fewer turns, or 保炸 to favor bombs and straight flushes. The arrow opens a comparison. If a straight flush is available, choose its suit and range to pin it and compare the rest of the hand. Tap a recovery such as 对子 6 → A to highlight the two pairs. To keep a group together, select it and tap 组牌. Tap its lock to release it. The coach tries to preserve locked groups. You can still split one to play.
+- **Solo hints (提示).** A hint selects cards or highlights the pass button. Tap 换一个 to cycle through alternatives. You confirm each play. Review the reasoning after the deal.
+- **AI control (AI 托管).** Let the AI play your seat, including tribute and return. Tap 取消托管 to take over. Control returns to you at the end of each deal.
+- **Review (本副复盘).** Step through all four hands in 四家手牌. Open 我的决策 to compare your plays with the coach’s suggestions, or use 看分歧 to jump to a different choice. Switch between 原手牌, 我的余牌 and 建议余牌 to compare what each move leaves. Tap 重练 to try again with the suggestion hidden.
+
+![Comparing layouts and highlighting a lead and a possible reply](docs/arrange.png)
+
+## Reading the table
+
+The rank after 打 is the level for this deal. The two team ranks appear beside it. With ten or fewer cards left, a player's count updates after each play. When they go out, their place replaces the count.
+
+After a deal, the table shows each player’s remaining cards in the Balanced layout. Tap 下一副 to continue solo. In a friend room, each player taps 准备 and the next deal starts when everyone is ready. The final scoreboard appears when a team [passes ace](docs/RULES.md#levels-and-winning).
+
+Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. With up to 12 cards left across the table, or 18 when only two players remain, bots can play out candidate distributions of the unseen cards within a fixed search budget. Review suggestions use only your own hand and information available at the time.
+
+Use 发牌后理牌 to choose a layout for new deals. The default sorts by rank. Enable 无牌可压时自动过牌 in 牌桌设置 to skip turns when there is no legal reply. If you can beat the play, even by breaking up a group, the decision stays with you.
+
+## Turn timer
+
+Solo play defaults to unlimited time (不限时). You can set a turn limit in 牌桌设置 and pause at any time. Friend rooms default to 30 seconds per turn. On timeout, the server passes if possible and makes a legal move if required. The countdown stays visible while you compare groups. Reconnecting or taking back control from the AI preserves the original deadline.
+
+## Invite friends
+
+Run `guandanlab --bind 0.0.0.0:8877` on a trusted LAN. Open the host's LAN address in your browser and choose 创建房间 in the lobby. Players can join through 加入房间. Share the invitation link or give friends the same server address and room code. Paste a room code or an invitation link into 房间号. Tap a position on the seating diagram to choose your seat relative to the host. Bots fill empty seats.
+
+The host can transfer ownership to an online player or remove someone before the first deal or between deals. Tap 管理房间 in the lobby or 好友房 in the table settings. A lobby idle for 28 minutes offers 继续等待. It closes two minutes later without a response.
+
+Refresh the same tab to reconnect. After a minute offline, a bot plays for you and the next deal can start without you. Reconnect within five minutes to reclaim your seat. If the host drops out for a minute, an online player takes over. The table clock pauses while everyone is offline. Choosing 离开牌桌 releases your seat immediately.
+
+Standalone games use HTTP on a trusted network. An optional [account gateway](docs/API.md#optional-account-gateway) supports private guest links and account-based seat recovery. Restarting the server clears live rooms. Solo reviews stay in browser storage and room reviews stay in the current tab.
+
+## Development
+
+[House rules](docs/RULES.md) · [HTTP and WebSocket API](docs/API.md) · [Contributing](https://github.com/zhengjieji/GuanDanLab/blob/main/CONTRIBUTING.md)
+
+The Rust library contains the rules, move generator, grouping search and bots. The server embeds the files in `web/` at compile time. Rebuild after changing the interface.
+
+```sh
+cargo test --release --locked
+cargo build --release --locked
+python tests/session.py target/release/guandanlab
+python tests/rooms.py target/release/guandanlab
+```
+
+Use the `.exe` suffix on Windows. CI runs the native tests and builds archives for Windows, Linux and both Mac architectures. The Linux job also plays a full deal in Chromium.
+
+The session suite plays a full four-seat match. Add `--solo-match` to also play against three timed bots. To repeat a paired comparison against v0.4.0, build once in a clone containing `5667575`, then run the following commands. The first swaps the teams on each deal. The second compares the same hands and checks whether a player on lead can run out all but the last group without a possible reply from the pooled unseen cards.
+
+```sh
+python scripts/compare_ai.py --pairs 2080 --seed 20261229
+python scripts/compare_arrange.py --hands 640 --seed 5124017 --endings 10000
+```
+
+[Roadmap](docs/ROADMAP.md)
+
+[MIT](LICENSE)

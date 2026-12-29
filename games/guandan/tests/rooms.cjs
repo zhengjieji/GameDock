@@ -1,0 +1,201 @@
+// Exercise the browser's real disconnect, reload and moderation paths on an ephemeral table.
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { chromium } = require('playwright');
+
+const errors = [];
+const key = crypto.randomBytes(32).toString('hex');
+const people = {
+  owner: { name: '房主小陈' },
+  player1: { name: '同桌' },
+  g123: { name: 'Guest 1', guest: true },
+};
+
+// A loopback proxy supplies the same headers for page requests and WS upgrades.
+async function relay(port) {
+  const upstream = (req) => {
+    const id = req.headers.cookie.split('=')[1];
+    const who = people[id];
+    return http.request({
+      host: '127.0.0.1', port, method: req.method, path: req.url,
+      headers: {
+        ...req.headers, 'x-platform-key': key, 'x-platform-user': id,
+        'x-platform-name': encodeURIComponent(who.name), 'x-platform-room': who.room || '',
+      },
+    });
+  };
+  const server = http.createServer((req, res) => {
+    const link = upstream(req);
+    link.on('response', (response) => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    link.on('error', () => res.destroy());
+    req.pipe(link);
+  });
+  server.on('upgrade', (req, client, head) => {
+    const link = upstream(req);
+    link.on('upgrade', (res, socket, data) => {
+      const lines = Object.entries(res.headers).map(([k,v]) => k + ': ' + v);
+      client.write(['HTTP/1.1 101 Switching Protocols', ...lines, '', ''].join('\r\n'));
+      if (head.length) socket.write(head);
+      if (data.length) client.write(data);
+      socket.on('error', () => client.destroy());
+      client.on('error', () => socket.destroy());
+      client.on('close', () => socket.destroy());
+      socket.on('close', () => client.destroy());
+      client.pipe(socket).pipe(client);
+    });
+    link.on('error', () => client.destroy());
+    link.on('response', () => client.destroy());
+    link.end();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return server;
+}
+
+async function shot(page, name) {
+  if (!process.env.SHOTS) return;
+  await fs.mkdir(process.env.SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(process.env.SHOTS, 'rooms-' + name + '.png') });
+}
+async function fits(page) {
+  assert.deepEqual(await page.evaluate(() => {
+    const errors = [];
+    const selectors = '.portal,.setup,.room-line,.resume-seat,dialog[open],#roster > div,button:not([hidden])';
+    for (const el of document.querySelectorAll(selectors)) {
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1 ||
+          el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
+        errors.push([el.tagName, el.id || el.className, el.textContent.slice(0, 15)]);
+      }
+    }
+    return errors;
+  }), []);
+}
+
+(async () => {
+  const scratch = await fs.mkdtemp(path.resolve('.room-test-'));
+  const file = path.join(scratch, 'key');
+  await fs.writeFile(file, key);
+  const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], {
+    windowsHide: true,
+    env: { ...process.env, GUANDANLAB_PLATFORM_KEY_FILE: file },
+  });
+  let browser, server;
+  try {
+    const addr = new URL(String((await once(service.stdout, 'data'))[0]).trim().split(/\s+/)[1]);
+    server = await relay(Number(addr.port));
+    const url = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, headless: true });
+    async function user(id, invite = '') {
+      const p = await browser.newPage({ viewport: { width: 667, height: 375 }, hasTouch: true });
+      p.setDefaultTimeout(6500);
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.context().addCookies([{ name: 'session', value: id, url }]);
+      await p.addInitScript((who) => {
+        window.GameHub = {
+          ...who,
+          invite: async (code) => location.origin + '/invite#invite=fixture' + code,
+          logout() { document.body.dataset.loggedOut = 'true'; },
+          account() { document.body.dataset.profileOpen = 'true'; },
+        };
+      }, { id, room: '', ...people[id] });
+      await p.goto(url + invite);
+      return p;
+    }
+    const click = (page, op) => page.locator('[data-do="' + op + '"]:visible').last().click();
+    const host = await user('owner');
+    await host.click('[data-entry=create]');
+    await click(host, 'profile');
+    assert.equal(await host.getAttribute('body', 'data-profile-open'), 'true');
+    await host.selectOption('#friend-seconds', '0');
+    await click(host, 'create');
+    const code = await host.innerText('.invite strong');
+    await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await click(host, 'copy');
+    await host.waitForSelector('#toast:not([hidden])');
+    assert.equal(await host.evaluate(() => navigator.clipboard.readText()), url + '/invite#invite=fixture' + code);
+    people.g123.room = code;
+    const guest = await user('g123', '/#join=' + code);
+    assert.equal(await guest.inputValue('#nickname'), 'Guest 1');
+    assert.equal(await guest.getAttribute('#code', 'readonly'), '');
+    assert.equal(await guest.locator('[data-entry]').count(), 0);
+    await fits(guest);
+    await shot(guest, 'guest');
+    await guest.fill('#nickname', '房主小陈');
+    await click(guest, 'join');
+    await guest.getByText(/昵称已被占用/).waitFor();
+    await guest.fill('#nickname', '客人');
+    await click(guest, 'join');
+    await host.getByText('客人', { exact: true }).waitFor();
+    assert.equal(await guest.locator('[data-do=copy]').count(), 0);
+    const other = await user('player1', '/#join=' + code);
+    await click(other, 'join');
+    await host.getByText('同桌', { exact: true }).waitFor();
+    await fits(host);
+    await shot(host, 'lobby');
+    await guest.context().setOffline(true);
+    await guest.waitForSelector('#connection:not([hidden])');
+    await host.getByText(/对家 · 离线/).waitFor({ timeout: 22000 });
+    assert.equal(await host.evaluate(() => room.online.filter(Boolean).length), 2);
+    await guest.context().setOffline(false);
+    await host.waitForFunction(() => room.online.filter(Boolean).length === 3);
+    await guest.waitForSelector('#connection[hidden]', { state: 'hidden' });
+    await guest.reload();
+    await guest.getByText('客人', { exact: true }).waitFor();
+    await other.close();
+    const member = await user('player1');
+    await member.waitForSelector('.resume-seat');
+    await fits(member);
+    await shot(member, 'resume');
+    await click(member, 'resume-seat');
+    await member.waitForSelector('.invite strong');
+    await click(host, 'friends');
+    await host.waitForSelector('#roster');
+    await fits(host);
+    await shot(host, 'manage');
+    await host.click('[data-do=transfer][data-seat="1"]');
+    await click(host, 'confirm-member');
+    await member.waitForSelector('[data-do=start]');
+    await click(member, 'friends');
+    await member.click('[data-do=kick][data-seat="2"]');
+    await click(member, 'confirm-member');
+    await guest.waitForSelector('[data-do=logout]');
+    await click(guest, 'logout');
+    assert.equal(await guest.getAttribute('body', 'data-logged-out'), 'true');
+    await click(member, 'start');
+    await host.waitForSelector('#rack');
+    await member.waitForSelector('#rack');
+    await click(member, 'settings');
+    await click(member, 'friends');
+    assert.equal(await member.locator('[data-do=kick]').count(), 0);
+    await click(member, 'leave');
+    await click(member, 'close');
+    assert.equal(await member.locator('#rack').count(), 1);
+    await click(member, 'settings');
+    await click(member, 'leave');
+    await click(member, 'quit');
+    await member.waitForSelector('[data-entry=create]');
+    await host.waitForFunction(() => room.owner === room.me && room.humans.filter(Boolean).length === 1);
+    assert.deepEqual(await host.evaluate(() => room.names.slice(1)), ['Bot 3','Bot 1','Bot 2']);
+    assert.deepEqual(errors, []);
+    console.log('PASS invites, guest scope, real connection loss, seat recovery, transfer, kick, lobby and play');
+  } finally {
+    await browser?.close();
+    server?.close();
+    service.kill();
+    await fs.unlink(file);
+    await fs.rmdir(scratch);
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

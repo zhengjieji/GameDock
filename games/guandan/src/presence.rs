@@ -1,0 +1,522 @@
+//! Authenticated seat ownership and time-based transitions for a live table.
+use super::*;
+use percent_encoding::percent_decode_str;
+
+const OFFLINE: Duration = Duration::from_secs(15);
+const HANDOVER: Duration = Duration::from_secs(60);
+const RELEASE: Duration = Duration::from_secs(5 * 60);
+const LOBBY_IDLE: Duration = Duration::from_secs(30 * 60);
+const WARN_AFTER: Duration = Duration::from_secs(28 * 60);
+
+fn name_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| {
+            if ('\u{ff01}'..='\u{ff5e}').contains(&c) {
+                char::from_u32(c as u32 - 0xfee0).unwrap()
+            } else {
+                c
+            }
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Status {
+    Online,
+    Lost,
+    Away,
+}
+
+impl Player {
+    pub(super) fn new(name: String, id: Option<String>) -> Self {
+        Self {
+            name,
+            token: secret(),
+            id,
+            seen: Instant::now(),
+            status: Status::Online,
+        }
+    }
+}
+
+pub(super) struct Peer {
+    pub(super) id: Option<String>,
+    scope: Option<String>,
+    name: String,
+}
+
+impl Peer {
+    pub(super) fn permits(&self, code: &str) -> bool {
+        self.scope.as_deref().is_none_or(|s| s == code)
+    }
+    pub(super) fn player(
+        &self,
+        req: &Command,
+        seats: &[Option<Player>],
+    ) -> Result<Player, &'static str> {
+        let name = if req.name.trim().is_empty() {
+            self.name.trim()
+        } else {
+            req.name.trim()
+        };
+        let occupied = |key: &str| seats.iter().flatten().any(|p| name_key(&p.name) == key);
+        let name = if name.is_empty() {
+            ["玩家", "玩家 2", "玩家 3", "玩家 4"]
+                .into_iter()
+                .find(|s| !occupied(&name_key(s)))
+                .unwrap()
+                .to_string()
+        } else {
+            if name.chars().any(|c| c.is_control() || matches!(c,'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}')) {
+                return Err("昵称含有不可见字符");
+            }
+            clean(name)
+        };
+        let key = name_key(&name);
+        let letters = key
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>();
+        if letters
+            .strip_prefix("bot")
+            .is_some_and(|n| n.chars().all(char::is_numeric))
+        {
+            return Err("Bot 名称留给 AI，请换一个昵称");
+        }
+        if occupied(&key) {
+            return Err("昵称已被占用，请换一个");
+        }
+        Ok(Player::new(name, self.id.clone()))
+    }
+}
+
+fn invalid() -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({"error":"请重新登录"})),
+    )
+}
+
+impl Server {
+    pub(super) fn peer(&self, h: &HeaderMap) -> Result<Peer, (StatusCode, Json<Value>)> {
+        let Some(key) = self.platform.as_deref() else {
+            return Ok(Peer {
+                id: None,
+                scope: None,
+                name: String::new(),
+            });
+        };
+        let field = |k: &str| h.get(k).and_then(|s| s.to_str().ok()).unwrap_or("");
+        let id = field("x-platform-user");
+        if field("x-platform-key") != key
+            || id.is_empty()
+            || id.len() > 64
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(invalid());
+        }
+        let room = field("x-platform-room");
+        if id.starts_with('g') && room.is_empty()
+            || !room.is_empty()
+                && (room.len() != 6 || !room.bytes().all(|b| b.is_ascii_alphanumeric()))
+        {
+            return Err(invalid());
+        }
+        Ok(Peer {
+            id: Some(id.to_owned()),
+            scope: (!room.is_empty()).then(|| room.to_ascii_uppercase()),
+            name: percent_decode_str(field("x-platform-name"))
+                .decode_utf8_lossy()
+                .into_owned(),
+        })
+    }
+
+    pub(super) fn sweep(&self) {
+        let rooms = Arc::downgrade(&self.rooms);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                tick.tick().await;
+                let Some(rooms) = rooms.upgrade() else { return };
+                rooms.lock().await.retain(|_, r| {
+                    r.try_lock()
+                        .map(|mut r| r.maintain(Instant::now()))
+                        .unwrap_or(true)
+                });
+            }
+        });
+    }
+}
+
+pub(super) fn platform_key() -> std::io::Result<Option<Arc<str>>> {
+    let Some(path) = std::env::var_os("GUANDANLAB_PLATFORM_KEY_FILE") else {
+        return Ok(None);
+    };
+    let file = std::fs::read_to_string(path)?;
+    let key = file.trim();
+    if key.len() != 64 || !key.bytes().all(|v| v.is_ascii_hexdigit()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Invalid platform key file",
+        ));
+    }
+    Ok(Some(key.into()))
+}
+
+// The caller holds the directory lock until the seat has been assigned. Concurrent
+// joins in two different rooms can therefore never both succeed.
+pub(super) async fn occupied(
+    rooms: &HashMap<String, Arc<Mutex<Room>>>,
+    peer: &Peer,
+) -> Option<String> {
+    let id = peer.id.as_deref()?;
+    for (key, room) in rooms {
+        let mut r = room.lock().await;
+        if !r.solo && r.by_id(id).is_some() {
+            r.maintain(Instant::now());
+            if r.by_id(id).is_some() {
+                return Some(key.clone());
+            }
+        }
+    }
+    None
+}
+
+pub(super) async fn resume(State(s): State<Server>, headers: HeaderMap) -> Reply {
+    if !origin_ok(&headers) {
+        return Err(invalid());
+    }
+    let peer = s.peer(&headers)?;
+    let rooms = s.rooms.lock().await;
+    if let Some(code) = occupied(&rooms, &peer).await.filter(|c| peer.permits(c)) {
+        let r = rooms[&code].lock().await;
+        if let Some(i) = peer.id.as_deref().and_then(|id| r.by_id(id)) {
+            return Ok(Json(
+                json!({"active":true,"code":code,"token":r.players[i].as_ref().unwrap().token,
+                "solo":r.solo,"host":r.owner==i,"can_join":r.game.is_none() && r.players.iter().any(Option::is_none)}),
+            ));
+        }
+    }
+    Ok(Json(json!({"active":false})))
+}
+
+impl Room {
+    pub(super) fn idle_expired(&self, now: Instant) -> bool {
+        self.game.is_none() && now.saturating_duration_since(self.touched) >= LOBBY_IDLE
+    }
+    pub(super) fn by_id(&self, id: &str) -> Option<usize> {
+        self.players
+            .iter()
+            .position(|p| p.as_ref().and_then(|p| p.id.as_deref()) == Some(id))
+    }
+    pub(super) fn authenticate(&self, token: &str, peer: &Peer) -> Option<usize> {
+        self.seat(token).filter(|&i| {
+            self.players[i].as_ref().unwrap().id == peer.id && peer.permits(&self.code)
+        })
+    }
+    pub(super) fn has_online(&self) -> bool {
+        self.players
+            .iter()
+            .flatten()
+            .any(|p| p.status == Status::Online)
+    }
+    pub(super) fn automatic(&self, i: usize) -> bool {
+        self.autoplay[i]
+            || self
+                .game
+                .as_ref()
+                .is_some_and(|g| !g.phase.ends_with("_end"))
+                && self.players[i]
+                    .as_ref()
+                    .is_some_and(|p| p.status == Status::Away)
+    }
+    pub(super) fn seen(&mut self, i: usize, now: Instant) {
+        let Some(player) = self.players[i].as_mut() else {
+            return;
+        };
+        player.seen = now;
+        if player.status != Status::Online {
+            self.maintain(now);
+        }
+    }
+
+    pub(super) fn remove(&mut self, i: usize) {
+        self.players[i] = None;
+        self.ready[i] = false;
+        self.autoplay[i] = false;
+        if self.game.is_some() {
+            self.fill_bots();
+        }
+        if self.game.as_ref().is_some_and(|g| g.turn == i) {
+            self.begin_turn();
+        }
+    }
+
+    fn elect(&mut self) {
+        if self.players[self.owner]
+            .as_ref()
+            .is_some_and(|p| p.status != Status::Away)
+        {
+            return;
+        }
+        if let Some(i) = self
+            .players
+            .iter()
+            .position(|p| p.as_ref().is_some_and(|p| p.status == Status::Online))
+            .or_else(|| self.players.iter().position(Option::is_some))
+        {
+            self.owner = i;
+        }
+    }
+
+    // Run before accepting a heartbeat or command, including when the service
+    // has just woken from sleep and the periodic sweep has not run yet.
+    pub(super) fn maintain(&mut self, now: Instant) -> bool {
+        if self.players.iter().all(Option::is_none) {
+            return false;
+        }
+        if self.solo {
+            if self
+                .players
+                .iter()
+                .flatten()
+                .any(|p| now.saturating_duration_since(p.seen) < TTL)
+            {
+                return true;
+            }
+            self.players = Default::default();
+            self.update();
+            return false;
+        }
+        if self.idle_expired(now) {
+            self.players = Default::default();
+            self.broadcast();
+            return false;
+        }
+        let mut changed = false;
+        if self.game.is_none()
+            && !self.lobby_expiring
+            && now.saturating_duration_since(self.touched) >= WARN_AFTER
+        {
+            self.lobby_expiring = true;
+            changed = true;
+        }
+        for i in 0..4 {
+            let Some(p) = self.players[i].as_mut() else {
+                continue;
+            };
+            let age = now.saturating_duration_since(p.seen);
+            if age >= RELEASE {
+                self.remove(i);
+                changed = true;
+                continue;
+            }
+            let status = if age >= HANDOVER {
+                Status::Away
+            } else if age >= OFFLINE {
+                Status::Lost
+            } else {
+                Status::Online
+            };
+            if p.status != status {
+                p.status = status;
+                changed = true;
+                if self.game.as_ref().is_some_and(|g| g.turn == i) && !self.autoplay[i] {
+                    if let Some(clock) = self.clock.as_mut() {
+                        clock.delegated = (status == Status::Away)
+                            .then(|| (clock.elapsed(now), Duration::from_millis(self.pace)));
+                    }
+                }
+            }
+        }
+        if changed {
+            self.reconcile(now);
+            self.broadcast();
+        }
+        self.players.iter().any(Option::is_some)
+    }
+
+    pub(super) fn reconcile(&mut self, now: Instant) {
+        self.elect();
+        let suspended = !self.has_online();
+        if let Some(clock) = &mut self.clock {
+            clock.pause(suspended, now);
+        }
+        if let Err(e) = self.deal_if_ready() {
+            eprintln!("Could not start the next deal: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table() -> (Room, Instant) {
+        let mut r = Room::new(
+            "ABCDEF".into(),
+            &Command {
+                level: 2,
+                ..Command::default()
+            },
+            0,
+        );
+        r.players[1] = Some(Player::new("B".into(), Some("u1".into())));
+        r.game = Some(Game::new((0..108).collect(), 2, 0));
+        r.begin_turn();
+        let t = Instant::now();
+        for p in r.players.iter_mut().flatten() {
+            p.seen = t;
+        }
+        (r, t)
+    }
+
+    #[test]
+    fn a_departure_never_renames_existing_bots() {
+        let (mut r, _) = table();
+        r.start();
+        r.remove(1);
+        assert_eq!(r.bots, ["", "Bot 3", "Bot 1", "Bot 2"]);
+    }
+
+    #[test]
+    fn host_grace_then_transfer_and_return_without_refunding_time() {
+        let (mut r, t) = table();
+        r.players[1].as_mut().unwrap().seen = t + HANDOVER;
+        assert!(r.maintain(t + OFFLINE));
+        assert_eq!(r.owner, 0);
+        assert_eq!(r.view(1)["online"], json!([false, true, false, false]));
+        assert_eq!(r.deadline(), None);
+        assert!(r.maintain(t + HANDOVER));
+        assert_eq!(r.owner, 1);
+        assert!(r.automatic(0));
+        assert_eq!(
+            r.deadline(),
+            Some(t + HANDOVER + Duration::from_millis(r.pace))
+        );
+        let seq = r.seq;
+        r.seen(0, t + HANDOVER);
+        r.seen(0, t + HANDOVER);
+        assert_eq!(r.seq, seq + 1);
+        assert_eq!(r.owner, 1);
+        assert!(!r.automatic(0));
+        assert_eq!(r.deadline(), None);
+        assert!(r.clock.unwrap().elapsed(t + HANDOVER) >= HANDOVER);
+    }
+
+    #[test]
+    fn all_missing_freezes_and_room_expires_without_a_later_join() {
+        let (mut r, t) = table();
+        r.maintain(t + OFFLINE);
+        assert!(r.paused());
+        let budget = r.clock.as_ref().unwrap().elapsed(t + OFFLINE);
+        r.maintain(t + HANDOVER);
+        assert!(r.paused());
+        assert_eq!(r.deadline(), None);
+        assert_eq!(r.clock.as_ref().unwrap().elapsed(t + HANDOVER), budget);
+        assert!(!r.maintain(t + RELEASE));
+        assert!(r.players.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn unlimited_clock_progresses_and_timed_out_seat_is_replaced() {
+        let (mut r, t) = table();
+        r.players[1].as_mut().unwrap().seen = t + HANDOVER;
+        r.maintain(t + HANDOVER);
+        r.advance_due(r.deadline().unwrap()).unwrap();
+        assert!(r.game.as_ref().unwrap().events[0].autoplay);
+        r.players[1].as_mut().unwrap().seen = t + RELEASE;
+        r.maintain(t + RELEASE);
+        assert!(r.players[0].is_none());
+        assert_eq!(r.owner, 1);
+        assert!(!r.paused());
+        assert_eq!(r.view(1)["names"], json!(["Bot 1", "B", "Bot 2", "Bot 3"]));
+    }
+
+    #[test]
+    fn between_deals_waits_for_grace_but_not_an_absent_player() {
+        let (mut r, t) = table();
+        let g = r.game.as_mut().unwrap();
+        g.phase = "round_end".into();
+        g.finish = vec![0, 1, 2, 3];
+        r.clock = None;
+        r.ready[1] = true;
+        r.players[1].as_mut().unwrap().seen = t + HANDOVER;
+        r.maintain(t + OFFLINE);
+        assert_eq!(r.game.as_ref().unwrap().round, 1);
+        r.maintain(t + HANDOVER);
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+        assert!(r.automatic(0));
+    }
+
+    #[test]
+    fn open_lobby_and_solo_have_separate_limits() {
+        let (mut r, t) = table();
+        r.game = None;
+        r.players[0].as_mut().unwrap().seen = t + LOBBY_IDLE;
+        assert!(!r.maintain(t + LOBBY_IDLE));
+        let mut solo = Room::new(
+            "ABCDEF".into(),
+            &Command {
+                level: 2,
+                solo: true,
+                ..Command::default()
+            },
+            0,
+        );
+        let start = solo.players[0].as_ref().unwrap().seen;
+        assert!(solo.maintain(start + RELEASE));
+        assert!(!solo.maintain(start + TTL));
+    }
+
+    #[tokio::test]
+    async fn waiting_room_warns_occupants_and_allows_explicit_renewal() {
+        let mut r = Room::new(
+            "ABCDEF".into(),
+            &Command {
+                level: 2,
+                ..Command::default()
+            },
+            0,
+        );
+        let start = r.touched;
+        let mut feed = r.changed.subscribe();
+        // Keep the socket alive without performing a room action.
+        for i in 1..=336 {
+            let at = start + Duration::from_secs(i * 5);
+            r.maintain(at);
+            r.seen(0, at);
+        }
+        assert_eq!(r.touched, start);
+        assert!(feed.has_changed().unwrap());
+        assert_eq!(r.view(0)["lobby_expiring"], true);
+        let req = Command {
+            code: r.code.clone(),
+            token: r.players[0].as_ref().unwrap().token.clone(),
+            seq: r.seq,
+            ..Command::default()
+        };
+        let s = Server {
+            rooms: Default::default(),
+            workers: Arc::new(Semaphore::new(1)),
+            platform: None,
+        };
+        let room = Arc::new(Mutex::new(r));
+        s.rooms.lock().await.insert(req.code.clone(), room.clone());
+        let result = api(State(s), Path("extend".into()), HeaderMap::new(), Json(req))
+            .await
+            .unwrap();
+        assert_eq!(result["lobby_expiring"], false);
+        feed.borrow_and_update();
+        let mut r = room.lock().await;
+        let close = r.touched + LOBBY_IDLE;
+        assert!(!r.maintain(close));
+        assert!(feed.has_changed().unwrap());
+        assert!(r.idle_expired(close));
+        assert!(r.players.iter().all(Option::is_none));
+    }
+}
