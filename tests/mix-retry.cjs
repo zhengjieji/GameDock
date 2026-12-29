@@ -46,7 +46,7 @@ async function exercise(browser, base) {
   const fit = async (width, label) => {
     await p.setViewportSize({width, height: width < 600 ? 860 : 940});
     const wide = await p.evaluate(() => [...document.querySelectorAll(
-      'html,dialog[open],.pr-first-row,.pr-summary,#pack-reviews,#set-review,#session-board'
+      'html,dialog[open],.pr-first-row,.pr-summary,#pack-reviews,#set-hands,#session-board'
     )].filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.id || e.className || e.tagName));
     assert.deepEqual(wide, []);
     if (process.env.SHOTS) {
@@ -107,7 +107,7 @@ async function exercise(browser, base) {
   await shown('#set-dialog[open]');
   assert.deepEqual((await stored()).attempted, []);
   assert.deepEqual((await stored()).missed, []);
-  assert.equal(await p.locator('#set-review button').count(), 0);
+  assert.equal(await p.locator('#set-hands [data-queue]').count(), 0);
   await click('#set-leave');
 
   // Start with a real action-mode miss. Two queues and aggregate scores
@@ -167,9 +167,9 @@ async function exercise(browser, base) {
   await shown('#set-dialog[open]');
   near((await p.innerText('[data-set-loss]')).replace('%', ''), 100 * loss / node.pot, 2);
   near(parseFloat(await p.innerText('[data-set-score]')), 100 * tv, 2);
-  assert.match(await p.innerText('#set-review button'), /重新配频率/);
+  assert.match(await p.innerText('#set-hands [data-queue]'), /重新配频率/);
   await fit(320, 'report');
-  await click('#set-review button');
+  await click('#set-hands [data-queue]');
   assert.deepEqual(await blind(), q);
   assert.deepEqual(reads.at(-1), payload);
   assert.match(await p.innerText('.pr-caption'), /频率复练/);

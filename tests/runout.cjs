@@ -238,6 +238,7 @@ async function scenario(browser,base,api,count,skip=false){
   await live();
   assert.equal(state.hand.actor,0);
   await shot(p,name+'-call-pending');
+  if(skip==='speed')await p.selectOption('[data-ui=motion]','2');
   await freeze(p);
   await act(0,'call');
   const {hand}=state;
@@ -286,6 +287,16 @@ async function scenario(browser,base,api,count,skip=false){
     await p.emulateMedia({reducedMotion:'reduce'});
   }else if(skip==='click'){
     await p.click('#skip-result');
+  }else if(skip==='speed'){
+    assert.deepEqual(await p.evaluate(()=>[...new Set(window.held.map(a=>a.playbackRate))]),[2]);
+    assert.ok(await p.isEnabled('[data-ui=motion]'));
+    await p.evaluate(()=>window.held.forEach(a=>{if(a.playState==='paused')a.play();}));
+    await p.selectOption('[data-ui=motion]','1');
+    await p.waitForFunction(()=>{
+      const active=window.held.filter(a=>a.playState==='running');
+      return active.length&&active.every(a=>a.playbackRate===1);
+    });
+    await p.selectOption('[data-ui=motion]','0');
   }else{
     for(const [i,m] of board.entries()){
       const at=count+i+1;
@@ -325,7 +336,7 @@ async function scenario(browser,base,api,count,skip=false){
   }
   await settled(p,hand,name+'-finished');
   await settled(reduced,hand,name+'-mobile-reduced');
-  if(skip==='click')await freeze(p);
+  if(skip==='click'||skip==='speed')await freeze(p);
   else await p.evaluate(()=>{window.held=null;});
   await act(0,'start');
   assert.equal(state.hand_no,2);
@@ -336,6 +347,10 @@ async function scenario(browser,base,api,count,skip=false){
     await seek(p,Infinity);
   }
   await Promise.all([wait(p),wait(reduced)]);
+  if(skip==='speed'){
+    assert.equal(await p.inputValue('[data-ui=motion]'),'0');
+    assert.equal(await p.evaluate(()=>window.held.length),0,'no hidden wait or motion on the next deal');
+  }
   for(const page of [p,reduced]){
     const next=await frame(page);
     assert.ok(!next.busy&&!next.panel&&!next.inspect&&!next.won.some(Boolean)&&!next.ranked.some(Boolean));
@@ -374,6 +389,7 @@ async function scenario(browser,base,api,count,skip=false){
     for(const n of [3,4,5])await scenario(browser,base,api,n);
     await scenario(browser,base,api,3,'reduce');
     await scenario(browser,base,api,4,'click');
+    await scenario(browser,base,api,3,'speed');
     assert.deepEqual(errors,[]);
     if(shots)await writeFile(path.join(shots,'runout.json'),JSON.stringify(
       {overlay:!!process.env.POKERLAB_WEB_OVERLAY,logs},null,2)+'\n');

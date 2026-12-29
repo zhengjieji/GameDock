@@ -12,7 +12,7 @@ const pathFor=name=>path.join('docs','examples',name+'.json');
 const face=c=>c[0].replace('T','10')+({c:'♣',d:'♦',h:'♥',s:'♠'})[c[1]];
 const key=a=>a.action+'/'+a.to;
 const frame=i=>'#hand-report [data-frame="'+i+'"]';
-const sizes=[[320,720],[390,844],[1366,900]];
+const sizes=[[320,720],[390,844],[570,840],[740,820],[768,900],[844,390],[1366,900]];
 const widths=sizes.map(([width])=>width);
 const fmt=v=>String(v).replaceAll(',','').replace('−','-').trim();
 
@@ -159,9 +159,10 @@ function label(a,h){
       const best=actions.reduce((a,b)=>b.ev>a.ev?b:a,original);
       const spotPanel=p.locator(frame(spot.i));
       assert.deepEqual(await spotPanel.locator('.hr-board .face').allTextContents(),query.board.map(face));
-      const compared=spotPanel.locator('.hr-comparison>div').first();
-      assert.ok((await compared.innerText()).replace(/\s/g,'').includes(label(original,spot.h)));
-      chips(await compared.locator('b').innerText(),original.ev);
+      const detail=p.locator(frame(spot.i)+' details[data-hand-more]');
+      assert.ok(await detail.evaluate(e=>e.open));
+      assert.ok(await detail.locator('[data-original=true]').isVisible());
+      assert.ok(await detail.locator('[data-best=true]').isVisible());
       const gap=best.ev-original.ev,flag=await spotPanel.locator('.hr-flag b').innerText();
       const confirmed=flag!=='尚难区分';
       if(!Object.hasOwn(spot.h,'rake_bps')||result.samples<query.max_samples)assert.ok(!confirmed);
@@ -182,16 +183,7 @@ function label(a,h){
         }
       }
       if(gap){
-        const leader=spotPanel.locator('.hr-comparison>div').nth(1);
-        assert.ok((await leader.innerText()).replace(/\s/g,'').includes(label(best,spot.h)));
-        chips(await leader.locator('b').innerText(),best.ev);
         chips((await spotPanel.locator('.hr-flag').innerText()).split('差 ').at(-1),gap);
-      }
-      const detail=p.locator(frame(spot.i)+' details[data-hand-more]');
-      assert.ok(await detail.isVisible());
-      assert.ok(!await detail.evaluate(e=>e.open));
-      await detail.locator('summary').click();
-      if(gap){
         const note=await detail.locator('p').innerText();
         chips(note.match(/配对标准误 ([^。]+)/)?.[1],best.difference_se[actions.indexOf(original)]);
       }
@@ -206,13 +198,39 @@ function label(a,h){
         assert.equal(row.best,String(a===best));
         assert.ok(row.ev?.trim());
         assert.equal(Number(row.ev),a.ev);
-        const [name,value,se]=row.cells.map(fmt);
+        const [name,stat,value,loss]=row.cells.map(fmt);
         assert.equal(name.includes('原选择'),a===original);
         assert.ok(name.replace(/\s/g,'').includes(label(a,spot.h)),JSON.stringify(row));
+        assert.equal(name.includes('最高'),a.ev===best.ev);
         chips(value,a.ev);
-        chips(se,a.se);
+        chips(loss,best.ev-a.ev);
+        assert.equal(Number(row.loss),best.ev-a.ev);
+        if(result.adaptive){
+          const i=actions.indexOf(a),rep=model.representative_indices?.[i]??i;
+          if(i!==rep){
+            assert.equal(row.frequency,undefined);
+            assert.ok(stat.replace(/\s/g,'').includes(label(actions[rep],spot.h)));
+          }else{
+            assert.equal(Number(row.frequency),a.frequency);
+            assert.ok(stat.endsWith('%'));
+            if(stat.startsWith('>'))assert.ok(a.frequency>.99995);
+            else chips(stat.slice(0,-1),a.frequency*100);
+          }
+        }else{
+          assert.equal(row.frequency,undefined);
+          chips(stat,a.se);
+        }
       }
       await fit();
+      await detail.locator('summary').click();
+      const compared=spotPanel.locator('.hr-comparison>span');
+      const summary=async (line,action)=>{
+        assert.ok(await line.isVisible());
+        assert.ok((await line.innerText()).replace(/\s/g,'').includes(label(action,spot.h)));
+        chips((await line.locator('b').innerText()).replace('EV ',''),action.ev);
+      };
+      await summary(compared.first(),original);
+      if(gap)await summary(compared.nth(1),best);
       await detail.locator('summary').click();
       return {frame:spot.i,street:spot.h.street,actions:rows.length,original:key(original),ev:original.ev,
         highest:key(best),gap,confirmed,samples:model.samples,adaptive:!!result.adaptive,seed:query.seed};
@@ -249,6 +267,7 @@ function label(a,h){
         document.querySelector('#hand-report-status')?.textContent.includes('已算'),undefined,{timeout:60000});
       const status=await p.innerText('#hand-report-status');
       assert.ok(status.includes(doc.spots.length+' / '+doc.spots.length),status);
+      assert.equal(await p.isVisible('#hand-report .hr-assumption'),!Object.hasOwn(doc.replay[0],'rake_bps'));
       const replies=responses.slice(received);
       assert.equal(replies.length,doc.spots.length);
       const checked=[];
@@ -260,7 +279,24 @@ function label(a,h){
       assert.deepEqual(posts.slice(sent).filter(r=>r!==interrupted).map(r=>r.url()),doc.spots.map(()=>url));
       const lead=checked.filter(r=>r.confirmed&&r.gap>0).sort((a,b)=>b.gap-a.gap)[0];
       assert.equal(await p.isVisible('#hr-focus'),!!lead);
-      if(lead)assert.equal(await p.getAttribute('#hr-focus','data-pick'),String(lead.frame));
+      assert.equal(await p.isVisible('#hr-view'),!!lead);
+      if(lead){
+        assert.equal(await p.getAttribute('#hr-focus','data-pick'),String(lead.frame));
+        const focus=checked.filter(r=>r.confirmed&&r.gap>0);
+        if(focus.length<checked.length){
+          await p.click('#hr-filter');
+          const visible=await p.locator('#hand-report [data-frame]:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.frame)));
+          assert.deepEqual(visible,focus.map(r=>r.frame));
+          await p.click('#hr-filter');
+        }
+        await p.click('#hr-expand');
+        assert.equal(await p.locator('#hand-report table:visible').count(),0);
+        await p.click('#hr-view');
+        assert.ok(await p.locator(frame(lead.frame)+' [data-primary] summary').evaluate(s=>s===document.activeElement));
+        assert.equal(await p.locator('#hand-report table:visible').count(),1);
+        await p.click('#hr-expand');
+      }
+      assert.equal(await p.locator('#hand-report table:visible').count(),doc.spots.length);
       evidence.push({hand:doc.name,decisions:checked});
       for(const [width,height] of sizes){
         await p.setViewportSize({width,height});
@@ -268,13 +304,24 @@ function label(a,h){
         await panel.evaluate(el=>{el.scrollTop=0});
         await fit();
         await shot(doc.name+'-'+width);
+        const mid=doc.spots.at(1);
+        await p.selectOption('#hr-jump',String(mid.i));
+        await p.waitForFunction(selector=>{
+          const target=document.querySelector(selector);
+          const header=document.querySelector('#hand-report .hr-controls');
+          return target.contains(document.activeElement)&&
+            target.getBoundingClientRect().top>=header.getBoundingClientRect().bottom-1&&
+            target.getBoundingClientRect().top<innerHeight/2;
+        },frame(mid.i));
+        assert.equal(await p.inputValue('#hr-jump'),'');
+        if(width===390)await shot(doc.name+'-jump-'+width);
         const detail=p.locator(frame(doc.spots.at(-1).i)+' details[data-hand-more]');
-        await detail.locator('summary').click();
-        await fit();
         if(width===390){
           await detail.evaluate(d=>d.scrollIntoView({block:'center'}));
           await shot(doc.name+'-actions-'+width);
         }
+        await detail.locator('summary').click();
+        await fit();
         await detail.locator('summary').click();
       }
       assert.equal(posts.length,sent+doc.spots.length+Number(pause));
@@ -328,6 +375,53 @@ function label(a,h){
       assert.equal(Number(await previous.getAttribute('data-ev')),prior.ev);
       assert.equal(posts.length,sent+1);
     }
+    // Exercise the real study-page sender on a small tree as well as
+    // the replay receiver's independent ordering tests in report-edge.
+    async function verifyReturn(lab){
+      const weighted=hands=>hands.map(combo=>({combo,weight:1}));
+      const request={board:['As','Kd','2h','7s','9d'],pot:100,stack:155,
+        oop:weighted(['AhAc','3c4c','8c8d']),ip:weighted(['KsKh','QdQh','Th4h']),
+        bets:[50],raises:[],max_raises:0,min_bet:1,allow_all_in:false,threads:2,
+        algorithm:'dcfr',locks:[],collect_curve:true,iterations:1200};
+      const api=base+'/api/jobs';
+      const post=await context.request.post(api,{data:request});
+      assert.equal(post.status(),202);
+      const {id}=await post.json();
+      let result;
+      for(let attempt=0;attempt<120;attempt++){
+        const state=await (await context.request.get(api+'/'+id)).json();
+        assert.notEqual(state.status,'error',state.error);
+        if(state.status==='done'){result=state.result;break;}
+        await new Promise(r=>setTimeout(r,100));
+      }
+      assert.ok(result,'river solve timed out');
+      const counts=await lab.evaluate(async doc=>{
+        const {links}=validateResult(doc),key=crypto.randomUUID();
+        const channel=new BroadcastChannel('pokerlab-solved-'+key);
+        let checked=0,missed=0;
+        try{
+          for(const n of doc.result.nodes)for(const c of n.combos.filter(canTest)){
+            for(const index of n.actions.keys()){
+              const answer=new Promise((resolve,reject)=>{
+                const timer=setTimeout(()=>reject(Error('missing solver reply')),3000);
+                channel.onmessage=({data})=>{clearTimeout(timer);resolve(data.spots.at(-1));};
+              });
+              returnReplay(key,doc,links,n,c.combo,index);
+              const spot=await answer;
+              const loss=Math.max(...c.action_ev)-c.action_ev[index];
+              if(!spot||spot.index!==index||spot.missed!==(!spot.uncertain&&loss/n.pot>.005+1e-12)||
+                spot.actions.length!==n.actions.length||spot.actions.some((a,i)=>a.ev!==c.action_ev[i]||a.frequency!==c.strategy[i]))
+                throw Error('solver policy, EV or grade changed in transit');
+              checked++;
+              if(spot.missed)missed++;
+            }
+          }
+        }finally{channel.close();}
+        return {checked,missed};
+      },{request,result});
+      assert.ok(counts.checked>counts.missed&&counts.missed>0);
+      console.log('Solved river actions',counts);
+    }
     async function drill(spot){
       const jobs=[];
       context.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname==='/api/jobs')jobs.push(r)});
@@ -342,6 +436,7 @@ function label(a,h){
         assert.ok((await lab.innerText('#quick-pot')).includes('底池 '+spot.h.pot));
         assert.ok(await lab.isHidden('#review-answer'));
         assert.equal(jobs.length,0);
+        await verifyReturn(lab);
       }finally{await lab.close()}
     }
 

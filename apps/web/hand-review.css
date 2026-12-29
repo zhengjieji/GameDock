@@ -1,6 +1,6 @@
 /* Completed-hand replay. Keep the table and its current answer in place
    underneath this view, so going back does not submit another evaluation. */
-#history:has(#hand-report:not([hidden])) {width:min(96vw,880px);scroll-padding-top:10px}
+#history:has(#hand-report:not([hidden])) {width:min(96vw,880px);scroll-padding-top:var(--hr-offset,10px)}
 #history-title {margin-right:auto;overflow-wrap:anywhere}
 #hand-report-open {margin:0 8px;color:var(--mint);padding:6px 13px;white-space:nowrap}
 #history #close-history {flex-shrink:0}
@@ -11,91 +11,120 @@
 @media(max-width:1139px){
   #review [data-policy-result] [data-policy-back] {display:inline-flex}
 }
+#history:has(#hand-report:not([hidden])) > .row {position:absolute;right:18px;top:26px}
+#history:has(#hand-report:not([hidden])) #history-title,.hr-complete {position:absolute;clip-path:inset(50%);width:1px;height:1px}
 #hand-report {font-size:14px;overflow-wrap:anywhere}
-#hand-report button {min-height:38px;padding:7px 13px;font-size:14px}
-#hand-report header,.hr-spot,.hr-run,.hr-buttons,.hr-board,.hr-hole,.hr-comparison {display:flex;align-items:center;gap:12px}
-#hand-report header {margin-top:12px;background:none;padding:5px 0 14px}
-#hand-report details {padding-top:0;border:0}
-#hand-report details[open] summary {margin-bottom:2px}
-#hand-report .hr-solve summary {color:var(--mint);font-size:14px;font-weight:600}
-.hr-return:not(:empty) {color:var(--alert);margin-top:6px}
-.hr-solve:not(:empty) {border-top:1px solid var(--line);margin-top:10px}
-.hr-solve p {font-size:13px}
-.hr-solve+ .hr-result:has(>details:only-child) {border:0;padding:0;margin-top:0}
-#hand-report h3 {font-size:19px}
+#hand-report button {min-height:36px;padding:6px 12px;font-size:14px}
+#hand-report header,.hr-spot,.hr-buttons,.hr-board,.hr-hole,.hr-controls {display:flex;align-items:center;gap:12px}
+#hand-report header {padding:0 44px 12px 0;border:0}
+#hand-report h3 {font-size:18px}
 #hand-report small,.hr-info,.hr-result,#hand-report-status {color:var(--muted);font-size:13px}
-#hand-report-close,.hr-buttons,.hr-flag {margin-left:auto}
+#hand-report-close,.hr-buttons {margin-left:auto}
+#hand-report-close {gap:0;white-space:nowrap}
 .hr-hole,.hr-board {gap:3px;--card:34px}
 .hr-board {--card:28px;justify-content:center}
 .hr-hole .face,.hr-board .face {animation:none}
-.hr-run {justify-content:space-between;min-height:58px}
-#hand-report-run {white-space:nowrap}
-.hr-controls {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px}
-.hr-controls:has(button:not([hidden])) {margin-bottom:9px}
-#hand-report .hr-controls button {padding:4px 8px;min-height:32px;font-size:13px}
+.hr-controls {gap:8px;flex-wrap:wrap;padding:8px 0;border-block:1px solid var(--line)}
+.hr-controls:has(.hr-complete) {position:sticky;top:-18px;background:var(--panel);z-index:2}
+#history:has(.hr-complete) {--hr-offset:54px}
+#hr-jump {margin:0 auto 0 0;width:104px;font-size:13px}
+#hand-report-status {margin-right:auto}
+#hand-report .hr-controls button.plain {padding:4px 6px;min-height:32px;font-size:13px}
 #hand-report .hr-controls [aria-pressed=true] {background:var(--selection)}
-#hr-expand {margin-left:auto}
-#hr-focus {color:var(--sand);background:#fff7ed;border-color:#ead6ba;margin-bottom:10px;text-align:left}
-#hand-report ol {list-style:none;margin:0;padding:0;display:grid;gap:10px}
-#hand-report li {padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:13px;min-width:0}
+#hand-report #hr-view {color:var(--sand)}
+#hand-report #hr-focus {color:var(--sand);background:#fff7ed;border-color:#ead6ba}
+#hand-report ol {list-style:none;margin:0;padding:0}
+#hand-report li {padding:15px 0;border-bottom:1px solid var(--line)}
 .hr-spot {flex-wrap:wrap}
 .hr-count {background:var(--fill);color:var(--ink);border-radius:50%;font-size:13px;min-width:26px;text-align:center;line-height:26px}
-.hr-context {min-width:163px}
-.hr-comparison span {color:var(--muted);margin-left:7px;font-size:12px}
+.hr-context {min-width:160px}
 .hr-context strong {font-size:15px}
 .hr-context small {display:block}
 .hr-buttons {gap:6px;flex-wrap:wrap}
-#hand-report [data-hand-jump] {background:transparent;color:var(--ink)}
 #hand-report [data-hand-retry] {color:var(--mint);border-color:#b4d4f6;background:var(--selection)}
-#hand-report [data-hand-drill] {color:var(--sand)}
 #hand-report button:hover:not(:disabled):not(.primary) {border-color:var(--accent)}
-.hr-result:not(:empty) {margin-top:11px;border-top:1px solid var(--line);padding-top:10px}
-.hr-comparison {flex-wrap:wrap;color:var(--ink);gap:6px 18px;font-size:14px}
-.hr-comparison small {margin-right:8px}
-.hr-comparison b {white-space:nowrap}
-.hr-flag {color:var(--muted)}
-.revisit .hr-flag {color:var(--sand)}
-.ahead .hr-flag {color:var(--mint)}
-#hand-report summary {padding:8px 0 2px;color:var(--muted)}
-#hand-report [open] summary,#hand-report summary:hover {color:var(--mint)}
-#hand-report table {width:100%;border-collapse:collapse;margin-top:8px;color:var(--ink);text-align:right;table-layout:fixed}
-#hand-report table :is(td,th) {font-size:14px;padding:6px 5px;border-top:1px solid var(--line);text-align:right;font-weight:450}
-#hand-report table th:first-child {text-align:left;width:46%}
-#hand-report table small {display:inline-block;margin-left:8px}
+.hr-return:not(:empty) {color:var(--alert);margin-top:6px}
+#hand-report details {padding-top:0;border:0}
+#hand-report summary {padding:8px 0;color:var(--muted);margin:0}
+#hand-report li summary {display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:none}
+#hand-report li summary::-webkit-details-marker {display:none}
+#hand-report li summary::before {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px}
+#hand-report li [open] summary::before {transform:rotate(45deg) translateY(-2px)}
+#hand-report li summary span {float:none;color:inherit}
+#hand-report li summary:hover,.hr-solve .hr-model {color:var(--accent)}
+.hr-comparison {display:flex;gap:8px 18px;flex-wrap:wrap;flex:1}
+.hr-comparison small {margin-right:7px}
+.hr-comparison b {white-space:nowrap;margin-left:4px;color:var(--ink)}
+#hand-report [open] .hr-comparison {display:none}
+#hand-report [data-secondary]:not([open]) :is(.hr-comparison,.hr-flag) {display:none}
+#hand-report li summary .hr-flag {margin-left:auto}
+#hand-report .revisit .hr-flag,#hand-report .revisit [data-original=true] td:last-child {color:var(--sand)}
+#hand-report .ahead .hr-flag {color:var(--mint)}
+#hand-report table {width:100%;border-collapse:collapse;color:var(--ink);text-align:right;table-layout:fixed}
+#hand-report table :is(td,th) {font-size:14px;padding:5px 10px;text-align:right;font-weight:450}
+#hand-report table thead th {font-size:13px;color:var(--muted);background:var(--fill)}
+#hand-report table th:first-child {text-align:left;width:40%}
+#hand-report table tbody td:nth-child(3) {font-weight:600}
+#hand-report table small {display:inline-block;margin-left:10px;font-size:12px}
 #hand-report table [data-original=true] {background:var(--selection)}
-#hand-report table [data-best=true] {color:var(--mint)}
-#hand-report p {margin:7px 0}
+#hand-report table [data-original=true] small {color:var(--mint)}
+#hand-report .revisit [data-best=true] td:nth-child(3) {color:#13715b}
+#hand-report p {font-size:12px;margin:6px 0 0;line-height:1.5}
+#hand-report p span {color:var(--ink)}
+#hand-report .hr-assumption {color:var(--muted)}
+.hr-rate {display:inline-block;position:relative;min-width:70%;padding-bottom:3px}
+.hr-rate::after,.hr-rate i {position:absolute;bottom:0;left:0;height:2px;border-radius:2px}
+.hr-rate::after {content:'';width:100%;background:var(--line)}
+.hr-rate i {background:var(--accent);z-index:1}
 #hand-report .hr-info {margin-top:6px}
+@media(max-width:820px){
+  .hr-context {min-width:116px}
+  .hr-board:empty {display:none}
+  .hr-comparison {order:3;flex-basis:100%;margin-left:18px}
+}
 @media(max-width:740px){
+  #history:has(#hand-report:not([hidden])) > .row {top:22px}
   #history-title {font-size:18px}
   #hand-report-open {font-size:13px;margin-inline:2px;padding:7px}
-  #hand-report li {padding:11px}
-  #hand-report header,.hr-spot,.hr-comparison {gap:8px}
-  #hand-report header {flex-wrap:wrap}
-  #hand-report button {padding-inline:9px;font-size:13px}
+  #hand-report header,.hr-spot {gap:8px}
+  #hand-report header {padding-right:40px;flex-wrap:wrap}
+  #hand-report button {min-height:38px;padding-inline:9px;font-size:13px}
   .hr-hole {--card:26px}
   .hr-board {--card:25px}
-  .hr-board:empty {display:none}
-  .hr-context {min-width:0}
-  .hr-buttons {width:100%;margin-top:2px}
-  .hr-buttons button {flex:auto}
-  .hr-comparison {display:grid;grid-template-columns:minmax(0,1fr)}
-  .hr-comparison>div {display:flex;gap:5px;align-items:baseline;flex-wrap:wrap}
-  .hr-comparison>div:not(.hr-flag) span {margin-left:auto}
-  .hr-flag {margin-left:0}
-  #hand-report table :is(td,th) {font-size:13px;padding:6px 2px}
-  #hand-report-stop {white-space:nowrap}
-}
-@media(max-width:430px){
-  .hr-board:not(:empty) {width:100%;justify-content:flex-start;padding-left:34px;--card:29px}
-  #hand-report-close {white-space:nowrap}
+  #hand-report-status {flex:1 0 120px}
+  .hr-controls {gap:4px;justify-content:space-between}
+  .hr-controls:has(#hr-focus:not([hidden])) #hand-report-status {flex-basis:100%}
+  .hr-controls:has(.hr-complete):has(#hr-focus:not([hidden])) {display:grid;grid-template-columns:auto 1fr auto}
+  #hr-jump {width:94px;padding-inline:6px}
+  #hand-report .hr-controls button.plain {padding-inline:3px}
+  .hr-controls:has(.hr-complete) #hr-view {grid-area:2/1/3/3;justify-self:start}
+  .hr-controls:has(.hr-complete) #hr-focus {grid-area:2/3/3/4}
+  #history:has(.hr-complete):has(#hr-focus:not([hidden])) {--hr-offset:96px}
+  #hand-report table :is(td,th) {font-size:13px;padding:6px 3px}
+  #hand-report table th:first-child {width:34%}
   #hand-report header small {font-size:12px}
   #hand-report h3 {font-size:16px}
 }
-@media(max-width:360px){
+@media(max-width:640px){
+  .hr-buttons {width:100%;margin-top:2px}
+  .hr-buttons button {flex:auto}
+  #hand-report table small {display:block;margin:0;font-size:11px}
+  .hr-rate {width:100%}
+}
+@media(max-width:570px){
+  #history:has(#hand-report:not([hidden])) > .row {right:11px;top:16px}
+  .hr-controls:has(.hr-complete) {top:-11px}
+}
+@media(max-width:380px){
   #history-title {font-size:16px}
-  #hand-report-close {font-size:12px!important;padding-inline:6px!important}
-  .hr-hole {--card:23px}
-  #hand-report header {gap:6px}
+  #hand-report-close span {display:none}
+  #hand-report #hand-report-close {font-size:12px;padding-inline:6px}
   #hand-report .hr-buttons button {padding-inline:6px}
+  #hand-report header {gap:6px;flex-wrap:nowrap}
+  #hand-report header small {font-size:11px}
+  .hr-context {min-width:102px}
+  .hr-hole {--card:22px}
+  .hr-board {--card:22px}
+  #hand-report table :is(td,th) {padding-inline:1px;font-size:12px}
+  #hand-report .hr-controls button.plain {font-size:12px}
 }

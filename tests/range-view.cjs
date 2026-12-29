@@ -394,6 +394,61 @@ const {mkdir,readFile}=require('node:fs/promises');
     await p.click('#range-clear');
     await p.click('#range-filter-button');
 
+    // Solve a real river against known AsKs. AsAd conflicts with that hand.
+    // AcAh is a legal winner but never checks under the root lock. Both
+    // aces have zero reach after check/bet, only AcAh can be locked there.
+    await upload({...request,board:[...request.board,'Kc'],stack:100,bets:[100],
+      oop:['AsAd','AcAh','6s6d'],ip:[{combo:'AsKs',weight:0.75}],locks:[
+        {node:0,combo:'AcAh',strategy:[0,1]},{node:0,combo:'6s6d',strategy:[1,0]},
+        {node:1,combo:'AsKs',strategy:[0,1]},{node:3,combo:'AsKs',strategy:[0,1]}
+      ]});
+    await p.waitForSelector('#builder:visible');
+    await solve();
+    const acesAt=()=>p.evaluate(()=>{
+      const combos=nodes.get(route.at(-1).id).combos;
+      return ['AsAd','AcAh'].map(hand=>{
+        const i=combos.findIndex(c=>c.combo===hand);
+        return {...combos[i],i};
+      });
+    });
+    const [impossible,winning]=await acesAt();
+    assert.equal(impossible.reach,0);
+    assert.equal(impossible.ev,null);
+    assert.deepEqual(impossible.action_ev,[null,null]);
+    assert.equal(winning.reach,0.5);
+    assert.equal(winning.ev,200);
+    assert.deepEqual(winning.action_ev,[100,200]);
+    await cell('AA').click();
+    await suit('AsAd').click();
+    assert.equal((await current()).exact,'AsAd');
+    assert.match(await p.innerText('#range-hand .rv-empty'),/对手范围/);
+    assert.equal(await on('#range-hand [data-lock]').count(),0);
+    assert.ok(await p.isDisabled('#train-selected'));
+    await p.evaluate(i=>editLock(i),impossible.i);
+    assert.ok(await p.isHidden('#lock-dialog'));
+    await p.click('#combo-report summary');
+    assert.equal(await on('#strategy [data-row-lock="'+impossible.i+'"]').count(),0);
+    assert.match(await on('#strategy tbody tr').nth(impossible.i).innerText(),/无合法配对/);
+    await p.click('#combo-report summary');
+    await p.click('#actions [data-child="1"]');
+    await p.click('#actions [data-child="2"]');
+    assert.equal((await current()).exact,'AsAd');
+    const [,offPath]=await acesAt();
+    assert.equal(offPath.reach,0);
+    assert.deepEqual(offPath.action_ev,[null,null]);
+    await suit('AcAh').click();
+    assert.match(await p.innerText('#range-hand .rv-empty'),/权重为零/);
+    await p.click('#combo-report summary');
+    await p.click('#strategy [data-row-lock="'+offPath.i+'"]');
+    assert.match(await p.innerText('#lock-caption'),/AcAh/);
+    await p.click('#lock-close');
+    await p.click('#combo-report summary');
+    await p.click('#range-hand [data-lock]');
+    await p.click('#lock-inputs [data-only="1"]');
+    await p.click('#apply-lock');
+    await solve();
+    assert.deepEqual((await acesAt())[1].action_ev,[200,200]);
+
     // Deliberately unequal reaches and mixed card ordering. Fixed expectations
     // distinguish a weighted mean from raw hand counts or duplicate blockers.
     const q={...request,board:[...request.board,'Kc'],oop:['AsAd','AhAs','AcAs']};

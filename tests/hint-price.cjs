@@ -44,7 +44,7 @@ const path=require('node:path');
       p.setDefaultTimeout(8000);
       p.on('pageerror',e=>errors.push(e.message));
       if(process.env.POKERLAB_WEB_OVERLAY){
-        await p.route(/\/(?:styles\.css|(?:hint|app|transport)\.js)$/,r=>
+        await p.route(/\/(?:(?:styles|table)\.css|(?:hint|app|table|transport)\.js)$/,r=>
           r.fulfill({path:path.join('apps/web',new URL(r.request().url()).pathname.slice(1))}));
       }
       await p.addInitScript(({room,token})=>{

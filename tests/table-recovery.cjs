@@ -31,7 +31,7 @@ const {chromium}=require('playwright');
     const errors=[],commands=[];
     p.on('pageerror',e=>errors.push(e.message));
     if(process.env.POKERLAB_WEB_OVERLAY)
-      await p.route(/\/(?:styles\.css|(?:app|transport|replay)\.js)(?:\?.*)?$/,route=>
+      await p.route(/\/(?:(?:styles|table)\.css|(?:app|table|transport|replay)\.js)(?:\?.*)?$/,route=>
         route.fulfill({path:path.join('apps/web',new URL(route.request().url()).pathname.slice(1))}));
     // Exercise the polling fallback so that a healthy stream cannot mask a failed poll.
     await p.addInitScript(({room,token})=>{

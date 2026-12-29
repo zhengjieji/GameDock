@@ -59,7 +59,7 @@ const assert=require('node:assert/strict');
       const p=await browser.newPage({viewport:{width,height:850},reducedMotion:'reduce'});
       p.setDefaultTimeout(10000);
       p.on('pageerror',err=>errors.push(err.message));
-      if(process.env.POKERLAB_WEB_OVERLAY)await p.route(/\/(?:table\.css|(?:session|app|replay)\.js)$/,r=>
+      if(process.env.POKERLAB_WEB_OVERLAY)await p.route(/\/(?:table\.css|(?:session|app|table|replay)\.js)$/,r=>
         r.fulfill({path:path.resolve(__dirname,'../apps/web',new URL(r.request().url()).pathname.slice(1))}));
       await p.goto(url);
       await p.evaluate(({user,authKey,seatKey})=>{

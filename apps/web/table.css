@@ -8,6 +8,9 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 .hand-info .copy-button { color:var(--muted);border-color:transparent;gap:4px }
 .hand-info .copy-button .icon { width:15px }
 .table-tools { gap:5px }
+.table-tools select { width:auto;height:32px;margin:0;padding:4px 6px;border-radius:8px;border-color:var(--line);font-size:13px;font-weight:500 }
+.table-tools select:hover { background:var(--fill);border-color:var(--control) }
+@media(prefers-reduced-motion:reduce) { .table-tools [data-ui=motion] { display:none } }
 .table-tools [aria-pressed=true],.action-dock .quick button[aria-pressed=true] { color:var(--mint);background:var(--selection);border-color:#b4d4f6 }
 .table-tools [data-ui=hint] { color:var(--sand) }
 .stage { container-type:size;--disk:clamp(15px,2.12cqw,25px);--lift:clamp(2px,.28cqw,3px) }
@@ -178,6 +181,7 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .table-head { padding-bottom:7px }
   .hand-info,.table-tools { width:100%;justify-content:space-between }
   .table-tools button { flex:1;white-space:nowrap;font-size:12px;padding:4px 7px }
+  .table-tools select { font-size:12px;padding-inline:3px }
   .stage :is(.stack,.wager,.flight) .chips { --chip-column:1 }
   .stage :is(.wager,.flight) .chips { --lift:1.7px }
   .stage :is(.stack,.wager,.flight) .chip-pile i { transform:translateY(calc(-1 * var(--joined) * var(--lift))) }
@@ -344,25 +348,34 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
   .pot-tray.many { max-height:151px;overflow:auto;scroll-padding-top:23px }
   .pot-scroll-hint { display:block;position:sticky;top:0;z-index:1;padding:2px 6px;background:var(--panel) }
 }
-.coach-review { display:grid;gap:12px;padding-top:12px }
+.choice-heading,.choice-context { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px }
+.choice-heading>span,.choice-context>span { font-size:13px;color:var(--muted) }
+.coach-review { display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:8px }
 .coach-review .choice-content { display:contents }
 .review-board { display:flex;gap:3px;--card:min(9.4vw,43px) }
 .review-board>span { width:10px }
+.choice-context .review-board { gap:4px }
+.choice-context .face { background:none;box-shadow:none;width:auto;aspect-ratio:auto;font-size:15px;animation:none }
+.choice-context .face b { position:static;font-size:inherit }
+.choice-context .face span { transform:none;font-size:inherit }
 .choice-ev { width:100%;border-collapse:collapse;font-size:14px;text-align:right }
-.choice-ev th,.choice-ev td { padding:6px 3px;border-bottom:1px solid var(--line) }
+.choice-ev th,.choice-ev td { padding:3px 6px;border-bottom:1px solid var(--line) }
+.choice-ev thead th { color:var(--muted);font-size:13px;font-weight:500;padding-block:6px }
 .choice-ev th:first-child { text-align:left }
-.choice-ev tbody tr:first-child { color:var(--mint) }
+.choice-ev tbody th { width:46%;padding-left:0 }
+.choice-ev tbody th :is(button,span) { display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;min-height:36px;width:100%;padding:4px 6px }
+.choice-ev tbody th small { font-size:11px;white-space:nowrap }
 .choice-ev .picked { background:var(--selection) }
-.choice-ev th>span { display:block;padding:9px 8px }
-.choice-ev th button { min-height:38px;width:100%;padding:6px 8px;justify-content:flex-start;text-align:left;overflow-wrap:anywhere }
-.choice-ev th button[aria-pressed=true] { border-color:var(--mint);background:var(--selection);color:var(--mint) }
-.choice-ev tbody th { width:45% }
-.choice-summary h3 { margin:0 0 3px;color:var(--mint);font-size:18px }
-#choice-compare { padding:10px 12px;border-radius:10px;background:var(--fill);font-size:14px }
-#choice-compare p { color:var(--muted);font-size:13px }
+.choice-ev th button { justify-content:flex-start;text-align:left;overflow-wrap:anywhere;border-color:transparent;color:var(--mint) }
+.choice-ev th button[aria-pressed=true] { border-color:var(--mint) }
+#choice-compare { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;padding:10px 12px;border-radius:10px;background:var(--fill);font-size:14px;font-variant-numeric:tabular-nums }
+#choice-compare p,#choice-compare>span { color:var(--muted);font-size:13px }
+#choice-compare>span,.choice-change { text-align:right }
+.choice-actions { display:flex;flex-wrap:wrap;gap:2px 5px }
+.choice-change strong { font-size:16px }
 #choice-compare[data-verdict=ahead] strong { color:var(--mint) }
 #choice-compare[data-verdict=behind] strong { color:var(--alert) }
-.coach-review details { font-size:13px;color:var(--muted) }
+.coach-review details { font-size:13px;color:var(--muted);border-top:none;padding-top:0 }
 .coach-review details[open] summary { margin-bottom:8px }
 .choice-errors { margin:8px 0 }
 .choice-errors div { display:flex;justify-content:space-between;gap:5px;border-bottom:1px solid var(--line);padding:3px 0 }
@@ -421,24 +434,27 @@ main:has(#coach-panel) #room-panel { display:none }
 .review-pause button { margin-left:8px }
 #coach-panel { padding:20px;margin:12px auto 0;max-width:580px;overflow-wrap:anywhere }
 #coach-panel #choice-title { font-size:18px;outline:none }
+#coach-panel #continue-play { min-height:40px }
 #coach-panel p { margin:0;line-height:1.55 }
 #coach-panel small { line-height:1.6 }
 #coach-panel .choice-ev { font-variant-numeric:tabular-nums }
 @media(min-width:1140px) {
   main.at-table:has(#coach-panel) { display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,32vw,465px);gap:18px;width:min(96%,1560px) }
   #coach-panel { width:100%;margin:0 }
+  main.at-table:has(#coach-panel)>.table-area:has(#below:empty) { display:flex;flex-direction:column;align-self:stretch }
+  main.at-table:has(#coach-panel) #stage:has(~ #below:empty) { flex-grow:1;max-height:min(78cqw,840px);margin-bottom:0 }
+  main:has(#below:empty) #coach-panel:has(.choice-ev tr:nth-child(5)) { align-self:stretch;display:flex;flex-direction:column }
+  #coach-panel .coach-review { flex:1;grid-template-rows:auto auto 1fr auto auto }
 }
 @media(min-width:1140px) and (max-height:920px) {
   #coach-panel { padding:14px 18px;font-size:14px }
-  .coach-review { padding-top:6px;gap:7px }
-  .coach-review .review-board { --card:34px }
-  .coach-review .choice-ev th,.coach-review .choice-ev td { padding:3px }
-  .coach-review .choice-ev th button { min-height:32px;padding:3px 7px }
-  .coach-review .choice-ev th>span { padding:5px 7px }
-  .coach-review #choice-compare { padding:6px 10px }
 }
 @media(max-width:380px) {
-  .choice-ev { font-size:12px }
+  .choice-ev,.choice-context>span,#choice-compare { font-size:13px }
+  #choice-compare { padding:9px;gap:3px 6px }
+  #choice-compare p,#choice-compare>span,.choice-ev thead th { font-size:12px }
+  .choice-ev th,.choice-ev td { padding-inline:4px }
+  .choice-change strong { font-size:14px }
   #coach-panel { padding:14px }
 }
 

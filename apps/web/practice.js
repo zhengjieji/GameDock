@@ -11,8 +11,9 @@
   const number=(v,places=4)=>Math.abs(v)<1e-11?'0':
     Math.abs(v)<10**-places?String(+v.toPrecision(3)):String(+v.toFixed(places));
   const pct=v=>v>0&&v<.0001?'&lt;0.01%':v<1&&v>.9999?'&gt;99.99%':number(v*100,2)+'%';
-  const action=a=>esc(a.label).replace(/^Raise to/,'加注到').replace(/^All-in/,'全下至')
+  const actionName=a=>a.label.replace(/^Raise to/,'加注到').replace(/^All-in/,'全下至')
     .replace(/^Check/,'过牌').replace(/^Bet/,'下注').replace(/^Fold/,'弃牌').replace(/^Call/,'跟注');
+  const action=a=>esc(actionName(a));
   const check=a=>a.label==='Check';
   const fold=a=>a.label==='Fold';
   const streetPack=row=>row?.source==='pack'&&Number.isSafeInteger(row.street_bytes)&&row.street_bytes>0;
@@ -471,7 +472,7 @@
       return `<div class="pr-response" data-aggression="${i}"><b>你${action(a)}</b>${choices.map(({a,rate})=>
         `<div><span>${action(a)}</span><span>${pct(rate)}</span></div>`).join('')}</div>`;
     }).join('');
-    return lines?`<details class="pr-note pr-responses"><summary>下注或加注后，对手会怎样回应？</summary>
+    return lines?`<details class="pr-note pr-responses"><summary>对手回应</summary>
       <p>按当前对手范围和求解策略计算，已考虑你手牌的阻断。只列出能估算应对频率的分支。</p>${lines}</details>`:'';
   }
   function conditionalRange(q){
@@ -482,7 +483,7 @@
     const rows=hands.sort((a,b)=>b.weight-a.weight).map(({hand,weight})=>
       `<div data-holding="${hand}"><b>${parts(hand).map(inlineCard).join('')}</b>
         <i style="--fill:${100*weight/total}%"></i><span>${pct(weight/total)}</span></div>`).join('');
-    return `<details class="pr-note pr-posterior"><summary>本次决策前的对手范围 · ${hands.length} 个组合</summary>
+    return `<details class="pr-note pr-posterior"><summary>对手范围 · ${hands.length}</summary>
       <p>已排除公共牌和你手牌阻挡的组合，再按对手先前各步的行动频率加权。</p>${rows}</details>`;
   }
   function explanation(q,g){
@@ -660,7 +661,7 @@
     ${session}
     ${responseComparison(q)}
     ${conditionalRange(q)}
-    <details class="pr-note pr-grading"><summary>EV 与判分规则</summary>
+    <details class="pr-note pr-grading"><summary>判分规则</summary>
       ${uncommon?`<p class="pr-tolerance">${action(n.actions[g.chosen])}的策略频率低于 1%，但 EV 损失只占底池的 ${pct(g.ratio)}，在 0.5% 容差内。</p>`:''}
       <p>选择该行动后，双方沿用求解策略。起点 EV 包含求解开始后的投入。此刻 EV 只算当前决策起的新增收益。两种算法的损失相同，均为最高 EV 减去所选 EV。百分比以作答前的总底池为准。</p>
       ${q.openStudy||q.followUp?'':'<p>首答损失在当前底池的 0.5% 以内计为可接受。若任一策略频率至少 1% 的行动超出容差，某步频率低于百万分之一，或整体平均可利用度超过起始底池的 0.5%，本题所有答案都不计分。复练只更新错题队列。</p>'}
@@ -798,7 +799,7 @@
     <div id="pr-finish" role="status">${finish}</div><small role="alert" id="pr-alert"></small>
     ${riverDetails(n,c,g)}
     ${sampleNote(q)}
-    <details class="pr-note"><summary>频率偏差与 EV 怎么算？</summary>
+    <details class="pr-note"><summary>频率与 EV</summary>
       <p>频率偏差（总变差距离，TV）是各行动频率差的绝对值之和的一半，也就是匹配参考策略至少要重新分配的比例。不同的混合策略可能收益相近，频率差本身不记作错题。${g.packed?'翻牌专项中，可计分的分配损失超过决策前底池的 0.5% 时，加入频率复练。':''}</p>
       <p>两个策略的 EV 都按各自频率加权。损失是最高单项 EV 减去你的加权 EV。起点 EV 计入本题求解开始后的投入，此刻 EV 只算新增收益。后续默认双方沿用求解策略，抽取行动继续玩不会更改本题成绩。</p>
       <p>只计可评分局面的频率首答。${doc.result.iterations} 轮 · 平均可利用度为起始底池的 ${pct(.5*doc.result.gap/doc.request.pot)}，不能代表单手牌的误差上界。</p>
@@ -922,6 +923,18 @@
     const render=(html,answered)=>{
       panel.innerHTML=html;
       showDisclosure();
+      if(answered&&q.deck){
+        const notes=panel.querySelectorAll(':scope > details.pr-note');
+        if(notes.length>1){
+          const group=document.createElement('div');
+          group.className='pr-insights';
+          notes[0].before(group);
+          for(const detail of notes){
+            detail.name='practice-insight';
+            group.append(detail);
+          }
+        }
+      }
       const line=panel.querySelector('#pr-use-line');
       if(line)line.onclick=()=>options.useLine(q.n.board.slice(0,3));
       if(!options.switchMode)return;
@@ -983,6 +996,7 @@
       const recap=panel.querySelector('.pr-recap');
       const bounds=recap?.getBoundingClientRect();
       const end=panel.querySelector('.pr-results')?.getBoundingClientRect().bottom;
+      if(panel.querySelector('#pr-hand-review'))return;
       if(bounds?.height&&(bounds.top<0||end>innerHeight)){
         // Long forms can leave the hand offscreen above the submit button.
         // Keep the cards next to the result even after the inputs disappear.
@@ -997,6 +1011,7 @@
     if(options.frequency)bindDistribution(panel,weights=>{
       if(!beginAnswer())return;
       const g=distribution(q,weights);
+      if(!immediateRetry&&!q.replaying)options.answered?.(q,g);
       const first=!q.review&&!immediateRetry&&!session.attempted.has(key(q));
       const pending=session.missed.has(key(q));
       if(!immediateRetry&&!q.followUp){
@@ -1041,6 +1056,7 @@
       const btn=e.target.closest('[data-answer]');
       if(!btn||!beginAnswer())return;
       const g=grade(q,Number(btn.dataset.answer));
+      if(!immediateRetry&&!q.replaying)options.answered?.(q,g);
       const repeatedInSet=!q.openStudy&&!immediateRetry&&options.graded&&!g.uncertain&&session.attempted.has(key(q));
       if(!immediateRetry&&!q.followUp){
         if(!q.openStudy)session.record(q,g);
@@ -2066,10 +2082,14 @@
     const you=bestFive(board.concat(parts(hero))),them=bestFive(board.concat(parts(villain)));
     const outcome=you.score===them.score?'平分底池':you.score>them.score?'你赢得 '+pot:'对手赢得 '+pot;
     const share=you.score===them.score?.5:you.score>them.score?1:0;
-    return {outcome,share,reason:`你的${names[you.type]} · 对手的${names[them.type]}。本次摊牌结果不影响评分。`};
+    return {outcome,share,reason:`你的${names[you.type]} · 对手的${names[them.type]}。`};
+  }
+  function speed(){
+    try{return localStorage.getItem('pokerlab.table.speed')==='2'?2:1;}
+    catch{return 1;}
   }
   function motion(){
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+    if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
     try{return localStorage.getItem('pokerlab.table.motion')!=='0';}
     catch{return true;}
   }
@@ -2102,17 +2122,18 @@
     const at=([x,y])=>({left:x/box.width*100+'%',top:y/box.height*100+'%'});
     const flight=pile.animate([{...at(from),opacity:.25},
       {...at(from),opacity:1,offset:.08},{...at(to),opacity:1,offset:.87},
-      {...at(to),opacity:0}],{duration:320,delay,easing:'ease-in-out'});
+      {...at(to),opacity:0}],{duration:320/speed(),delay:delay/speed(),easing:'ease-in-out'});
     flight.finished.then(()=>pile.remove(),()=>pile.remove());
   }
   function drawState(q,s,label,reveal,settled=false){
     const table=$('question');
+    table.style.setProperty('--pr-speed',speed());
     table.innerHTML=scene({...q,context:s.context,n:{...q.n,board:s.board,pot:s.pot},settled},
       '',label,reveal);
     return markers();
   }
   function pauseMotion(ms=410){
-    return motion()?new Promise(resolve=>setTimeout(resolve,ms)):Promise.resolve();
+    return motion()?new Promise(resolve=>setTimeout(resolve,ms/speed())):Promise.resolve();
   }
 
   // Only this function changes the chips for an action. Never mutate q:
@@ -2152,49 +2173,85 @@
       if(motion())m.table.querySelector('[data-seat="'+actor+'"] .pr-out').classList.add('pr-arrival');
     }
   }
+  // Translate root-relative payoffs once, before chips move. A fold
+  // always has zero value from the current decision forward.
+  function decision(q,g){
+    const {n,c,context,doc}=q;
+    const paid=doc.request.stack-context.left[n.actor];
+    const position=p=>q.origin?.pre?.positions?.[p]||p.toUpperCase();
+    const line=n.actions.map((a,i)=>({
+      label:actionName(a),played:g.weights?g.weights[i]:Number(g.chosen===i),
+      frequency:c.strategy[i],ev:fold(a)?0:c.action_ev[i]+paid,loss:g.top-c.action_ev[i]
+    }));
+    const route=context.route.map(({p,index,child})=>position(p.actor)+' '+actionName(p.actions[index])+
+      (p.board.length!==child.board.length?' · '+streets[child.board.length]:'')).join(' → ');
+    const stacks=['oop','ip'].map(p=>position(p)+' 剩 '+context.left[p]).join(' · ');
+    const locked=doc.result.lock_count||doc.request.locks?.length;
+    const pre=q.origin?.pre;
+    const opening=pre?.title?pre.title+' · ':'';
+    return {id:key(q),hand:parts(c.combo),board:n.board.slice(),actor:position(n.actor),pot:n.pot,line,
+      source:streets[n.board.length]+(locked?' · 锁定策略':' · 求解策略'),context:opening+stacks+(route?' · '+route:''),
+      uncertain:!!(q.openStudy||g.uncertain),mix:!!g.weights,
+      note:q.openStudy?'明牌复习':g.uncertain?(qualityReason(g)||'当前解不足以判分。'):''};
+  }
+
   // Keep a trail only for this attempt. The decision-time snapshot contains
   // neither future cards nor the sampled opponent. A replay starts a fresh
   // continuation and can never replace the player's original first score.
   function handReview(state,replay){
     const steps=state.steps;
     if(!steps?.length||!replay||$('pr-hand-review'))return;
+    // For one isolated answer the full action table is already in view.
+    if(steps.length===1&&(!steps[0].spot.origin?.packRow||flopLimited(steps[0].spot.origin)))return;
     const block=document.createElement('section');
     block.id='pr-hand-review';
     const worst=steps.filter(s=>!s.uncertain&&s.ratio>tolerance).sort((a,b)=>b.ratio-a.ratio)[0];
     const heading=worst?'先看'+streets[worst.n.board.length]+' · 损失占底池 '+pct(worst.ratio):
-      steps.some(s=>s.uncertain)?'部分决策仅供比较':'本手各步都在容差内';
+      steps.some(s=>s.uncertain)?'部分决策仅供比较':'全部在容差内';
     block.innerHTML='<div class="pr-hand-title"><b>本手复盘</b><small>'+heading+'</small></div>'+
       steps.map((s,i)=>{
         const {n,c,paid,weights,index,loss,uncertain}=s;
-        const chosen=(weights?'配频抽到 ':'')+action(n.actions[index]);
+        const chosen=weights?'配频抽到 '+action(n.actions[index]):action(n.actions[index]);
         const best=Math.max(...c.action_ev);
         const table=n.actions.map((a,j)=>'<div><span>'+action(a)+(best===c.action_ev[j]?' <span class="pr-step-best">· 最高</span>':'')+
           '</span><span>'+pct(weights?weights[j]:Number(j===index))+'</span><span>'+pct(c.strategy[j])+
           '</span><b>'+number(c.action_ev[j]+paid)+'</b></div>').join('');
         return '<details data-hand-step="'+i+'"'+(s===worst?' class="costly"':'')+'><summary><b>'+
-          streets[n.board.length]+'</b> <span>'+chosen+'</span><strong>'+
-          (uncertain?'仅比较':loss>0?'−'+number(loss):'最高 EV')+'</strong></summary>'+
+          streets[n.board.length]+'</b> <span>'+(weights?chosen:'底池 '+n.pot)+'</span><strong>'+
+          (uncertain?'仅比较':loss>1e-11?'损失 '+number(loss):'最高 EV')+'</strong>'+window.PokerDecisions.pair(s.answer)+'</summary>'+
           '<p>'+n.board.map(inlineCard).join(' ')+' · 决策前底池 '+n.pot+' · 已投 '+paid+'</p>'+
           '<div class="pr-hand-values"><div><span>行动</span><span>你的</span><span>策略</span><span>此刻 EV</span></div>'+
-          table+'</div>'+(weights?'<p>你的混合 EV '+number(s.mine+paid)+'，按提交的比例计算。</p>':'')+
+          table+'</div><div class="dv-policy">策略 EV <b>'+number(window.PokerDecisions.policy(s.answer.line))+'</b></div>'+(weights?'<p>你的混合 EV '+number(s.mine+paid)+'，按提交的比例计算。</p>':'')+
           '<button class="plain" data-redo-step="'+i+'">从这里重练 · 不计分</button></details>';
-      }).join('')+'<small>逐步比较决策时的 EV。输赢只反映这次发牌，各步损失不相加。</small>';
+      }).join('');
     block.onclick=e=>{
       const redo=e.target.closest('[data-redo-step]');
       if(!redo)return;
       const i=Number(redo.dataset.redoStep);
       replay({...steps[i].spot,pastSteps:steps.slice(0,i),replaying:true});
     };
-    $('feedback').prepend(block);
+    const panel=$('feedback');
+    // Keep the earlier decisions and the next action together. The original
+    // detailed result (including the EV basis switch) remains available.
+    const last=document.createElement('details');
+    last.className='pr-analysis pr-last';
+    last.innerHTML='<summary>'+streets[steps.at(-1).n.board.length]+' · 最后一步分析</summary>';
+    for(const child of [...panel.children]){
+      if(!child.matches('#pr-finish,#pr-alert,.pr-controls,.pr-exercise,#advance,#compare-draw'))last.append(child);
+    }
+    panel.prepend(block);
+    panel.append(last);
+    if(block.getBoundingClientRect().top<0||block.getBoundingClientRect().bottom>innerHeight)
+      block.scrollIntoView({block:'start',behavior:'instant'});
   }
   function commit(q,index,grade){
     const context={left:{...q.context.left},bets:{...q.context.bets},line:q.context.line.slice()};
     const state={context,index,n:q.n,game:q,board:q.n.board.slice(),pot:q.n.pot};
-    if(q.origin?.packRow&&!flopLimited(q.origin)){
+    if(q.deck){
       const {n,c,doc,deck,origin,links,rootEV}=q;
-      const {weights,mine,loss,ratio,uncertain}=grade;
+      const {weights,mine,loss,ratio}=grade,answer=decision(q,grade);
       state.steps=[...(q.pastSteps||[]),{n,c,paid:doc.request.stack-q.context.left[n.actor],
-        index,weights,mine,loss,ratio,uncertain,spot:{n,c,doc,deck,origin,links,rootEV}}];
+        index,weights,mine,loss,ratio,uncertain:answer.uncertain,answer,spot:{n,c,doc,deck,origin,links,rootEV}}];
     }
     applyChoice(q,state);
     return state;
@@ -2237,7 +2294,7 @@
     await pauseMotion(335);
     drawState(q,s,outcome,villain,true);
     const split=share===.5?'，你分得 '+awards[hero]+'，对手分得 '+awards[other(hero)]:'';
-    return {end:outcome+split+' · '+reason};
+    return {end:'摊牌 · '+outcome+split+' · '+reason};
   }
 
   async function play(q,s,progress){
@@ -2312,6 +2369,7 @@
     const exposureSlot='pokerlab.practice.views.v1.'+identity;
     const viewed=new Set();
     let pendingView=null;
+    const recent=window.PokerDecisions.attach('postflop',id=>pendingView&&key(pendingView.q)===id);
     function loadViews(){
       try{
         const data=JSON.parse(localStorage.getItem(exposureSlot));
@@ -2327,6 +2385,7 @@
     }
     function watchViews(q,notify){
       pendingView={q,notify};
+      recent.refresh();
       syncViews();
     }
     function checkViews(q){
@@ -2334,10 +2393,11 @@
       loadViews();
       q.openStudy ||= viewed.has(key(q));
       pendingView=null;
+      recent.refresh();
     }
     window.addEventListener('storage',e=>{
       if((e.key!==exposureSlot&&e.key!==null)||window.riverAccount.username!==username)return;
-      if(e.newValue===null)viewed.clear();
+      if(e.newValue===null){viewed.clear();recent.clear();}
       loadViews();
       syncViews();
     });
@@ -3072,14 +3132,11 @@
       const {n,c,context,doc:{request}}=q;
       const paid=request.stack-context.left[n.actor],otherPaid=request.stack-context.left[other(n.actor)];
       if(paid<0||otherPaid<paid||paid+otherPaid+request.pot!==n.pot)throw Error('无法核对首答的底池。');
-      const line=n.actions.map((a,i)=>({
-        label:action(a),played:g.weights?g.weights[i]:Number(g.chosen===i),frequency:c.strategy[i],
-        ev:fold(a)?0:c.action_ev[i]+paid,loss:g.top-c.action_ev[i]
-      }));
+      const original=decision(q,g),{line}=original;
       const path=context.route.map(({p,index})=>p.actor+':'+p.actions[index].label);
       const tree=practiceSet.rows[index].line.replace('-'+n.board.join('')+'-','-*-');
       const compare=JSON.stringify([tree,c.combo,n.actor,n.pot,path,n.actions.map(a=>a.label)]);
-      answers.push({id:key(q),compare,uncertain:q.openStudy||g.uncertain,missed:!q.openStudy&&g.missed,ratio:g.ratio,deviation:g.deviation,
+      answers.push({id:key(q),compare,original,steps:[],uncertain:q.openStudy||g.uncertain,missed:!q.openStudy&&g.missed,ratio:g.ratio,deviation:g.deviation,
         hand:c.combo,actor:q.origin.pre.positions[n.actor],pot:n.pot,loss:g.loss,choice:g.chosen,line,
         reason:q.openStudy?'已在翻牌对比中看过本题答案，仅作明牌复习。':g.uncertain?(qualityReason(g)||'此处策略不够稳定，仅对比当前解中的行动价值。'):'',
         mine:line.reduce((v,r)=>v+r.ev*r.played,0)});
@@ -3130,28 +3187,53 @@
       const greatest=byLoss[0];
       const head=document.createElement('div');
       head.className='pr-first-title';
-      head.innerHTML='<strong>逐题回顾</strong><small>首答 · 此刻 EV（筹码）</small>';
+      head.innerHTML='<strong>逐步复盘</strong><small>此刻 EV · 筹码</small>';
       list.append(head);
       // Do not rank ungraded spots as mistakes. Bring the most costly
       // measured decision to the player's attention, in units of its own pot.
-      for(const a of ready){
-        const details=document.createElement('details');
-        const selected=a.choice!=null?a.line[a.choice].label:'偏差 '+points(a.deviation);
-        const verdict=a.uncertain?'仅供比较':a.loss<1e-8?'最高 EV':'损失 '+number(a.loss);
-        const summary='<summary><span><b>'+(a.i+1)+'. '+a.actor+'　'+parts(a.hand).map(inlineCard).join(' ')+'</b>'+
-          '<span>'+rows[a.i].board.map(inlineCard).join(' ')+'</span></span>'+
-          '<span>'+selected+' · <b>'+verdict+'</b></span></summary>';
-        const cells=a.line.map(item=>
-          '<div class="pr-first-row'+(item.played?' played':'')+(item.loss<1e-8?' best':'')+'"><span>'+item.label+
-          '</span><span>'+(a.choice==null?pct(item.played):item.played?'✓':'')+'</span><span>'+pct(item.frequency)+
-          '</span><b>'+number(item.ev)+'</b></div>').join('');
-        details.dataset.setAnswer=a.i;
-        details.className='pr-first-answer'+(a.missed?' costly':'');
-        details.innerHTML=summary+'<div class="pr-first-row heading"><span>行动</span><span>首答</span><span>策略</span><span>EV</span></div>'+
-          cells+'<small>底池 '+a.pot+' · 首答 EV '+number(a.mine)+' · 距最高 EV '+pct(a.ratio)+' 底池</small>'+
-          (a.reason?'<small>'+esc(a.reason)+'</small>':'');
-        if(ready.length===1||a===greatest&&a.ratio>tolerance)details.open=true;
-        list.append(details);
+      for(const first of ready){
+        const row=rows[first.i];
+        for(const [step,decision] of [first.original,...first.steps].entries()){
+          const {line,hand,actor,pot,uncertain,mix,note,board}=decision;
+          const mine=line.reduce((sum,r)=>sum+r.played*r.ev,0);
+          const loss=Math.max(0,Math.max(...line.map(r=>r.ev))-mine);
+          const queued=!step&&first.missed&&active().missed.has(first.id)&&
+            (!frequency||mixSession.packRefs.get(first.id)===row.entry);
+          const verdict=uncertain?'仅供比较':loss<1e-8?'最高 EV':'损失 '+number(loss)+' · '+pct(loss/pot);
+          const details=document.createElement('details');
+          const prefix=step?streets[board.length]+' · 续练':(first.i+1)+'. '+actor;
+          const summary='<summary><span><b>'+prefix+'　'+hand.map(inlineCard).join(' ')+'</b>'+
+            '<span>'+board.map(inlineCard).join(' ')+'</span></span><span><b>'+verdict+'</b></span>'+
+            window.PokerDecisions.pair(decision)+'</summary>';
+          const cells=line.map(item=>
+            '<div class="pr-first-row'+(item.played?' played':'')+(item.loss<1e-8?' best':'')+'"><span>'+esc(item.label)+
+            '</span><span>'+(mix?pct(item.played):item.played?'✓':'')+'</span><span>'+pct(item.frequency)+
+            '</span><b>'+number(item.ev)+'</b></div>').join('');
+          if(step)details.dataset.setContinuation=first.i+'-'+step;
+          else details.dataset.setAnswer=first.i;
+          details.className='pr-first-answer'+(!uncertain&&loss/pot>tolerance?' costly':'');
+          details.innerHTML=summary+'<div class="pr-first-row heading"><span>行动</span><span>你的</span><span>策略</span><span>EV</span></div>'+
+            cells+'<small>底池 '+pot+' · 策略 EV '+number(window.PokerDecisions.policy(line))+(mix?' · 频率偏差 '+points(line.reduce((x,r)=>x+Math.abs(r.played-r.frequency),0)/2):'')+'</small>'+
+            (note?'<small>'+esc(note)+'</small>':'');
+          if(!step&&(ready.length===1||first===greatest&&first.ratio>tolerance))details.open=true;
+          const redo=document.createElement('button');
+          if(queued){
+            redo.dataset.queue=first.i;
+            redo.textContent=frequency?'重新配频率':'错题复练';
+            redo.onclick=()=>{
+              if(!active().missed.has(first.id))return;
+              exitSet();
+              selectLine(entryDetails(row),row.board);
+              next(first.id,row.line,{entry:row});
+            };
+          }else{
+            redo.dataset.setRepeat=step;
+            redo.textContent='重练这一步';
+            redo.onclick=()=>recent.drill(decision);
+          }
+          details.append(redo);
+          list.append(details);
+        }
       }
     }
     function nextSetRow(){
@@ -3168,7 +3250,6 @@
       $('trainer').classList.remove('in-set');
       practiceSet=null;
       $('set-hands').replaceChildren();
-      $('set-review').replaceChildren();
       displayed=activeLine=currentOrigin=null;
       $('session-board').hidden=$('preparing').hidden=true;
       $('question').replaceChildren();
@@ -3192,27 +3273,8 @@
         (skipped?' · 跳过 '+skipped+' 题':'');
       $('set-metrics').innerHTML=`<div>${frequency?'平均频率偏差':'可接受首答'}
         <b data-set-score>${!scored.length?'—':frequency?number(100*mean('deviation'),2)+' <span>个百分点</span>':hits+' / '+scored.length}</b></div>
-        <div>平均 EV 损失<b data-set-loss>${scored.length?pct(mean('ratio')):'—'}</b></div>`;
+        <div>平均损失占底池<b data-set-loss>${scored.length?pct(mean('ratio')):'—'}</b></div>`;
       recapSet(rows,answers);
-      const list=$('set-review');
-      list.replaceChildren();
-      // Do not expose the upcoming boards or strategy. Only a graded miss
-      // can link back to its original, exact decision in the review queue.
-      answers.forEach((a,i)=>{
-        if(!a.missed||!active().missed.has(a.id))return;
-        const row=rows[i],item=document.createElement('button');
-        if(frequency&&mixSession.packRefs.get(a.id)!==row.entry)return;
-        item.innerHTML=`<b>${i+1}. ${row.board.map(inlineCard).join(' ')} · ${parts(a.hand).map(inlineCard).join(' ')}</b>
-          <span>损失 ${pct(a.ratio)} · ${frequency?'重新配频率':'复练'}</span>`;
-        item.onclick=()=>{
-          if(frequency&&!mixSession.missed.has(a.id))return;
-          exitSet();
-          selectLine(entryDetails(row),row.board);
-          next(a.id,row.line,{entry:row});
-        };
-        list.append(item);
-      });
-      if(list.childElementCount)list.insertAdjacentHTML('afterbegin','<small>进入错题复练会结束本组</small>');
       $('set-again').textContent=complete?(frequency&&practiceSet.settings?'重新抽题':'再练一轮'):'继续本组';
       $('set-again').onclick=()=>complete?startSet(rows,frequency,0,practiceSet.settings):$('set-dialog').close();
       $('set-leave').textContent=practiceSet.settings?'回专项训练':'结束并回题库';
@@ -3278,8 +3340,13 @@
         }
       }:{};
       const fromPack=!!q.origin?.packRow;
-      present({...q,review,followUp:fromPack&&continued,openStudy:viewed.has(key(q))},active(),{title,watchViews,checkViews,changed:save,next:fromPack?openPack:()=>next(),advance,
-        review:inspect,scroll:true,frequency,switchMode:fromPack?null:switchMode,useLine,replayStep,
+      present({...q,review,followUp:!!q.replaying||fromPack&&continued,openStudy:viewed.has(key(q))},active(),{title,watchViews,checkViews,changed:save,next:fromPack?openPack:()=>next(),advance,
+        review:inspect,scroll:true,frequency,switchMode:fromPack||q.replaying?null:switchMode,useLine,replayStep,
+        answered:(spot,g)=>{
+          const answer=decision(spot,g);
+          recent.remember(answer);
+          if(practiceSet&&continued)practiceSet.answers[practiceSet.index]?.steps?.push(answer);
+        },
         compareStreet:q.origin?.entry||q.origin?.streetPack||q.origin?.checkpoint?spot=>inspect(spot,true):null,...setOptions});
       stats();
     }
@@ -3307,7 +3374,7 @@
       if($('question').getBoundingClientRect().top<0)$('question').scrollIntoView({block:'start'});
       try{
         const result=await play(q,state,step=>{btn.textContent=readMessage(step)+'…';});
-        if(result.spot)show({...result.spot,pastSteps:state.steps,replaying:false},false,true);
+        if(result.spot)show({...result.spot,pastSteps:state.steps,replaying:!!q.replaying},false,true);
         else{
           $('pr-finish').textContent=result.end;
           handReview(state,replayStep);
@@ -3608,7 +3675,7 @@
     $('restart').onclick=()=>{confirm.returnValue='';confirm.showModal();};
     confirm.onclose=()=>{
       if(confirm.returnValue!=='clear')return;
-      viewed.clear();
+      viewed.clear();recent.clear();
       try{localStorage.removeItem(slot);localStorage.removeItem(previousSlot);localStorage.removeItem(frequencySlot);localStorage.removeItem(routeSlot);localStorage.removeItem(exposureSlot);status();}
       catch{status('本地记录清空失败');}
       $('previous-stats').hidden=true;

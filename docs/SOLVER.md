@@ -51,6 +51,12 @@ OOP shoves almost every time with four aces and about half the time with 3♣ 4�
 - `gap` adds the gains each player could make by switching to a best response while the other keeps their strategy. Here it is about **0.033 chips** after 2,000 iterations. It measures convergence within the configured tree.
 - To change the game, set `bets` to `[50, 100]` for half-pot and pot-sized bets, or give a hand a relative weight such as `{"combo": "3c4c", "weight": 0.5}`. A plain hand has weight 1.
 
+For a decision on any street, compare the values in `action_ev` under the saved strategy. To see what changes if you also optimize your later decisions, look up the same node and hand in `flop_quality`, `turn_quality` or `river_quality`. Each row holds the hand, its own path probability and the best continuation EV for each action. The opponent keeps playing the saved strategy.
+
+When a holding conflicts with every possible opposing hand, its row has zero `reach` and null EVs. Skip it for training and strategy recommendations. The remaining hands keep their relative weights. At least one legal pairing must exist.
+
+For a multiway all-in with known hands, `POST /api/study/showdown` calculates payouts and side pots for two to nine seats. Multiway decision reviews use simulations. The equilibrium solver covers two players.
+
 ## Save and resume
 
 The example requests a checkpoint so you can keep the training state across server restarts. Run the following in the same Python session. Choose a fresh filename for each save.
@@ -67,6 +73,27 @@ print(updated["iterations"], updated["gap"])
 ```
 
 The target is **4,000 total iterations**, so this adds 2,000. If the server still holds the completed job, `client.resume_job(job, iterations=4000)` returns a new job handle without transferring the file. Download checkpoints before stopping the server. Each file contains both ranges and the learned strategies.
+
+## Reproduce the measurements
+
+Run from the repository root. The [river test](../crates/postflop-solver/tests/river_oracle.rs) prices all actions and best responses from a hand-written 4 × 5 payoff table. With a pot of 100, the gap fell from 46.609 chips after one iteration to 0.00086 with CFR+ and 0.00157 with DCFR after 2,000. The [flop test](../crates/postflop-solver/src/tests/showdown.rs) enumerates 1,980 ordered runouts per legal pairing and checks the weighted payouts for both players.
+
+```sh
+cargo test --release --locked -p postflop-solver --test river_oracle -- --nocapture
+cargo test --release --locked -p postflop-solver --lib tests::showdown
+cargo run --release --locked -p postflop-solver --example solve_time
+```
+
+The [timing example](../crates/postflop-solver/examples/solve_time.rs) measures a full CPU solve with one thread, DCFR and root-only output. Precomputing the win and loss boundaries for each river hand avoids repeated rank comparisons. Both versions returned identical OOP EV and gap on these inputs.
+
+| Starting street | Hands per player | Iterations | [1017804](https://github.com/zhengjieji/PokerLab/commit/101780463adf03bdbe087bb483087fd458df48ec) | Cached boundaries |
+| --- | ---: | ---: | ---: | ---: |
+| Flop | 8 | 15 | 174.45 ms | 152.51 ms |
+| Turn | 80 | 100 | 155.21 ms | 123.10 ms |
+| River | 40 | 6,000 | 154.40 ms | 133.37 ms |
+| River | 1,081 | 500 | 361.75 ms | 305.27 ms |
+
+Medians of nine alternating runs per build on an Intel Core i9-14900K, Windows x64, Rust 1.87 GNU. Copy the same example into the earlier checkout to compare. Results depend on the tree and hardware. Timing excludes compilation, HTTP and rendering.
 
 ## Developer references
 

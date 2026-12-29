@@ -133,11 +133,18 @@
     $('index').textContent='本组成绩';
     $('score').textContent='答对 '+(saved.length-misses().length)+' / '+saved.length+' 题';
     $('cost').textContent='首次作答合计损失 '+pretty(saved.reduce((v,r)=>v+r.loss,0))+' 筹码';
-    $('list').innerHTML=saved.map(({q,choice,r,loss,miss})=>
+    $('list').innerHTML=saved.map(({q,choice,r,loss,miss},i)=>
       '<div class="cd-line"><div class="cd-mini">'+q.scenario.hole.map(card).join('')+'</div>'+
       '<div><b>你选'+action[choice]+' · '+(r.verdict==='tie'?action.tie:'应'+action[r.verdict])+'</b>'+
-      '<small>'+street[q.scenario.board.length]+' · 跟注 EV '+signed(r.call_ev)+'</small></div>'+
-      '<b class="'+(miss?'bad':'good')+'">'+(miss?'损失 '+pretty(loss):'✓ 正确')+'</b></div>').join('');
+      '<small>'+q.scenario.board.map(c=>c[0]+({s:'♠',h:'♥',c:'♣',d:'♦'})[c[1]]).join(' ')+' · 底池 '+sum(q.scenario.seats)+'</small>'+
+      '<small>跟注 '+r.call_add+' EV '+signed(r.call_ev)+'　弃牌 EV 0</small></div>'+
+      '<div><b class="'+(miss?'bad':'good')+'">'+(miss?'损失 '+pretty(loss):'✓ 正确')+'</b>'+
+      '<button data-cd-repeat="'+i+'">重练</button></div></div>').join('');
+    $('list').onclick=e=>{
+      const redo=e.target.closest('[data-cd-repeat]');
+      if(!redo)return;
+      revisiting=true;batch=[saved[+redo.dataset.cdRepeat].q];at=0;show();window.scrollTo(0,0);
+    };
     $('misses').disabled=!misses().length;
   }
   function grade(choice,q,r){
@@ -176,8 +183,15 @@
     if($('decision').hidden||controller.signal.aborted)return;
     $('decision').hidden=true;
     const q=batch[at],signal=controller.signal;
+    let animate=!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches,speed=1;
+    try{
+      animate&&=localStorage.getItem('pokerlab.table.motion')!=='0';
+      if(localStorage.getItem('pokerlab.table.speed')==='2')speed=2;
+    }catch{}
+    $('felt').style.setProperty('--cd-speed',speed);
     $('felt').querySelector('.cd-hero').classList.add('cd-'+choice);
-    if(choice==='call'){
+    $('felt').classList.toggle('cd-static',!animate);
+    if(animate&&choice==='call'){
       const bet=document.createElement('div');
       bet.className='cd-bet';bet.innerHTML=chips(q.scenario.call_add);
       $('felt').append(bet);

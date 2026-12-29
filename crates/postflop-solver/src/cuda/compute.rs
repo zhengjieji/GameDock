@@ -201,9 +201,10 @@ fn matrix(
                 .map(|(_, id)| addresses[deck.boards[*id].score_id]),
         );
         for s in [0, 1] {
-            for (rank, idx) in &b.order[s] {
-                let x = rank.iter().fold(0u32, |v, &r| v * 16 + r as u32) + 1;
-                ranks[i * h + *idx as usize + if s == 1 { l as usize } else { 0 }] = x;
+            for row in &b.order[s] {
+                // Zero denotes a blocked hand. Ordinals compare within one board only.
+                let offset = i * h + row.index as usize + if s == 1 { l as usize } else { 0 };
+                ranks[offset] = u32::from(row.rank) + 1;
             }
         }
     }

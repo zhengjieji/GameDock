@@ -290,7 +290,8 @@ const rangeView=(()=>{
     const row=c||g;
     shown=name;
     const hand=combo?comboHtml(combo):name;
-    const lock=c?`<button class="row-lock" data-lock="${c.index}" aria-pressed="${!!c.locked}">${c.locked?'已锁定':'锁定频率'}</button>`:'';
+    const incompatible=c&&noOpponentPair(node,c);
+    const lock=c&&!incompatible?`<button class="row-lock" data-lock="${c.index}" aria-pressed="${!!c.locked}">${c.locked?'已锁定':'锁定频率'}</button>`:'';
     const categoryName=c?names[categories.get(sortHand(c.combo))]:null;
     const playable=!absent&&(c?canTest(c):g.rows.some(canTest));
     // A group mean cannot establish whether a particular suit is scoreable.
@@ -355,7 +356,8 @@ const rangeView=(()=>{
         ${compare&&compact?`<p>${caption}　<strong>${signed(value(row))}</strong> 筹码</p>`:''}
         ${basis.available?'':'<small>'+basis.note+'</small>'}`;
     }else{
-      body='<p class="rv-empty">'+(g.rows.length?'该组合在当前路线的权重为零。':
+      body='<p class="rv-empty">'+(incompatible?'对手范围中没有能与这手牌同时发出的组合。':
+        g.rows.length?'该组合在当前路线的权重为零。':
         g.excluded.length?'这类手牌未通过当前筛选。':g.outside.length?'当前行动者的范围未包含这类手牌。':'此类手牌全部被公共牌阻断。')+'</p>';
     }
     const why=c?.locked?'这手的策略频率已锁定':c?'这手的节点占比过低或行动 EV 不完整':'本组没有未锁定且能可靠估值的组合';

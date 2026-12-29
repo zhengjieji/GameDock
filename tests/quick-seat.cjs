@@ -21,7 +21,7 @@ const {mkdir}=require('node:fs/promises');
       p.setDefaultTimeout(10000);
       p.on('pageerror',e=>errors.push(String(e)));
       if(process.env.POKERLAB_WEB_OVERLAY==='1'){
-        await p.route(u=>u.origin===url&&['/','/app.js','/styles.css'].includes(u.pathname),route=>{
+        await p.route(u=>u.origin===url&&['/','/app.js','/table.js','/hint.js','/table.css','/styles.css'].includes(u.pathname),route=>{
           const file=new URL(route.request().url()).pathname.slice(1)||'index.html';
           return route.fulfill({path:path.join('apps/web',file)});
         });

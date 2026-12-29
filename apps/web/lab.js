@@ -1805,7 +1805,8 @@ function showComboReport(n,basis=evBasis(n),retain=false){
   const body=n.combos.map((c,index)=>{
     const bar=c.reach?c.strategy.map((p,i)=>`<span style="width:${pct(p)};--hue:${rangeView.color(i)}"></span>`).join(''):'';
     const vals=c.action_ev.map((v,i)=>`<td>${c.reach?pct(c.strategy[i]):'—'}<small>${c.reach?num(basis.value(v,n.actions[i])):'—'}</small></td>`).join('');
-    const control='<button class="row-lock" data-row-lock="'+index+'" aria-pressed="'+!!c.locked+'">'+(c.locked?'已锁定':'锁定')+'</button>';
+    const control=noOpponentPair(n,c)?'<small>无合法配对</small>':
+      '<button class="row-lock" data-row-lock="'+index+'" aria-pressed="'+!!c.locked+'">'+(c.locked?'已锁定':'锁定')+'</button>';
     return `<tr><td>${comboHtml(c.combo)}<div class="mix">${bar}</div></td><td>${control}</td><td>${pct(c.reach)}</td><td>${c.reach?num(basis.value(c.ev)):'—'}</td>${vals}</tr>`;
   }).join('');
   html('strategy',`<table><thead><tr><th>组合</th><th>节点 ${n.source_id??n.id}</th><th>节点占比</th><th>EV</th>${head}</tr></thead><tbody>${body}</tbody></table>`);
@@ -1935,8 +1936,23 @@ $('copy-job').onclick=async()=>{
   }catch{$('copy-job').textContent='请手动复制';}
 };
 
+// A zero-probability betting line can still be locked. Check only the
+// physical cards in the saved opponent range, just as the solver does.
+const lockOpponents=new WeakMap();
+function noOpponentPair(n,c){
+  if(c.reach!==0||c.locked)return false;
+  let hands=lockOpponents.get(n);
+  if(!hands){
+    const range=solved.request[n.actor==='oop'?'ip':'oop'];
+    hands=[...parseRange(range).keys()].map(comboParts).filter(pair=>pair.every(card=>!n.board.includes(card)));
+    lockOpponents.set(n,hands);
+  }
+  const [a,b]=comboParts(c.combo);
+  return !hands.some(pair=>!pair.includes(a)&&!pair.includes(b));
+}
 function editLock(index){
   const n=nodes.get(route.at(-1).id),c=n.combos[index];
+  if(!c||noOpponentPair(n,c))return;
   const source=n.source_id??n.id;
   const original=validateConfig(solved.request);
   const locks=lockedShape===treeKey(original)?draftLocks:original.locks;
@@ -2290,9 +2306,10 @@ function returnReplay(reportKey,doc,links,n,combo,original){
     const quality=api.assessment({doc,n:p,c,context});
     const reason=api.qualityReason(quality)||(quality.chop?'与对手摊牌总会平分底池。':
       quality.rare?'这条路线在求解策略中出现得很少。':quality.uncertain?'当前解的精度不足以判分。':'');
-    return {board:p.board,pot:p.pot,index,paid,uncertain:quality.uncertain,reason,
+    const grades=p.actions.map((_,j)=>api.grade({n:p,c,quality},j));
+    return {board:p.board,pot:p.pot,index,paid,uncertain:quality.uncertain,reason,missed:grades[index].missed,
       actions:p.actions.map((a,j)=>({label:a.label,to:a.to,ev:c.action_ev[j],frequency:c.strategy[j],
-        verdict:api.grade({n:p,c,quality},j).title}))};
+        verdict:grades[j].title}))};
   });
   const reply=new BroadcastChannel('pokerlab-solved-'+reportKey);
   try{reply.postMessage({combo,side:n.actor,iterations:doc.result.iterations,spots});}

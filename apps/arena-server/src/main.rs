@@ -577,6 +577,14 @@ fn app(rooms: Directory) -> Router {
             "/flop-origins.js",
             asset!("flop-origins.js", "text/javascript"),
         )
+        .route(
+            "/decision-review.js",
+            asset!("decision-review.js", "text/javascript"),
+        )
+        .route(
+            "/decision-review.css",
+            asset!("decision-review.css", "text/css"),
+        )
         .route("/practice.js", asset!("practice.js", "text/javascript"))
         .route("/practice.css", asset!("practice.css", "text/css"))
         .route("/range-spec.js", asset!("range-spec.js", "text/javascript"))

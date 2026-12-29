@@ -793,7 +793,10 @@
     const {preflop,name,data}=frame;
     const {result,trained,actions,prior:index,samples,ranking,stable,changedTop,
       eligible,ready,risk,jamSwap}=values;
-    const rows=actions.map(a=>({action:a.action,to:a.to,label:name(a),ev:a.ev,se:a.se}));
+    const rows=actions.map((a,i)=>({action:a.action,to:a.to,label:name(a),ev:a.ev,se:a.se,
+      // A rollout has no policy. Only the validated preflop model assigns
+      // frequencies, with all covering wagers sharing a single probability.
+      ...(trained?{frequency:a.frequency,representative:trained.reps[i]}:{})}));
     const model=trained?'翻前自我对弈':preflop?'翻前基础模拟':'翻后基准模拟';
     const top=ranking.first,gap=ranking.gap(index);
     const best=gap===0?index:top;
@@ -822,11 +825,10 @@
         if(best===index?status!=='ahead':!responses.wins(best,index))
           return '三种跟注规则下未能确认明显优势。';
       }
-      if(data.assumedRake)return '原牌谱缺少抽水规则，按零抽水估算。';
       return '';
     }
     const warning=caution();
-    return {rows,best,index,gap,se,confirmed:!warning,model,warning,samples};
+    return {rows,best,index,gap,se,confirmed:!warning&&!data.assumedRake,model,warning,samples};
   }
   async function evaluateOriginal(h,data,{signal}={}){
     const owner=window.riverAccount?.username;

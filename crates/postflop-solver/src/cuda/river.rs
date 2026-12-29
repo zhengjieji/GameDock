@@ -3,12 +3,10 @@
 //! Precompute half-open intervals for losses, ties and wins. At runtime a
 //! forward and reverse scan serves the entire wide range at each action.
 use super::{Deck, Device, DevicePtr, Kernel};
-use crate::cards::Combo;
+use crate::cards::{Combo, Row};
 use std::collections::HashMap;
 
 const INVALID: u16 = u16::MAX;
-type Rank = [u8; 6];
-type Row = (Rank, u16);
 pub(super) struct Scan {
     pub kernel: Kernel,
     pub board_ids: DevicePtr,
@@ -17,9 +15,9 @@ pub(super) struct Scan {
     pub scratch: DevicePtr,
 }
 
-fn offsets(rows: &[Row], rank: Rank, base: u16) -> [u16; 4] {
-    let low = rows.partition_point(|p| p.0 < rank);
-    let high = rows[low..].partition_point(|p| p.0 == rank) + low;
+fn offsets(rows: &[Row], rank: u16, base: u16) -> [u16; 4] {
+    let low = rows.partition_point(|p| p.rank < rank);
+    let high = rows[low..].partition_point(|p| p.rank == rank) + low;
     [
         base,
         base + low as u16,
@@ -71,8 +69,8 @@ impl Scan {
                 windows[base][3] = opp.len() as u16;
                 by_card.iter_mut().for_each(Vec::clear);
                 for (i, &row) in opp.iter().enumerate() {
-                    order[origin + i] = row.1;
-                    for card in deck.hands[other][row.1 as usize].ids {
+                    order[origin + i] = row.index;
+                    for card in deck.hands[other][row.index as usize].ids {
                         by_card[card as usize].push(row);
                     }
                 }
@@ -80,22 +78,22 @@ impl Scan {
                 let mut starts = [0u16; 52];
                 for (i, list) in by_card.iter().enumerate() {
                     starts[i] = offset as u16;
-                    for &(_, j) in list {
-                        order[origin + offset] = j;
+                    for row in list {
+                        order[origin + offset] = row.index;
                         offset += 1;
                     }
                 }
                 debug_assert_eq!(offset, 3 * opp.len());
-                for &(rank, i) in &board.order[seat] {
-                    let i = i as usize;
+                for row in &board.order[seat] {
+                    let i = row.index as usize;
                     let bounds = &mut windows[base + i];
-                    bounds[..4].copy_from_slice(&offsets(opp, rank, 0));
+                    bounds[..4].copy_from_slice(&[0, row.lower, row.upper, opp.len() as u16]);
                     for (part, &card) in deck.hands[seat][i].ids.iter().enumerate() {
                         let c = card as usize;
                         let begin = 4 + 4 * part;
                         bounds[begin..begin + 4].copy_from_slice(&offsets(
                             &by_card[c],
-                            rank,
+                            row.rank,
                             starts[c],
                         ));
                     }

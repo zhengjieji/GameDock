@@ -39,7 +39,7 @@
       list.push({i,h,n:list.length+1});
     });
     if(!list.length)return;
-    active={frames,hero,stop,go,drillSource,drill,list,mine,serial:0,owner:window.riverAccount?.username};
+    active={frames,hero,stop,go,drillSource,drill,list,mine,expanded:true,serial:0,owner:window.riverAccount?.username};
     button.hidden=false;
   }
   function fragment(row){
@@ -161,22 +161,22 @@
       };
     }));
   }
-  function solution(row,spot,iterations,source){
+  function solution(spot,iterations,source,drill){
     const {index,actions,paid,uncertain}=spot;
-    const ev=actions.map(a=>decisionEV(a,paid));
-    const loss=Math.max(...ev)-ev[index];
-    const name=actionName;
-    const items=actions.map((a,i)=>`
-      <tr data-hand-policy data-ev="${ev[i]}" data-frequency="${a.frequency}" data-original="${i===index}">
-        <th scope="row">${esc(name(a))}${i===index?'<small>原选择</small>':''}</th>
-        <td data-solved-frequency>${freq(a.frequency)}</td><td data-solved-ev>${amount(ev[i])}</td>
-      </tr>`).join('');
-    const best=ev.indexOf(Math.max(...ev)),selected=actions[index];
-    return `<details data-hand-solved data-loss="${loss}" ${row===source?'open':''}>
-      <summary>求解 · ${esc(name(selected))} · EV ${amount(ev[index])} · ${uncertain?'只作比较':loss>0?'差 '+amount(loss):'达到最高估值'}</summary>
-      <table aria-label="第 ${row.n} 次决策求解策略"><thead><tr><th>打法</th><th>策略频率</th><th>EV</th></tr></thead><tbody>${items}</tbody></table>
-      <p>${loss>0?'原选择比 '+esc(name(actions[best]))+' 低 '+amount(loss)+' 筹码。':''}${uncertain?esc(spot.reason):''}${row.drill.cover?'全压按实际可争金额计算。':''}来自第 ${source.n} 步的 ${fmt(iterations)} 轮求解，按当时的双方范围和下注树估值。</p>
-    </details>`;
+    const rows=actions.map((a,i)=>{
+      let label=actionName(a);
+      if(i===index&&drill.cover&&drill.path.at(-1)!==drill.stack){
+        const type=drill.cover.all_in?'全压至 ':drill.original.kind==='bet'?'下注 ':'加注到 ';
+        label=type+fmt(drill.cover.to)+'（有效 '+fmt(drill.stack)+'）';
+      }
+      return {label,ev:decisionEV(a,paid),frequency:a.frequency};
+    });
+    const top=Math.max(...rows.map(a=>a.ev)),gap=top-rows[index].ev;
+    const best=gap?rows.findIndex(a=>a.ev===top):index;
+    return {index,rows,best,gap,policy:true,model:'范围求解',confirmed:!uncertain,
+      warning:uncertain?spot.reason:'',missed:!uncertain&&spot.missed===true,
+      grade:uncertain?'仅供比较':actions[index].verdict,
+      method:'第 '+source.n+' 步 · '+fmt(iterations)+' 轮求解'};
   }
   function listen(state,source,key){
     if(!allowed(state))return;
@@ -199,44 +199,98 @@
       expected.forEach((row,i)=>{
         if(!data.spots[i]||row.solutionId>id)return;
         const box=row.node.querySelector('.hr-solve');
-        box.innerHTML=solution(row,data.spots[i],data.iterations,source);
+        row.solved=solution(data.spots[i],data.iterations,source,row.drill);
+        box.innerHTML=comparison(row,row.solved,state.expanded);
         row.node.querySelector('.hr-board').innerHTML=cards(row.h.board);
         row.node.querySelector('.hr-return').textContent='';
         row.solutionId=id;
         row.policy=data.spots[i];
         row.node.querySelector('[data-hand-retry]').textContent='按解再练';
         row.node.querySelector('[data-hand-drill]').textContent='重新求解 ↗';
-        if(row.result)row.node.querySelector('.hr-result').innerHTML=verdict(row);
+        if(row.result)row.node.querySelector('.hr-result').innerHTML=comparison(row,row.result,false);
       });
       progress(state);
     };
   }
-  function verdict(row){
-    const {rows,best,index,gap,se,confirmed,model,warning,samples}=row.result;
+  // Only one model is primary at a time. An imprecise policy stays visible
+  // but cannot turn the same decision into a confirmed rollout mistake.
+  const evidence=row=>row.solved||row.result;
+  const revisit=result=>result?.confirmed&&result.gap>0&&(!result.policy||result.missed);
+  function comparison(row,result,expand){
+    const {rows,best,index,gap,se,confirmed,model,warning,samples,policy}=result;
     const picked=rows[index],top=rows[best],behind=gap>0;
-    const flag=!confirmed?'尚难区分':behind?'值得重练':'原选择领先';
-    const css=!confirmed?'uncertain':behind?'revisit':'ahead';
-    const items=rows.map((a,i)=>({a,i})).sort((a,b)=>b.a.ev-a.a.ev);
-    const table=items.map(({a,i})=>`
-      <tr data-hand-row data-ev="${a.ev}" data-action="${a.action}" data-to="${a.to}"
-          data-original="${i===index}" data-best="${i===best}">
-        <th scope="row">${esc(a.label)}${i===index?'<small>原选择</small>':''}</th>
-        <td>${amount(a.ev)}</td><td>${amount(a.se)}</td>
-      </tr>`).join('');
-    // Each loss belongs to this prefix alone. Never add losses on
-    // counterfactual lines, or equate a sampled ranking with a solution.
-    const comparison=`<div class="hr-comparison ${css}">
-      <div><small>原选择</small>${esc(picked.label)} <span>EV</span> <b>${amount(picked.ev)}</b></div>
-      ${behind?'<div><small>估值最高</small>'+esc(top.label)+' <span>EV</span> <b>'+amount(top.ev)+'</b></div>':''}
-      <div class="hr-flag"><b>${flag}</b>${behind?' · 差 '+amount(gap):''}</div>
-    </div>
-    <details data-hand-more>
-      <summary>${esc(model)} · 查看 ${rows.length} 种打法的 EV</summary>
-      <table aria-label="第 ${row.n} 次决策的候选动作"><thead>
-        <tr><th>打法</th><th>EV</th><th>标准误</th></tr></thead><tbody>${table}</tbody></table>
-      <p>${fmt(samples)} 组样本${behind?' · EV 差的配对标准误 '+amount(se):''}。${esc(warning||'')}${row.data.assumedRake&&!warning?.includes('抽水')?'牌谱未记录抽水，按零抽水估算。':''}</p>
+    const secondary=!policy&&row.solved;
+    const trained=!policy&&Number.isFinite(picked.frequency);
+    const flag=policy?result.grade:!confirmed?'尚难区分':behind?'值得重练':'原选择领先';
+    const css=!confirmed?'uncertain':revisit(result)?'revisit':'ahead';
+    const items=rows.map((a,i)=>({a,i}));
+    if(!policy)items.sort((a,b)=>b.a.ev-a.a.ev);
+    const table=items.map(({a,i})=>{
+      const original=i===index,highest=a.ev===top.ev,loss=top.ev-a.ev;
+      const alias=trained&&a.representative!==i;
+      const group=trained&&rows.some((r,j)=>j!==i&&r.representative===i);
+      const tags=[original?'原选择':'',highest?(confirmed?'最高 EV':'估值最高'):'',group?'合并频率':''].filter(Boolean);
+      const stats=policy?'data-hand-policy data-frequency="'+a.frequency+'"':
+        'data-hand-row data-action="'+a.action+'" data-to="'+a.to+'"'+
+        (trained&&!alias?' data-frequency="'+a.frequency+'"':'');
+      const rate=!trained&&!policy?'':alias?'同'+esc(rows[a.representative].label):
+        '<span class="hr-rate">'+freq(a.frequency)+'<i style="width:'+a.frequency*100+'%"></i></span>';
+      return `<tr ${stats} data-ev="${a.ev}" data-loss="${loss}" data-original="${original}" data-best="${i===best}">
+        <th scope="row">${esc(a.label)}${tags.length?'<small>'+tags.join(' · ')+'</small>':''}</th>
+        <td${policy?' data-solved-frequency':''}>${policy||trained?rate:amount(a.se)}</td>
+        <td${policy?' data-solved-ev':''}>${amount(a.ev)}</td><td>${amount(loss)}</td>
+      </tr>`;
+    }).join('');
+    const note=policy?result.method+(row.drill.cover?' · 全压按有效筹码计算':''):
+      fmt(samples)+' 组样本'+(behind?' · EV 差的配对标准误 '+amount(se):'')+'。';
+    const caution=warning||'';
+    const compact=(label,a)=>{
+      const rate=trained?rows[a.representative].frequency:a.frequency;
+      return '<span><small>'+label+'</small>'+esc(a.label)+
+        (Number.isFinite(rate)?' <small>'+freq(rate)+(trained&&rows[a.representative]!==a?' 合并':'')+'</small>':'')+
+        ' <b>EV '+amount(a.ev)+'</b></span>';
+    };
+    return `<details ${policy?'data-hand-solved':'data-hand-more'} data-loss="${gap}"
+        ${secondary?'data-secondary':'data-primary'} ${expand&&!secondary?'open':''} class="${css}">
+      <summary>
+        <span class="hr-model">${secondary?'另看':''}${esc(model)}</span>
+        <span class="hr-comparison">${compact('原选择',picked)}${behind?compact(confirmed?'最高 EV':'估值最高',top):''}</span>
+        <span class="hr-flag"><b>${esc(secondary?'模拟对照':flag)}</b>${behind?' · 差 '+amount(gap):''}</span>
+      </summary>
+      <table aria-label="第 ${row.n} 次决策 · ${esc(model)}"><thead>
+        <tr><th>行动</th><th>${policy?'策略频率':trained?'训练频率':'标准误'}</th><th>EV</th><th>${policy&&confirmed?'EV 损失':'距最高'}</th></tr>
+      </thead><tbody>${table}</tbody></table>
+      <p>${caution?'<span>'+esc(caution)+'</span> ':''}${note}</p>
     </details>`;
-    return row.solutionId?'<details><summary>另看模拟估值 · 下注选项和假设可能不同</summary>'+comparison+'</details>':comparison;
+  }
+  function primary(){
+    return [...panel.querySelectorAll('li:not([hidden]) details[data-primary]')];
+  }
+  function updateExpand(){
+    const allOpen=primary().every(d=>d.open);
+    el('hr-expand').textContent=allOpen?'收起明细':'展开所有 EV';
+  }
+  function locate(row){
+    const detail=row.node.querySelector('[data-primary]');
+    if(detail)detail.open=true;
+    const target=detail?.querySelector('summary')||row.node.querySelector('[data-hand-jump]');
+    target.focus({preventScroll:true});
+    row.node.scrollIntoView({block:'start'});
+  }
+  function navigation(state){
+    const select=el('hr-jump');
+    const visible=state.list.filter(row=>!row.node.hidden);
+    select.hidden=!!state.job||visible.length<2||!visible.some(evidence);
+    if(select.hidden)return;
+    const options=visible.map(row=>{
+      const result=evidence(row),prefix=row.n+' · '+street[row.h.street];
+      if(!result)return new Option(prefix+' · 未分析',row.i);
+      const {rows,index,best,confirmed,gap}=result;
+      const top=gap&&confirmed?' → '+rows[best].label:'';
+      const status=!confirmed?'仅供比较':gap?'EV 差 '+amount(gap).replace('&lt;','<'):'最高 EV';
+      return new Option(prefix+' · '+rows[index].label+top+' · '+status,row.i);
+    });
+    select.replaceChildren(new Option('定位决策',''),...options);
   }
   function progress(state){
     const {list,job}=state,eligible=list.filter(r=>r.data),done=eligible.filter(r=>r.result);
@@ -248,24 +302,29 @@
     const status=state.started?`已算 ${done.length} / ${eligible.length}${job?' · 正在分析第 '+state.current+' 步':errors?' · '+errors+' 步待重试':done.length!==eligible.length?' · 已暂停':''}`:
       list.some(r=>r.solutionId)?'求解结果已收到 · '+list.filter(r=>r.solutionId).length+' 步':eligible.length?'先重练，或分析后查看原选择与各项 EV。':'这手牌缺少可核验的决策。';
     el('hand-report-status').textContent=status;
-    const revisit=done.filter(r=>!r.solutionId&&r.result.confirmed&&r.result.gap>0)
-      .sort((a,b)=>b.result.gap-a.result.gap);
-    const pick=revisit[0];
+    const assumption=panel.querySelector('.hr-assumption');
+    if(assumption)assumption.hidden=!state.started&&!list.some(r=>r.solved);
+    const priority=list.filter(r=>revisit(evidence(r))).sort((a,b)=>evidence(b).gap-evidence(a).gap);
+    const pick=priority[0];
     const filter=el('hr-filter');
-    filter.hidden=!!job||!pick||list.length===revisit.length;
+    filter.hidden=!!job||!pick||list.length===priority.length;
     if(filter.hidden)state.filtered=false;
     filter.setAttribute('aria-pressed',!!state.filtered);
-    filter.textContent=state.filtered?'显示全部决策':'只看值得重练的 '+revisit.length+' 步';
-    for(const row of list)row.node.hidden=!!state.filtered&&!revisit.includes(row);
+    filter.textContent=state.filtered?'全部决策':'只看重练 ('+priority.length+')';
+    for(const row of list)row.node.hidden=!!state.filtered&&!priority.includes(row);
+    navigation(state);
+    el('hand-report-status').classList.toggle('hr-complete',!!done.length&&done.length===eligible.length);
     const expand=el('hr-expand');
-    expand.hidden=!!job||!list.some(row=>!row.node.hidden&&(row.solutionId||row.result));
-    expand.textContent=state.expanded?'收起 EV':'展开所有 EV';
-    if(state.expanded)panel.querySelectorAll('li details').forEach(d=>d.open=true);
-    const lead=el('hr-focus');
-    lead.hidden=!!job||!pick;
+    expand.hidden=!!job||!primary().length;
+    updateExpand();
+    const lead=el('hr-focus'),view=el('hr-view');
+    view.hidden=lead.hidden=!!job||!pick;
     if(!lead.hidden){
-      lead.dataset.pick=pick.i;
-      lead.textContent='重练第 '+pick.n+' 步 · 模拟 EV 差 '+amount(pick.result.gap).replace('&lt;','<')+' 筹码 →';
+      const {gap,policy}=evidence(pick);
+      view.dataset.pick=lead.dataset.pick=pick.i;
+      view.textContent=(policy?'求解':'模拟')+' EV 差 '+amount(gap).replace('&lt;','<')+' ↓';
+      view.setAttribute('aria-label','查看第 '+pick.n+' 步 · '+view.textContent);
+      lead.textContent='重练第 '+pick.n+' 步';
     }
   }
   async function run(state){
@@ -287,7 +346,7 @@
         const result=await window.riverReview.evaluateOriginal(row.h,row.data,{signal:job.signal});
         if(!current())return;
         row.result=result;
-        box.innerHTML=verdict(row);
+        box.innerHTML=comparison(row,row.result,state.expanded);
         row.node.querySelector('.hr-board').innerHTML=cards(row.h.board);
       }catch{
         if(!current())return;
@@ -320,23 +379,34 @@
     panel.innerHTML=`<header>
       <div class="hr-hole">${cards(mine.cards)}</div>
       <div><h3>整手复盘</h3><small>${seats.length} 人桌${Number.isSafeInteger(sb)&&Number.isSafeInteger(bb)?' · '+fmt(sb)+'/'+fmt(bb):''} · ${list.length} 次决策 · 筹码</small></div>
-      <button id="hand-report-close">返回回放</button>
+      <button id="hand-report-close" aria-label="返回回放"><span>返回</span>回放</button>
     </header>
-    <div class="hr-run">
+    <div class="hr-controls">
       <span id="hand-report-status" role="status"></span>
       <button id="hand-report-run" class="primary">分析本手</button>
       <button id="hand-report-stop" hidden>暂停</button>
+      <select id="hr-jump" hidden aria-label="定位决策"></select>
+      <button id="hr-view" class="plain" hidden></button>
+      <button id="hr-focus" hidden></button>
+      <button id="hr-filter" class="plain" hidden></button>
+      <button id="hr-expand" class="plain" hidden></button>
     </div>
-    <button id="hr-focus" hidden></button>
-    <div class="hr-controls"><button id="hr-filter" class="plain" hidden></button>
-      <button id="hr-expand" class="plain" hidden></button></div>
+    ${list.some(r=>r.data?.assumedRake)?'<p class="hr-assumption" hidden>牌谱未记录抽水，按零抽水估算。</p>':''}
     <ol>${list.map(fragment).join('')}</ol>
     <details class="hr-info"><summary>怎样读这些结果？</summary>
       <p>EV 是从当前决策起算的预期净收益，单位为筹码。不同步骤的 EV 差不能相加。</p>
-      <p>服务器根据你的手牌和当时的公开局面模拟后续打法。差距落在误差范围内时，暂不判定优劣。</p>
+      <p>翻前训练频率来自自我对弈。模拟用当时的公开信息和你的手牌估算 EV，不提供策略频率。标准误表示抽样误差。</p>
+      <p>「仅供比较」或「尚难区分」的决策不列入重点重练。优先重练的步骤按 EV 差排序。</p>
       <p>双人翻后可选「求解重练」。在新窗口答题后，回到这里查看策略和 EV。</p>
     </details>`;
     list.forEach(row=>row.node=panel.querySelector('[data-frame="'+row.i+'"]'));
+    el('hr-jump').onchange=e=>{
+      const select=e.target;
+      if(!live(state)||!select.value)return;
+      const row=list.find(item=>String(item.i)===select.value);
+      select.value='';
+      if(row&&!row.node.hidden)locate(row);
+    };
     progress(state);
   }
   function open(){
@@ -350,6 +420,9 @@
     dialog.scrollTop=state.scroll||0;
     el('hand-report-close').focus({preventScroll:true});
   }
+  panel.addEventListener('toggle',e=>{
+    if(live(active)&&e.target.matches('details[data-primary]'))updateExpand();
+  },true);
   panel.onclick=e=>{
     const state=active,b=e.target.closest('button');
     if(!live(state)||!b||b.hidden||b.disabled)return;
@@ -362,13 +435,15 @@
       return;
     }
     if(b.id==='hr-expand'){
-      state.expanded=!state.expanded;
-      panel.querySelectorAll('li details').forEach(d=>d.open=state.expanded);
-      progress(state);
+      const details=primary();
+      state.expanded=!details.every(d=>d.open);
+      details.forEach(d=>d.open=state.expanded);
+      updateExpand();
       return;
     }
     const row=state.list.find(r=>String(r.i)===(b.dataset.pick??b.closest('[data-frame]')?.dataset.frame));
     if(!row)return;
+    if(b.id==='hr-view')return locate(row);
     const action=b.hasAttribute('data-hand-jump')?'jump':b.hasAttribute('data-hand-drill')?'drill':'retry';
     if(action==='drill'&&!row.drill||action==='retry'&&!row.data)return;
     if(action==='drill'){

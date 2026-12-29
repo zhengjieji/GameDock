@@ -98,22 +98,58 @@ async function checkChannels(){
     await ready(d,[0,5]);await ready(c,null);
     await reply(d,6,true);await displayed(3,6);await displayed(5,7);
     await reply(c,3);await displayed(3,6);await displayed(5,7);
+    assert.equal(await home.locator('[data-hand-solved][open]').count(),2);
+    assert.ok(await home.isHidden('#hr-focus'));
+    // A higher point estimate on an uncertain branch is not a mistake.
+    // The later decision's practice grade controls the direct redo.
+    for(const missed of [false,true]){
+      const e=await open(5);
+      await ready(e,[0,5]);
+      const action=(label,to,ev,verdict)=>({label,to,ev,verdict,frequency:ev<0?0:1});
+      const common={board:['2d','5d','6d'],paid:0,reason:''};
+      const callEV=missed?-3:-.01;
+      const spots=[
+        {...common,index:0,pot:10,uncertain:true,missed:false,
+          actions:[action('Check',0,-7,'仅供比较'),action('Bet 5',5,1,'仅供比较')]},
+        {...common,index:1,pot:15,uncertain:false,missed,
+          actions:[action('Fold',0,0,'正确'),action('Call 5',5,callEV,missed?'需要复练':'接近最高 EV')]}
+      ];
+      await post(e,'solved',{side:'oop',combo:'7d5h',iterations:300,spots});
+      await displayed(5,callEV);
+      const choice=home.locator(frame(5)+' [data-hand-policy][data-original=true]');
+      assert.ok(await choice.isVisible());
+      assert.equal(await choice.getAttribute('data-frequency'),'0');
+      assert.equal(await choice.getAttribute('data-loss'),String(-callEV));
+      assert.equal(await choice.locator('td').last().innerText(),(-callEV).toFixed(2));
+      assert.equal(await home.isVisible('#hr-focus'),missed);
+    }
+    assert.equal(await home.getAttribute('#hr-focus','data-pick'),'5');
+    assert.match(await home.innerText('#hr-view'),/求解 EV 差 3\.00/);
+    await home.click('#hr-filter');
+    assert.equal(await home.locator('#hand-report [data-frame]:visible').count(),1);
+    await home.click('#hr-focus');
+    await home.click('[data-policy-answer="0"]');
+    await home.waitForSelector('[data-policy-result]');
+    assert.equal(await home.getAttribute('[data-policy-result]','data-loss'),'0');
+    assert.equal(await home.locator('[data-policy-row]').count(),2);
+    await home.click('#hand-report-open');
+    await displayed(5,-3);
     assert.deepEqual(errors,[]);
     assert.deepEqual(unexpected,[]);
-    console.log('PASS report channels · reordered study tabs, same spot and overlapping path');
+    console.log('PASS report channels · overlap, confidence, solved-action EV gaps and direct redo');
   }finally{await browser.close();}
 }
 
 async function checkPrices(){
-  const context=vm.createContext({window:{addEventListener(){}},el:()=>({})});
+  const context=vm.createContext({window:{addEventListener(){}},el:()=>({addEventListener(){}}),fmt:String});
   // Give this test access to the internal conversion, without replacing it
   // or adding public methods to the web client.
   for(const file of ['review.js','hand-review.js']){
     const code=await readFile(web(file),'utf8');
-    vm.runInContext(code.replace('window.handReview={','window.policyMove=policyMove; window.handReview={'),
+    vm.runInContext(code.replace('window.handReview={','window.policyMove=policyMove; window.solution=solution; window.handReview={'),
       context,{filename:file});
   }
-  const {policyMove,riverReview}=context.window;
+  const {policyMove,riverReview,solution}=context.window;
   assert.equal(typeof policyMove,'function');
   let count=0;
   function spot({stack=10,cap=100,path=[],min=20,cover,canJam=true}={}){
@@ -167,6 +203,18 @@ async function checkPrices(){
   verify(short,'Call 40',60,'call',60);
   verify(short,'Fold',0,'fold',20);
   verify(short,'Call 70',90,null);
+  // A prior investment of 20 belongs to the pot at this decision. The
+  // solver's values start at the flop root. Folding costs nothing further.
+  const covered=spot({...facing,cover:90});
+  const solved=solution({index:2,paid:20,uncertain:false,missed:true,actions:[
+    {label:'Fold',ev:-20,frequency:0},
+    {label:'Call 20',ev:-16,frequency:1},
+    {label:'All-in 47',ev:-19,frequency:0,verdict:'需要复练'}
+  ]},100,{n:3},covered.drill);
+  assert.deepEqual(Array.from(solved.rows,r=>r.ev),[0,4,1]);
+  assert.equal(solved.rows[2].label,'加注到 90（有效 47）');
+  assert.equal(solved.gap,3);
+  assert.equal(solved.best,1);
   console.log('PASS report prices · '+count+' nominal bets, covers, minimum raises, short stacks and previews');
 }
 

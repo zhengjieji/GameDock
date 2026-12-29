@@ -128,32 +128,41 @@ function stopTableMotion() {
   tableMotion=null;
   current.controls.forEach(node=>node.disabled=false);
   el('stage').removeAttribute('aria-busy');
-  for(const a of current.animations)if(a.playState!=='finished')a.cancel();
+  current.frame.cancel?.();
   el('stage').querySelector('.flights')?.remove();
 }
 function trackTableMotion(refresh=false) {
-  const animations=el('stage').getAnimations({subtree:true})
-    .filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime));
-  if(!animations.length)return;
+  const frame=tableFrames.get(el('stage'));
+  if(!frame?.moving)return;
   const controls=document.querySelectorAll(
-    '#below :enabled:not(#skip-result),#room-panel :enabled,.table-tools :enabled:not([data-ui=motion])');
+    '#below :enabled:not(#skip-result),#room-panel :enabled,.table-tools button:enabled');
   controls.forEach(node=>node.disabled=true);
   el('stage').setAttribute('aria-busy','true');
-  const current=tableMotion={controls,animations,refresh};
-  current.done=Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+  const current=tableMotion={controls,frame,refresh};
+  current.done=frame.done.then(()=>{
     if(current!==tableMotion)return;
     stopTableMotion();
     if(current.refresh)render();
   });
 }
 function skipTableMotion() {
-  if(!tableMotion)return;
-  for(const a of tableMotion.animations)if(a.playState!=='idle')a.finish();
+  tableMotion?.frame.finish?.();
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAllIn();skipTableMotion();}});
+el('table-head').addEventListener('change',e=>{
+  if(e.target.dataset.ui!=='motion')return;
+  const speed=Number(e.target.value);
+  tableSettings.motion=speed!==0;
+  if(speed)tableSpeed=speed;
+  try {
+    localStorage.setItem('pokerlab.table.motion',Number(tableSettings.motion));
+    localStorage.setItem('pokerlab.table.speed',tableSpeed);
+  } catch {}
+  if(speed)tableMotion?.frame.setSpeed?.(speed);
+  else skipTableMotion();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAllIn();});
 window.addEventListener('pagehide',cancelAllIn);
 window.addEventListener('offline',cancelAllIn);
-motionPreference.addEventListener('change',()=>{if(motionPreference.matches)skipTableMotion();});
 function sameDecision(previous,next){
   const a=previous?.hand,b=next?.hand;
   return !!(a?.legal&&b?.legal&&!b.timeout_ready&&!b.review_paused&&
@@ -793,9 +802,8 @@ function dock(h) {
   const actor=h.seats[h.actor];
   if(!connected)return '<div class="waiting" role="status">连接中断，正在尝试恢复… <button data-ui="reset">返回大厅</button></div>';
   if(h.review_paused){
-    const missing=!working&&!savedReview&&!el('coach-panel');
-    return '<div class="waiting review-pause" role="status">牌局已暂停 · '+
-      (missing?'行动已生效，点评未能恢复 <button class="primary" data-cmd="resume_review">继续对局</button>':'读完点评后继续')+'</div>';
+    if(working||savedReview||el('coach-panel'))return '';
+    return '<div class="waiting review-pause" role="status">行动已生效，点评未能恢复 <button class="primary" data-cmd="resume_review">继续对局</button></div>';
   }
   if(h.timeout_ready){
     const name=actor?.roster_index===state.me?'你':esc(actor?.name||'当前玩家');
@@ -922,7 +930,9 @@ function tableTools(h) {
     ${soloRoom()?toggle('coach','答后点评','提交行动后查看各选项的模拟 EV'):''}
     ${h?.legal&&!h.timeout_ready?'<button data-ui="hint">提示</button>':''}
     ${toggle('bb','BB','切换大盲与筹码输入和显示')}
-    ${motionPreference.matches?'':toggle('motion','动画','发牌、下注、收池和派奖动画')}
+    <select data-ui="motion" aria-label="牌桌动画速度" title="牌桌动画速度">
+      ${[1,2,0].map(s=>`<option value="${s}" ${s===(tableSettings.motion?tableSpeed:0)?'selected':''}>${s?'动画 '+s+'×':'无动画'}</option>`).join('')}
+    </select>
     ${h?'<button data-ui="log">记录</button>':''}
     <button data-ui="shortcuts" title="牌桌快捷键" aria-label="牌桌快捷键" aria-haspopup="dialog">
       <svg width="19" height="16" viewBox="0 0 22 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="1" y="1" width="20" height="14" rx="3"/><path d="M5 5h.2 M9 5h.2 M13 5h.2 M17 5h.2 M5 8h.2 M9 8h.2 M13 8h.2 M17 8h.2 M7 11h8"/></svg>
@@ -1069,7 +1079,7 @@ function roomTool(ui,seat) {
   if (ui==='shortcuts'&&state)return editTableKeys();
   if (ui==='sizing'&&state) return editSizes();
   if (ui==='log')return showLog();
-  if (['bb','motion','coach'].includes(ui)){
+  if (['bb','coach'].includes(ui)){
     toggleTableSetting(ui);
     return;
   }

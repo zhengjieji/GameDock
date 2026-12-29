@@ -4,6 +4,11 @@
 (()=>{
   const dialog=el('history'), content=el('history-body'), upload=el('history-file');
   let frames=[],pos=0,hero=-1,playback,exampleRequest,fileRequest,playSpeed=1,pauseOnTurn=false;
+  const speeds=[0.5,1,1.5,2];
+  try{
+    const saved=Number(localStorage.getItem('pokerlab.replay.speed'));
+    if(speeds.includes(saved))playSpeed=saved;
+  }catch{}
   function cancelRead(){
     fileRequest=null;
     exampleRequest?.abort();
@@ -440,25 +445,54 @@
     if(!dialog.open)dialog.showModal();
     dialog.scrollTop=0;
   }
+  const currentFrame=()=>tableFrames.get(content.querySelector('.stage'));
+  const settling=()=>pos===frames.length-1&&currentFrame()?.moving;
+  function transportLabel(){
+    if(el('autoplay'))el('autoplay').textContent=settling()?'跳过':playback?'暂停':'播放';
+  }
   function stop(){
-    clearTimeout(playback);playback=null;
-    if(el('autoplay'))el('autoplay').textContent='播放';
+    clearTimeout(playback?.timer);
+    playback=null;
+    transportLabel();
+  }
+  function schedule(delay){
+    const tick=playback={delay,start:performance.now()};
+    function advance(){
+      if(playback!==tick)return;
+      if(!dialog.open||document.hidden)return stop();
+      step(pos+1,{animate:true});
+      if(pos===frames.length-1||pauseOnTurn&&canRetry(frames[pos]))return stop();
+      schedule(frames[pos].events?.some(e=>e.kind==='collect')?1200:900);
+    }
+    tick.timer=setTimeout(()=>{
+      // A busy browser or a long series of actions must not cut a deal short.
+      const frame=currentFrame();
+      if(frame?.moving)frame.done.then(()=>{
+        if(playback===tick)schedule(200);
+      });
+      else advance();
+    },delay/playSpeed);
+  }
+  function setReplaySpeed(speed){
+    if(!speeds.includes(speed))return;
+    const remaining=playback&&playback.delay-(performance.now()-playback.start)*playSpeed;
+    playSpeed=speed;
+    try{localStorage.setItem('pokerlab.replay.speed',speed);}catch{}
+    currentFrame()?.setSpeed?.(speed);
+    if(playback){
+      clearTimeout(playback.timer);
+      schedule(Math.max(0,remaining));
+    }
   }
   function play(){
+    if(settling())return currentFrame().finish();
     if(playback)return stop();
-    const pause=()=>pauseOnTurn&&canRetry(frames[pos]);
     if(pos===frames.length-1){
       step(0);
-      if(pause())return stop();
+      if(pauseOnTurn&&canRetry(frames[pos]))return stop();
     }
-    el('autoplay').textContent='暂停';
-    function advance(){
-      if(!dialog.open)return stop();
-      step(pos+1);
-      if(pos===frames.length-1||pause())return stop();
-      playback=setTimeout(advance,(frames[pos].events?.some(e=>e.kind==='collect')?1550:1050)/playSpeed);
-    }
-    playback=setTimeout(advance,900/playSpeed);
+    schedule(900);
+    transportLabel();
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   dialog.addEventListener('keydown',e=>{
@@ -469,15 +503,17 @@
     if(!Number.isInteger(target))return;
     e.preventDefault();
     stop();
-    if(!e.repeat&&target!==pos&&target>=0&&target<frames.length)step(target);
+    if(!e.repeat&&target!==pos&&target>=0&&target<frames.length)step(target,{animate:e.key==='ArrowRight'});
   });
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
     window.riverShowdown?.reset();
     cancelRead();stop();window.riverReview?.clear();window.handReview?.reset();
+    currentFrame()?.cancel?.();
     frames=[];hero=-1;content.replaceChildren();
   });
   function menu(error=''){
+    currentFrame()?.cancel?.();
     window.handReview?.reset();
     cancelRead();
     stop();
@@ -519,6 +555,7 @@
   function load(doc,start=0,archived=false,quick=false){
     const history=doc.replay?.length?doc.replay:[doc.hand];
     if(!Array.isArray(history)||!history.every(valid)||history.at(-1).street!=='finished')throw new Error();
+    currentFrame()?.cancel?.();
     cancelRead();
     window.handReview?.reset();
     stop();
@@ -547,7 +584,7 @@
       <div class="transport"><button data-replay="play" id="autoplay" ${frames.length===1?'disabled':''}>播放</button><button data-replay="prev" id="rewind" aria-keyshortcuts="ArrowLeft" title="上一步 ←">上一步</button>
        <input id="seek" aria-label="回放进度" type="range" min="0" max="${frames.length-1}" step="1">
        <button data-replay="next" id="forward" aria-keyshortcuts="ArrowRight" title="下一步 →">下一步</button>
-       <select id="replay-speed" aria-label="回放速度">${[0.5,1,1.5,2].map(s=>`<option value="${s}" ${s===playSpeed?'selected':''}>${s}×</option>`).join('')}</select></div>
+       <select id="replay-speed" aria-label="回放速度">${speeds.map(s=>`<option value="${s}" ${s===playSpeed?'selected':''}>${s}×</option>`).join('')}</select></div>
       <div class="row"><small id="counter"></small>
         ${moves.length?`<label class="pause-turn"><input id="pause-turn" type="checkbox" ${pauseOnTurn?'checked':''}>轮到我时暂停</label>`:''}
         <button class="plain" data-replay="decision" id="jump">下个决策 →</button></div>
@@ -560,13 +597,13 @@
       <button data-replay="study">带入翻后求解 →</button></div>
       <small id="study-note"></small></aside><small id="study-unavailable" hidden></small></div>`;
     el('seek').oninput=e=>{stop();if(e.target.valueAsNumber!==pos)step(e.target.valueAsNumber);};
-    el('replay-speed').onchange=e=>{playSpeed=Number(e.target.value);};
+    el('replay-speed').onchange=e=>setReplaySpeed(Number(e.target.value));
     if(el('pause-turn'))el('pause-turn').onchange=e=>{pauseOnTurn=e.target.checked;};
     if(el('recent-move'))el('recent-move').onchange=e=>{
       const i=Number(e.target.value);
       if(moves.includes(i)){stop();step(i);}
     };
-    step(start,quick);
+    step(start,{tryCall:quick});
     const source=frames;
     window.handReview?.attach({
       frames:source,hero,stop,
@@ -578,7 +615,7 @@
       go(i,action,policy){
         if(source!==frames||!dialog.open||!canRetry(source[i]))return;
         stop();
-        step(i,action==='retry',policy);
+        step(i,{tryCall:action==='retry',policy});
         dialog.scrollTop=0;
         if(action==='retry'&&el('review').childElementCount)
           el('review').scrollIntoView({block:'nearest'});
@@ -594,14 +631,16 @@
     for(let i=0;i<pos;i++)if(canRetry(frames[i]))return i;
     return -1;
   }
-  function step(i,tryCall=false,policy=null){
+  function step(i,{tryCall=false,policy=null,animate=false}={}){
     window.riverShowdown?.reset();
     const answered=window.riverReview?.clear()||el('review').querySelector?.('[data-policy-result]');
-    const before=pos;
     pos=Math.min(frames.length-1,Math.max(i,0));
     const h=frames[pos];
     const events=frames.slice(0,pos+1).flatMap(frame=>Array.isArray(frame.events)?frame.events:[]);
-    showTable(h.seats,{...h,events},hero,content,!answered&&pos===before+1&&before>=0);
+    // Scrubbing, jumping to a decision and changing chapters are instant,
+    // even when the destination happens to be just one frame away.
+    showTable(h.seats,{...h,events},hero,content,animate&&!answered,playSpeed);
+    transportLabel();
     el('counter').textContent=street[h.street]+' · '+(pos+1)+' / '+frames.length;
     el('seek').value=pos;
     content.querySelectorAll('[data-replay=street]').forEach(button=>{
@@ -611,7 +650,17 @@
     el('rewind').disabled=!pos;
     el('forward').disabled=pos===frames.length-1;
     el('jump').hidden=nextDecision()<0;
-    el('delta').innerHTML=h.log.map(l=>translateLog(l,h)).join('　·　');
+    const delta=h.log.map(l=>translateLog(l,h)).join('　·　');
+    // Hide the winners and board in the log until their cards are visible.
+    const frame=currentFrame();
+    if(frame.moving&&(h.street==='finished'||h.board.length>frames[pos-1].board.length)){
+      el('delta').textContent=h.street==='finished'?'结算中':street[h.street];
+      frame.done.then(()=>{
+        if(currentFrame()!==frame)return;
+        el('delta').innerHTML=delta;
+        transportLabel();
+      });
+    }else el('delta').innerHTML=delta;
     el('review').innerHTML='';
     el('review').onclick=el('review').onpointerdown=el('review').onfocusin=null;
     if(pos===frames.length-1&&h.street==='finished')
@@ -644,7 +693,7 @@
       const seats=h.seats.map((s,j)=>j===h.actor?seat:s);
       const preview={...h,seats,actor:null,legal:null,pot:h.pot+event.amount,events:[...events,event]};
       const returned=refundUncalled(preview);
-      showTable(seats,preview,hero,content,true);
+      showTable(seats,preview,hero,content,true,playSpeed);
       el('delta').textContent='重练中的选择'+returned+' · 前进或后退将返回原牌谱';
     }
     if(policy&&drill&&data){
@@ -685,17 +734,17 @@
         break;
       }
       case 'study':sendStudy();break;
-      case 'call-review':if(!b.hidden)step(pos,true);break;
+      case 'call-review':if(!b.hidden)step(pos,{tryCall:true});break;
       case 'drill':sendStudy(true);break;
       case 'street':step(Number(b.dataset.start));break;
       case 'prev':step(pos-1);break;
-      case 'next':step(pos+1);break;
+      case 'next':step(pos+1,{animate:true});break;
       case 'decision':{
         const next=nextDecision();
         if(next>=0)step(next);
         break;
       }
-      case 'retry':step(pos,true);break;
+      case 'retry':step(pos,{tryCall:true});break;
       case 'example':example();break;
       case 'hand-review':example(false,'solve');break;
       case 'river-response':example(true);break;

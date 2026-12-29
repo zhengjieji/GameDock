@@ -82,9 +82,11 @@
 #cd-finish { max-width:620px;margin:auto }
 #cd-list { margin:16px 0 }
 .cd-line { padding:10px 0;border-top:1px solid var(--line);font-size:14px }
-.cd-line>b { margin-left:auto }
+.cd-line>div:last-child { margin-left:auto;text-align:right;flex:none }
+.cd-line small { display:block;margin-top:3px;font-variant-numeric:tabular-nums }
+.cd-line button { display:block;margin:3px 0 0 auto;color:var(--mint);font-size:13px;padding:5px 11px }
 .cd-mini { --card:34px;gap:3px }
-.cd-bet { bottom:0;animation:cd-bet .55s ease-out forwards;pointer-events:none }
+.cd-bet { bottom:0;animation:cd-bet calc(.55s / var(--cd-speed,1)) ease-out forwards;pointer-events:none }
 @keyframes cd-bet {
   0% { opacity:0;bottom:9%;margin-left:20% }
   25% { opacity:1 }
@@ -92,7 +94,7 @@
   100% { opacity:0;bottom:61%;margin-left:0 }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .cd-fold .cd-cards { animation:cd-fold .35s ease-out }
+  #cd-felt:not(.cd-static) .cd-fold .cd-cards { animation:cd-fold calc(.35s / var(--cd-speed,1)) ease-out }
   @keyframes cd-fold { 50% { transform:translate(-30%,-18%) rotate(-8deg);opacity:.4 } }
 }
 @media (prefers-reduced-motion:reduce) { .cd-bet { display:none } }

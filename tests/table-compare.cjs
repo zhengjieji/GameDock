@@ -32,7 +32,7 @@ const row=a=>'#coach-panel .choice-ev tbody tr[data-choice="'+a.action+'"][data-
     p.on('pageerror',e=>errors.push(e.message));
     p.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname)});
     if(process.env.POKERLAB_WEB_OVERLAY==='1'){
-      await p.route(u=>u.origin===url&&['/hint.js','/table.css'].includes(u.pathname),r=>
+      await p.route(u=>u.origin===url&&['/hint.js','/app.js','/table.js','/table.css'].includes(u.pathname),r=>
         r.fulfill({path:path.join('apps/web',new URL(r.request().url()).pathname.slice(1))}));
     }
     await p.goto(url);
@@ -70,11 +70,17 @@ const row=a=>'#coach-panel .choice-ev tbody tr[data-choice="'+a.action+'"][data-
     assert.equal(paused.hand.seats.length,2);
     assert.equal(paused.hand.actor,1);
     assert.equal(paused.hand.seats[0].bet,53);
+    assert.equal(await p.locator('#below .review-pause').count(),0,'the coach panel already resumes the game');
+    assert.equal(await p.locator('[data-cmd=resume_review]').count(),1);
+    assert.match(await p.innerText('.choice-context'),/翻牌前 · 行动前底池 30/);
     assert.equal(await p.locator('#coach-panel .choice-ev tbody tr').count(),actions.length);
     for(const a of actions){
       const tr=p.locator(row(a));
       assert.equal(await tr.count(),1,key(a));
       assert.equal(await tr.evaluate(el=>el.classList.contains('picked')),a===mine);
+      const badges=(await tr.locator('small').allTextContents()).join(' ');
+      assert.equal(badges.includes('你选'),a===mine);
+      assert.equal(badges.includes('最高'),a.ev===best);
       assert.equal(await tr.locator('button').count(),a===mine?0:1);
       const cells=await tr.locator('td').allTextContents();
       chips(cells[0],a.ev,'EV '+key(a));
@@ -94,6 +100,10 @@ const row=a=>'#coach-panel .choice-ev tbody tr[data-choice="'+a.action+'"][data-
         const rect=box.getBoundingClientRect();
         return {
           ...box.dataset,delta:box.querySelector('#choice-delta')?.textContent,
+          bb:box.querySelector(':scope > span')?.textContent.replace(/ BB$/,''),
+          picked:box.querySelector('.choice-actions span')?.textContent,
+          compared:box.querySelector('.choice-actions b')?.textContent,
+          active:controls.find(b=>b.getAttribute('aria-pressed')==='true')?.firstChild?.textContent,
           error:panel.querySelector('#paired-error')?.textContent,
           buttons:controls.map(b=>[b.closest('tr').dataset.choice+'/'+b.closest('tr').dataset.amount,b.getAttribute('aria-pressed')]),
           fits:document.documentElement.scrollWidth<=innerWidth+1&&rect.left>=-1&&rect.right<=innerWidth+1&&
@@ -103,6 +113,9 @@ const row=a=>'#coach-panel .choice-ev tbody tr[data-choice="'+a.action+'"][data-
       assert.equal(view.action,a.action);
       assert.equal(view.amount,String(a.to));
       chips(view.delta,delta,'delta '+key(a));
+      chips(view.bb,delta/paused.bb,'BB '+key(a));
+      assert.equal(view.picked,'加注到 53');
+      assert.equal(view.compared,'→ '+view.active);
       chips(view.error,se,'paired SE '+key(a));
       assert.equal(view.verdict,verdict);
       assert.equal(view.buttons.length,alternatives.length);
@@ -117,7 +130,21 @@ const row=a=>'#coach-panel .choice-ev tbody tr[data-choice="'+a.action+'"][data-
     const widths=[];
     for(const [width,height] of [[320,720],[390,844],[1360,768]]){
       await p.setViewportSize({width,height});
+      await p.reload();
+      await p.waitForSelector('#choice-delta');
+      await check(first);
+      await p.waitForFunction(()=>{
+        const box=document.querySelector('#coach-panel').getBoundingClientRect();
+        return box.top>=-1&&box.bottom<=innerHeight+1;
+      });
+      const panel=await p.locator('#coach-panel').boundingBox();
+      if(process.env.SHOTS){
+        await mkdir(process.env.SHOTS,{recursive:true});
+        await p.screenshot({path:path.join(process.env.SHOTS,'table-coach-'+width+'.png')});
+      }
       if(width===1360){
+        const felt=await p.locator('#stage').boundingBox();
+        assert.ok(Math.abs(felt.y+felt.height-panel.y-panel.height)<=1,'align the comparison and the table');
         await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
         const button=await p.locator('#continue-play').boundingBox();
         assert.ok(button.y>=0&&button.y+button.height<=height,'resume below laptop viewport '+JSON.stringify(button));

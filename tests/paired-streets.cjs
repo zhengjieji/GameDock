@@ -163,6 +163,11 @@ async function choose(p,n,hand,paid,mix,replay=false,weights=null,disclosed=fals
     await p.click('#mix-submit');
     if(!replay)stats.mix++;
   }else await p.click('[data-answer="'+index+'"]');
+  const last=p.locator('.pr-last');
+  if(await last.count()){
+    assert.ok(!await p.locator(result).first().isVisible());
+    await last.locator(':scope > summary').click();
+  }
   await p.waitForSelector(result);
   const top=Math.max(...c.action_ev);
   const observed=await p.locator(result).evaluateAll((elements,mix)=>elements.map(el=>({
@@ -198,6 +203,7 @@ async function choose(p,n,hand,paid,mix,replay=false,weights=null,disclosed=fals
     await p.click('#pr-ev-origin');
     if(!replay)stats.paid++;
   }
+  if(await last.count())await last.locator(':scope > summary').click();
   assert.equal(+await p.getAttribute('#set-meter','value'),1);
   if(!replay){
     stats.actions+=observed.length;
@@ -220,12 +226,16 @@ async function verifyReview(p,actions){
   for(const [i,a] of actions.entries()){
     const step=review.locator('details[data-hand-step="'+i+'"]');
     await step.locator('summary').click();
-    assert.equal(await step.locator('summary b').textContent(),['翻牌','转牌','河牌'][a.board.length-3]);
-    assert.equal(await step.locator('summary span').textContent(),(a.mix?'配频抽到 ':'')+label(a.values[a.index]));
+    assert.equal(await step.locator('summary > b').textContent(),['翻牌','转牌','河牌'][a.board.length-3]);
+    const summary=step.locator('summary');
+    assert.equal(await summary.locator(':scope > span').first().textContent(),a.mix?'配频抽到 '+label(a.values[a.index]):'底池 '+a.pot);
+    assert.ok((await summary.innerText()).includes(a.mix?'混合':label(a.values[a.index])));
+    same(+await summary.locator('[data-your-ev]').textContent(),a.mix?a.mine:a.values[a.index].rootEV+a.paid);
+    same(+await summary.locator('[data-peak-ev]').textContent(),Math.max(...a.values.map(v=>v.rootEV))+a.paid);
     const rendered=await step.locator('summary strong').textContent();
     if(rendered!=='仅比较'){
-      if(a.loss===0)assert.equal(rendered,'最高 EV');
-      else same(+rendered.replace(/^−/,''),a.loss);
+      if(a.loss<1e-11)assert.equal(rendered,'最高 EV');
+      else same(+rendered.replace(/^损失 /,''),a.loss);
     }
     const cards=a.board.map(c=>c[0]+({c:'♣',d:'♦',s:'♠',h:'♥'})[c[1]]).join(' ');
     assert.equal(await step.locator('p').first().textContent(),cards+' · 决策前底池 '+a.pot+' · 已投 '+a.paid);
@@ -530,7 +540,28 @@ async function handTest(browser,base,item,spec,attempt){
       const recap=await p.locator('[data-set-answer] .pr-first-row:not(.heading)').evaluateAll(rows=>rows.map(r=>({
         selected:r.classList.contains('played'),ev:+r.querySelector('b').textContent})));
       assert.deepEqual(recap,firstAnswer.observed.map(({selected,ev})=>({selected,ev})));
-      assert.equal(await p.locator('#set-review button').count(),+record.first.missed);
+      const continuations=p.locator('[data-set-continuation]');
+      assert.equal(await continuations.count(),record.actions.length-1,'explicit replays must not overwrite the completed line');
+      for(const [i,action] of record.actions.slice(1).entries()){
+        const step=continuations.nth(i);
+        same(+await step.locator('[data-your-ev]').innerText(),action.mine);
+        same(+await step.locator('[data-peak-ev]').innerText(),Math.max(...action.values.map(x=>x.rootEV))+action.paid);
+      }
+      if(record.actions.length>1){
+        const step=continuations.first();
+        await step.locator('summary').click();
+        await step.locator('[data-set-repeat]').click();
+        assert.ok(await p.isVisible('#decisions'));
+        assert.equal(await p.locator('#decisions [data-dv-line]').count(),0);
+        if(mix){
+          await p.locator('#decisions input').first().fill('100');
+          await p.click('#decisions form button');
+        }else await p.click('#decisions [data-move="0"]');
+        same(+await p.innerText('#decisions [data-repeat-ev]'),record.actions[1].values[0].rootEV+record.actions[1].paid);
+        await p.keyboard.press('Escape');
+        assert.ok(await p.isVisible('#set-dialog'));
+      }
+      assert.equal(await p.locator('#set-hands [data-queue]').count(),+record.first.missed);
       if(record.first.compareOnly)assert.equal(await p.innerText('[data-set-score]'),'—');
       else if(!mix)assert.equal(await p.innerText('[data-set-score]'),(record.first.missed?0:1)+' / 1');
       else same(parseFloat(await p.innerText('[data-set-score]'))/100,record.first.deviation);

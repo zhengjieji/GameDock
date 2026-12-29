@@ -269,8 +269,10 @@ async function reviewChoice(owner,position,action,data) {
       budget_ms:600,max_samples:2000};
     if(action==='raise_to')body.include_to=data.to;
     const answer=await request('decisions',body,owner);
-    if(answer.seq!==position.seq||answer.fallback||answer.samples<8||
-        !answer.actions.every(a=>Number.isFinite(a.ev)&&Number.isFinite(a.se)))return noResult('完整样本不足，无法判断差距。');
+    if(answer.seq!==position.seq||answer.decision_id!==body.decision_id)return noResult('估值与本次行动不匹配。');
+    if(answer.source!=='rollout'||answer.fallback||!Number.isSafeInteger(answer.samples)||answer.samples<8||
+        !Array.isArray(answer.actions)||!answer.actions.every(a=>Number.isFinite(a.ev)&&Number.isFinite(a.se)&&a.se>=0))
+      return noResult('完整样本不足，无法判断差距。');
     const options=answer.actions.slice().sort((a,b)=>b.ev-a.ev);
     const mine=options.find(a=>a.action===selected&&(selected!=='raise_to'||a.to===data.to));
     if(!mine)return noResult('模型没有计算你选的确切金额。');
@@ -287,22 +289,24 @@ const coachNumber=v=>v!==0&&Math.abs(v)<.01?v.toPrecision(2):v.toFixed(2);
 // Only structured values are restored after a reload, never markup.
 function choiceHTML(review) {
   const {cards,board,street:round,pot,options}=review;
-  const context=`<div class="review-board">${cards.map(card).join('')}<span></span>${board.map(card).join('')}</div>
-    <p>第 ${state.hand_no} 手 · ${esc(street[round])} · 行动前底池 ${fmt(pot)}</p>`;
+  const context=`<div class="choice-context">
+    <div class="review-board" aria-label="你的手牌与行动前的公共牌">${cards.map(card).join('')}${board.length?'<span></span>'+board.map(card).join(''):''}</div>
+    <span>${esc(street[round])} · 行动前底池 ${fmt(pot)}</span></div>`;
   if(!options)return context+`<p>已按你的选择行动。本次没有可比较的 EV。</p><p>${esc(review.reason)}</p>`;
   if(!Array.isArray(options)||options.length<2||options.filter(a=>a.picked).length!==1||
      !options.every((a,i)=>typeof a.picked==='boolean'&&typeof a.label==='string'&&
        Number.isFinite(a.ev)&&Number.isFinite(a.se)&&a.se>=0&&(!i||a.ev<=options[i-1].ev)))
     throw Error('无可比较的行动');
-  const mine=options.find(a=>a.picked),best=options[0],num=coachNumber;
-  const loss=best.ev-mine.ev;
-  return context+`<div class="choice-summary"><h3>最高模拟 EV · ${esc(best.label)}</h3>
-      <p>你选了 <b>${esc(mine.label)}</b>，${loss===0?'与最高估值一致。':'EV 低 <b>'+num(loss)+'</b> 筹码（'+num(loss/state.bb)+' BB）。'}</p></div>
-      <div id="choice-compare" role="status" aria-live="polite" aria-atomic="true"></div>
-      <table class="choice-ev"><thead><tr><th>点选行动对比</th><th>EV（筹码）</th><th>距最高</th></tr></thead>
-      <tbody>${options.map((a,i)=>`<tr class="${a===mine?'picked':''}" data-choice="${esc(a.action)}" data-amount="${esc(a.to)}">
-        <th scope="row">${a===mine?'<span>'+esc(a.label)+' · 你</span>':
-          '<button type="button" data-alternative="'+i+'" aria-controls="choice-compare" aria-pressed="false">'+esc(a.label)+'</button>'}</th>
+  const best=options[0],num=coachNumber;
+  const label=a=>{
+    const mark=[a.picked&&'你选',a.ev===best.ev&&'最高'].filter(Boolean).join(' · ');
+    return esc(a.label)+(mark?'<small>'+mark+'</small>':'');
+  };
+  return context+`<div id="choice-compare" role="status" aria-live="polite" aria-atomic="true"></div>
+      <table class="choice-ev"><thead><tr><th>行动对比</th><th>EV（筹码）</th><th>距最高</th></tr></thead>
+      <tbody>${options.map((a,i)=>`<tr class="${a.picked?'picked':''}" data-choice="${esc(a.action)}" data-amount="${esc(a.to)}">
+        <th scope="row">${a.picked?'<span>'+label(a)+'</span>':
+          '<button type="button" data-alternative="'+i+'" aria-controls="choice-compare" aria-pressed="false">'+label(a)+'</button>'}</th>
         <td>${num(a.ev)}</td><td>${num(best.ev-a.ev)}</td></tr>`).join('')}</tbody></table>
       <details><summary>${fmt(review.samples)} 组模拟 · ${esc(modelName(review.model))} · 误差</summary>
         <p id="choice-pair"></p>
@@ -327,16 +331,19 @@ function bindChoiceComparison(panel,review) {
     const known=Number.isFinite(error)&&error>=0;
     const verdict=!known?'unknown':Math.abs(delta)<=2*error?'close':delta>0?'ahead':'behind';
     const line={
-      unknown:'缺少配对误差，无法判断差距是否可靠。',
-      close:'差距在抽样误差内，两种打法难分高下。',
-      ahead:'这次模拟中，换打法的预期收益更高。',
-      behind:'这次模拟中，你的打法预期收益更高。'
+      unknown:'缺少配对误差，差异未确认',
+      close:'差距在抽样误差内，难分高下',
+      ahead:'改选后模拟 EV 更高',
+      behind:'原行动的模拟 EV 更高'
     }[verdict];
     for(const node of buttons)node.setAttribute('aria-pressed',String(node===button));
     box.dataset.action=alt.action;
     box.dataset.amount=alt.to;
     box.dataset.verdict=verdict;
-    box.innerHTML=`<div>改为 <b>${esc(alt.label)}</b>，EV 变化 <strong id="choice-delta">${delta>0?'+':''}${coachNumber(delta)}</strong> 筹码</div><p>${line}</p>`;
+    const signed=n=>(n>0?'+':'')+coachNumber(n);
+    box.innerHTML=`<div class="choice-actions"><span>${esc(mine.label)}</span><b>→ ${esc(alt.label)}</b></div>
+      <div class="choice-change" title="改选后 EV 的变化（筹码）">ΔEV <strong id="choice-delta">${signed(delta)}</strong></div>
+      <p>${line}</p><span>${signed(delta/state.bb)} BB</span>`;
     panel.querySelector('#choice-pair').innerHTML=known?
       `<b>${esc(alt.label)}</b> 与 <b>${esc(mine.label)}</b> 的 EV 差，配对标准误为 <b id="paired-error">${coachNumber(error)}</b> 筹码。`:
       '当前对比缺少配对标准误。';
@@ -349,7 +356,7 @@ function showChoice(review) {
   panel.id='coach-panel';
   panel.className='panel';
   panel.setAttribute('aria-labelledby','choice-title');
-  panel.innerHTML=`<h2 id="choice-title" tabindex="-1">行动点评 · 模拟估算</h2>
+  panel.innerHTML=`<div class="choice-heading"><h2 id="choice-title" tabindex="-1">行动点评</h2><span>模拟估算</span></div>
     <div class="coach-review"><div class="choice-content"></div>
       <button class="primary" id="continue-play" ${paused?'data-cmd="resume_review"':''}>${paused?'继续对局':'查看本手结果'}</button></div>`;
   const content=panel.querySelector('.choice-content');
@@ -365,7 +372,16 @@ function showChoice(review) {
     panel.remove();
     el('stage').scrollIntoView({block:'nearest'});
   };
-  el('choice-title').focus({preventScroll:true});
-  if(panel.getBoundingClientRect().top>el('stage').getBoundingClientRect().bottom)
-    panel.scrollIntoView({block:'start'});
+  const title=el('choice-title');
+  title.focus({preventScroll:true});
+  // A restored seat may arrive before the browser restores its scroll offset.
+  // Place the comparison in view once, without scrolling away from a new focus.
+  const reveal=()=>requestAnimationFrame(()=>{
+    if(!panel.isConnected||document.activeElement!==title)return;
+    const rect=panel.getBoundingClientRect();
+    if(rect.top>=el('stage').getBoundingClientRect().bottom&&(rect.top<0||rect.bottom>innerHeight))
+      panel.scrollIntoView({block:'start',behavior:'instant'});
+  });
+  if(document.readyState==='complete')reveal();
+  else window.addEventListener('pageshow',reveal,{once:true});
 }

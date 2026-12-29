@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "pokerlab"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "arena-bots",
  "arena-core",

@@ -40,11 +40,13 @@ const actionsZh = {small_blind:'小盲',big_blind:'大盲',call:'跟注',check:'
 const seatAction=kind=>kind==='small_blind'||kind==='big_blind'?'':actionsZh[kind]||'';
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
 const tableSettings={bb:false,motion:true,coach:false,conditioned:false};
+let tableSpeed=1;
 try {
   for(const key in tableSettings) {
     const value=localStorage.getItem('pokerlab.table.'+key);
     if(value!==null)tableSettings[key]=value==='1';
   }
+  if(localStorage.getItem('pokerlab.table.speed')==='2')tableSpeed=2;
 } catch { /* Storage is optional. */ }
 function toggleTableSetting(key) {
   tableSettings[key]=!tableSettings[key];
@@ -331,7 +333,7 @@ function nextPriceSeat(current,event){
   if(event.kind==='bet'||event.kind==='raise')return event.seat;
   return event.kind==='fold'&&event.seat===current?null:current;
 }
-function showTable(seats,hand,me,root=null,forward=false) {
+function showTable(seats,hand,me,root=null,forward=false,speed=tableSpeed) {
   const n=seats.length;
   const offset=Math.max(0,seats.findIndex(s=>s?.roster_index===me));
   const center=root?root.querySelector('.replay-center'):el('center');
@@ -409,7 +411,7 @@ function showTable(seats,hand,me,root=null,forward=false) {
       ${wagerChips(bet,bb)}
     </div>`;
   }).join('');
-  if(timeline)animateTable(stage,prior,frame,timeline,bb,seats);
+  if(timeline)animateTable(stage,prior,frame,timeline,bb,seats,speed);
   else if(hand)drawPots(stage,frame,bb);
   if(!timeline&&!over&&priceSeat!==null&&seats[priceSeat]?.bet){
     table.querySelector('[data-player="'+priceSeat+'"]').classList.add('price-setter');
@@ -419,11 +421,10 @@ function showTable(seats,hand,me,root=null,forward=false) {
     const reveal=()=>{
       if(tableFrames.get(stage)===frame&&stage.isConnected)inspectShowdown(stage,hand,events);
     };
-    const running=stage.getAnimations({subtree:true});
     // Live settlement gets a fresh render with its result panel after
     // trackTableMotion completes. Replays do not have that render pass.
-    if(!root&&running.length&&pending)return true;
-    if(running.length)Promise.allSettled(running.map(a=>a.finished)).then(reveal);
+    if(!root&&frame.moving)return true;
+    if(frame.moving)frame.done.then(reveal);
     else if(root)reveal();
     else queueMicrotask(reveal);
   }
@@ -432,7 +433,7 @@ function showTable(seats,hand,me,root=null,forward=false) {
 
 // Each animation is tied to one transition. Removing the layer on a new
 // snapshot cancels its flights without a timer able to mutate the next hand.
-function animateTable(stage,prior,frame,timeline,bb,seats) {
+function animateTable(stage,prior,frame,timeline,bb,seats,speed) {
   const {hand}=frame;
   const layer=document.createElement('div');
   layer.className='flights';
@@ -649,7 +650,7 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
     if(runout&&index===runoutStart){
       exposeTime=at;
       describe('下注结束 · 公开底牌');
-      at+=680;
+      at+=560;
     }
     const pocket=e.kind==='fold'&&seat.querySelector('.hole');
     const origin=pocket&&point(pocket),turn=!!(pocket&&pocket.querySelector('.face'));
@@ -669,7 +670,7 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
           const seat=hand.seats[i];
           describe(potName(e.pot_index??0)+' · '+seat.name+' · '+handName(seat.rank)+' · +'+money(e.amount,bb));
           launch(()=>highlightFive(stage,hand,i,five));
-          at+=300;
+          at+=245;
         }
       }
     }
@@ -728,12 +729,14 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
           {duration:175,delay:at,fill:'backwards',easing:'ease-out'});
         at+=53;
       }
-      at+=exposeTime===null?160:e.kind==='river'?435:670;
+      // The last card is still turning for 122 ms after the stagger.
+      // Leave a beat to read the street before dealing the next one.
+      at+=exposeTime===null?160:e.kind==='river'?355:510;
     }else if(e.kind==='payout'){
       const layout=splitPots(hand,sent),source=layout?.pots[e.pot_index];
       if(source?.eligible.includes(i)){
-        flight=potTransfer(rows[i].pile,source,layout.pots.length,e.amount,'payout',410);
-        at+=410;
+        flight=potTransfer(rows[i].pile,source,layout.pots.length,e.amount,'payout',350);
+        at+=350;
       }else{
         flight=transfer(center,rows[i].pile,e.amount,'payout',at,280);
         at+=280;
@@ -783,21 +786,29 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
       if(typeof duration==='number')a.effect.updateTiming({delay:clock(delay),duration:clock(delay+duration)-clock(delay)});
     }
   }
+  // Use one clock for flights, hidden cards, price changes and awards.
+  // Changing the rate should keep each effect at its current position.
+  if(speed!==1)for(const a of motions)a.playbackRate=speed;
+  frame.setSpeed=rate=>{
+    for(const a of motions)if(a.playState==='running')a.updatePlaybackRate(rate);
+  };
+  frame.finish=()=>{
+    for(const a of motions)if(a.playState!=='idle'&&a.playState!=='finished')a.finish();
+  };
   frame.moving=true;
   // Replays and practice can be stepped, rewound or replaced mid-flight.
   // The live page also manages its own action controls in trackTableMotion.
   const skip=()=>{
-    if(document.hidden||motionPreference.matches)
-      for(const a of motions)if(a.playState!=='idle')a.finish();
+    if(document.hidden||motionPreference.matches)frame.finish();
   };
-  if(frame.room===null){
-    motionPreference.addEventListener('change',skip);
-    document.addEventListener('visibilitychange',skip);
-  }
+  motionPreference.addEventListener('change',skip);
+  document.addEventListener('visibilitychange',skip);
   const release=()=>{
     motionPreference.removeEventListener('change',skip);
     document.removeEventListener('visibilitychange',skip);
     delete frame.cancel;
+    delete frame.setSpeed;
+    delete frame.finish;
   };
   frame.cancel=()=>{
     release();
@@ -830,6 +841,6 @@ function animateTable(stage,prior,frame,timeline,bb,seats) {
     });
     layer.remove();
   };
-  if(motions.length)Promise.allSettled(motions.map(a=>a.finished)).then(done);
+  if(motions.length)frame.done=Promise.allSettled(motions.map(a=>a.finished)).then(done);
   else done();
 }

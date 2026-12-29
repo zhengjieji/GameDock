@@ -60,7 +60,7 @@ async function exercise(browser,auth){
       p.on('pageerror',error=>errors.push(error.message));
       pages.push(p);
       if(process.env.POKERLAB_WEB_OVERLAY){
-        await p.route(/\/(?:styles\.css|(?:session|app|lab|hint)\.js)$/,r=>
+        await p.route(/\/(?:(?:styles|table)\.css|(?:session|app|table|lab|hint)\.js)$/,r=>
           r.fulfill({path:path.resolve(__dirname,'../apps/web',new URL(r.request().url()).pathname.slice(1))}));
       }
       await p.goto(url);

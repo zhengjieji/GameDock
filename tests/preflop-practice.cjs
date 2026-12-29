@@ -17,7 +17,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     const p=await browser.newPage({viewport:{width:1360,height:900},reducedMotion:'no-preference'});
     p.setDefaultTimeout(24000);
     if(process.env.POKERLAB_WEB_OVERLAY){
-      await p.route(/\/(?:practice\/preflop|(?:preflop|table|chips|styles|session)\.(?:css|js))(\?.*)?$/,route=>{
+      await p.route(/\/(?:practice\/preflop|(?:preflop|decision-review|table|chips|styles|session)\.(?:css|js))(\?.*)?$/,route=>{
         const f=new URL(route.request().url()).pathname.split('/').pop();
         return route.fulfill({path:path.join('apps/web',f.includes('.')?f:f+'.html')});
       });
@@ -188,6 +188,14 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.match(await read('#pf-prompt'),/建议复练/);
     assert.match(await read('#pf-misses'),/1/);
     await shot('feedback');
+    await click('#review-session');
+    assert.equal(+await read('#decisions [data-your-ev]'),0);
+    assert.ok(Math.abs(+await read('#decisions [data-peak-ev]')-aa.ev)<.000051);
+    await shot('review');
+    await click('#decisions [data-repeat]');
+    await click('#decisions [data-move="1"]');
+    assert.ok(Math.abs(+await read('#decisions [data-repeat-ev]')-aa.ev)<.000051);
+    await p.keyboard.press('Escape');
     await click('#pf-range');
     assert.equal(await p.locator('#pf-grid button').count(),169);
     assert.equal(await p.locator('#pf-combos button').count(),6);

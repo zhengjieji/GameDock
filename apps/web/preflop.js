@@ -348,10 +348,32 @@ function stableAlternatives(position,runs){
     return a.action==='raise_to'?'加注到 '+amount(a.to):a.action==='all_in'?(s.bet?'全压至 ':'全压 ')+amount(s.bet+s.stack):
       a.action==='call'?'跟注 '+amount(p.legal.call_add):names[a.action];
   }
+  let recent;
+  // Block the same visible spot during a blind repeat, even with new
+  // training seeds. Store no solver responses or opponent hole cards.
+  const spotID=t=>JSON.stringify([t.hero,t.c.actor,t.c.n,t.c.sb,t.c.bb,t.c.ante,t.c.stacks??t.c.buy,t.q.history]);
+  function decision(t,r){
+    const {c}=t,p=t.data.position,review=r.verified;
+    const exact=jam(c);
+    const labels=seats(c.n);
+    const context=[c.sb+' / '+c.bb+(c.ante?' 前注 '+c.ante:''),message(c),
+      p.seats.map((s,i)=>labels[i]+' '+s.stack).join(' · ')].join(' · ');
+    const moveRows=t.mix?[{...move('fold'),ev:0,f:1-r.row.frequency},
+      {...move(c.spot==='push'?'all_in':'call'),ev:r.row.ev,f:r.row.frequency}]:review?.rows||r.rows;
+    const rep=i=>representative(r.res.adaptive,i);
+    const line=moveRows.flatMap((a,i)=>i===rep(i)?[{
+      label:name(t,a,true).replace(' 筹码',''),frequency:a.f,ev:a.ev,played:t.mix?(i?r.q:1-r.q):Number(rep(r.i)===i)
+    }]:[]);
+    return {id:spotID(t),board:[],hand:combo(t.hero),actor:identity(t),context,pot:p.pot,mix:t.mix,line,
+      source:exact?'双人全压 · 求解策略':review?'翻前模拟 · 三次训练均值':'翻前模拟 · 自我对弈',
+      uncertain:!!(t.study||r.conflict||(!exact&&(r.close||!(review?review.clear:r.unique)))),
+      note:t.study?'明牌复习':r.conflict?(r.verified?r.reason:'本题尚无一致结论。'):!exact&&r.close?'估值接近，无法区分。':''};
+  }
   function question(t){
     if(t.result?.precision)closePrecision(t);
     cancelReview(t);
     t.choice=null;t.result=null;
+    recent.refresh();
     table(t);
     if(t.mix){mixQuestion(t);return;}
     const {c,data}=t,pos=data.position,l=pos.legal,call=l.call_add;
@@ -451,10 +473,12 @@ function stableAlternatives(position,runs){
       const delta=q-row.frequency,ev=q*row.ev,loss=Math.max(0,row.ev)-ev;
       t.result={entries,res,row,q,delta,ev,loss};
       if(!t.counted&&!t.study){
+        recent.remember(decision(t,t.result));
         const record=historyData.jam.frequency??={count:0,error:0,loss:0};
         record.count++;record.error+=Math.abs(delta)*100;record.loss+=loss/t.c.bb;
         t.counted=true;save();counters();
       }
+      recent.refresh();
       busy=false;mixFeedback(t);
     }catch(e){
       if(id!==serial)return;
@@ -673,6 +697,8 @@ function stableAlternatives(position,runs){
         if(id!==serial)return;
         if(!sameOwner(r)||!ownsHistory())throw Error('账号已改变，请重新发牌。');
       }
+      if(!t.counted&&!t.study)r.updateReview=recent.remember(decision(t,r));
+      recent.refresh();
       busy=false;record(t,r);feedback(t);
       if(confirm)verify(t);
       if(matchMedia('(max-width: 1000px)').matches&&prompt.getBoundingClientRect().bottom>innerHeight)
@@ -766,6 +792,7 @@ function stableAlternatives(position,runs){
       }
     }
     t.result=result;
+    r.updateReview?.(decision(t,result));
     feedback(t);
   }
   async function verify(t){
@@ -2081,6 +2108,7 @@ function stableAlternatives(position,runs){
   $('pf-clear').onclick=()=>{if(!busy)$('pf-reset').showModal();};
   $('pf-forget').onclick=()=>{
     if(!ownsHistory()){$('pf-reset').close();return;}
+    recent.clear();
     historyData={cash:empty(),jam:empty()};save();
     try{for(const v of [1,2])localStorage.removeItem(stateKey(v));}catch{persisted=false;}
     counters();
@@ -2091,6 +2119,7 @@ function stableAlternatives(position,runs){
   if(!await window.riverAccount.ready||!window.riverAccount.canStudy){
     $('pf').textContent='请使用有练习权限的账号进入。';return;
   }
+  recent=window.PokerDecisions.attach('preflop',id=>current?.q&&!current.result&&spotID(current)===id);
   const entry=new URLSearchParams(location.search).get('mode');
   const initial=['cash','range'].includes(entry)?cash:heads;
   load();current={c:initial};bar();counters();await deal(initial);

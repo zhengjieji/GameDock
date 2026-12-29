@@ -52,7 +52,7 @@ function reply(spot,bet,kind,exclude=[]){
     const context=await browser.newContext({viewport:{width:1360,height:920},reducedMotion:'no-preference'});
     context.setDefaultTimeout(35000);
     if(process.env.POKERLAB_WEB_OVERLAY){
-      await context.route(/\/(?:practice|(?:practice|styles|session|chips)\.(?:css|js))$/,r=>{
+      await context.route(/\/(?:practice|(?:practice|decision-review|styles|session|chips)\.(?:css|js))$/,r=>{
         const f=new URL(r.request().url()).pathname.slice(1);
         return r.fulfill({path:path.join('apps/web',f.includes('.')?f:f+'.html')});
       });
@@ -136,6 +136,10 @@ function reply(spot,bet,kind,exclude=[]){
     async function answer(spot,i,invested=0,current=true){
       const {row}=spot;
       await p.click('[data-answer="'+i+'"]');
+      if(await p.locator('.pr-last').count()){
+        assert.equal(await p.isVisible('.pr-results'),false);
+        await p.click('.pr-last > summary');
+      }
       await p.waitForSelector('[data-result].is-choice');
       assert.equal(+await p.getAttribute('[data-result].is-choice','data-result'),i);
       assert.ok((await p.innerText('#pr-base')).includes('决策前底池 '+spot.node.pot));
@@ -174,7 +178,9 @@ function reply(spot,bet,kind,exclude=[]){
     const first=await decision();
     // A static icon or a CSS class with no real motion cannot satisfy this.
     await p.evaluate(()=>{
+      localStorage.setItem('pokerlab.table.speed','2');
       window.chipFlights=0;
+      window.flightDuration=[];
       const observer=new MutationObserver(records=>{
         for(const mutation of records)for(const element of mutation.addedNodes){
           if(!element.matches?.('.pr-flight')||!element.querySelector('.chip-pile'))continue;
@@ -182,7 +188,7 @@ function reply(spot,bet,kind,exclude=[]){
             const keys=animation.effect.getKeyframes();
             const moves=['left','top','transform'].some(k=>keys[0][k]!==keys.at(-1)[k]);
             if(keys.length>1&&moves&&animation.effect.getTiming().duration>0)
-              window.chipFlights++;
+              {window.chipFlights++;window.flightDuration.push(animation.effect.getTiming().duration);}
           }
         }
       });
@@ -200,6 +206,8 @@ function reply(spot,bet,kind,exclude=[]){
     await shot('mobile');
     await fit(412,480,740,741,768,900,1024,1360);
     await shot('bet');
+    assert.equal(await p.evaluate(()=>window.flightDuration[0]),160);
+    await p.evaluate(()=>localStorage.setItem('pokerlab.table.speed','1'));
     const stats=await p.innerText('#session-stats');
     await p.click('#retry');
     assert.deepEqual((await decision()).row,first.row);
@@ -207,6 +215,8 @@ function reply(spot,bet,kind,exclude=[]){
     assert.equal(await p.locator('.pr-out').count(),0);
     await answer(first,bet);
     assert.equal(await p.innerText('#session-stats'),stats);
+    assert.equal(await p.evaluate(()=>window.flightDuration.at(-1)),320);
+    assert.equal(await p.innerText('#review-session'),'复盘 1','immediate retry must not add a decision');
     const pushed=await p.evaluate(()=>window.chipFlights);
     await advance();
     assert.match(await p.innerText('#pr-finish'),/对手弃牌/);
@@ -243,6 +253,46 @@ function reply(spot,bet,kind,exclude=[]){
     assert.equal(await p.locator('#advance').count(),0);
     assert.equal(await p.locator('.pr-back').count(),2);
     await shot('fold');
+    const history=p.locator('#decisions');
+    const recent=history.locator('.dv-row').first();
+    const summaries=p.locator('#pr-hand-review summary');
+    assert.equal(await summaries.count(),2);
+    close(await summaries.first().locator('[data-your-ev]').innerText(),open.row.action_ev[small]);
+    close(await summaries.last().locator('[data-your-ev]').innerText(),0);
+    close(await summaries.last().locator('[data-peak-ev]').innerText(),Math.max(...facingRaise.row.action_ev)+committed);
+    await p.click('#review-session');
+    assert.equal(await history.locator('details').count(),3);
+    const costs=await history.locator('summary strong').allInnerTexts();
+    const deltas=costs.map(v=>v.startsWith('损失')?parseFloat(v.split(' · ')[1]):0);
+    assert.deepEqual(deltas,deltas.slice().sort((a,b)=>b-a));
+    await history.locator('[aria-label="复盘顺序"]').selectOption('recent');
+    const checkRows=async()=>{
+      const rows=recent.locator('[data-dv-line]');
+      close(await recent.locator('[data-policy-value]').innerText(),facingRaise.row.ev+committed);
+      assert.equal(await rows.count(),facingRaise.node.actions.length);
+      for(const [i,value] of facingRaise.row.action_ev.entries()){
+        const cells=await rows.nth(i).locator(':scope > *').allTextContents();
+        close(cells[3],value+committed);
+        close(cells[4],Math.max(...facingRaise.row.action_ev)-value);
+        assert.ok(Math.abs(parseFloat(cells[2].replace(/[<>]/g,''))-100*facingRaise.row.strategy[i])<.011);
+      }
+    };
+    await checkRows();
+    for(const width of [320,390,768,1360]){
+      await p.setViewportSize({width,height:width<500?820:900});
+      if(width!==768)await shot('review-'+width);
+      assert.deepEqual(await history.evaluate(d=>[d,...d.querySelectorAll('summary,.dv-table,.dv-pair,.dv-tools')]
+        .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.className||e.tagName,e.scrollWidth,e.clientWidth])),[]);
+    }
+    const previous=await p.innerText('#session-stats');
+    await recent.locator('[data-repeat]').click();
+    assert.equal(await history.locator('[data-dv-line],[data-peak-ev]').count(),0);
+    await history.locator('[data-move="1"]').click();
+    close(await history.locator('[data-repeat-ev]').innerText(),facingRaise.row.action_ev[1]+committed);
+    await history.locator('[data-back]').click();
+    await checkRows();
+    await p.keyboard.press('Escape');
+    assert.equal(await p.innerText('#session-stats'),previous);
     // A retry keeps the chosen basis, not the settled chips or the answer.
     const foldedStats=await p.innerText('#session-stats');
     await p.click('#pr-ev-origin');

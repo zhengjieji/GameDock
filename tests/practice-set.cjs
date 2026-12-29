@@ -181,9 +181,11 @@ const mean=a=>a.reduce((v,n)=>v+n,0)/a.length;
         else assert.equal(await p.innerText('[data-set-score]'),scored.filter(d=>d.ratio<=.005).length+' / '+scored.length);
       }else assert.equal(await p.innerText('[data-set-score]'),'—');
       await shot('report');
-      if(width===1360&&await p.locator('#set-review button').count()){
+      if(width===1360&&await p.locator('#set-hands [data-queue]').count()){
         const missed=decisions.find(d=>!d.uncertain&&d.ratio>.005);
-        await p.locator('#set-review button').first().click();
+        const queued=p.locator('#set-hands [data-queue]').first();
+        if(!await queued.isVisible())await queued.locator('..').locator('summary').click();
+        await queued.click();
         await p.waitForSelector('[data-answer]:visible');
         assert.equal(await p.getAttribute('.pr-table','data-hand'),missed.hand);
         assert.equal(Number(await p.getAttribute('.pr-table','data-node')),missed.node);

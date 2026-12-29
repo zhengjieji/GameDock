@@ -1,0 +1,78 @@
+#review-session { color:var(--mint); font-variant-numeric:tabular-nums }
+#decisions {
+  width:min(640px,calc(100% - 24px)); max-width:none; max-height:88dvh; padding:0 22px 18px;
+  color:var(--ink); background:var(--panel); border-radius:18px;
+  font-size:14px; font-variant-numeric:tabular-nums; overscroll-behavior:contain
+}
+.dv-head,.dv-tools,.dv-cards,.dv-pair { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.dv-head { position:sticky; top:0; z-index:2; padding:16px 0 10px; background:var(--panel) }
+#decisions h2 { font-size:19px; margin:0; font-weight:620 }
+#decisions :is(button,select) { font-size:13px; padding:6px 10px; min-height:34px }
+#decisions [data-close] { margin-left:auto; border:none; border-radius:50%; width:34px; background:#f2f2f5; font-size:20px; line-height:1 }
+.dv-tools { padding:0 0 12px; font-size:13px; color:var(--muted) }
+.dv-tools>span { margin-right:auto }
+#decisions .dv-tools select { width:auto; margin:0 }
+#decisions .dv-row { padding:0; border:none; border-top:1px solid var(--line); margin:0; border-radius:0; background:none }
+#decisions summary { display:grid; grid-template-columns:1fr auto; align-items:center; position:relative; gap:6px 12px; list-style:none; font-size:14px; padding:14px 18px 14px 0; color:var(--ink); font-weight:400; cursor:pointer }
+#decisions [open] summary {margin:0}
+#decisions summary::-webkit-details-marker {display:none}
+#decisions summary::after { content:''; position:absolute; width:7px; height:7px; right:4px; top:19px;
+  border:solid var(--muted); border-width:1.5px 1.5px 0 0; transform:rotate(45deg) }
+#decisions [open] summary::after { transform:rotate(135deg) }
+#decisions summary span { float:none; color:inherit }
+#decisions .dv-cards { gap:4px 16px }
+.dv-cards>*,.dv-pair i {white-space:nowrap}
+#decisions :is(.dv-h,.dv-d) { color:#b93540 }
+#decisions summary strong { font-size:13px; font-weight:540; text-align:right; color:var(--muted) }
+#decisions summary .dv-loss { color:#ac441b }
+.dv-pair { grid-column:1/-1; display:grid; width:100%; grid-template-columns:55px 1fr auto minmax(74px,auto);
+  align-items:baseline; gap:5px 10px; font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.dv-pair>span { display:grid; grid-column:1/-1; grid-template-columns:subgrid; align-items:baseline }
+.dv-pair>span>:nth-child(n+3) { text-align:right }
+.dv-pair>span>i:nth-child(3) {white-space:normal}
+.dv-pair>span>b::before {content:'EV '; font-size:11px; font-weight:400; color:var(--muted)}
+.dv-pair i { font-style:normal; font-size:12px; color:var(--muted) }
+.dv-pair b { font-weight:600 }
+.dv-pair [data-peak-ev] { color:var(--mint) }
+.dv-context,#decisions small { display:block; color:var(--muted); font-size:12px; line-height:1.6; overflow-wrap:anywhere }
+.dv-table { margin:10px 0; font-size:13px; text-align:right }
+.dv-policy { font-size:13px; color:var(--muted); padding:0 6px 6px; text-align:right }
+.dv-policy b {color:var(--ink)}
+.dv-retry form .dv-policy {padding-bottom:0}
+.dv-table>div { display:grid; grid-template-columns:1.35fr .8fr 1fr 1.15fr 1fr; gap:5px; padding:7px 6px; border-radius:6px; align-items:center; overflow-wrap:anywhere }
+.dv-table>div>:first-child { text-align:left }
+.dv-table>div:first-child { color:var(--muted) }
+.dv-table .dv-top b { color:var(--mint) }
+.dv-played { background:var(--selection) }
+#decisions [data-repeat] { margin:8px 0 16px; color:var(--mint) }
+.dv-retry { margin-top:12px }
+.dv-retry .dv-context { margin:10px 0 }
+.dv-retry form {display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.dv-retry form>div,.dv-retry label { width:100% }
+.dv-retry label { display:flex; align-items:center; gap:5px }
+.dv-retry input { margin-left:auto; width:88px }
+@media(max-width:560px){
+  #decisions { padding-inline:12px }
+  #decisions summary { font-size:13px; grid-template-columns:1fr; gap:5px }
+  #decisions .dv-cards { justify-content:space-between }
+  #decisions summary strong { grid-row:3; text-align:left; font-size:12px }
+  #decisions .dv-tools { gap:5px }
+  #decisions .dv-tools:has(select+select) span { flex-basis:100% }
+  #decisions .dv-tools select { padding-inline:5px }
+  .dv-table { font-size:12px }
+  .dv-table:not(.dv-mix)>div { grid-template-columns:1.14fr .9fr 1.1fr 1.1fr }
+  .dv-table:not(.dv-mix)>div>:nth-child(2) {display:none}
+  .dv-table:not(.dv-mix) .dv-played>span:first-child::after {content:' ✓';color:var(--mint)}
+  .dv-table.dv-mix>div {grid-template-columns:1.2fr 1fr 1fr 1.25fr}
+  .dv-table.dv-mix>div>:last-child { grid-column:1/-1; color:var(--muted) }
+  .dv-table.dv-mix>div:first-child>:last-child {display:none}
+  .dv-table.dv-mix>div:not(:first-child)>:last-child::before {content:'距最高 EV  '}
+  .dv-table>div { padding-inline:1px; gap:3px }
+  .dv-pair {grid-template-columns:49px 1fr auto minmax(65px,auto); gap:4px}
+  .dv-pair>span>i:nth-child(3) {font-size:11px}
+  .dv-pair>span>b::before {content:''}
+}
+@media (max-width:380px) {
+  .dv-pair {font-size:12px}
+  .dv-table {font-size:11px}
+}

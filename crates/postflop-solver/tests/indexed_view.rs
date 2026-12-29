@@ -15,6 +15,118 @@ fn input() -> Value {
     })
 }
 
+fn overlapping(street: usize) -> Value {
+    // AsKd collides with every IP hand. AsAc collides with every OOP hand.
+    // Both are deliberately interleaved with live rows in the checkpoint.
+    let cards = ["2c", "5d", "8s", "Jh", "Kc"];
+    json!({
+        "board":cards[..street], "export_runout":cards[street..],
+        "pot":100,"stack":80,"bets":[33,100],"iterations":2,"algorithm":"dcfr",
+        "oop":["AcAh",{"combo":"AsKd","weight":1e30},"Ac5s"],
+        "ip":["AsQh","AsAc",{"combo":"KdKh","weight":0.5}],
+        "street_menus":[{"street":"river","bets":[33,75],"raises":[50],
+            "max_raises":1,"allow_all_in":true}]
+    })
+}
+
+#[test]
+fn inactive_root_combos_leave_every_live_action_unchanged() {
+    for street in 3..=5 {
+        let mut input = overlapping(street);
+        let estimate = postflop_solver::estimate(&input, false).unwrap();
+        assert_eq!(estimate["fits"], true);
+        let full = postflop_solver::solve(&input).unwrap();
+        assert_eq!(full["pairs"], 4);
+        for side in ["oop", "ip"] {
+            input[side].as_array_mut().unwrap().remove(1);
+        }
+        let trimmed = postflop_solver::solve(&input).unwrap();
+        for key in ["oop_ev", "ip_ev", "gap", "node_count"] {
+            assert_eq!(full[key], trimmed[key]);
+        }
+        for (id, node) in full["nodes"].as_array().unwrap().iter().enumerate() {
+            let quality = match node["board"].as_array().unwrap().len() {
+                3 => "flop_quality",
+                4 => "turn_quality",
+                _ => "river_quality",
+            };
+            let dead = &node["combos"][1];
+            assert_eq!(dead["reach"], 0.);
+            assert!(dead["ev"].is_null());
+            assert!(dead["action_ev"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(Value::is_null));
+            assert_eq!(node["actions"], trimmed["nodes"][id]["actions"]);
+            let audit = &full[quality][id.to_string()]["rows"];
+            assert!(audit[1].is_null());
+            for (i, k) in [0, 2].into_iter().enumerate() {
+                assert_eq!(node["combos"][k], trimmed["nodes"][id]["combos"][i]);
+                assert_eq!(audit[k], trimmed[quality][id.to_string()]["rows"][i]);
+            }
+        }
+    }
+}
+
+#[test]
+fn inactive_rows_survive_indexed_replay_and_cannot_be_locked() {
+    let mut input = overlapping(4);
+    let p = Profile::Standard;
+    let (report, file, view) = solve(&input, None, p);
+    let viewer = view.unwrap();
+    assert_eq!(compare(&viewer, &file, p, &["Kc"]), report);
+    compare(&viewer, &file, p, &["Ah"]);
+    reject(&viewer, &file, p, &["Ac"]);
+    input["iterations"] = json!(4);
+    assert_eq!(
+        solve(&input, Some(&file), p).0,
+        postflop_solver::solve(&input).unwrap()
+    );
+    input["locks"] = json!([{"node":0,"combo":"AsKd","strategy":[0.,0.,1.]}]);
+    assert!(postflop_solver::solve(&input)
+        .unwrap_err()
+        .contains("incompatible"));
+    input["ip"] = json!(["AsAc"]);
+    assert!(postflop_solver::estimate(&input, false).is_err());
+    assert!(postflop_solver::solve(&input)
+        .unwrap_err()
+        .contains("No compatible"));
+}
+
+#[test]
+#[ignore = "requires an NVIDIA driver and a compatible GPU"]
+fn inactive_rows_match_on_cuda_and_cpu() {
+    for street in 3..=5 {
+        let mut cfg = overlapping(street);
+        let cpu = postflop_solver::solve(&cfg).unwrap();
+        cfg["backend"] = json!("cuda");
+        for large in [false, true] {
+            cfg["large_tree"] = json!(large);
+            let gpu = postflop_solver::solve(&cfg).unwrap();
+            assert_eq!(gpu["backend"], "cuda");
+            for key in ["oop_ev", "ip_ev", "gap"] {
+                assert!((cpu[key].as_f64().unwrap() - gpu[key].as_f64().unwrap()).abs() < 1e-7);
+            }
+            for (id, node) in cpu["nodes"].as_array().unwrap().iter().enumerate() {
+                for (i, row) in node["combos"].as_array().unwrap().iter().enumerate() {
+                    let device = &gpu["nodes"][id]["combos"][i];
+                    if row["reach"] == 0. {
+                        assert_eq!(row, device);
+                        continue;
+                    }
+                    for field in ["strategy", "action_ev"] {
+                        for (index, value) in row[field].as_array().unwrap().iter().enumerate() {
+                            let actual = device[field][index].as_f64().unwrap();
+                            assert!((value.as_f64().unwrap() - actual).abs() < 1e-7);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn cards(line: &[&str]) -> Vec<String> {
     line.iter().map(|c| c.to_string()).collect()
 }

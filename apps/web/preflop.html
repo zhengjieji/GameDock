@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/table.css">
 <link rel="stylesheet" href="/preflop.css">
+<link rel="stylesheet" href="/decision-review.css">
+<script defer src="/decision-review.js"></script>
 <script src="/session.js"></script>
 <script defer src="/chips.js"></script>
 <script defer src="/table.js"></script>
@@ -53,6 +55,7 @@
       <button data-game="cash" aria-pressed="true">常规桌</button>
       <button data-game="jam" aria-pressed="false">双人全压</button>
     </div>
+    <button id="review-session" hidden aria-haspopup="dialog">复盘</button>
     <button id="pf-config" aria-haspopup="dialog">牌局设置</button>
     <button id="pf-misses" disabled>错题复练 · 0</button>
     <button id="pf-saved" hidden aria-haspopup="dialog">复练本</button>

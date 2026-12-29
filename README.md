@@ -31,7 +31,7 @@ If you prefer Docker, run `docker compose up --build` from the repository root. 
 | | What to try |
 | --- | --- |
 | [Table](http://127.0.0.1:8787/) | Set up 2–9 seats, mix players and bots, and customize bet sizes. |
-| [Hand review](http://127.0.0.1:8787/#hand-review) | Replay a four-way pot and compare your bet with another size. |
+| [Hand review](http://127.0.0.1:8787/#hand-review) | Replay a four-way pot, compare action EVs at each decision and retry a spot. |
 | [Practice](http://127.0.0.1:8787/practice#flops) | Pick from 120 built-in flop spots. Choose an action or enter a mix, then compare frequencies and expected value (EV). |
 | [Range analysis](http://127.0.0.1:8787/lab#ranges) | Compare two ranges on J♠ 8♥ 4♣. Select a hand in the 13×13 grid to inspect individual suit combinations. |
 

@@ -42,9 +42,12 @@
 #set-metrics div { padding:10px; border-radius:12px; background:#f5f5f7 }
 #set-metrics b { display:block; font-size:18px; color:var(--mint) }
 #set-metrics b span { display:inline-block; font-size:13px; font-weight:500 }
-#set-review:not(:empty) { margin-top:16px; border-top:1px solid var(--line); padding-top:12px }
-#set-review button { margin-top:8px; display:flex; justify-content:space-between; flex-wrap:wrap; width:100% }
-#set-review button>span { color:var(--sand); font-size:13px }
+#set-hands details>button { margin-top:8px; color:var(--mint); font-size:13px; min-height:34px }
+#feedback .pr-analysis { border-top:1px solid var(--line); padding-top:11px; min-width:0 }
+#feedback .pr-analysis>summary { color:var(--muted); font-size:13px }
+#feedback .pr-analysis[open]>*+* { margin-top:12px }
+#feedback .pr-last .pr-recap {display:none}
+#feedback .pr-hand-title+details { margin-top:0 }
 #trainer.in-set .pr-toolbar>:not(h1,#set-progress),#trainer.in-set :is(#library-current,#session-summary) { display:none }
 #trainer.in-set .pr-toolbar { display:flex; margin-bottom:12px }
 #trainer:has(#next[data-finish]:not([hidden])) #set-report { display:none }
@@ -240,7 +243,7 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
   #session-board #question .pr-history { margin-top:auto }
 }
 @media (min-width:741px) and (min-height:680px) {
-  #session-board:has(#feedback details[open]) #question { position:sticky; top:14px;align-self:start }
+  #session-board:has(#feedback details[open],#feedback .pr-mix-values) #question { position:sticky; top:14px;align-self:start }
 }
 .pr-caption { justify-content:space-between; gap:8px }
 .pr-caption strong { font-size:17px }
@@ -417,6 +420,11 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
 .pr-result.is-choice:not(.is-best) { background:var(--page) }
 .pr-head { color:var(--muted); font-size:12px }
 #feedback .pr-reason { color:var(--ink); font-size:14px }
+.pr-insights { display:flex; flex-wrap:wrap; gap:0 16px; border-top:1px solid var(--line); padding-top:4px }
+.pr-insights .pr-note { padding:0; border:none; min-width:0 }
+.pr-insights .pr-note summary { padding:7px 0; min-height:32px }
+.pr-insights .pr-note[open] { flex-basis:100% }
+.pr-insights .pr-note[open] summary { color:var(--ink); margin:0 }
 .pr-controls { gap:8px }
 .pr-controls button { min-height:40px }
 .pr-controls #next:not(.primary),.pr-controls #study-spot { color:var(--mint) }
@@ -445,7 +453,10 @@ div.pr-response>div span:last-child { font-variant-numeric:tabular-nums }
 #pr-hand-review summary::-webkit-details-marker { display:none }
 #pr-hand-review summary strong { margin-left:auto; color:var(--mint); font-variant-numeric:tabular-nums }
 #pr-hand-review .costly strong { color:var(--sand) }
-#pr-hand-review summary::after { content:'＋'; color:var(--muted) }
+#pr-hand-review summary { position:relative;padding-right:16px }
+#pr-hand-review summary span {float:none}
+#pr-hand-review summary .dv-pair {flex-basis:100%}
+#pr-hand-review summary::after { position:absolute; right:0; top:10px; content:'＋'; color:var(--muted) }
 #pr-hand-review details[open] summary::after { content:'−' }
 #pr-hand-review details p { font-size:12px; color:var(--muted) }
 .pr-hand-values { margin:6px 0; font-size:12px; font-variant-numeric:tabular-nums }
@@ -474,8 +485,8 @@ span.pr-scope { display:inline-flex;vertical-align:top;flex-direction:column;max
 .pr-recap { display:none }
 #previous-stats { flex-basis:100%; color:var(--muted) }
 @media(prefers-reduced-motion:no-preference){
-  .pr-deal { animation:pr-deal .3s cubic-bezier(.2,.9,.4,1) }
-  .pr-arrival .chips { animation:pr-arrival .31s linear }
+  .pr-deal { animation:pr-deal calc(.3s / var(--pr-speed,1)) cubic-bezier(.2,.9,.4,1) }
+  .pr-arrival .chips { animation:pr-arrival calc(.31s / var(--pr-speed,1)) linear }
   @keyframes pr-arrival { 0%,75% { opacity:0 } }
   .pr-folded .pr-pocket { animation:pr-fold .27s ease-out }
   @keyframes pr-fold { from { opacity:1; transform:scale(1.05) } }
@@ -662,11 +673,11 @@ span.pr-scope { display:inline-flex;vertical-align:top;flex-direction:column;max
 .pr-first-title {font-size:14px;margin:0 0 9px}
 .pr-first-answer {background:#f5f5f7;border-radius:10px;margin-top:6px;padding:0 11px 9px}
 .pr-first-answer summary {cursor:pointer;position:relative;padding:10px 16px 1px 0;font-size:13px;color:var(--ink)}
-.pr-first-answer summary::after {content:'＋';position:absolute;right:0;color:var(--muted)}
+.pr-first-answer summary::after {top:10px;content:'＋';position:absolute;right:0;color:var(--muted)}
 .pr-first-answer[open] summary::after {content:'−'}
 .pr-first-answer summary>span:first-child {justify-content:flex-start;gap:8px}
 .pr-first-answer summary span {float:none}
-.pr-first-answer.costly summary>span:last-child {color:var(--sand)}
+.pr-first-answer.costly summary>span:nth-child(2) {color:var(--sand)}
 .pr-first-row {display:grid;grid-template-columns:1.2fr .85fr .85fr 1fr;gap:4px;font-size:13px;align-items:center;text-align:right;padding:6px 0}
 .pr-first-row>span:first-child {text-align:left}
 .pr-first-row.heading {color:var(--muted);margin-top:5px}

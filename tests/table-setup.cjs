@@ -128,6 +128,21 @@ async function checkShortcuts(host) {
   await host.click('#table-keys .primary');
   await host.reload();
   await host.waitForSelector('[data-cmd=fold][aria-keyshortcuts=X]');
+  const motion = host.getByRole('combobox', {name: '牌桌动画速度'});
+  assert.ok(await motion.isHidden(), 'respect system reduced motion');
+  await host.emulateMedia({reducedMotion:'no-preference'});
+  await motion.focus();
+  await press('ArrowDown');
+  assert.equal(await motion.inputValue(), '2');
+  await press('x');
+  assert.equal(await focus(), undefined, 'editing motion preferences cannot select a wager');
+  await host.reload();
+  await host.waitForSelector('[data-cmd=fold]:enabled');
+  assert.equal(await motion.inputValue(), '2');
+  await motion.selectOption('0');
+  await host.reload();
+  await host.waitForSelector('[data-cmd=fold]:enabled');
+  assert.equal(await motion.inputValue(), '0');
   await press('f');
   await press('Shift+x');
   assert.equal(await focus(), undefined);
@@ -207,6 +222,15 @@ async function checkReplay(page, base) {
     await page.clock.runFor(3000);
     assert.equal(await page.inputValue('#seek'), '0', 'manual navigation stops playback');
   }
+  // Change rate while playing. The first 150 real ms at 2x cover 300 ms.
+  await page.click('#autoplay');
+  await page.clock.runFor(150);
+  await page.selectOption('#replay-speed', '1');
+  await page.clock.runFor(599);
+  assert.equal(await page.inputValue('#seek'), '0');
+  await page.clock.runFor(1);
+  assert.equal(await page.inputValue('#seek'), '1');
+  await page.click('#rewind');
   await page.check('#pause-turn');
   const next = decisions.find(i => i > 0);
   assert.ok(next);
@@ -215,6 +239,74 @@ async function checkReplay(page, base) {
   assert.equal(await page.inputValue('#seek'), String(next));
   assert.equal(await page.innerText('#autoplay'), '播放');
   assert.ok(await page.isHidden('#rr-loss'), 'pause before revealing the decision outcome');
+}
+
+async function checkReplayMotion(page, base) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto(base);
+  const file = 'docs/examples/multiway.json';
+  await page.setInputFiles('#history-file', file);
+  await page.selectOption('#replay-speed', '0.5');
+  await page.reload();
+  await page.setInputFiles('#history-file', file);
+  assert.equal(await page.inputValue('#replay-speed'), '0.5');
+  const beforeSettlement = () => page.locator('#seek').evaluate(input => {
+    input.value = input.max - 1;
+    input.dispatchEvent(new Event('input'));
+  });
+  await beforeSettlement();
+  await page.click('#forward');
+  assert.equal(await page.innerText('#delta'), '结算中', 'the log must not spoil the payout');
+  assert.equal(await page.innerText('#autoplay'), '跳过');
+  const stage = page.locator('#history .stage');
+  const rates = () => stage.evaluate(el => [...new Set(el.getAnimations({subtree:true}).map(a => a.playbackRate))]);
+  assert.deepEqual(await rates(), [0.5]);
+  await page.selectOption('#replay-speed', '2');
+  await page.waitForFunction(() => {
+    const motions = document.querySelector('#history .stage').getAnimations({subtree:true});
+    return motions.length && motions.every(a => a.playbackRate === 2);
+  });
+  await page.click('#autoplay');
+  await page.waitForSelector('#history .showdown-inspect');
+  assert.equal(await page.innerText('#autoplay'), '播放');
+  assert.notEqual(await page.innerText('#delta'), '结算中');
+  assert.deepEqual(await rates(), []);
+  // A seek during an award must retire the old reveal and its skip button.
+  await beforeSettlement();
+  await page.selectOption('#replay-speed', '0.5');
+  await page.click('#forward');
+  await page.click('#rewind');
+  assert.equal(await page.innerText('#autoplay'), '播放');
+  assert.equal(await page.locator('#history .showdown-inspect,#history .flight').count(), 0);
+  assert.ok(await page.locator('#history').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.locator('#seek').press('End');
+  assert.deepEqual(await rates(), [], 'scrubbing one frame forward is an instant seek');
+  await page.locator('#seek').press('Home');
+
+  // Delay the browser animation independently of the autoplay timer. No
+  // automatic step can cancel the cards still being dealt on the flop.
+  const now = new Date('2025-01-01T00:00:00Z');
+  await page.clock.install({time: now});
+  await page.clock.pauseAt(new Date(now.getTime() + 60000));
+  await page.evaluate(() => {
+    const seek = document.querySelector('#seek');
+    seek.value = 4;
+    seek.dispatchEvent(new Event('input'));
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      if (this.matches('#history .board .card')) a.pause();
+      return a;
+    };
+  });
+  await page.click('#autoplay');
+  await page.clock.runFor(6000);
+  assert.equal(await page.inputValue('#seek'), '5');
+  assert.equal(await page.innerText('#delta'), '翻牌');
+  await stage.evaluate(el => el.getAnimations({subtree:true}).forEach(a => a.finish()));
+  await page.clock.runFor(400);
+  assert.equal(await page.inputValue('#seek'), '6');
+  await page.click('#autoplay');
 }
 
 (async () => {
@@ -231,6 +323,10 @@ async function checkReplay(page, base) {
     const errors = [];
     async function newPage(width, height) {
       const page = await browser.newPage({viewport: {width, height}, reducedMotion: 'reduce'});
+      if (process.env.POKERLAB_WEB_OVERLAY === '1') {
+        await page.route(/\/(?:table\.css|(?:table|app|replay)\.js)$/, route =>
+          route.fulfill({path: 'apps/web' + new URL(route.request().url()).pathname}));
+      }
       page.setDefaultTimeout(10000);
       page.on('pageerror', e => errors.push(e.message));
       return page;
@@ -242,8 +338,9 @@ async function checkReplay(page, base) {
     await checkInvite(host, await newPage(320, 640), base);
     await checkShortcuts(host);
     await checkReplay(await newPage(320, 844), base);
+    await checkReplayMotion(await newPage(390, 844), base);
     assert.deepEqual(errors, []);
-    console.log('PASS table setup, exact buy-ins, invitation privacy, guarded shortcuts, navigation and decision pauses');
+    console.log('PASS table setup, exact buy-ins, invitation privacy, guarded shortcuts, motion speeds, navigation and decision pauses');
   } finally {
     await browser?.close();
     server.kill();

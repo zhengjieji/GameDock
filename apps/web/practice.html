@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="/practice.css">
 <link rel="stylesheet" href="/flop-report.css">
 <link rel="stylesheet" href="/flop-trainer.css">
+<link rel="stylesheet" href="/decision-review.css">
+<script defer src="/decision-review.js"></script>
 <script src="/session.js"></script>
 <script defer src="/chips.js"></script>
 <script defer src="/flop-report.js"></script>
@@ -42,6 +44,7 @@
       <a class="pr-pre" id="practice-calls" href="/practice/calls" aria-label="跟注练习">跟注</a>
     </div>
     <div class="pr-shortcuts">
+      <button id="review-session" hidden aria-haspopup="dialog">复盘</button>
       <button id="pack-open" aria-haspopup="dialog" aria-controls="pack-dialog">翻牌专项</button>
       <button id="library-open" aria-haspopup="dialog" aria-label="完整范围题库" hidden>范围题库</button>
       <button id="practice-settings" aria-expanded="false" aria-controls="practice-config">
@@ -133,9 +136,8 @@
   <div class="row"><h2 id="set-title"></h2><button class="circle" id="set-close" aria-label="回到本题">×</button></div>
   <p id="set-tally"></p>
   <div id="set-metrics"></div>
-  <small>每手只计首次盲答。EV 损失按作答前底池折算。</small>
+
   <div id="set-hands"></div>
-  <div id="set-review"></div>
   <div class="split"><button id="set-leave">结束并回题库</button><button id="set-again" class="primary">再练一轮</button></div>
 </dialog>
 <dialog id="library-confirm" aria-labelledby="library-prompt">

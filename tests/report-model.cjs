@@ -109,6 +109,7 @@ function first(q,{frame=pre,adaptive=[0,2,5,1],cover=false}={}){
   const b=await evaluate(pre,opening);
   assert.deepEqual([b.index,b.best,b.gap,b.confirmed,b.model],[1,2,3,true,'翻前自我对弈']);
   assert.equal(b.rows[1].label,'跟注 3');
+  assert.deepEqual(b.rows.map(row=>row.frequency),[0,0,1,0]);
   assert.deepEqual(requests.at(-1),{...opening.request,include_to:[],explain:true,
     adaptive:true,stress:true,seed:32,max_samples:2000,budget_ms:1250});
   for(const alter of [r=>delete r.adaptive,r=>r.adaptive.seed++,r=>r.adaptive.training_seed++,
@@ -117,6 +118,7 @@ function first(q,{frame=pre,adaptive=[0,2,5,1],cover=false}={}){
     build=q=>{const r=first(q);alter(r);return r;};
     const r=await evaluate(pre,opening);
     assert.ok(!r.confirmed&&r.warning);
+    if(r.model==='翻前基础模拟')assert.ok(r.rows.every(row=>!Object.hasOwn(row,'frequency')));
   }
   const shove=await evaluate(pre,{...opening,original:{action:'raise_to',to:20}});
   assert.equal(shove.rows[shove.index].label,'全压至 20');
@@ -128,6 +130,8 @@ function first(q,{frame=pre,adaptive=[0,2,5,1],cover=false}={}){
     original:{action:'raise_to',to:10}});
   assert.ok(!covered.confirmed&&covered.best===covered.index&&covered.gap===0);
   assert.match(covered.warning,/等效/);
+  assert.deepEqual(covered.rows.map(row=>row.representative),[0,1,3,3]);
+  assert.deepEqual(covered.rows.map(row=>row.frequency),[0,0,0,1]);
   console.log('PASS preflop fit, all-in normalization, coverage aliases and missing cross-checks');
 
   const stop=new AbortController();
