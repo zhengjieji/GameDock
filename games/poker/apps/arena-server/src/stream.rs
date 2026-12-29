@@ -82,7 +82,7 @@ async fn serve(mut ws: WebSocket, rooms: Directory, header_session: String) {
             {
                 return;
             }
-            let current = room.version();
+            let current = room.private_version(me);
             if version == Some(current) {
                 None
             } else {

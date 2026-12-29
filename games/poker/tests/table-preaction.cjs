@@ -75,6 +75,21 @@ async function headsUp([button, big]) {
   await options(big, ['check', 'check-fold']);
   await select(big, 'check');
   await select(big, 'check', null);
+
+  // Reconnect as soon as the browser reports a loss, without waiting for
+  // a failed HTTP poll. A short interruption must also disarm a wager.
+  await select(big, 'check-fold');
+  const offline = await big.evaluateHandle(() => {
+    const seen = {event:false};
+    window.addEventListener('offline', () => { seen.event = true; }, {once:true});
+    return seen;
+  });
+  await big.context().setOffline(true);
+  await big.waitForFunction(seen => seen.event, offline);
+  await big.context().setOffline(false);
+  await offline.dispose();
+  await big.waitForFunction(() => navigator.onLine);
+  await options(big, ['check', 'check-fold']);
   await act(button, 'call');
   await turn(big, 'check');
   await options(button, ['fold']);
@@ -208,6 +223,71 @@ async function reserve(page, target) {
   await pending(page, target);
 }
 
+async function reserveDuringPoll(page, seq) {
+  // Hold the real, older HTTP reply while the reservation commits. Both
+  // responses have the same betting sequence but different private revisions.
+  let release, received, failed;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const original = new Promise((resolve, reject) => { received = resolve; failed = reject; });
+  const timeout = setTimeout(() => failed(Error('Missing in-flight state poll')), 10000);
+  await page.route('**/api/state*', async route => {
+    try {
+      const response = await route.fetch();
+      const {seq, top_up} = await response.json();
+      received([seq, top_up.revision, top_up.pending]);
+      await blocked;
+      await route.fulfill({response});
+    } catch (e) { failed(e); }
+  }, {times:1});
+  try {
+    await page.evaluate(() => { void poll(); });
+    assert.deepEqual(await original, [seq, 0, null]);
+    await reserve(page, 1000);
+  } finally {
+    clearTimeout(timeout);
+    release();
+  }
+  await page.waitForFunction(() => !polling && !working);
+  assert.deepEqual(await page.evaluate(() => [state.seq, state.top_up.revision, state.top_up.pending]),
+    [seq, 1, 1000], 'a slow poll cannot erase a confirmed reservation');
+  assert.match(await page.innerText('[data-ui=reserve_rebuy]'), /1,000/);
+}
+
+async function duplicateSeat(big, seq) {
+  // Opening the same seat in a second tab copies its session, not its
+  // pre-action. Claiming either tab must disarm the other one.
+  let stream;
+  big.context().once('page', p => { stream = p.waitForEvent('websocket', {timeout:10000}); });
+  const popup = big.waitForEvent('popup');
+  await big.evaluate(() => { window.open(location.href, '_blank'); });
+  const copy = await popup;
+  copy.setDefaultTimeout(10000);
+  try {
+    await options(copy, ['check', 'check-fold']);
+    await big.waitForSelector(pre('check') + '[aria-pressed=false]');
+    await copy.click(pre('check-fold'));
+    await copy.waitForSelector(pre('check-fold') + '[aria-pressed=true]');
+    await select(big, 'check');
+    await copy.waitForSelector(pre('check-fold') + '[aria-pressed=false]');
+
+    // No betting action will publish a new sequence. Confirm the private
+    // change really reaches the second tab over its existing WebSocket.
+    const socket = await stream;
+    const [event] = await Promise.all([
+      socket.waitForEvent('framereceived', {
+        timeout:10000, predicate:e => JSON.parse(e.payload).top_up?.revision === 1
+      }),
+      reserve(big, 500)
+    ]);
+    const snapshot = JSON.parse(event.payload);
+    assert.deepEqual([snapshot.seq, snapshot.top_up.pending], [seq, 500]);
+    await pending(copy, 500);
+    assert.match(await copy.innerText('[data-ui=reserve_rebuy]'), /500/);
+  } finally {
+    await copy.close();
+  }
+}
+
 async function topUps([button, big]) {
   // The live 2/5 hand starts with both players buying in for 500.
   await turn(button, 'call');
@@ -215,15 +295,17 @@ async function topUps([button, big]) {
   assert.deepEqual(initial.stacks, [498, 495]);
   assert.ok(initial.deadline > 0);
   assert.deepEqual(await button.evaluate(() => state.top_up),
-    {min:499, max:1250, pending:null, after_hand:true});
+    {min:499, max:1250, pending:null, after_hand:true, revision:0});
+  assert.equal(await button.isEnabled(cmd('raise_to')),true,'the default legal raise is actionable');
   await button.fill('#raise', '20');
   await select(big, 'check');
-  await reserve(button, 1000);
+  await reserveDuringPoll(button, initial.seq);
   assert.equal(await button.inputValue('#raise'), '20');
+  assert.equal(await button.isEnabled(cmd('raise_to')),true,'a reservation cannot lock the raise');
   assert.deepEqual(await handState(button), initial, 'a top-up must not restart the decision');
   assert.deepEqual(await pressed(big), ['check']);
   await pending(big, null);
-  await reserve(big, 500);
+  await duplicateSeat(big, initial.seq);
   assert.deepEqual(await pressed(big), ['check']);
   await big.reload();
   await options(big, ['check', 'check-fold']);
@@ -231,11 +313,14 @@ async function topUps([button, big]) {
   assert.match(await big.innerText('[data-ui=reserve_rebuy]'), /500/);
   await reserve(big, 650);
   assert.match(await big.innerText('[data-ui=reserve_rebuy]'), /650/);
+  assert.equal(await big.evaluate(() => state.top_up.revision), 2);
   await reserve(big, null);
   await big.reload();
   await options(big, ['check', 'check-fold']);
   await pending(big, null);
+  assert.equal(await big.evaluate(() => state.top_up.revision), 3);
   await reserve(big, 500);
+  assert.equal(await big.evaluate(() => state.top_up.revision), 4);
   await pending(button, 1000);
   assert.deepEqual(await handState(big), initial, 'both seats still see the original live wagers');
   assert.equal(await button.inputValue('#raise'), '20');

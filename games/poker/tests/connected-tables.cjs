@@ -116,7 +116,7 @@ class Table {
     await parallel(this.sockets,s=>s.close());
     this.sockets=[];
   }
-  project(h,viewer) {
+  project(h,viewer,live=false) {
     assert.equal(h.seats.length,this.n);
     assert.equal(h.actor===viewer,h.legal!==null);
     const showdown=h.street==='finished'&&h.seats.filter(s=>s.state!=='folded').length>1;
@@ -127,7 +127,14 @@ class Table {
       assert.deepEqual(s.cards,i===viewer||showdown&&s.state!=='folded'?this.holes[i]:[]);
       return {...s,cards:[]};
     });
-    return {...h,seats,legal:null};
+    const seat=seats[viewer];
+    if(live&&h.street!=='finished'&&h.actor!==viewer&&seat.state==='active') {
+      const call_add=Math.min(seat.stack,Math.max(...seats.map(s=>s.bet))-seat.bet);
+      const acted=h.events.some(e=>e.seat===viewer&&e.street===h.street&&
+        ['check','call','bet','raise'].includes(e.kind));
+      assert.deepEqual(h.pre_action,{call_add,check:!acted&&call_add===0});
+    } else assert.equal(h.pre_action,undefined);
+    return {...h,seats,legal:null,pre_action:null};
   }
   async read() {
     const raw=await parallel(this.sockets,s=>s.read());
@@ -146,9 +153,15 @@ class Table {
       assert.equal(v.me,i);assert.equal(v.host,i===0);
       assert.equal(v.room,this.tickets[i].room);assert.equal(v.seq,this.seq);
       assert(!this.tickets.some(t=>raw[i].includes(t.token)));
-      const projection={...v,me:null,host:false},h=v.hand;
+      // Verify the private quote for this viewer before comparing all
+      // public fields across seats. Each seat starts with a different stack.
+      const h=v.hand,max=this.cfg.max_buy_in;
+      const min=Math.max(this.cfg.min_buy_in,v.players[i].stack+1);
+      assert.deepEqual(v.top_up,{min:min<=max?min:null,max,pending:null,revision:0,
+        after_hand:!!h&&h.street!=='finished'});
+      const projection={...v,me:null,host:false,top_up:null};
       if(h) {
-        projection.hand=this.project(h,i);
+        projection.hand=this.project(h,i,true);
         const visible=new Set(h.board.concat(h.seats.flatMap(s=>s.cards)));
         assert.deepEqual(new Set(raw[i].match(/\b[2-9TJQKA][cdhs]\b/g)),visible);
         projection.replay=v.replay.map(r=>this.project(r,i));

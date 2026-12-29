@@ -104,14 +104,15 @@ async function checkInvite(host, guest, base) {
   assert.ok(!joins[0].headers()['x-token'] && !joins[0].headers()['x-session']);
   assert.deepEqual(Object.keys(joins[0].postDataJSON()).sort(), ['buy_in', 'name', 'room']);
   await host.click('#dismiss');
-  for(const [width,height] of [[921,650],[1024,768],[1280,720],[1522,800],[1920,1080],[1366,768]]) {
+  for(const [width,height] of [[568,320],[844,390],[921,650],[1024,768],[1280,720],[1522,800],[1920,1080],[1366,768]]) {
     await host.setViewportSize({width,height});
     const errors=await host.evaluate(()=>{
       const box=s=>document.querySelector(s).getBoundingClientRect();
       const table=box('#stage'),panel=box('#room-panel'),tools=box('.table-tools');
       const name=document.querySelector('#stage .mine .seat-name');
       return [table.top-panel.top,table.bottom-panel.bottom,tools.right-panel.right,
-        name.scrollWidth-name.clientWidth,document.documentElement.scrollWidth-innerWidth];
+        name.scrollWidth-name.clientWidth,document.documentElement.scrollWidth-innerWidth,
+        Math.max(0,box('.room-actions').bottom-innerHeight)];
     });
     assert.ok(errors.every(v=>Math.abs(v)<=1),'waiting table edges, names and toolbar at '+width+'px '+errors);
   }

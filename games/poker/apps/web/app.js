@@ -169,8 +169,25 @@ el('table-head').addEventListener('change',e=>{
   else skipTableMotion();
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAllIn();});
-window.addEventListener('pagehide',cancelAllIn);
-window.addEventListener('offline',cancelAllIn);
+function cancelPendingActions(){
+  cancelAllIn();
+  if(!preAction)return;
+  preAction=null;
+  document.querySelectorAll('[data-preaction][aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+window.addEventListener('pagehide',cancelPendingActions);
+window.addEventListener('offline',cancelPendingActions);
+// A second tab can restore the same seat. Include no credentials or cards.
+let seatChannel;
+try {
+  seatChannel=new BroadcastChannel('pokerlab.seat');
+  seatChannel.onmessage=({data})=>{
+    if(state&&state.room===data?.room&&state.me===data?.me)cancelPendingActions();
+  };
+} catch {}
+function claimControls(s){
+  if(s)seatChannel?.postMessage({room:s.room,me:s.me});
+}
 function sameDecision(previous,next){
   const a=previous?.hand,b=next?.hand;
   return !!(a?.legal&&b?.legal&&!b.timeout_ready&&!b.review_paused&&
@@ -181,6 +198,8 @@ function sameDecision(previous,next){
 }
 function accept(next) {
   if (next.room !== ticket?.room || (state && next.seq < state.seq)) return;
+  if(!state)claimControls(next);
+  if(state?.seq===next.seq && next.top_up?.revision<state.top_up?.revision)return;
   // Expiry is a one-way transition within a turn. A slow HTTP poll may
   // arrive after the stream has already reported the same seq as expired.
   if(state?.seq===next.seq&&state.hand?.timeout_ready&&!next.hand?.timeout_ready)return;
@@ -195,7 +214,7 @@ function accept(next) {
     state.top_up?.pending!==next.top_up?.pending ||
     state.hand?.timeout_ready !== next.hand?.timeout_ready;
   if(el('dialog').open&&el('top-delta')&&
-     (state?.top_up?.pending!==next.top_up?.pending||state?.hand_no!==next.hand_no||
+     (state?.top_up?.revision!==next.top_up?.revision||state?.hand_no!==next.hand_no||
        state?.top_up?.after_hand!==next.top_up?.after_hand||next.hand?.timeout_ready||
        (!next.top_up?.after_hand&&state?.seq!==next.seq)||
        (next.hand?.legal&&!state?.hand?.legal)))el('dialog').close();
@@ -231,8 +250,7 @@ async function poll() {
       message(e.message);
     } else if (connected) {
       connected = false;
-      preAction=null;
-      cancelAllIn();
+      cancelPendingActions();
       if (state) render();
       else {
         el('below').innerHTML = '<div class="waiting">正在恢复牌桌连接… '+reconnectExit()+'</div>';
@@ -907,6 +925,7 @@ function preselect(button) {
   const p=pendingSeat(state);
   if(!p||!connected||!ticket||state.hand.legal||tableMotion||!button.isConnected||
     button.dataset.seq!==String(state.seq))return;
+  claimControls(state);
   const action=button.dataset.preaction;
   preAction=preAction?.action===action?null:{
     ticket,action,room:state.room,me:state.me,hand:state.hand_no,street:state.hand.street,
@@ -1176,7 +1195,9 @@ function showRaise(typing=false){
   const extra=document.querySelector('#raise-extra span');
   if(extra)extra.textContent=valid?wagerMoney(chips-actor.bet):'—';
   document.querySelectorAll('#below [data-target]').forEach(b=>b.setAttribute('aria-pressed',valid&&Number(b.dataset.target)===chips));
-  submit.disabled=!valid||working;
+  // A response can render the next actor while the previous request is
+  // unwinding. Submission and animation guards own that temporary lock.
+  submit.disabled=!valid||!connected||!!tableMotion;
 }
 
 function modal(title,content) {
@@ -1271,9 +1292,9 @@ function topUp() {
   el('top-max').onclick=()=>{input.value=max;refresh();};
   const apply=amount=>{
     if(!connected||working||tableMotion||seat!==ticket||state.hand_no!==s.hand_no||
-      state.top_up?.after_hand!==later||state.top_up.pending!==pending)return;
+      state.top_up?.after_hand!==later||state.top_up.revision!==t.revision)return;
     el('dialog').close();
-    if(later)command('reserve_rebuy',{buy_in:amount,expected_buy_in:pending},state.seq);
+    if(later)command('reserve_rebuy',{buy_in:amount,rebuy_revision:t.revision},state.seq);
     else command('rebuy',{buy_in:amount},s.seq);
   };
   if(pending)el('top-cancel').onclick=()=>apply(0);

@@ -30,7 +30,7 @@
     };
     ws.onclose=()=>{
       if(socket!==ws)return;
-      if(healthy&&ticket===seat)cancelAllIn();
+      if(healthy&&ticket===seat)cancelPendingActions();
       socket=null; healthy=false; refresh=0; nextTry=Date.now()+1600;
     };
   }

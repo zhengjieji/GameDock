@@ -168,7 +168,7 @@ pub struct Command {
     pub to: Option<u64>,
     pub seat: Option<usize>,
     pub buy_in: Option<u64>,
-    pub expected_buy_in: Option<u64>,
+    pub rebuy_revision: Option<u64>,
     pub kind: Option<String>,
     #[serde(default)]
     pub review: bool,
@@ -180,6 +180,8 @@ struct Player {
     // A one-hand private target. Never part of the hand's effective stacks.
     #[serde(default)]
     pending_rebuy: Option<u64>,
+    #[serde(default)]
+    rebuy_revision: u64,
     kind: String,
     eliminated: bool,
     // Private snapshot fields. Neither is ever included in a seat view.
@@ -530,6 +532,9 @@ impl Room {
     pub fn version(&self) -> (u64, bool) {
         (self.seq, self.timeout_ready())
     }
+    pub fn private_version(&self, me: usize) -> ((u64, bool), u64) {
+        (self.version(), self.players[me].rebuy_revision)
+    }
     fn tournament_started(&self) -> bool {
         self.rules.mode == Mode::Tournament && self.number > 0
     }
@@ -601,6 +606,7 @@ impl Room {
             name: name.trim().into(),
             stack: amount,
             pending_rebuy: None,
+            rebuy_revision: 0,
             kind: "human".into(),
             eliminated: false,
             token: Some(digest(&token)),
@@ -625,6 +631,7 @@ impl Room {
             name,
             stack: amount,
             pending_rebuy: None,
+            rebuy_revision: 0,
             kind: kind.into(),
             eliminated: false,
             token: None,
@@ -991,7 +998,7 @@ impl Room {
                 self.check_buy_in(target)?;
             }
             let player = &mut self.players[me];
-            if cmd.expected_buy_in != player.pending_rebuy {
+            if cmd.rebuy_revision != Some(player.rebuy_revision) {
                 return Err("补码预约已变更，请重新确认".into());
             }
             if target != 0 && player.stack >= target {
@@ -999,6 +1006,13 @@ impl Room {
             }
             // Save in the room transaction without changing the betting
             // revision, the actor's draft, or their turn deadline.
+            if target == 0 && player.pending_rebuy.is_none() {
+                return Err("当前没有补码预约".into());
+            }
+            player.rebuy_revision = player
+                .rebuy_revision
+                .checked_add(1)
+                .ok_or("预约次数已达上限")?;
             player.pending_rebuy = (target > 0).then_some(target);
             return Ok(());
         }
@@ -1163,6 +1177,7 @@ impl Room {
                 "min": (min <= self.rules.max_buy_in).then_some(min),
                 "max": self.rules.max_buy_in,
                 "pending": player.pending_rebuy,
+                "revision": player.rebuy_revision,
                 "after_hand": self.running(),
             });
         }
@@ -1215,7 +1230,7 @@ mod tests {
                 to: None,
                 seat: None,
                 buy_in: None,
-                expected_buy_in: None,
+                rebuy_revision: None,
                 kind: None,
                 review: false,
             },
@@ -1256,20 +1271,24 @@ mod tests {
             r.command(
                 seat,
                 serde_json::from_value(json!({
-                    "action":"reserve_rebuy","seq":r.seq,"buy_in":n,"expected_buy_in":previous
+                    "action":"reserve_rebuy","seq":r.seq,"buy_in":n,"rebuy_revision":previous
                 }))
                 .unwrap(),
             )
         };
         let before = (r.seq, r.turn_started, r.view(0)["hand"].clone());
-        assert!(reserve(&mut r, 0, 401, None).is_err());
-        reserve(&mut r, 0, 300, None).unwrap();
-        assert!(reserve(&mut r, 0, 280, None).is_err());
+        assert!(reserve(&mut r, 0, 401, Some(0)).is_err());
+        let other = r.private_version(1);
+        reserve(&mut r, 0, 300, Some(0)).unwrap();
+        assert_eq!(other, r.private_version(1));
+        assert_eq!(r.private_version(0).1, 1);
+        assert!(reserve(&mut r, 0, 280, Some(0)).is_err());
         assert_eq!(r.view(0)["top_up"]["pending"], 300);
         assert!(r.view(1)["top_up"]["pending"].is_null());
-        reserve(&mut r, 0, 0, Some(300)).unwrap();
-        reserve(&mut r, 0, 400, None).unwrap();
-        reserve(&mut r, 1, 200, None).unwrap();
+        reserve(&mut r, 0, 0, Some(1)).unwrap();
+        assert!(reserve(&mut r, 0, 300, Some(0)).is_err());
+        reserve(&mut r, 0, 400, Some(2)).unwrap();
+        reserve(&mut r, 1, 200, Some(0)).unwrap();
         assert_eq!((r.seq, r.turn_started, r.view(0)["hand"].clone()), before);
         play(&mut r, 0, "fold").unwrap();
         assert_eq!(r.players[0].stack, 400);
