@@ -52,6 +52,8 @@ struct Decision {
     played: Vec<u8>,
     actual: Option<Play>,
     index: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    timeout: bool,
 }
 impl Decision {
     fn current(game: &Game) -> Self {
@@ -71,6 +73,7 @@ impl Decision {
                 .collect(),
             actual: None,
             index: game.events.len(),
+            timeout: false,
         }
     }
     fn advice(&self) -> Vec<Advice> {
@@ -118,6 +121,41 @@ fn clean(s: &str) -> String {
         name
     }
 }
+/// One immutable start per turn, except for an explicit solo pause/resume.
+/// Neither snapshot reads nor sequence changes can give a seat more time.
+struct TurnClock {
+    since: Option<Instant>,
+    spent: Duration,
+    limit: Option<Duration>,
+}
+impl TurnClock {
+    fn elapsed(&self, now: Instant) -> Duration {
+        self.spent
+            + self
+                .since
+                .map_or(Duration::ZERO, |t| now.saturating_duration_since(t))
+    }
+    fn deadline(&self) -> Option<Instant> {
+        Some(self.since? + self.limit?.saturating_sub(self.spent))
+    }
+    fn pause(&mut self, paused: bool, now: Instant) {
+        if paused && self.since.is_some() {
+            self.spent = self.elapsed(now);
+            self.since = None;
+        } else if !paused && self.since.is_none() {
+            self.since = Some(now);
+        }
+    }
+}
+fn human_limit(seconds: u64) -> Option<Duration> {
+    (seconds > 0).then(|| Duration::from_secs(seconds))
+}
+fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
+    match seconds {
+        0 | 5..=180 => Ok(seconds),
+        _ => Err("请选择不限时或 5 到 180 秒"),
+    }
+}
 struct Room {
     code: String,
     owner: usize,
@@ -132,6 +170,10 @@ struct Room {
     changed: watch::Sender<u64>,
     touched: Instant,
     pace: u64,
+    seconds: u64,
+    clock: Option<TurnClock>,
+    // A first double-tribute choice is not public until the second one arrives.
+    pending_timeout: [bool; 4],
 }
 impl Room {
     fn seat(&self, token: &str) -> Option<usize> {
@@ -139,7 +181,7 @@ impl Room {
             .iter()
             .position(|p| p.as_ref().is_some_and(|u| u.token == token))
     }
-    fn new(code: String, req: &Command) -> Self {
+    fn new(code: String, req: &Command, seconds: u64) -> Self {
         let mut r = Self {
             code,
             owner: 0,
@@ -154,6 +196,9 @@ impl Room {
             changed: watch::channel(1).0,
             touched: Instant::now(),
             pace: delay(req.pace),
+            seconds,
+            clock: None,
+            pending_timeout: [false; 4],
         };
         r.players[0] = Some(Player {
             name: clean(&req.name),
@@ -174,6 +219,43 @@ impl Room {
                 rand::rng().random_range(0..4)
             },
         ));
+        self.begin_turn();
+    }
+    fn begin_turn(&mut self) {
+        self.clock = self
+            .game
+            .as_ref()
+            .filter(|g| !g.phase.ends_with("_end"))
+            .map(|g| TurnClock {
+                since: Some(Instant::now()),
+                spent: Duration::ZERO,
+                limit: if self.players[g.turn].is_some() {
+                    human_limit(self.seconds)
+                } else {
+                    Some(Duration::from_millis(self.pace))
+                },
+            });
+    }
+    fn paused(&self) -> bool {
+        self.clock.as_ref().is_some_and(|c| c.since.is_none())
+    }
+    fn set_seconds(&mut self, seconds: u64, now: Instant) -> Result<(), &'static str> {
+        let seconds = valid_limit(seconds)?;
+        if let Some(clock) = &mut self.clock {
+            let g = self.game.as_ref().expect("clock requires an active game");
+            if self.players[g.turn].is_some() {
+                let limit = human_limit(seconds);
+                if clock.limit.is_none() && limit.is_some() {
+                    clock.spent = Duration::ZERO;
+                    clock.since = clock.since.map(|_| now);
+                } else if limit.is_some_and(|budget| clock.elapsed(now) >= budget) {
+                    return Err("本轮已超过所选时限，请下一轮再设置");
+                }
+                clock.limit = limit;
+            }
+        }
+        self.seconds = seconds;
+        Ok(())
     }
     fn update(&mut self) {
         self.seq += 1;
@@ -192,7 +274,18 @@ impl Room {
             })
             .collect();
         let humans: Vec<_> = self.players.iter().map(Option::is_some).collect();
+        let elapsed_ms = self
+            .clock
+            .as_ref()
+            .map_or(0, |c| c.elapsed(Instant::now()).as_millis());
+        let turn_ms = self
+            .clock
+            .as_ref()
+            .and_then(|c| c.limit)
+            .map(|d| d.as_millis());
         let mut v = json!({"code":self.code,"seq":self.seq,"owner":self.owner,"me":me,"names":names,
+            "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,
+            "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
         if let Some(g) = &self.game {
             let end = g.phase.ends_with("_end");
@@ -217,7 +310,10 @@ impl Room {
     fn joined(&self, me: usize) -> Json<Value> {
         Json(json!({"token":self.players[me].as_ref().unwrap().token,"state":self.view(me)}))
     }
-    fn act(&mut self, me: usize, r: &Command) -> Result<(), String> {
+    fn act(&mut self, me: usize, r: &Command, timeout: bool) -> Result<(), String> {
+        if self.paused() {
+            return Err("请先继续牌局".into());
+        }
         let g = self.game.as_mut().ok_or("尚未开局")?;
         if me != g.turn || g.phase.ends_with("_end") {
             return Err("还没轮到你".into());
@@ -227,23 +323,50 @@ impl Room {
         let lead = g.phase == "play" && g.top.is_none();
         let start = g.events.len();
         g.apply(me, &r.action, &r.cards, &r.kind, r.high)?;
+        self.pending_timeout[me] = timeout;
+        for e in &mut g.events[start..] {
+            e.timeout = std::mem::take(&mut self.pending_timeout[e.seat]);
+        }
         if lead {
             self.trick = start;
         }
         if let Some(d) = step.as_mut() {
             d.actual = g.events.get(d.index).and_then(|e| e.play.clone());
+            d.timeout = timeout;
         }
         if let Some(d) = step {
             self.advice[me].push(d.advice());
             self.decisions[me].push(d);
         }
+        self.begin_turn();
         Ok(())
     }
-    fn bot(&self) -> bool {
-        self.game
+    fn deadline(&self) -> Option<Instant> {
+        self.clock.as_ref()?.deadline()
+    }
+    // Called under the same room lock for the timer and all incoming commands.
+    // An HTTP request arriving late cannot sneak in ahead of a delayed wake-up.
+    fn advance_due(&mut self, now: Instant) -> Result<(), String> {
+        if self.deadline().is_none_or(|deadline| now < deadline) {
+            return Ok(());
+        }
+        let g = self
+            .game
             .as_ref()
-            .is_some_and(|g| !g.phase.ends_with("_end") && self.players[g.turn].is_none())
-            && self.players.iter().any(Option::is_some)
+            .expect("deadline requires an active game");
+        let seat = g.turn;
+        let timeout = self.players[seat].is_some();
+        let action = if timeout && g.phase == "play" && g.top.is_some() {
+            Command {
+                action: "pass".into(),
+                ..Command::default()
+            }
+        } else {
+            bot_choice(g)
+        };
+        self.act(seat, &action, timeout)?;
+        self.update();
+        Ok(())
     }
 }
 fn delay(ms: u64) -> u64 {
@@ -269,6 +392,8 @@ struct Command {
     high: u8,
     pace: u64,
     mode: String,
+    seconds: Option<u64>,
+    paused: Option<bool>,
 }
 
 fn bot_choice(g: &Game) -> Command {
@@ -310,30 +435,33 @@ fn bot_choice(g: &Game) -> Command {
     }
 }
 
-fn run_bots(room: Arc<Mutex<Room>>, mut seq: u64) {
+// One waiter per room. A new snapshot, a speed change or a player leaving
+// interrupts the wait, but it never starts the current deadline over.
+fn run_clock(room: &Arc<Mutex<Room>>, mut changes: watch::Receiver<u64>) {
+    let room = Arc::downgrade(room);
     tokio::spawn(async move {
         loop {
-            let wait = {
-                let r = room.lock().await;
-                if seq != r.seq || !r.bot() {
+            let deadline = {
+                let Some(room) = room.upgrade() else { return };
+                let mut r = room.lock().await;
+                if r.players.iter().all(Option::is_none) {
                     return;
                 }
-                r.pace
+                if let Err(e) = r.advance_due(Instant::now()) {
+                    eprintln!("Invalid automatic action {e}");
+                    return;
+                }
+                changes.borrow_and_update();
+                r.deadline()
             };
-            tokio::time::sleep(Duration::from_millis(wait)).await;
-            let mut r = room.lock().await;
-            if seq != r.seq || !r.bot() {
+            if let Some(at) = deadline {
+                tokio::select! {
+                    res = changes.changed() => if res.is_err() { return },
+                    _ = tokio::time::sleep_until(at.into()) => {}
+                }
+            } else if changes.changed().await.is_err() {
                 return;
             }
-            let game = r.game.as_ref().unwrap();
-            let seat = game.turn;
-            let command = bot_choice(game);
-            if let Err(e) = r.act(seat, &command) {
-                eprintln!("Invalid bot choice {e}");
-                return;
-            }
-            r.update();
-            seq = r.seq;
         }
     });
 }
@@ -403,6 +531,8 @@ async fn api(
         if !(2..=14).contains(&req.level) {
             return Err(err("级牌应为 2 到 A"));
         }
+        let seconds =
+            valid_limit(req.seconds.unwrap_or(if req.solo { 0 } else { 30 })).map_err(err)?;
         let mut rooms = s.rooms.lock().await;
         rooms.retain(|_, room| {
             room.try_lock()
@@ -416,9 +546,12 @@ async fn api(
         while rooms.contains_key(&key) {
             key = code()
         }
-        let r = Room::new(key.clone(), &req);
+        let r = Room::new(key.clone(), &req, seconds);
         let res = r.joined(0);
-        rooms.insert(key, Arc::new(Mutex::new(r)));
+        let changes = r.changed.subscribe();
+        let room = Arc::new(Mutex::new(r));
+        run_clock(&room, changes);
+        rooms.insert(key, room);
         return Ok(res);
     }
     let key = req.code.to_ascii_uppercase();
@@ -461,11 +594,16 @@ async fn api(
         return Ok(r.joined(index));
     }
     let me = r.seat(&req.token).ok_or_else(|| err("座位已失效"))?;
+    let now = Instant::now();
+    r.advance_due(now).map_err(err)?;
     if path == "state" {
         return Ok(Json(r.view(me)));
     }
     if path == "leave" {
         r.players[me] = None;
+        if r.game.as_ref().is_some_and(|g| g.turn == me) {
+            r.begin_turn();
+        }
         if r.owner == me {
             if let Some(i) = r.players.iter().position(Option::is_some) {
                 r.owner = i
@@ -494,15 +632,27 @@ async fn api(
                 r.decisions = Default::default();
                 r.advice = Default::default();
                 r.trick = 0;
+                r.begin_turn();
             }
             "pace" if r.owner == me => r.pace = delay(req.pace),
+            "clock" if r.owner == me && (r.solo || r.game.is_none()) => {
+                let seconds = req.seconds.ok_or_else(|| err("请选择出牌时限"))?;
+                r.set_seconds(seconds, now).map_err(err)?;
+            }
+            "pause" if r.solo => {
+                let paused = req.paused.ok_or_else(|| err("请选择暂停或继续"))?;
+                r.clock
+                    .as_mut()
+                    .ok_or_else(|| err("当前没有进行中的牌局"))?
+                    .pause(paused, now);
+            }
             "act" => {
                 if req.cards.len() > 10 || req.cards.iter().any(|&id| id >= 108) {
                     return Err(err("牌张无效"));
                 }
-                r.act(me, &req).map_err(err)?
+                r.act(me, &req, false).map_err(err)?
             }
-            "hint" if r.solo => {
+            "hint" if r.solo && !r.paused() => {
                 let g = r
                     .game
                     .as_ref()
@@ -520,9 +670,6 @@ async fn api(
         }
     }
     r.update();
-    if r.bot() {
-        run_bots(room.clone(), r.seq)
-    }
     Ok(Json(if path == "leave" {
         json!({})
     } else {
@@ -575,6 +722,10 @@ fn routes() -> Router {
     };
     Router::new()
         .route("/",get(||async {Html(include_str!("../web/index.html"))}))
+        .route("/art.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/art.js"))}))
+        .route("/sound.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/sound.js"))}))
+        .route("/hand.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/hand.js"))}))
+        .route("/clock.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/clock.js"))}))
         .route("/app.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/app.js"))}))
         .route("/style.css",get(||async {([("content-type","text/css; charset=utf-8")],include_str!("../web/style.css"))}))
         .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
@@ -611,4 +762,132 @@ async fn main() -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     println!("GuanDanLab http://{}/", listener.local_addr()?);
     axum::serve(listener, routes()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table() -> Room {
+        let mut r = Room::new(
+            "TEST".into(),
+            &Command {
+                level: 2,
+                ..Command::default()
+            },
+            10,
+        );
+        for i in 1..4 {
+            r.players[i] = Some(Player {
+                name: i.to_string(),
+                token: secret(),
+            });
+        }
+        r.game = Some(Game::new((0..108).collect(), 2, 0));
+        r.begin_turn();
+        r
+    }
+
+    fn expire(r: &mut Room) {
+        let clock = r.clock.as_mut().unwrap();
+        clock.since = Some(Instant::now() - clock.limit.unwrap());
+        r.advance_due(Instant::now()).unwrap();
+    }
+
+    #[test]
+    fn pause_preserves_exact_budget_and_no_op_updates_do_not_extend_it() {
+        let mut r = table();
+        let t = r.clock.as_ref().unwrap().since.unwrap();
+        let deadline = r.deadline().unwrap();
+        r.update();
+        r.set_seconds(10, t + Duration::from_secs(4)).unwrap();
+        assert!(r.set_seconds(5, t + Duration::from_secs(6)).is_err());
+        assert_eq!(r.deadline(), Some(deadline));
+        r.clock
+            .as_mut()
+            .unwrap()
+            .pause(true, t + Duration::from_secs(7));
+        assert!(r.deadline().is_none());
+        let resume = t + Duration::from_secs(60);
+        r.advance_due(resume).unwrap();
+        assert!(r.game.as_ref().unwrap().events.is_empty());
+        assert_eq!(r.view(0)["remaining_ms"], 3000);
+        r.clock.as_mut().unwrap().pause(false, resume);
+        assert_eq!(r.deadline(), Some(resume + Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn a_deadline_commits_once_and_never_raises_an_existing_play() {
+        let mut r = table();
+        r.advance_due(r.deadline().unwrap() - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(r.seq, 1);
+        expire(&mut r);
+        // Rechecking the new clock cannot commit a second move.
+        r.advance_due(Instant::now()).unwrap();
+        assert_eq!(r.seq, 2);
+        assert!(r.decisions[0][0].timeout && r.decisions[0][0].actual.is_some());
+        assert!(r.game.as_ref().unwrap().events[0].timeout);
+        expire(&mut r);
+        let e = &r.game.as_ref().unwrap().events[1];
+        assert_eq!(e.action, "pass");
+        assert!(e.timeout && r.decisions[1][0].timeout && r.decisions[1][0].actual.is_none());
+        assert!(r.view(1).get("review").is_none());
+        r.act(
+            2,
+            &Command {
+                action: "pass".into(),
+                ..Command::default()
+            },
+            false,
+        )
+        .unwrap();
+        assert!(!r.game.as_ref().unwrap().events[2].timeout);
+    }
+
+    #[test]
+    fn tribute_timeouts_stay_private_until_the_second_player_selects() {
+        let mut r = table();
+        // Both big jokers land with winners 1 and 3, so no resistance.
+        let g = r.game.as_mut().unwrap();
+        g.phase = "round_end".into();
+        g.finish = vec![1, 3];
+        g.next_round((0..108).collect()).unwrap();
+        r.begin_turn();
+        for (step, phase) in ["tribute", "return"].into_iter().enumerate() {
+            let count = 2 * step;
+            let first = r.game.as_ref().unwrap().turn;
+            expire(&mut r);
+            for observer in 0..4 {
+                let view = r.view(observer);
+                assert_eq!(view["events"].as_array().unwrap().len(), count);
+                assert_eq!(view["phase"], phase);
+                assert!(view.get("pending_timeout").is_none());
+            }
+            let g = r.game.as_ref().unwrap();
+            r.act(g.turn, &bot_choice(g), false).unwrap();
+            let events = &r.game.as_ref().unwrap().events[count..];
+            assert_eq!(events.len(), 2);
+            assert_eq!(events[0].seat, first);
+            assert!(events[0].timeout && !events[1].timeout);
+        }
+        assert_eq!(r.game.as_ref().unwrap().phase, "play");
+        assert_eq!(r.pending_timeout, [false; 4]);
+    }
+
+    #[tokio::test]
+    async fn offline_turn_advances_without_a_state_request() {
+        let mut r = table();
+        r.clock.as_mut().unwrap().limit = Some(Duration::from_millis(30));
+        let mut observed = r.changed.subscribe();
+        let room = Arc::new(Mutex::new(r));
+        run_clock(&room, observed.clone());
+        tokio::time::timeout(Duration::from_secs(3), observed.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let r = room.lock().await;
+        assert_eq!(r.seq, 2);
+        assert!(r.game.as_ref().unwrap().events[0].timeout);
+    }
 }

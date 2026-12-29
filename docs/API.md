@@ -52,11 +52,13 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 
 | Command | Fields and result |
 | --- | --- |
-| `create` | Required `level` from 2 to 14. Optional `name`, `pace` and `solo`. Solo starts immediately. Otherwise the host opens a lobby. |
+| `create` | Required `level` from 2 to 14. Optional `name`, `pace`, `solo` and `seconds`. Solo starts immediately. Otherwise the host opens a lobby. |
 | `join` | Lobby `code`, optional `name` and either absolute `seat` (0–3) or `offset` (1–3 from the host, 2 for partner). Defaults to the opposite seat if free. |
 | `state` | Read the current seat's state. |
 | `start`, `next` | Host starts the game with bots filling empty seats, or advances from `round_end`. Returns state. |
-| `pace` | Host sets `pace`, the bot delay in milliseconds. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
+| `pace` | Host sets `pace`, the delay in milliseconds for subsequent bot turns. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
+| `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
+| `pause` | Solo only. Send `paused: true` to freeze play or `paused: false` to resume. Returns state. |
 | `act` | On your turn send `action` set to `play` with `cards`, `kind`, `high`, or `pass` with no cards. For `tribute` or `return`, send that action and one ID from `options` in the `cards` array. Returns state. |
 | `hint` | On your solo turn during `play`, returns ranked suggestions. Each has `reason` and `play`, with `null` for a pass. |
 | `review` | After settlement, returns one list of suggestions per decision in your `state.review`, also available as `state.advice`. |
@@ -67,6 +69,16 @@ State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo
 During `play`, a null `top` means a fresh lead. Each event has `seat`, `action`, optional play data in `play` and a target seat in `to` when applicable. Once play begins, `trick` indexes the most recent lead in `events`.
 
 At `round_end` or `match_end`, each review entry records the position before your action, the event `index` and `actual` play (null for a pass). The coach uses the visible position and heuristics. Suggestions carry no win rates or EV. Read the review before starting another deal.
+
+## Turn clocks
+
+`seconds` sets the time for each human decision, including tribute and return. Use 0 for unlimited time or an integer from 5 to 180. Solo defaults to 0. Friend rooms default to 30 and lock the setting when the host starts play.
+
+Each snapshot includes `seconds`, `paused`, the elapsed time `elapsed_ms`, total allowance `turn_ms` and time left `remaining_ms`. The last two are null between deals, in the lobby and on unlimited human turns. On a bot turn they describe that bot's delay. Animate locally from each snapshot with a monotonic clock. A snapshot with the same `seq` can carry a fresher time.
+
+Only the server advances the game. Its clock keeps running through a disconnect. On timeout the server passes if possible, otherwise it leads or exchanges a legal card for that seat. The player retains their seat. The corresponding public event and any private review entry carry `timeout: true`. A double exchange still waits for both choices before revealing either card.
+
+Pausing a solo table freezes the current turn, including bot turns. Resume before requesting a hint or acting. Enabling a limit on an untimed turn starts the countdown immediately. Changing an existing limit preserves time already spent. The server rejects a new limit if the turn has already used it up.
 
 ## Live updates and errors
 

@@ -8,6 +8,16 @@ const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
 const ico = {
+  box: '<path d="M8 3H4a1 1 0 0 0-1 1v4m0 8v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4m0-8V4a1 1 0 0 0-1-1h-4"/><rect x="8" y="8" width="8" height="8" rx="1.5" stroke-dasharray="2 3"/>',
+  grip: '<path stroke-width="3" d="M9 5h0m0 7h0m0 7h0m6-14h0m0 7h0m0 7h0"/>',
+  redo: '<path d="m15 4 6 6-6 6m6-6H10a7 6 0 0 0 0 12"/>',
+  manual:
+    '<rect x="9" y="3" width="12" height="16" rx="2"/><path d="M5.5 6 2 7.5l4 14 9-2M15 8v6m-3-3h6"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
+  resume: '<path d="M6 4v16l13-8z" fill="currentColor"/>',
+  sound: '<path d="M4 9h3l5-5v16l-5-5H4z M16 8a6 6 0 0 1 0 8 M19 4a11 11 0 0 1 0 16"/>',
+  mute: '<path d="M4 9h3l5-5v16l-5-5H4z m12 0 6 6m0-6-6 6"/>',
+  time: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   players:
     '<circle cx="9" cy="7" r="3.8"/><path d="M2 21v-2a7 6 0 0 1 14 0v2 M16 4a4 4 0 0 1 0 7 M18 14q4 1 4 6"/>',
   layers: '<path d="M2 8 12 3 22 8 12 13Z M2 12l10 5 10-5 M2 16l10 5 10-5"/>',
@@ -102,9 +112,8 @@ function face(c, l, as = '', pick = false) {
     val +
     '<i>' +
     (j ? '王' : sign(c)) +
-    '</i></span><em>' +
-    (j ? '★' : sign(c)) +
-    '</em>' +
+    '</i></span>' +
+    (j ? GDArt.joker(rank(c) === 16) : '<em>' + sign(c) + '</em>') +
     (w ? '<small>' + (as && wildName(as) !== levels[l] ? '作' + wildName(as) : '配') + '</small>' : '');
   const classes = 'face' + (red(c) ? ' red' : '') + (w ? ' wild' : '') + (j ? ' joker' : '');
   return pick
@@ -149,14 +158,7 @@ function natural(cards, l) {
     if (!map.has(key)) map.set(key, { cards: [], kind: 'rank' });
     map.get(key).cards.push(c);
   }
-  return [...map.values()].flatMap((g) =>
-    g.cards.length > 5
-      ? [
-          { ...g, cards: g.cards.slice(0, 4) },
-          { ...g, cards: g.cards.slice(4) },
-        ]
-      : [g]
-  );
+  return [...map.values()];
 }
 let toastTimer;
 function toast(text) {
@@ -224,9 +226,14 @@ function storeReviews() {
   );
 }
 let tableLayout, studyLayout;
+function storeHandLayout() {
+  if (tab === 'table' && room?.hand && lastHand === handKey()) {
+    save('layout', { code: room.code, round: room.round, lastHand, groups }, sessionStorage);
+  }
+}
 function preserve() {
   if (!$('rack') || !state()?.hand || lastHand !== handKey()) return;
-  const saved = { groups, snapshots, lastHand, code: room?.code, round: room?.round };
+  const saved = { groups, snapshots, redoStack, lastHand, code: room?.code, round: room?.round };
   if (tab === 'table') tableLayout = saved;
   if (tab === 'train') studyLayout = saved;
 }
@@ -234,7 +241,7 @@ function restore(layout) {
   resetCards();
   if (!layout || !state()?.hand || layout.lastHand !== handKey()) return;
   if (tab === 'table' && (layout.code !== room.code || layout.round !== room.round)) return;
-  ({ groups, snapshots, lastHand } = layout);
+  ({ groups, snapshots, redoStack, lastHand } = layout);
 }
 const modeName = { balanced: '综合', fewest: '少手', control: '保炸' };
 const state = () => (tab === 'table' ? room : tab === 'train' ? train : replay);
@@ -293,6 +300,7 @@ function forget() {
   auth = null;
   room = null;
   save('seat', null, sessionStorage);
+  save('layout', null, sessionStorage);
   tab = 'table';
   resetCards();
   render();
@@ -301,6 +309,7 @@ async function enter(route, req) {
   const res = await api(route, req);
   const old = auth;
   closeFeed();
+  gdSound.stop();
   if (old) api('leave', old).catch(() => {});
   auth = { token: res.token, code: res.state.code };
   save('seat', auth, sessionStorage);
@@ -309,10 +318,17 @@ async function enter(route, req) {
   resetCards();
   dialog.close();
   receive(res.state);
+  if (res.state.phase === 'play') gdSound.play('deal');
   listen();
 }
 async function solo(l = 2) {
-  await enter('create', { name: get('name', '我'), level: l, solo: true, pace: get('pace', 850) });
+  await enter('create', {
+    name: get('name', '我'),
+    level: l,
+    solo: true,
+    pace: get('pace', 850),
+    seconds: get('seconds', 0),
+  });
 }
 async function command(route, fields = {}) {
   if (busy) return;
@@ -326,15 +342,34 @@ async function command(route, fields = {}) {
   }
 }
 function receive(data) {
-  if (!auth || auth.code !== data.code || room?.seq >= data.seq) return;
+  if (!auth || auth.code !== data.code || room?.seq > data.seq) return;
+  syncClock(data);
+  if (room?.seq === data.seq) return;
   const old = room;
   room = data;
+  gdSound.update(old, data, tab === 'table');
+  if (data.events?.length > old?.events?.length && old.round === room.round) {
+    const late = data.events.slice(old.events.length).find((e) => e.timeout);
+    if (late)
+      toast(
+        (late.seat === room.me ? '你' : room.names[late.seat]) +
+          '超时，已自动' +
+          (late.action === 'pass'
+            ? '过牌'
+            : late.action === 'tribute'
+              ? '进贡'
+              : late.action === 'return'
+                ? '还贡'
+                : '出牌')
+      );
+  }
   if (isEnd(data)) archive(data);
   if (tab !== 'table') {
     nav();
     return;
   }
   if (old?.round !== room.round || old?.phase === 'lobby') resetCards();
+  if (gesture && old?.turn === old?.me && room.turn !== room.me) cancelGesture();
   if (
     old?.turn === old?.me &&
     old &&
@@ -344,7 +379,11 @@ function receive(data) {
     choices = [];
     checks++;
   }
-  if (old?.seq !== room.seq) {
+  if (
+    old?.events?.length !== room.events?.length ||
+    old?.round !== room.round ||
+    old?.turn !== room.turn
+  ) {
     coach = [];
     hintIndex = 0;
     if (dialog.classList.contains('declare')) dialog.close();
@@ -367,6 +406,7 @@ function nav() {
   document.body.classList.toggle('still', instant());
 }
 function resetCards() {
+  tidyInput();
   groups = [];
   snapshots = [];
   selected = [];
@@ -384,6 +424,7 @@ function syncHand() {
   const h = state().hand,
     k = handKey();
   if (k === lastHand) return;
+  tidyInput();
   const old = groups.flatMap((g) => g.cards);
   if (old.length > h.length && h.every((c) => old.includes(c))) {
     groups = groups
@@ -392,9 +433,26 @@ function syncHand() {
         return cards.length === g.cards.length ? [g] : natural(cards, level());
       })
       .filter((g) => g.cards.length);
-  } else groups = natural(h, level());
+  } else {
+    const saved = tab === 'table' ? get('layout', null, sessionStorage) : null;
+    if (
+      saved &&
+      saved.code === room.code &&
+      saved.round === room.round &&
+      saved.lastHand === k &&
+      Array.isArray(saved.groups) &&
+      saved.groups.every((g) => Array.isArray(g?.cards) && g.cards.length > 0 && g.cards.length <= 10) &&
+      eqCards(
+        h,
+        saved.groups.flatMap((g) => g.cards)
+      )
+    )
+      groups = saved.groups;
+    else groups = natural(h, level());
+  }
   lastHand = k;
   generation++;
+  storeHandLayout();
   checks++;
   snapshots = [];
   choices = [];
@@ -403,124 +461,25 @@ function syncHand() {
   hintIndex = 0;
 }
 function remember() {
+  redoStack = [];
   snapshots.push(structuredClone(groups));
   if (snapshots.length > 40) snapshots.shift();
 }
-function groupMarkup(g, i) {
-  const assigned = (g.wild_as || []).map(wildName).filter((v) => v !== levels[level()]);
-  const isSet = g.kind === 'rank' && g.cards.length > 1;
-  const title = g.locked ? '解锁本组' : types[g.kind] || '整组选取';
-  const descr = isSet ? { 2: '对子', 3: '三张' }[g.cards.length] || '炸弹' : types[g.kind] || '';
-  return (
-    '<div class="group' +
-    (g.locked ? ' fixed' : '') +
-    '" data-group="' +
-    i +
-    '"><div class="pile" style="--n:' +
-    g.cards.length +
-    '">' +
-    faces(g, level(), true) +
-    '</div>' +
-    '<button class="group-label" data-group-btn="' +
-    i +
-    '" aria-label="' +
-    title +
-    '">' +
-    (g.locked ? icon('lock') : '') +
-    (assigned.length ? '配' + assigned.join('·') : descr) +
-    '</button></div>'
-  );
-}
-function rack() {
-  const n = groups.length,
-    tall = Math.max(1, ...groups.map((g) => g.cards.length));
-  return (
-    '<div class="rack" id="rack" style="--cols:' +
-    n +
-    ';--tall:' +
-    tall +
-    '">' +
-    groups.map(groupMarkup).join('') +
-    '</div>'
-  );
-}
-function sizes() {
-  const a = $('rack');
-  if (!a) return;
-  const n = groups.length,
-    width = a.clientWidth;
-  const mobile = width < 620;
-  const maxCols = mobile ? 9 : Math.max(12, Math.floor(width / 49));
-  const cols = n > maxCols ? Math.ceil(n / Math.ceil(n / maxCols)) : n;
-  const gap = mobile ? 4 : 8;
-  const w = Math.min(mobile ? 52 : 77, Math.floor((width + gap) / Math.max(cols, 1)) - gap);
-  a.style.setProperty('--w', w + 'px');
-  a.style.setProperty('--gap', gap + 'px');
-  a.classList.toggle('two', cols < n);
-  a.style.setProperty('--per', Math.max(1, cols));
-  a.style.setProperty('--step', Math.max(18, Math.min(29, Math.round(w * 0.43))) + 'px');
-  fitTable();
-}
-function fitTable() {
-  const felt = main.querySelector('.felt'),
-    desk = main.querySelector('.desk');
-  if (!felt || !desk) return;
-  const free = innerHeight - felt.getBoundingClientRect().top - scrollY - desk.offsetHeight - 24;
-  const mobile = innerWidth <= 760;
-  const ideal = Math.min(mobile ? 370 : 490, innerHeight * (mobile ? 0.38 : 0.44));
-  felt.style.height = Math.max(mobile ? 240 : 245, Math.min(ideal, free)) + 'px';
-}
-function paintRack() {
-  if (!$('rack')) return;
-  $('rack').outerHTML = rack();
-  sizes();
-  mark();
-  if (!instant())
-    $('rack').animate(
-      [
-        { opacity: 0.6, transform: 'translateY(5px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { duration: 170 }
-    );
+// Keep a pressed button alive while the server resolves the current selection.
+function refreshSlot(id, html) {
+  const slot = $(id);
+  if (!slot || slot.lastMarkup === html) return;
+  slot.innerHTML = html;
+  slot.lastMarkup = html;
 }
 function mark() {
-  document.querySelectorAll('#rack [data-card]').forEach((b) => {
-    const c = Number(b.dataset.card);
-    b.setAttribute('aria-pressed', String(selected.includes(c)));
-    b.classList.toggle('eligible', options.includes(c));
-    b.classList.toggle('dim', !!options.length && !options.includes(c));
-  });
-  if ($('hand-tools')) $('hand-tools').innerHTML = tools();
-  if ($('controls')) $('controls').innerHTML = controls();
+  reflectSelection(gesture?.preview ?? selected);
+  if ($('hand-tools')) refreshSlot('hand-tools', tools());
+  if ($('controls')) refreshSlot('controls', controls());
+  main.querySelector('.desk')?.classList.toggle('manual', manual);
   fitTable();
 }
-
-const palette = ['#cbe2f7', '#f8d8b7', '#e0d8f2', '#d9e6c5'];
-function avatar(seat) {
-  const fur = ['#f7f9ff', '#e58d44', '#ac82b6', '#b68964'][seat];
-  const ears = [
-    'M12 25 Q4 -4 15 5 L24 19 M28 18 Q43 -5 43 11 L40 26',
-    'M8 29 6 6 23 16 M30 17 46 6 44 30',
-    'M10 26Q1 20 8 11Q15 4 23 17 M30 17Q38 4 46 12Q52 21 41 27',
-    'M7 29 8 9 22 17 M31 18 44 8 46 30',
-  ][seat];
-  return (
-    '<svg class="avatar" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="26" fill="' +
-    palette[seat] +
-    '"/>' +
-    '<path d="' +
-    ears +
-    '" fill="' +
-    fur +
-    '"/><ellipse cx="26" cy="30" rx="19.5" ry="16.5" fill="' +
-    fur +
-    '"/>' +
-    '<path d="M8 30Q20 27 26 36Q32 27 44 30Q42 45 26 46Q10 45 8 30" fill="#fff" opacity=".78"/>' +
-    '<g fill="#242939"><ellipse cx="18" cy="28" rx="1.9" ry="2.5"/><ellipse cx="34" cy="28" rx="1.9" ry="2.5"/><path d="M23 34q3-2 6 0l-3 3z"/></g>' +
-    '<path d="M22 37q2 3 4 0 2 3 4 0" fill="none" stroke="#594237" stroke-width="1.1" stroke-linecap="round"/></svg>'
-  );
-}
+const avatar = (i) => GDArt.avatar(i);
 function seatInfo(i, r, hero = false) {
   const active = !isEnd(r) && i === r.turn;
   const pos = (i + 4 - r.me) % 4;
@@ -533,15 +492,20 @@ function seatInfo(i, r, hero = false) {
     (active ? ' turn' : '') +
     (hero ? ' hero' : '') +
     '">' +
+    '<div class="portrait">' +
     avatar(i) +
-    '<div><strong>' +
+    (active ? clockFace(r) : '') +
+    '</div>' +
+    '<div class="seat-meta"><strong>' +
     (pos === 2 ? '<small>对家</small>' : '') +
     name +
     '</strong><span class="' +
     (r.counts[i] <= 5 ? 'low' : '') +
     '">' +
     title +
-    '</span></div></div>'
+    '</span></div>' +
+    (active && r.humans[i] ? '<b id="clock-value"></b>' : '') +
+    '</div>'
   );
 }
 function past(r) {
@@ -587,7 +551,7 @@ function stage(r, old) {
     '<section class="felt" aria-label="牌桌"><div class="rail"></div>' +
     [1, 2, 3].map((offset) => seatInfo((r.me + offset) % 4, r)).join('') +
     (empty && r.phase === 'play'
-      ? '<div class="center"><div class="crest">♣ <b>♦</b> ♥ ♠</div><div>' +
+      ? '<div class="center"><div>' +
         (lead ? lead + ' · ' : '') +
         (own() ? '请你先出' : t + '领出') +
         '</div></div>'
@@ -654,6 +618,10 @@ function table() {
           .join('') +
         '</select>'
       : '') +
+    (r.solo && !isEnd(r)
+      ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
+      : '') +
+    ib('audio', soundEnabled() ? 'sound' : 'mute', '声音设置') +
     ib('actions', 'list', '出牌记录') +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
@@ -689,6 +657,9 @@ function waiting(r) {
       )
       .join('') +
     '</div>' +
+    (host
+      ? '<label class="check">出牌时限' + clockSelect(r.seconds) + '</label>'
+      : '<span>出牌时限 · ' + (r.seconds ? r.seconds + ' 秒' : '不限时') + '</span>') +
     (host
       ? btn('start', '开始对战' + (r.humans.includes(false) ? ' · AI 补位' : ''), 'primary big')
       : '<p>等待房主开局</p>') +
@@ -734,6 +705,21 @@ function settled(r) {
   );
 }
 function render(old) {
+  const oldRack = $('rack');
+  const keepRack =
+    oldRack &&
+    old &&
+    tab === 'table' &&
+    !isEnd(room) &&
+    room.phase === old.phase &&
+    !room.paused &&
+    !old.paused &&
+    room.hand &&
+    lastHand === handKey() &&
+    !options.length &&
+    !room.options?.length;
+  if (!keepRack) cancelGesture();
+  main.classList.toggle('at-table', tab === 'table');
   nav();
   main.removeAttribute('aria-busy');
   if (tab === 'review' && !replay) {
@@ -759,9 +745,28 @@ function render(old) {
     controls() +
     '</div></section>';
   if (tab === 'review' && replay.revealed) content += answerPanel();
-  main.innerHTML = content;
+  if (tab === 'table' && room.paused)
+    content +=
+      '<div class="pause-cover"><strong>已暂停</strong>' +
+      btn('pause', icon('resume') + '继续对局', 'primary') +
+      '</div>';
+  if (keepRack) {
+    const next = document.createElement('template');
+    next.innerHTML = content;
+    const desk = main.querySelector('.desk');
+    const nextDesk = next.content.querySelector('.desk');
+    desk.querySelector('.hero').replaceWith(nextDesk.querySelector('.hero'));
+    nextDesk.remove();
+    for (const el of [...main.children]) if (el !== desk) el.remove();
+    desk.before(next.content);
+  } else main.innerHTML = content;
   sizes();
   mark();
+  if (keepRack && gesture?.preview) reflectSelection(gesture.preview);
+  if (tab === 'table') {
+    main.querySelector('.desk').inert = !!room.paused;
+    refreshClock();
+  }
   if (old && tab === 'table' && old.round === room.round && !instant()) {
     const el = main.querySelector('.fresh');
     if (el) {
@@ -797,22 +802,8 @@ function render(old) {
     );
   }
 }
-function tools() {
-  const any = selected.length > 0;
-  const exchange = tab === 'table' && room.phase !== 'play';
-  if (exchange) return '<span class="minor">' + (room.phase === 'tribute' ? '进贡' : '还贡') + '</span>';
-  return (
-    (any
-      ? btn('lock', icon('lock') + '组牌', 'mini', !choices.length)
-      : btn('sort', '按点数', 'quiet mini')) +
-    ib('undo', 'undo', '撤销理牌', !snapshots.length) +
-    '<div class="split">' +
-    btn('arrange', icon('layers') + '一键理牌', 'tint') +
-    ib('modes', 'down', '理牌策略') +
-    '</div>'
-  );
-}
 function controls() {
+  if (manual) return manualBar();
   if (tab === 'train') return trainingBottom();
   const live = tab === 'table',
     s = state();
@@ -840,11 +831,13 @@ function controls() {
     : !able
       ? '等待' + esc(s.names[s.turn]) + '出牌'
       : !selected.length
-        ? s.top
-          ? '轮到你了'
-          : live
-            ? ''
-            : '请领出'
+        ? boxMode
+          ? '拖动框选手牌'
+          : s.top
+            ? '轮到你了'
+            : live
+              ? ''
+              : '请领出'
         : legal.length === 1
           ? label(legal[0], s.level)
           : legal.length
@@ -898,12 +891,20 @@ async function arrange() {
   const ticket = ++generation;
   const result = await api('arrange', { level: level(), cards: rest, mode });
   if (ticket !== generation || !$('rack')) return;
+  if (locked.some((g) => g.kind === 'manual')) result.exact = false;
   remember();
-  groups = locked.concat(order(result.groups, level()));
+  const sorted = order(result.groups, level());
+  const pinned = groups.map((g, i) => ({ g, i })).filter((x) => x.g.locked);
+  for (let j = 0; j < pinned.length; j++) {
+    const { g, i } = pinned[j];
+    sorted.splice(Math.min(i, sorted.length), 0, g);
+  }
+  groups = sorted;
+  gdSound.play('arrange');
   if (tab === 'train')
     train.compared = { previous: snapshots.at(-1), exact: result.exact, mode, locked: locked.length };
-  await choose([]);
   paintRack();
+  await choose([]);
   if (tab === 'table' && main.querySelector('.caption'))
     main.querySelector('.caption').textContent =
       modeName[mode] +
@@ -913,19 +914,12 @@ async function arrange() {
       (result.exact ? ' · 已证最少' + (locked.length ? '（保留锁组）' : '') : '');
 }
 function lock(p) {
-  generation++;
-  remember();
-  const rest = groups.flatMap((g) => {
-    const cards = g.cards.filter((c) => !p.cards.includes(c));
-    if (cards.length === g.cards.length) return [g];
-    return natural(cards, level());
-  });
-  const n = rest.findIndex((g) => !g.locked);
-  rest.splice(n < 0 ? rest.length : n, 0, { ...p, locked: true });
-  groups = rest;
-  if (tab === 'train') train.compared = null;
-  choose([]);
-  paintRack();
+  boxMode = false;
+  const i = groups.findIndex((g) => g.cards.some((c) => p.cards.includes(c)));
+  const next = splitAround(p.cards, i, false);
+  const j = next.findIndex((g) => eqCards(g.cards, p.cards));
+  next[j] = { ...p, locked: true };
+  setLayout(next, [], 'lock');
 }
 function declare(arr, fn) {
   arr = arr.filter((p, i) => arr.findIndex((q) => p.kind === q.kind && p.high === q.high) === i);
@@ -964,7 +958,7 @@ async function play(p) {
     render();
     return;
   }
-  if (!own() || busy) return;
+  if (!own() || busy || room.paused) return;
   await command(
     'act',
     p ? { action: 'play', cards: p.cards, kind: p.kind, high: p.high } : { action: 'pass' }
@@ -995,7 +989,7 @@ function training() {
     levels[train.level] +
     ' 逢人配</div><h2>' +
     (train.sample ? '同花顺和炸弹，怎么留？' : '试试能分成几手') +
-    '</h2><div id="objective">选中几张牌，点「组牌」固定组合。其余牌可以一键理牌。</div></div>'
+    '</h2><div id="objective">锁定想保留的组合，再比较不同理牌方案。</div></div>'
   );
 }
 function stats(list) {
@@ -1195,7 +1189,9 @@ function answerPanel() {
     '<section class="panel compare"><div class="bar"><h2>' +
     title +
     '</h2><small>规则策略</small></div>' +
-    '<div class="resultrow"><span>原选择</span><b>' +
+    '<div class="resultrow"><span>' +
+    (d.timeout ? '超时托管' : '原选择') +
+    '</span><b>' +
     textPlay(d.actual, d.level) +
     '</b></div>' +
     (d.tried
@@ -1247,7 +1243,9 @@ function friends(code = '') {
           '"></label>' +
           '<div class="bar"><label>起始级牌 ' +
           levelSelect(2) +
-          '</label>' +
+          '</label><label>限时 ' +
+          clockSelect(30, 'friend-seconds') +
+          '</label></div><div class="inline end">' +
           btn('create', '创建房间', 'primary') +
           '</div><hr>' +
           '<label>房间号<input id="code" placeholder="6 位房间号" maxlength="6" autocomplete="off" value="' +
@@ -1261,7 +1259,10 @@ function friends(code = '') {
 function settings() {
   modal(
     '牌桌设置',
-    '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
+    (room.solo
+      ? '<label class="check">出牌时限' + clockSelect(room.seconds) + '</label>'
+      : '<div>出牌时限 · ' + (room.seconds ? room.seconds + ' 秒' : '不限时') + '</div>') +
+      '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
       (get('motion', true) ? 'checked' : '') +
       '></label>' +
       '<label>昵称<input id="nickname" maxlength="10" value="' +
@@ -1283,7 +1284,7 @@ function rules() {
   modal(
     '规则与操作',
     '<article><h3>四人，两队</h3><p>与对家合作，先出完的一方本副获胜。对家第二、第三或最后走，分别升 3、2、1 级。打 A 时拿头游且对家不是末游就过 A。</p>' +
-      '<h3>理牌与选牌</h3><p>点击或滑选牌张，点组名整组选取。「组牌」可以锁定所选组合。点锁标记解锁。锁组只影响理牌，出牌仍能拆开。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，沿牌面滑动可连续选牌，从已选牌开始拖动可取消。往回拖可收回。点组名选择整组，点空白或按 Esc 清空。</p><p>从空白处拖动可框选，也可按住 Shift 或打开框选按钮。按住 Alt 框选可取消。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁，出牌随时能拆组。</p><h3>计时</h3><p>头像旁显示已用时间，限时局显示剩余秒数。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
       '<h3>接风与进贡</h3><p>出完的最后一手无人压，由对家领出。下一副按名次进贡和还贡，两张大王可抗贡。可选牌会高亮。</p></article>',
@@ -1299,6 +1300,7 @@ function movesLog() {
           (e) =>
             '<div><span>' +
             esc(room.names[e.seat]) +
+            (e.timeout ? ' · 超时' : '') +
             '</span><b>' +
             ({ wind: '接风', tribute: '进贡', return: '还贡', resist: '抗贡' }[e.action] || '') +
             (e.play ? textPlay(e.play, room.level) : e.action === 'pass' ? '过牌' : '') +
@@ -1322,7 +1324,50 @@ function fail(e) {
   }
 }
 async function run(op, b) {
+  if (['train', 'review', 'leave'].includes(op)) gdSound.stop();
   switch (op) {
+    case 'audio':
+      return soundPanel();
+    case 'listen':
+      return gdSound.preview();
+    case 'pause':
+      if (room.solo) {
+        if (!room.paused) gdSound.stop();
+        await command('pause', { paused: !room.paused });
+      }
+      break;
+    case 'box':
+      boxMode = !boxMode;
+      mark();
+      break;
+    case 'clear':
+      clearSelection();
+      break;
+    case 'unlock':
+      setLayout(
+        groups.map((g, i) => (i === +b.dataset.idx ? { ...g, locked: false } : g)),
+        [],
+        'clear'
+      );
+      break;
+    case 'manual':
+      manual = !manual;
+      boxMode = false;
+      if (!manual) clearSelection();
+      paintRack();
+      break;
+    case 'left':
+      moveSelection(-1);
+      break;
+    case 'right':
+      moveSelection(1);
+      break;
+    case 'split':
+      ungroup(selected);
+      break;
+    case 'redo':
+      replaceLayout(false);
+      break;
     case 'close':
       dialog.close();
       break;
@@ -1451,6 +1496,7 @@ async function run(op, b) {
       if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
       await enter(op, {
         level: Number($('level').value),
+        seconds: Number($('friend-seconds').value),
         name,
         code,
         offset: $('seat').value ? Number($('seat').value) : null,
@@ -1491,26 +1537,15 @@ async function run(op, b) {
       await command('act', { action: room.phase, cards: selected });
       break;
     case 'lock':
-      return declare(choices, lock);
+      if (choices.length) return declare(choices, lock);
+      if (selected.length && selected.length <= 10) lock(freeGroup(selected.slice()));
+      break;
     case 'undo':
-      if (snapshots.length) {
-        generation++;
-        groups = snapshots.pop();
-        if (train) train.compared = null;
-        choose([]);
-        paintRack();
-      }
+      replaceLayout(true);
       break;
-    case 'sort': {
-      remember();
-      generation++;
-      const { locked, rest } = classify();
-      groups = locked.concat(natural(rest, level()));
-      if (train) train.compared = null;
-      choose([]);
-      paintRack();
+    case 'sort':
+      setLayout(natural(state().hand, level()));
       break;
-    }
     case 'arrange':
       return arrange();
     case 'modes':
@@ -1560,51 +1595,15 @@ document.addEventListener('click', (e) => {
     run(b.dataset.do, b).catch(fail);
     return;
   }
-  if (e.target.closest('[data-group-btn]')) {
-    const g = groups[Number(e.target.closest('[data-group-btn]').dataset.groupBtn)];
-    if (g.locked) {
-      remember();
-      generation++;
-      g.locked = false;
-      if (train) train.compared = null;
-      paintRack();
-      return;
-    }
-    if (!options.length) choose(eqCards(g.cards, selected) ? [] : g.cards.slice()).catch(fail);
+  const label = e.target.closest('[data-group-btn]');
+  if (label) {
+    if (!manual || e.detail === 0) selectGroup(+label.dataset.groupBtn);
     return;
   }
   const c = e.target.closest('[data-card]');
-  if (c && e.detail === 0) toggleCard(Number(c.dataset.card));
-  else if (e.target.id === 'rack' || e.target.classList.contains('felt')) choose([]);
+  if (c && e.detail === 0) toggleCard(+c.dataset.card);
+  else if (e.target.closest('.felt') || e.target.classList.contains('desk')) clearSelection();
 });
-function toggleCard(c) {
-  if (options.length && !options.includes(c)) return;
-  const next = selected.includes(c)
-    ? selected.filter((x) => x !== c)
-    : options.length
-      ? [c]
-      : [...selected, c];
-  choose(next).catch(fail);
-}
-let drag;
-document.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest('#rack [data-card]');
-  if (!b || e.button !== 0) return;
-  const c = Number(b.dataset.card);
-  drag = { id: e.pointerId, seen: new Set([c]), adding: !selected.includes(c) };
-  toggleCard(c);
-});
-document.addEventListener('pointermove', (e) => {
-  if (!drag || drag.id !== e.pointerId || options.length) return;
-  const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('#rack [data-card]');
-  if (!b) return;
-  const c = Number(b.dataset.card);
-  if (drag.seen.has(c)) return;
-  drag.seen.add(c);
-  if (drag.adding !== selected.includes(c)) toggleCard(c);
-});
-for (const event of ['pointerup', 'pointercancel', 'blur'])
-  window.addEventListener(event, () => (drag = null));
 document.addEventListener('change', (e) => {
   if (e.target.id === 'pace') {
     save('pace', Number(e.target.value));
@@ -1612,20 +1611,7 @@ document.addEventListener('change', (e) => {
   }
   if (e.target.id === 'jump') openStep(replay.entry, Number(e.target.value));
 });
-document.addEventListener('keydown', (e) => {
-  if (
-    dialog.open ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.altKey ||
-    e.repeat ||
-    e.target.closest('input,select,button')
-  )
-    return;
-  if (e.key === 'Escape') choose([]);
-  if (e.key === 'Enter') document.querySelector('[data-do="play"]:enabled')?.click();
-});
-window.addEventListener('resize', sizes);
+window.addEventListener('resize', () => sizes());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) sync();
 });
@@ -1641,7 +1627,9 @@ async function boot() {
   else render();
   if (invite && room?.code !== invite) friends(invite);
 }
-boot().catch((e) => {
-  if (!auth) forget();
-  fail(e);
-});
+window.addEventListener('DOMContentLoaded', () =>
+  boot().catch((e) => {
+    if (!auth) forget();
+    fail(e);
+  })
+);

@@ -10,6 +10,9 @@ pub struct Event {
     pub action: String,
     pub play: Option<Play>,
     pub to: Option<usize>,
+    /// Set by the room when it had to act for an expired human seat.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timeout: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +94,7 @@ impl Game {
             action: action.into(),
             play,
             to,
+            timeout: false,
         });
     }
 

@@ -16,10 +16,17 @@ To build from source, install Rust 1.87 or later and run this command from the r
 cargo run --release --locked
 ```
 
-- **Play (牌桌).** You lead the first deal. Select cards by tapping or dragging, or choose a group by its label. Use 提示 to see a suggestion in solo games.
-- **Arrange (一键理牌).** Choose a balanced hand, fewer plays or stronger bomb retention. Select a combination and press 组牌 to lock it before arranging the rest. Tap the lock to release it.
+- **Select cards.** Tap a card, swipe across several, or tap a group label. Start a swipe on a selected card to deselect. Trace back before releasing to correct it. Drag from a gap or use the box tool to draw a rectangle. Tap the table or press Esc to clear.
+- **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. You can also split, group, undo or redo. Choose 完成 to return to play.
+- **Arrange (一键理牌).** Choose a balanced hand, fewer plays or stronger bomb retention. Select cards and press 组牌 to keep them together. Tap the lock to release them. You can still play any legal combination.
 - **Practice (理牌练习).** Deal a hand, enter cards or try the 12-card wild-heart puzzle. Only completed proofs receive a minimum label. A locked group restricts the search.
 - **Review (复盘).** After a deal, step through your decisions and retry a turn with the answer hidden. The coach uses public actions and the cards you held. Its recommendations are heuristics, with no win probability or EV estimate.
+
+## Clock and audio
+
+Solo games start with an elapsed timer. You can set a turn limit in 牌桌设置 and pause at any time. Friend rooms default to 30 seconds per turn. When time runs out, the server passes if possible and makes a legal move if required. Reconnecting preserves the deadline.
+
+Use the speaker button to preview Mandarin callouts, adjust volume or turn off speech and effects separately. Local Mandarin voices take priority over the built-in electronic voice. Online voices are opt-in. The fastest speed skips speech.
 
 ## Invite friends
 

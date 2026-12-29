@@ -6,6 +6,63 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
 
+// Exercise clock controls and timeouts through a real user session.
+async function clockAndAudio(visit) {
+  const phone = await visit(390, 844);
+  const click = (action) =>
+    phone
+      .locator('[data-do="' + action + '"]')
+      .first()
+      .click();
+  const read = () => phone.innerText('#clock-value');
+  const layout = () =>
+    phone
+      .locator('#rack .group')
+      .evaluateAll((list) =>
+        list.map((g) => Array.from(g.querySelectorAll('[data-card]'), (el) => Number(el.dataset.card)))
+      );
+  await phone.waitForSelector('#rack');
+  await click('arrange');
+  await phone.waitForSelector('[data-do=undo]:enabled');
+  const organized = await layout();
+  await click('audio');
+  await phone.locator('[data-sound=effects]').uncheck();
+  await phone.locator('[data-sound=voice]').uncheck();
+  await phone.locator('#volume').press('Home');
+  await phone.locator('#volume').press('ArrowRight');
+  assert.equal(await phone.innerText('#volume-label'), '1%');
+  await phone.locator('dialog [data-do=close]').first().click();
+  await phone.reload();
+  await phone.waitForSelector('#rack');
+  assert.deepEqual(await layout(), organized, 'refresh retains the exact arrangement');
+  await click('audio');
+  assert.equal(await phone.isChecked('[data-sound=voice]'), false);
+  assert.equal(await phone.isChecked('[data-sound=effects]'), false);
+  assert.equal(await phone.inputValue('#volume'), '1');
+  await phone.locator('[data-sound=voice]').check();
+  await click('listen');
+  await phone.locator('dialog [data-do=close]').first().click();
+  await phone.waitForFunction(() => !document.querySelector('#clock-value').textContent.endsWith(':00'));
+  await click('settings');
+  await phone.selectOption('#clock-setting', '5');
+  await phone.waitForSelector('#turn-clock.urgent');
+  await click('pause');
+  await phone.waitForSelector('.pause-cover');
+  const saved = await read();
+  await phone.reload();
+  await phone.waitForSelector('.pause-cover');
+  await phone.waitForTimeout(1100);
+  assert.equal(await read(), saved, 'pause persists through refresh and stops the clock');
+  await phone.locator('.pause-cover [data-do=pause]').click();
+  await phone.waitForSelector('.pause-cover', { state: 'detached' });
+  await phone.waitForFunction(() => document.querySelectorAll('#rack [data-card]').length < 27);
+  assert.match(await phone.innerText('#toast'), /超时/);
+  await click('actions');
+  assert.match(await phone.innerText('.log'), /超时/);
+  await phone.close();
+  console.log('PASS saved hand, sound toggles, clock, pause, refresh, resume and timeout');
+}
+
 (async () => {
   const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], { windowsHide: true });
   let browser;
@@ -25,6 +82,7 @@ const fs = require('node:fs/promises');
       await p.goto(origin + hash);
       return p;
     }
+    await clockAndAudio(visit);
     const p = await visit(1366, 850);
     const op = (action, page = p) => page.locator('[data-do="' + action + '"]').first();
     const click = async (action, page = p) => op(action, page).click();

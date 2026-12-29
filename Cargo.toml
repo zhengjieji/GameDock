@@ -3,7 +3,7 @@ resolver = "2"
 
 [package]
 name = "guandanlab"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.87"
 description = "Play, arrange and review partnership Guan Dan"

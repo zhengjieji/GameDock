@@ -1,0 +1,425 @@
+// Use the real card picker, browser hit testing and native mouse and touch input.
+'use strict';
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+
+const sizes = [
+  [1366, 850],
+  [1024, 768],
+  [768, 1024],
+  [390, 844],
+  [320, 724],
+];
+const deck = [
+  53, 52, 2, 48, 47, 43, 42, 40, 39, 38, 35, 34, 33, 31, 27, 23, 22, 21, 20, 19, 18, 15, 14, 13, 11, 10,
+  9,
+];
+const sample = [[2], [43, 41, 40], [31], [27], [23, 22, 21, 20], [19], [15]];
+const sorted = (ids) => [...ids].sort((a, b) => a - b);
+const button = (p, name) => p.locator('[data-do="' + name + '"]').first();
+const click = (p, name) => button(p, name).click();
+const card = (p, id) => p.locator('#rack [data-card="' + id + '"]');
+const label = (p, id) =>
+  p
+    .locator('#rack .group')
+    .filter({ has: p.locator('[data-card="' + id + '"]') })
+    .locator('[data-group-btn]');
+const settle = (p) =>
+  p.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  );
+async function layout(p) {
+  return p
+    .locator('#rack .group')
+    .evaluateAll((groups) =>
+      groups.map((g) => Array.from(g.querySelectorAll('[data-card]'), (c) => Number(c.dataset.card)))
+    );
+}
+async function expectLayout(p, expected, reason) {
+  assert.deepEqual(await layout(p), expected, reason);
+}
+async function selected(p, expected, reason) {
+  const ids = await p
+    .locator('#rack [data-card][aria-pressed="true"]')
+    .evaluateAll((nodes) => nodes.map((c) => Number(c.dataset.card)));
+  assert.deepEqual(sorted(ids), sorted(expected), reason);
+}
+async function point(p, id) {
+  // Hit the visible rank, not the hidden center of an overlapped card.
+  const b = await card(p, id).boundingBox();
+  const pos = [Math.round(b.x + b.width / 2), Math.round(b.y + 7)];
+  const hit = await p.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest('[data-card]')?.dataset.card,
+    pos
+  );
+  assert.equal(hit, String(id), 'card ' + id + ' must be reachable at ' + pos);
+  return pos;
+}
+async function drag(p, from, to, during) {
+  await p.mouse.move(...from);
+  await p.mouse.down();
+  await p.mouse.move(...to);
+  if (during) await during();
+  await p.mouse.up();
+}
+async function practice(p) {
+  await click(p, 'train');
+  await click(p, 'sample');
+  await expectLayout(p, sample, 'the practice hand has two overlapping piles and four exposed sevens');
+}
+
+// Compare the same physical cards, including cards that move from the top
+// of a pile to its exposed end. Measure glyphs as well as button boxes.
+async function dimensions(p, ids) {
+  await settle(p);
+  const state = await p.locator('#rack').evaluate((rack) => {
+    const bounds = rack.getBoundingClientRect();
+    const errors = [];
+    const metrics = {};
+    if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('page overflows');
+    for (const c of rack.querySelectorAll('[data-card]')) {
+      const id = c.dataset.card;
+      const r = c.getBoundingClientRect();
+      const title = c.querySelector('span');
+      const value = title.getBoundingClientRect();
+      const suit = title.querySelector('i');
+      const range = document.createRange();
+      range.selectNodeContents(title.firstChild);
+      const glyph = range.getBoundingClientRect();
+      metrics[id] = [
+        r.width,
+        r.height,
+        getComputedStyle(title).fontSize,
+        glyph.height,
+        getComputedStyle(suit).fontSize,
+        suit.getBoundingClientRect().height,
+      ];
+      const limit = c.nextElementSibling?.getBoundingClientRect().top ?? r.bottom;
+      if (
+        r.left < bounds.left - 1 ||
+        r.right > bounds.right + 1 ||
+        r.left < 0 ||
+        r.right > innerWidth + 1
+      )
+        errors.push('card ' + id + ' outside rack');
+      if (value.left < r.left - 1 || value.right > r.right + 1 || value.bottom > limit + 1)
+        errors.push(['clipped rank', id, value.width, r.width, value.bottom - limit]);
+      if (glyph.height < 9 || r.width < 24 || r.height < 32) errors.push('unreadable ' + id);
+    }
+    return { errors, metrics };
+  });
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(sorted(Object.keys(state.metrics).map(Number)), sorted(ids));
+  const first = state.metrics[ids[0]];
+  for (const [id, m] of Object.entries(state.metrics)) {
+    assert.deepEqual(m.slice(0, 2), first.slice(0, 2), 'all cards use the same dimensions');
+    if (id % 54 < 52)
+      assert.deepEqual(
+        m.slice(2),
+        state.metrics[ids.find((i) => i % 54 < 52)].slice(2),
+        'rank and suit size must not depend on pile position'
+      );
+  }
+  return state.metrics;
+}
+async function checkArt(p) {
+  const jokers = await p.locator('#rack .joker').evaluateAll((nodes) =>
+    nodes.map((el) => {
+      const s = el.querySelector('svg');
+      const b = s?.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return {
+        name: el.getAttribute('aria-label'),
+        text: el.textContent,
+        visible:
+          b &&
+          b.width > 18 &&
+          b.height > 18 &&
+          b.bottom <= r.bottom + 1 &&
+          b.right <= r.right + 1 &&
+          b.left >= r.left - 1 &&
+          getComputedStyle(s).visibility === 'visible',
+        shape: s && Array.from(s.querySelectorAll('path'), (v) => v.getAttribute('d')).join(''),
+      };
+    })
+  );
+  assert.deepEqual(jokers.map((j) => j.name).sort(), ['大王', '小王']);
+  for (const j of jokers) {
+    assert.ok(j.visible && j.shape, j.name + ' must have visible artwork inside the card');
+    assert.doesNotMatch(j.text, /[★☆]/);
+  }
+  assert.notEqual(jokers[0].shape, jokers[1].shape, 'the jokers must be distinguishable without color');
+}
+async function sizing(p) {
+  const initial = sorted((await layout(p)).flat());
+  assert.equal(initial.length, 27);
+  const before = await dimensions(p, initial);
+  await click(p, 'arrange');
+  await p.waitForSelector('[data-do="undo"]:enabled');
+  assert.deepEqual(await dimensions(p, initial), before, 'a live deal must not resize when arranged');
+  await click(p, 'train');
+  await click(p, 'edit');
+  await click(p, 'clear-all');
+  for (const id of deck) await p.click('[data-pick="' + id + '"]');
+  await click(p, 'use-hand');
+  const original = await layout(p);
+  assert.deepEqual(sorted(original.flat()), sorted(deck));
+  for (const [width, height] of sizes) {
+    await p.setViewportSize({ width, height });
+    const before = await dimensions(p, deck);
+    await checkArt(p);
+    await click(p, 'arrange');
+    await p.waitForSelector('[data-do="compare"]');
+    assert.notDeepEqual(await layout(p), original, 'layout must actually change');
+    assert.deepEqual(await dimensions(p, deck), before, 'one-click arrangement at ' + width);
+    await click(p, 'undo');
+    await expectLayout(p, original, 'undo must restore the original order');
+    await click(p, 'manual');
+    assert.deepEqual(await dimensions(p, deck), before, 'manual arrangement at ' + width);
+    await click(p, 'manual');
+  }
+  console.log(
+    'PASS card boxes, rank and suit sizes, both joker designs and undo at ' + sizes.length + ' viewports'
+  );
+}
+
+async function mouseSelection(p) {
+  await p.setViewportSize({ width: 1366, height: 900 });
+  await practice(p);
+  const sevens = [23, 22, 21, 20],
+    queens = [43, 41, 40];
+  await drag(p, await point(p, 23), await point(p, 20), async () => {
+    await selected(p, sevens, 'a fast swipe must include every crossed card');
+    await p.mouse.move(...(await point(p, 22)));
+    await selected(p, [23, 22], 'backtracking shortens the preview');
+  });
+  await selected(p, [23, 22], 'release commits only the remaining path');
+  await drag(p, await point(p, 22), await point(p, 23));
+  await selected(p, [], 'swiping from a selected card removes the path');
+  await p.mouse.click(...(await point(p, 2)));
+  await drag(p, await point(p, 43), await point(p, 40), async () => {
+    await selected(p, [2, ...queens], 'a second gesture adds to the original selection');
+    await p.keyboard.press('Escape');
+  });
+  await selected(p, [2], 'Escape during a drag restores the previous selection');
+  const rack = await p.locator('#rack').boundingBox();
+  await drag(p, await point(p, 43), [rack.x - 24, rack.y + 24]);
+  await selected(p, [2], 'releasing outside the rack cancels a swipe');
+  await label(p, 43).click();
+  await selected(p, [2, ...queens], 'clicking a group adds all of its cards');
+  await label(p, 43).click();
+  await selected(p, [2], 'clicking a selected group removes only that group');
+  await click(p, 'clear');
+  await selected(p, [], 'cancel button');
+  await drag(p, await point(p, 20), await point(p, 23));
+  await selected(p, sevens, 'upward swipes work too');
+  await p.mouse.click(...(await point(p, 22)), { button: 'right' });
+  await selected(p, [], 'right-click cancels');
+  await p.mouse.click(...(await point(p, 43)));
+  await p.keyboard.press('Escape');
+  await selected(p, [], 'Escape after release clears');
+  const first = await card(p, 43).boundingBox();
+  const gap = [first.x - 3, first.y + 4];
+  await drag(p, gap, await point(p, 40), async () => {
+    assert.ok(await p.isVisible('.selection-frame'), 'show the area while dragging from a gap');
+  });
+  await selected(p, queens, 'box from blank space');
+  await p.mouse.click(...gap);
+  await selected(p, [], 'clicking empty space clears');
+  const all = [...sevens, 31, 27, ...queens];
+  await p.keyboard.down('Shift');
+  await drag(p, await point(p, 23), await point(p, 40));
+  await p.keyboard.up('Shift');
+  await selected(p, all, 'Shift selects an area, including cards away from the diagonal');
+  await p.keyboard.press('Escape');
+  await click(p, 'box');
+  await drag(p, await point(p, 40), await point(p, 23));
+  await selected(p, all, 'box button and reverse direction');
+  await click(p, 'clear');
+  await expectLayout(p, sample, 'selection never mutates the deal');
+  console.log('PASS drag and backtrack, additive group picks, cancellation and box selection');
+}
+
+async function manual(p) {
+  await click(p, 'manual');
+  const initial = await dimensions(p, sample.flat());
+  for (const group of sample) await label(p, group[0]).click();
+  await selected(p, sample.flat(), 'group handles add to selection while editing');
+  assert.equal(await button(p, 'lock').isEnabled(), false);
+  if (await button(p, 'right').isEnabled()) await click(p, 'right');
+  await expectLayout(p, sample, 'moving selected cards cannot bypass the ten-card group limit');
+  await click(p, 'clear');
+  const column = async (id) =>
+    p
+      .locator('#rack .group')
+      .filter({ has: p.locator('[data-card="' + id + '"]') })
+      .boundingBox();
+  const seven = await column(23);
+  const left = [seven.x + 2, seven.y + seven.height / 2];
+  await drag(p, await point(p, 41), left, async () => {
+    assert.ok(await p.isVisible('.drag-ghost'), 'dragged card must be visible');
+    await p.keyboard.press('Escape');
+  });
+  await expectLayout(p, sample, 'cancelled drag');
+  assert.equal(await p.locator('.drag-ghost,.selection-frame,.drop-line').count(), 0);
+  await drag(p, await point(p, 41), left);
+  const across = [[2], [43, 40], [31], [27], [41], [23, 22, 21, 20], [19], [15]];
+  await expectLayout(p, across, 'drop on the left edge inserts a new group');
+  await drag(p, await point(p, 41), await point(p, 40), async () => {
+    assert.ok(await p.isVisible('.drop-line'), 'the insertion point should be visible');
+  });
+  await expectLayout(p, sample, 'drop between two queens');
+  await drag(p, await point(p, 40), await point(p, 43));
+  const reordered = [[2], [40, 43, 41], ...sample.slice(2)];
+  await expectLayout(p, reordered, 'change the order inside one pile');
+  const handle = await label(p, 43).boundingBox();
+  const target = await column(23);
+  await drag(
+    p,
+    [handle.x + handle.width / 2, handle.y + handle.height / 2],
+    [target.x + target.width - 2, target.y + target.height / 2]
+  );
+  const moved = [[2], [31], [27], [23, 22, 21, 20], [40, 43, 41], [19], [15]];
+  await expectLayout(p, moved, 'moving a group preserves internal order');
+  await click(p, 'undo');
+  await expectLayout(p, reordered, 'undo the move');
+  await click(p, 'redo');
+  await expectLayout(p, moved, 'redo the move');
+  await p.keyboard.press('Control+z');
+  await expectLayout(p, reordered, 'undo by keyboard');
+  await p.keyboard.press('Control+Shift+z');
+  await expectLayout(p, moved, 'redo by keyboard');
+  await label(p, 23).click();
+  await selected(p, sample[4], 'group handles also support clicks');
+  await click(p, 'split');
+  await expectLayout(
+    p,
+    [[2], [31], [27], [23], [22], [21], [20], [40, 43, 41], [19], [15]],
+    'split a pile'
+  );
+  for (const id of [31, 27, 23]) await p.mouse.click(...(await point(p, id)));
+  await click(p, 'lock');
+  const custom = [[2], [31, 27, 23], [22], [21], [20], [40, 43, 41], [19], [15]];
+  await expectLayout(p, custom, 'group arbitrary cards independently of play legality');
+  assert.equal(await p.locator('.fixed:has([data-card="31"]) [data-card]').count(), 3);
+  await label(p, 31).click();
+  await click(p, 'left');
+  await expectLayout(p, [custom[1], custom[0], ...custom.slice(2)], 'move left');
+  await click(p, 'right');
+  await expectLayout(p, custom, 'move right');
+  await click(p, 'clear');
+  await p.mouse.click(...(await point(p, 21)));
+  await p.mouse.click(...(await point(p, 19)));
+  await drag(p, await point(p, 19), await point(p, 43));
+  await expectLayout(
+    p,
+    [[2], [31, 27, 23], [22], [20], [40, 21, 19, 43, 41], [15]],
+    'all selected cards move together'
+  );
+  await click(p, 'undo');
+  await expectLayout(p, custom, 'undo a multi-card drop');
+  await click(p, 'manual');
+  await selected(p, [], 'finish without keeping a play selected');
+  assert.deepEqual(await dimensions(p, sample.flat()), initial, 'editing must not resize the hand');
+  await click(p, 'arrange');
+  await p.waitForSelector('[data-do="compare"]');
+  assert.deepEqual(
+    (await layout(p)).find((g) => g.includes(31)),
+    [31, 27, 23],
+    'preserve a custom group during automatic arrangement'
+  );
+  await click(p, 'undo');
+  await expectLayout(p, custom, 'undo returns to the manual arrangement');
+  console.log(
+    'PASS insertion, reordering, moving a complete group, split, free grouping, locks, undo and redo'
+  );
+}
+
+async function touch(p, steps) {
+  await practice(p);
+  const cdp = await p.context().newCDPSession(p);
+  async function finger(type, pos) {
+    const touchPoints = pos ? [{ x: pos[0], y: pos[1], id: 1, radiusX: 2, radiusY: 2 }] : [];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints });
+  }
+  // Move through the rack and decelerate at the target before lifting the finger.
+  async function dragFinger(from, to) {
+    const [sx, sy] = await point(p, from);
+    const [tx, ty] = await point(p, to);
+    await finger('Start', [sx, sy]);
+    for (let i = 1; i <= steps; i++) {
+      const t = 1 - (1 - i / steps) ** 2;
+      await finger('Move', [sx + (tx - sx) * t, sy + (ty - sy) * t]);
+    }
+    await finger('End');
+  }
+  await p.touchscreen.tap(...(await point(p, 2)));
+  await selected(p, [2], 'single tap toggles once');
+  await finger('Start', await point(p, 23));
+  await finger('Move', await point(p, 20));
+  await selected(p, [2, 23, 22, 21, 20], 'touch preview');
+  await finger('Cancel');
+  await selected(p, [2], 'native touch cancellation rolls the preview back');
+  await finger('Start', await point(p, 23));
+  await finger('Move', await point(p, 20));
+  await finger('Move', await point(p, 21));
+  await finger('End');
+  await selected(p, [2, 23, 22, 21], 'swipe, reverse and release');
+  await button(p, 'clear').tap();
+  await selected(p, [], 'touch cancellation');
+  await button(p, 'box').tap();
+  await dragFinger(23, 40);
+  await selected(p, [23, 22, 21, 20, 31, 27, 43, 41, 40], 'touch box');
+  await button(p, 'clear').tap();
+  await selected(p, [], 'clear the box');
+  await button(p, 'manual').tap();
+  await finger('Start', await point(p, 40));
+  await finger('Move', await point(p, 23));
+  await finger('Cancel');
+  await expectLayout(p, sample, 'touchcancel while moving a card');
+  await dragFinger(40, 23);
+  await expectLayout(p, [[2], [43, 41], [31], [27], [40, 23, 22, 21, 20], [19], [15]], 'touch drop');
+  await button(p, 'undo').tap();
+  await expectLayout(p, sample, 'touch undo');
+  assert.equal(await p.locator('.drag-ghost,.drop-line,.selection-frame').count(), 0);
+  await cdp.detach();
+  console.log('PASS touch tap, swipe, reverse, cancel, box, drag and undo with ' + steps + '-step drags');
+}
+
+(async () => {
+  const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], { windowsHide: true });
+  let browser;
+  const errors = [];
+  try {
+    const origin = String((await once(service.stdout, 'data'))[0])
+      .trim()
+      .split(/\s+/)[1];
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_BIN || undefined,
+      headless: true,
+    });
+    async function visit(width, height, hasTouch = false) {
+      const p = await browser.newPage({ viewport: { width, height }, hasTouch, reducedMotion: 'reduce' });
+      p.setDefaultTimeout(7000);
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.goto(origin);
+      await p.waitForSelector('#rack [data-card]');
+      return p;
+    }
+    const p = await visit(1366, 850);
+    await sizing(p);
+    await mouseSelection(p);
+    await manual(p);
+    // A fling must not swallow the very next tap on Clear or Undo.
+    for (const steps of [1, 12]) await touch(await visit(390, 844, true), steps);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    service.kill();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

@@ -60,6 +60,19 @@ class Table:
                 assert view["options"] == []
         return result
 
+    def unchanged(self, earlier):
+        """A read may advance the clock but must not change the position."""
+        current = self.post("state", earlier["me"])
+        assert current["elapsed_ms"] >= earlier["elapsed_ms"]
+        if earlier["turn_ms"] is None:
+            assert current["remaining_ms"] is None
+        else:
+            assert current["remaining_ms"] == max(0, current["turn_ms"] - current["elapsed_ms"])
+            assert current["remaining_ms"] <= earlier["remaining_ms"]
+        for key in ("elapsed_ms", "remaining_ms"):
+            current[key] = earlier[key]
+        assert current == earlier
+
 
 def hand_limits(table):
     hand = table.post("deal")
@@ -151,7 +164,7 @@ def friends(table):
     for cards in ([], [own, own], [foreign], [108], hands[first][:11]):
         table.post("act", first, action="play", cards=cards, seq=seq, status=400)
     table.post("act", first, action="play", cards=[-1], seq=seq, status=422)
-    assert table.post("state", 0) == start
+    table.unchanged(start)
 
     # Four independent seats play a deterministic double win. After the first
     # exit, the partner gets the wind and leads without a new deal.
@@ -242,13 +255,74 @@ def solo(table):
     table.post("review", 0, seq=state["seq"], status=400)
     hints = table.post("hint", 0, seq=state["seq"])
     assert hints and hints[0]["reason"]
-    assert table.post("state", 0) == state
+    table.unchanged(state)
     play = hints[0]["play"]
     assert set(play["cards"]) <= set(state["hand"])
     result = table.post("act", 0, seq=state["seq"], action="play", **play)
     assert result["top"]["kind"] == play["kind"]
     assert sorted(result["top"]["cards"]) == sorted(play["cards"])
     table.post("leave", 0)
+
+
+def clocks(table):
+    for invalid in (1, 4, 181):
+        table.post("create", level=2, seconds=invalid, status=400)
+    live = table.post("create", level=2, solo=True)
+    assert live["seconds"] == 0 and live["turn_ms"] is None and not live["paused"]
+    assert live["remaining_ms"] is None
+    table.post("clock", 0, seq=live["seq"], status=400)
+    table.post("clock", 0, seq=live["seq"], seconds=2, status=400)
+    active = table.post("clock", 0, seq=live["seq"], seconds=10)
+    assert active["turn_ms"] == 10000 and 0 < active["remaining_ms"] <= 10000
+    time.sleep(0.06)
+    speed = table.post("pace", 0, seq=active["seq"], pace=2400)
+    assert speed["remaining_ms"] < active["remaining_ms"]
+    table.post("pause", 0, seq=active["seq"], paused=True, status=409)
+    frozen = table.post("pause", 0, seq=speed["seq"], paused=True)
+    assert frozen["paused"] and frozen["remaining_ms"] <= speed["remaining_ms"]
+    time.sleep(0.07)
+    assert table.post("state", 0) == frozen
+    table.post("act", 0, seq=frozen["seq"], action="play", cards=frozen["hand"][:1], status=400)
+    table.post("hint", 0, seq=frozen["seq"], status=400)
+    longer = table.post("clock", 0, seq=frozen["seq"], seconds=20)
+    assert longer["paused"] and longer["remaining_ms"] == frozen["remaining_ms"] + 10000
+    resumed = table.post("pause", 0, seq=longer["seq"], paused=False)
+    assert not resumed["paused"] and resumed["remaining_ms"] <= longer["remaining_ms"]
+    bot = table.post("act", 0, seq=resumed["seq"], action="play", cards=frozen["hand"][:1])
+    assert bot["turn_ms"] == bot["pace"] == 2400 and not bot["humans"][bot["turn"]]
+    stopped = table.post("pause", 0, seq=bot["seq"], paused=True)
+    faster = table.post("pace", 0, seq=stopped["seq"], pace=150)
+    assert faster["turn_ms"] == 2400 and faster["remaining_ms"] == stopped["remaining_ms"]
+    time.sleep(0.05)
+    assert table.post("state", 0) == faster
+    table.post("leave", 0)
+
+    lobby = table.post("create", level=5, solo=False)
+    assert lobby["seconds"] == 30 and lobby["turn_ms"] is None
+    lobby = table.post("join", seat=1)
+    table.post("clock", 1, seconds=5, seq=lobby["seq"], status=400)
+    lobby = table.post("clock", 0, seconds=5, seq=lobby["seq"])
+    for i in (2, 3):
+        lobby = table.post("join", seat=i)
+    first = table.post("start", 0, seq=lobby["seq"])
+    assert first["turn_ms"] == 5000 and not first["paused"]
+    table.post("pause", 0, seq=first["seq"], paused=True, status=400)
+    table.post("clock", 0, seq=first["seq"], seconds=180, status=400)
+    # Disconnect all clients for a whole turn. The server must act exactly
+    # once and the seat should still belong to its original token.
+    table.http.close()
+    time.sleep(5.15)
+    leadoff = first["turn"]
+    current = table.post("state", leadoff)
+    assert current["seq"] == first["seq"] + 1 and current["turn"] == (leadoff + 1) % 4
+    assert len(current["events"]) == 1
+    event = current["events"][0]
+    assert event["timeout"] and event["seat"] == leadoff and event["action"] == "play"
+    assert event["play"] == current["top"]
+    table.post("act", leadoff, seq=first["seq"], action="play", cards=current["hand"][:1], status=409)
+    table.unchanged(current)
+    for i in range(4):
+        table.post("leave", i)
 
 
 def main(binary):
@@ -259,13 +333,13 @@ def main(binary):
         try:
             url = urlsplit(server.stdout.readline().split()[1])
             assert url.hostname == "127.0.0.1" and url.port
-            for check in (hand_limits, host_change, friends, solo):
+            for check in (hand_limits, host_change, friends, solo, clocks):
                 table = Table(url)
                 try:
                     check(table)
                 finally:
                     table.http.close()
-            print("PASS hand limits, host changes, private advice, trick history, exchanges, AI takeover and solo hints")
+            print("PASS hands, host changes, private advice, history, exchanges, AI takeover, clocks and pauses")
         finally:
             server.terminate()
             try:
