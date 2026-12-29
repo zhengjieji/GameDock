@@ -273,7 +273,7 @@ function analyzeReplay() {
   openStep(entry, next < 0 ? entry.review.length - 1 : next);
 }
 const positionAt = (r, seat) => relative[(seat - r.me + 4) % 4];
-function shownHand(cards, level, arriving) {
+function shownHand(cards, level, arriving, revealed) {
   // Use the same widths for every seat, even when only one player has 28 after tribute.
   return natural(cards, level)
     .flatMap((pile) => pile.cards)
@@ -282,7 +282,7 @@ function shownHand(cards, level, arriving) {
         '<span data-shown="' +
         id +
         '"' +
-        (id === arriving ? ' class="received"' : '') +
+        (id === arriving ? ' class="received"' : revealed?.includes(id) ? ' class="revealed-joker"' : '') +
         '>' +
         face(id, level) +
         '</span>'
@@ -293,7 +293,8 @@ function seatFrame(d, seat) {
   const { entry: r, frames, at } = d;
   const cards = frames[at][seat];
   const e = r.events[at - 1];
-  const active = e && (e.action === 'wind' ? e.to : e.seat) === seat;
+  const revealed = resistanceOwners(e).flatMap((holder, i) => holder === seat ? [i ? 107 : 53] : []);
+  const active = revealed.length || (e && (e.action === 'wind' ? e.to : e.seat) === seat);
   const end = at === r.events.length;
   const place = r.finish.indexOf(seat);
   const result = end || !cards.length ? (place >= 0 ? places[place] : '双下') : '';
@@ -313,7 +314,7 @@ function seatFrame(d, seat) {
     '<div class="shown-hand">' +
     (end && r.end_groups
       ? arrangedRemainder(r, seat, 60)
-      : shownHand(cards, r.level, e?.to === seat ? e.play?.cards[0] : null)) +
+      : shownHand(cards, r.level, e?.to === seat ? e.play?.cards[0] : null, revealed)) +
     '</div>' +
     (result ? '<strong class="replay-place">' + result + '</strong>' : '') +
     '</div>'
@@ -332,7 +333,9 @@ function replayMove(d) {
     '</span>';
   const actor = who(e.seat) + (e.autoplay ? ' AI 托管' : e.timeout ? ' 超时托管' : '');
   if (e.action === 'wind') return who(e.to) + ' 接风';
-  if (e.action === 'resist') return actor + ' 抗贡';
+  if (e.action === 'resist')
+    return '抗贡<span>' + resistanceLabel(e, who) + '</span>' +
+      (e.to == null ? '' : '<i></i>' + who(e.to) + ' 领出');
   if (e.action === 'tribute' || e.action === 'return')
     return actor + (e.action === 'tribute' ? ' 进贡给 ' : ' 还贡给 ') + who(e.to) + cards(e.play);
   if (e.action === 'pass') {
@@ -420,6 +423,7 @@ function seekReplay(at) {
       row.classList.contains('just-acted') ||
       row.querySelector('.received, .replay-place') ||
       at === n ||
+      resistanceOwners(e).includes(seat) ||
       e?.seat === seat ||
       e?.to === seat
     )

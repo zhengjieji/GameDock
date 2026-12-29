@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 const { deal } = require('./deal.cjs');
 const { checkPositions } = require('./table.cjs');
 const { checkMountains } = require('./mountain.cjs');
+const { checkResistance } = require('./resistance.cjs');
 
 const phones = [
   [844, 390],
@@ -333,7 +334,16 @@ async function checkSeatSpacing(p, view) {
           const mark = box('.dock .delegated');
           space('my status', 0.5, mark.left - box('.dock strong').right, box('.mine').left - mark.right);
         }
-        space('middle plays', 0.45, box('.o0').top - box('.o2').bottom);
+        const own = box('.o0'), partner = box('.o2'), table = box('#game');
+        const middle = (own.top + partner.bottom) / 2;
+        const center = (middle - table.top) / table.height;
+        if (center < 0.26 || center > 0.32) errors.push('play area center ' + center);
+        if (own.top - partner.bottom < 0.67 * partner.height) errors.push('stacked plays too close');
+        space('middle plays', 2.3, own.top - partner.bottom);
+        for (const s of [1, 3]) {
+          const b = box('.p' + s);
+          if (Math.abs((b.top + b.bottom)/2 - middle) > 0.75) errors.push('side seat not on middle line');
+        }
         space('actions', 0.35, box('.decision').top - box('.o0').bottom);
         for (const seat of [1, 2, 3]) {
           const prefix = '.p' + seat + ' ';
@@ -424,6 +434,10 @@ async function run() {
     page.on('pageerror', (e) => errors.push(e.message));
     await checkMountains(page, origin);
     await page.close();
+    const reveal = await browser.newPage();
+    reveal.on('pageerror', (e) => errors.push(e.message));
+    await checkResistance(reveal, origin);
+    await reveal.close();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

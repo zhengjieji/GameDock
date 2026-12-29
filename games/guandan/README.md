@@ -23,7 +23,7 @@ On GameDock, the table uses your profile nickname. If another seat already uses 
 - **Select cards.** Tap a card, swipe across several, or tap a group label. Start on a selected card to deselect. Trace back before releasing to correct a swipe. Drag from empty space above the cards or hold Shift and drag to select a rectangle. Tap the table or press Esc to clear. When you swipe across too many cards to follow a play, 滑选跟牌 can narrow the selection to a legal reply. Tap 还原滑选 to undo the suggestion. You always confirm the play.
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. Choose 完成理牌 to return to play. Tap 一键还原 to unlock and sort the remaining cards by rank. Undo brings back the previous arrangement and its locks.
 - **Arrange (一键理牌).** Choose 综合 to balance loose cards against ways to regain the lead, 少手 to play out in fewer turns, or 保炸 to favor bombs and straight flushes. The arrow opens a comparison. If a straight flush is available, choose its suit and range to pin it and compare the rest of the hand. Tap a recovery such as 对子 6 → A to highlight the two pairs. To keep a group together, select it and tap 组牌. Tap its lock to release it. The coach tries to preserve locked groups. You can still split one to play.
-- **Solo hints (提示).** A hint selects cards or highlights the pass button. Tap 换一个 to cycle through alternatives. You confirm each play. Review the reasoning after the deal.
+- **Hints (提示).** In solo and friend games, a hint selects cards or highlights the pass button. Tap 换一个 to cycle through alternatives. You confirm each play. Review the reasoning after the deal.
 - **AI control (AI 托管).** The AI handles play and exchanges across deals. After it plays, your cards regroup to show its plan for the remaining hand. You still choose when to ready up. Tap 取消托管 to take over.
 - **Review (本副复盘).** Step through all four hands in 四家手牌. Open 我的决策 to compare your plays with the coach’s suggestions, or use 看分歧 to jump to a different choice. Switch between 原手牌, 我的余牌 and 建议余牌 to compare what each move leaves. Tap 重练 to try again with the suggestion hidden.
 
@@ -45,7 +45,7 @@ Solo play defaults to unlimited time (不限时). You can set a turn limit in �
 
 ## Invite friends
 
-Run `guandanlab --bind 0.0.0.0:8877` on a trusted LAN. Open the host's LAN address in your browser and choose 创建房间 in the lobby. Players can join through 加入房间. Share the invitation link or give friends the same server address and room code. Paste a room code or an invitation link into 房间号. Tap a position on the seating diagram to choose your seat relative to the host. Bots fill empty seats.
+Run `guandanlab --bind 0.0.0.0:8877` on a trusted LAN. Open the host's LAN address in your browser and choose 创建房间 in the lobby. Players can join through 加入房间. Share the invitation link or give friends the same server address and room code. Paste a room code or an invitation link into 房间号. The diagram shows the host, seated players and how many people are considering each seat. Pick a position relative to the host. The first player to confirm gets the seat. Bots fill empty seats.
 
 The host can transfer ownership to an online player or remove someone before the first deal or between deals. Tap 管理房间 in the lobby or 好友房 in the table settings. A lobby idle for 28 minutes offers 继续等待. It closes two minutes later without a response.
 

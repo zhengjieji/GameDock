@@ -10,6 +10,10 @@ pub struct Event {
     pub action: String,
     pub play: Option<Play>,
     pub to: Option<usize>,
+    /// Seats revealing the big jokers in deck order (53, 107). A reveal
+    /// never removes a card from a hand or counts as a played card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jokers: Option<[usize; 2]>,
     /// Current count on every play that leaves this seat with 1–10 cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<usize>,
@@ -114,6 +118,7 @@ impl Game {
             None
         };
         self.events.push(Event {
+            jokers: None,
             seat,
             action: action.into(),
             play,
@@ -184,6 +189,12 @@ impl Game {
                 .find(|gift| self.hands[gift.from].iter().any(|&id| rank(id) == 16))
                 .expect("both big jokers are on the paying side");
             self.record(holder.from, "resist", None, Some(first));
+            self.events[0].jokers = Some([53, 107].map(|id| {
+                self.hands
+                    .iter()
+                    .position(|hand| hand.contains(&id))
+                    .expect("complete deck")
+            }));
         } else {
             self.phase = "tribute".into();
             self.turn = exchanges[0].from;
@@ -822,12 +833,14 @@ mod tests {
         split.next_round(deck()).unwrap(); // red jokers at seats 1 and 3
         assert_eq!((&*split.phase, split.turn), ("play", 0));
         assert_eq!(split.events[0].action, "resist");
+        assert_eq!(split.events[0].jokers, Some([1, 3]));
         let mut same = settled(&[0, 1, 2], 2);
         let mut next = deck();
         next.swap(53, 3);
         same.next_round(next).unwrap();
         assert_eq!((&*same.phase, same.turn), ("play", 0));
         assert_eq!(same.events[0].action, "resist");
+        assert_eq!(same.events[0].jokers, Some([3, 3]));
         assert_conserved(&same);
     }
 

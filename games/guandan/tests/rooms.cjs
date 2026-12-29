@@ -8,6 +8,7 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { chromium } = require('playwright');
+const seating = require('./seat-preview.cjs');
 
 const errors = [];
 const key = crypto.randomBytes(32).toString('hex');
@@ -15,6 +16,7 @@ let stored;
 const people = {
   owner: { name: '房主小陈' },
   player1: { name: '同桌' },
+  player2: { name: '阿青' },
   g123: { name: 'Guest 1', guest: true },
 };
 
@@ -215,15 +217,16 @@ async function fits(page) {
     assert.equal(await guest.inputValue('#nickname'), people.owner.name);
     assert.equal(await guest.getAttribute('#nickname', 'aria-invalid'), 'true');
     await guest.fill('#nickname', '客人');
-    await click(guest, 'join');
-    await host.getByText('客人', { exact: true }).waitFor();
-    assert.equal(await guest.locator('[data-do=copy]').count(), 0);
     const other = await user('player1', '/#join=' + code);
     await other.waitForSelector('main:not([aria-busy])');
     assert.equal(await other.evaluate(() => requestedRoom()), code);
     assert.equal(await other.evaluate(() => entryMode), 'join');
     assert.equal(await other.inputValue('#code'), code);
-    await click(other, 'join');
+    await seating.compete({
+      host, guest, other, ownerName:people.owner.name, fits, shot,
+      sameAccount:() => user('player1', '/#join=' + code),
+    });
+    assert.equal(await guest.locator('[data-do=copy]').count(), 0);
     await host.getByText('同桌', { exact: true }).waitFor();
     await fits(host);
     await shot(host, 'lobby');
@@ -243,13 +246,19 @@ async function fits(page) {
     await shot(member, 'resume');
     await click(member, 'resume-seat');
     await member.waitForSelector('.invite strong');
-    await click(host, 'friends');
-    await host.waitForSelector('#roster');
-    await fits(host);
-    await shot(host, 'manage');
-    await host.click('[data-do=transfer][data-seat="1"]');
-    await click(host, 'confirm-member');
-    await member.waitForSelector('[data-do=start]');
+    await seating.transfer({
+      host, member, chooser:await user('player2'), code, fits, shot,
+      ownerName:people.owner.name, memberName:people.player1.name,
+      async transferHost() {
+        await click(host, 'friends');
+        await host.waitForSelector('#roster');
+        await fits(host);
+        await shot(host, 'manage');
+        await host.click('[data-do=transfer][data-seat="1"]');
+        await click(host, 'confirm-member');
+        await member.waitForSelector('[data-do=start]');
+      },
+    });
     await click(member, 'friends');
     await member.click('[data-do=kick][data-seat="2"]');
     await click(member, 'confirm-member');
@@ -366,11 +375,16 @@ async function fits(page) {
     await click(switching, 'friends');
     await switching.click('dialog [data-entry=join]');
     await switching.fill('#code', destination);
+    await switching.locator('dialog #setup-table .c0 strong').filter({hasText:people.player1.name}).waitFor();
+    await switching.click('dialog #setup-table [data-position="3"]');
+    await member.waitForFunction(() => room.selecting[3] === 1);
+    assert.ok(await switching.evaluate(() => room.solo && room.autoplay[room.me]));
+    await shot(switching, 'seat-in-game');
     await click(switching, 'join');
     await click(switching, 'switch-seat');
     await switching.waitForSelector('.invite strong');
     assert.equal(await switching.innerText('.invite strong'), destination);
-    assert.ok(await switching.evaluate(() => room.me !== 0 && !room.autoplay.some(Boolean)));
+    assert.ok(await switching.evaluate(() => room.me === 3 && !room.autoplay.some(Boolean)));
     assert.deepEqual(errors, []);
     console.log('PASS invites, guest scope, real connection loss, seat recovery, transfer, kick, lobby and play');
     console.log('PASS live AI count, original participants, administrative close and private replay after receipt');

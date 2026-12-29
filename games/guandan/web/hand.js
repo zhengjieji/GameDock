@@ -72,13 +72,17 @@ function sizes(layout = groups) {
   const w = 78;
   const advance = Math.min(82, (1228 - w) / Math.max(1, layout.length - 1));
   const depth = Math.max(1, ...layout.map((g) => g.cards.length + Number(!!g.locked)));
-  const step = Math.min(36, 210 / Math.max(1, depth - 1));
+  // Reserve four full steps for normal play. Up to eight rows share the
+  // same button baseline. Extra-deep piles still expose a full rank per row.
+  const rise = tab === 'table' ? Math.max(144, 20 * (depth - 1)) : 210;
+  const foot = tab === 'table' ? 30 : 36;
+  const step = Math.min(36, rise / Math.max(1, depth - 1));
   for (const [name, value] of Object.entries({
     cw: w,
     oh: 104,
     step,
-    foot: 36,
-    need: 351,
+    foot,
+    need: 104 + foot + rise + 1,
     gap: advance - w,
     exposed: Math.min(advance, w),
   }))

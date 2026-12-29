@@ -55,13 +55,13 @@ After each deal, the table arranges the remaining cards using the Balanced strat
 - **Tribute.** Last place gives first place their highest card, excluding wild hearts. Choose among ties.
 - **Double tribute.** If partners finished first and second, both opponents pay. First takes the higher card. On a tie each card travels clockwise to the adjacent winner.
 - **Return.** Give a card ranked 10 or lower back to the player who paid you. The level rank counts above A even if printed low. If none qualify, return your lowest card. The player who paid first place leads.
-- **Resistance.** If the payer holds both big jokers, skip the exchange. In double tribute the two payers can hold them between them. First place leads.
+- **Resistance.** If the payer holds both big jokers, skip the exchange. In double tribute the two payers can hold them between them. Each holder shows their big jokers and keeps them. First place leads.
 
 During double tribute, each pair of choices is revealed together. This also applies to returns.
 
 ## How the coach decides
 
-Bots, solo hints and review suggestions use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal plays with passing, plans the remaining hand and looks for chances to help a partner or block an opponent.
+Bots, hints and review suggestions use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal plays with passing, plans the remaining hand and looks for chances to help a partner or block an opponent.
 
 AI 托管 lets the AI play your seat, including exchanges, until you take over, leave the seat or finish the match. You still confirm each new deal. Only you see the AI’s grouping of your remaining cards. Taking over keeps the original deadline. A timeout covers just one move and always passes when possible.
 

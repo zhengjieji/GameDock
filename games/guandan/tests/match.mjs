@@ -72,6 +72,13 @@ function opening(events,previous){
   const payers=previous.length===2 ? previous.map(s=>(s+1)%4) : [previous.at(-1)];
   if(events[0].action==='resist'){
     assert(first===1 && payers.includes(events[0].seat));
+    eq(events[0].jokers.length,2);
+    for(const [i,id] of [53,107].entries()){
+      const seat=events[0].jokers[i];
+      assert(payers.includes(seat));
+      const action=events.find(e=>e.action==='play' && e.play.cards.includes(id));
+      if(action) eq(action.seat,seat);
+    }
     assert(lead===events[0].to && lead===previous[0]);
     return;
   }

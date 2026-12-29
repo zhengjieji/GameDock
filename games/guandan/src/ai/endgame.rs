@@ -533,6 +533,7 @@ mod tests {
                 timeout: false,
                 autoplay: false,
                 report: None,
+                jokers: None,
                 to: None,
             });
         }
@@ -580,6 +581,7 @@ mod tests {
             action: action.into(),
             play: Some(resolve(&[id], 2).remove(0)),
             report: None,
+            jokers: None,
             timeout: false,
             autoplay: false,
         };

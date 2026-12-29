@@ -1,5 +1,6 @@
 mod dock;
 mod presence;
+mod preview;
 mod review;
 use axum::{
     extract::{
@@ -275,6 +276,7 @@ struct Room {
     solo: bool,
     seq: u64,
     changed: watch::Sender<u64>,
+    preview: preview::Preview,
     touched: Instant,
     lobby_expiring: bool,
     pace: u64,
@@ -318,6 +320,7 @@ impl Room {
             solo: req.solo,
             seq: 1,
             changed: watch::channel(1).0,
+            preview: Default::default(),
             touched: Instant::now(),
             lobby_expiring: false,
             pace: delay(req.pace),
@@ -361,7 +364,19 @@ impl Room {
             }
         }
     }
+    fn automatic_delay(&self) -> Duration {
+        let revealing = self
+            .game
+            .as_ref()
+            .is_some_and(|g| matches!(g.events.as_slice(), [e] if e.action == "resist"));
+        Duration::from_millis(if revealing {
+            self.pace.max(1200)
+        } else {
+            self.pace
+        })
+    }
     fn begin_turn(&mut self) {
+        let delay = self.automatic_delay();
         self.clock = self
             .game
             .as_ref()
@@ -372,11 +387,9 @@ impl Room {
                 limit: if self.players[g.turn].is_some() {
                     human_limit(self.seconds)
                 } else {
-                    Some(Duration::from_millis(self.pace))
+                    Some(delay)
                 },
-                delegated: self
-                    .automatic(g.turn)
-                    .then_some((Duration::ZERO, Duration::from_millis(self.pace))),
+                delegated: self.automatic(g.turn).then_some((Duration::ZERO, delay)),
             });
     }
     fn paused(&self) -> bool {
@@ -486,9 +499,9 @@ impl Room {
         self.autoplay[me] = enabled;
         self.control_revision[me] = self.seq + 1;
         if g.phase != "round_end" && g.turn == me {
+            let delay = self.automatic_delay();
             let clock = self.clock.as_mut().expect("active turn");
-            clock.delegated =
-                enabled.then(|| (clock.elapsed(now), Duration::from_millis(self.pace)));
+            clock.delegated = enabled.then(|| (clock.elapsed(now), delay));
         }
         self.regroup_delegated();
         Ok(true)
@@ -499,6 +512,9 @@ impl Room {
         self.broadcast();
     }
     fn broadcast(&mut self) {
+        if self.preview.active() {
+            self.preview.reconcile(self.owner, &self.players);
+        }
         self.seq += 1;
         self.changed.send_replace(self.seq);
     }
@@ -578,6 +594,10 @@ impl Room {
             "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,
             "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"online":online,"away":away,"autoplay":autoplay,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
+        if self.game.is_none() {
+            v["selecting"] = json!(self.preview.counts());
+            v["selection_seq"] = json!(self.preview.revision);
+        }
         if let Some(g) = &self.game {
             let end = matches!(g.phase.as_str(), "round_end" | "match_end");
             let opt = if g.turn == me && matches!(&*g.phase, "tribute" | "return") {
@@ -749,6 +769,7 @@ struct Command {
     level: u8,
     seat: Option<usize>,
     offset: Option<usize>,
+    preview_owner: Option<usize>,
     action: String,
     cards: Vec<u8>,
     played: Vec<u8>,
@@ -866,6 +887,7 @@ fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
                 action: action.clone(),
                 play: resolve(&[*id], req.level).into_iter().next(),
                 to: Some(*to),
+                jokers: None,
                 report: None,
                 timeout: false,
                 autoplay: false,
@@ -1083,6 +1105,9 @@ async fn api(
         if r.solo || r.game.is_some() {
             return Err(err("牌局已经开始"));
         }
+        if req.offset.is_some() && req.preview_owner.is_some_and(|owner| owner != r.owner) {
+            return Err(err("房主已变更，请重新选座"));
+        }
         let index = req
             .seat
             .or_else(|| {
@@ -1095,10 +1120,12 @@ async fn api(
                 })
             })
             .or_else(|| {
+                let selecting = r.preview.counts();
                 [2, 1, 3]
                     .into_iter()
                     .map(|d| (d + r.owner) % 4)
-                    .find(|&i| r.players[i].is_none())
+                    .filter(|&i| r.players[i].is_none())
+                    .min_by_key(|&i| selecting[i])
             })
             .filter(|&i| i < 4 && r.players[i].is_none())
             .ok_or_else(|| err("座位已有人"))?;
@@ -1188,7 +1215,7 @@ async fn api(
                 }
                 r.act(me, &req, false).map_err(err)?
             }
-            "hint" if r.solo && !r.paused() && !r.autoplay[me] => {
+            "hint" if !r.paused() && !r.autoplay[me] => {
                 let g = r
                     .game
                     .as_ref()
@@ -1196,7 +1223,12 @@ async fn api(
                     .ok_or_else(|| err("等待出牌"))?;
                 let mut d = Decision::current(g);
                 d.pins = declared_locks(&d.hand, d.level, &req.locked, &req.declarations);
-                return Ok(Json(json!(d.grouped_advice(&g.events, &req.layout))));
+                let suggestions = d
+                    .grouped_advice(&g.events, &req.layout)
+                    .into_iter()
+                    .map(|line| json!({"play":line.advice.play}))
+                    .collect();
+                return Ok(Json(Value::Array(suggestions)));
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {
@@ -1237,6 +1269,10 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
     let Ok(auth) = serde_json::from_str::<Command>(&msg) else {
         return;
     };
+    if auth.action == "preview" {
+        preview::watch_lobby(sock, &s, peer, auth).await;
+        return;
+    }
     let Some(room) = s.rooms.lock().await.get(&auth.code).cloned() else {
         return;
     };
@@ -1500,6 +1536,42 @@ mod tests {
         };
         assert!(r.set_autoplay(me, &cmd, at).unwrap());
         r.update();
+    }
+
+    #[test]
+    fn only_an_automatic_opening_waits_for_the_public_jokers() {
+        let mut r = table();
+        r.pace = 150;
+        let g = r.game.as_mut().unwrap();
+        g.phase = "round_end".into();
+        g.finish = vec![0, 2];
+        g.next_round((0..108).collect()).unwrap();
+        assert_eq!(g.events[0].jokers, Some([1, 3]));
+        r.begin_turn();
+        assert_eq!(
+            r.clock.as_ref().unwrap().effective_limit(),
+            Some(Duration::from_secs(10))
+        );
+        let start = r.clock.as_ref().unwrap().since.unwrap();
+        delegate(&mut r, 0, true, start);
+        assert_eq!(
+            r.clock.as_ref().unwrap().effective_limit(),
+            Some(Duration::from_millis(1200))
+        );
+        delegate(&mut r, 0, false, start);
+        assert_eq!(
+            r.clock.as_ref().unwrap().effective_limit(),
+            Some(Duration::from_secs(10))
+        );
+        r.remove(0);
+        r.begin_turn();
+        assert_eq!(
+            r.clock.as_ref().unwrap().effective_limit(),
+            Some(Duration::from_millis(1200))
+        );
+        expire(&mut r);
+        assert_eq!(r.game.as_ref().unwrap().events[1].action, "play");
+        assert_eq!(r.automatic_delay(), Duration::from_millis(150));
     }
 
     #[test]

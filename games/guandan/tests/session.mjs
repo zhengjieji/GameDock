@@ -221,7 +221,14 @@ async function friends(t){
   eq(sorted(hands.flat()),range(108));
   const {turn:first,seq:start}=state,other=(first+1)%4;
   const own=hands[first][0],foreign=hands[other][0];
-  for(const path of ['hint','review','next']) await t.post(path,first,{seq:start,status:400});
+  for(const path of ['review','next']) await t.post(path,first,{seq:start,status:400});
+  await t.post('hint',other,{seq:start,status:400});
+  const suggestions=await t.post('hint',first,{seq:start});
+  assert(suggestions.length);
+  for(const item of suggestions){
+    eq(Object.keys(item),['play']);
+    assert(item.play.cards.every(c=>hands[first].includes(c)));
+  }
   await t.post('act',other,{action:'play',cards:[foreign],seq:start,status:400});
   await t.post('act',first,{action:'pass',seq:start,status:400});
   for(const cards of [[],[own,own],[foreign],[108],hands[first].slice(0,11),[-1]])
@@ -338,8 +345,10 @@ async function solo(t){
   assert(state.me===0 && state.turn===0 && state.solo);
   await t.post('join',null,{status:400});
   await t.post('review',0,{seq:state.seq,status:400});
-  const [{play,reason}]=await t.post('hint',0,{seq:state.seq});
-  assert(reason && play.cards.every(c=>state.hand.includes(c)));
+  const [hint]=await t.post('hint',0,{seq:state.seq});
+  eq(Object.keys(hint),['play']);
+  const {play}=hint;
+  assert(play.cards.every(c=>state.hand.includes(c)));
   await t.unchanged(state);
   const result=await t.post('act',0,{seq:state.seq,action:'play',...play});
   eq(result.top.kind,play.kind);

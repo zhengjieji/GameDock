@@ -1486,6 +1486,7 @@ mod tests {
             play,
             to: None,
             report: None,
+            jokers: None,
             timeout: false,
             autoplay: false,
         }

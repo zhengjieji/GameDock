@@ -79,6 +79,13 @@ impl Pool {
         let mut top: Option<(usize, &Play)> = None;
         for e in v.history {
             match (&*e.action, &e.play, e.to) {
+                ("resist", _, _) => {
+                    if let Some(owners) = e.jokers {
+                        for (owner, id) in owners.into_iter().zip([53, 107]) {
+                            held[owner] |= (1u128 << id) & free;
+                        }
+                    }
+                }
                 ("tribute" | "return", Some(p), Some(to)) => {
                     let gift = mask(&p.cards) & free;
                     held[e.seat] &= !gift;
@@ -469,6 +476,47 @@ mod tests {
     use super::*;
     use crate::cards::{beats, moves};
     use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+
+    #[test]
+    fn revealed_jokers_stay_in_their_owners_hands_until_played() {
+        let mut e = Event {
+            seat: 1,
+            action: "resist".into(),
+            play: None,
+            to: Some(0),
+            jokers: Some([1, 3]),
+            report: None,
+            timeout: false,
+            autoplay: false,
+        };
+        let check = |event: &Event, played: &[u8]| {
+            let mut counts = [27; 4];
+            counts[1] -= played.len();
+            let hand: Vec<_> = (0..27).collect();
+            let v = View {
+                seat: 0,
+                hand: &hand,
+                leader: 0,
+                counts,
+                level: 2,
+                levels: [2; 2],
+                ace_tries: [0; 2],
+                top: None,
+                played,
+                history: std::slice::from_ref(event),
+            };
+            let p = Pool::new(&v);
+            assert!(p.complete);
+            assert_eq!(p.free & mask(&[53, 107]), 0);
+            assert_eq!(p.possible[2] & mask(&[53, 107]), 0);
+            p.held
+        };
+        assert_eq!(check(&e, &[])[1], mask(&[53]));
+        assert_eq!(check(&e, &[])[3], mask(&[107]));
+        assert_eq!(check(&e, &[53])[1], 0);
+        e.jokers = Some([1, 1]);
+        assert_eq!(check(&e, &[])[1], mask(&[53, 107]));
+    }
 
     #[test]
     fn no_secure_line_has_a_legal_opposing_reply() {

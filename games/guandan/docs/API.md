@@ -78,7 +78,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | Command | Fields and result |
 | --- | --- |
 | `create` | Required `level` from 2 to 14. Optional `name`, `pace`, `solo` and `seconds`. Solo starts immediately. Otherwise the host opens a lobby. |
-| `join` | Lobby `code`, optional `name` and either absolute `seat` (0–3) or `offset` (1–3 from the host, 2 for partner). Defaults to the opposite seat if free. |
+| `join` | Lobby `code`, optional `name` and either absolute `seat` (0–3) or `offset` (1–3 from the host, 2 for partner). Include `preview_owner` with an offset to reject a stale host. Automatic seating prefers an open seat with the fewest people considering it, breaking ties in favor of the host’s partner. |
 | `state` | Read the current seat's state. |
 | `start` | The host starts the game. Bots fill empty seats. Returns state. |
 | `next` | At `round_end`, send `round` to mark your seat ready. The next deal starts when all required players are ready. Solo advances immediately. |
@@ -87,7 +87,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
 | `pause` | Solo only. Send `paused: true` to freeze play or `paused: false` to resume. Returns state. |
 | `act` | On your turn send `action` set to `play` with `cards`, `kind`, `high`, or `pass` with no cards. For `tribute` or `return`, send that action and one ID from `options` in the `cards` array. Returns state. |
-| `hint` | On your solo turn during `play`, returns ranked suggestions. Each has `reason` and `play`, with `null` for a pass. |
+| `hint` | On your turn during `play` at either table type, returns ranked objects containing only `play`. A pass is `{"play":null}`. Reasons are available in review after the deal. |
 | `review` | After settlement, returns one list of suggestions per decision in your `state.review`, also available as `state.advice`. |
 | `leave` | Releases your seat and returns `{}`. If needed, ownership passes to another player. The last human leaving closes the room. |
 | `transfer` | The host passes ownership to another online human by absolute `seat` (0–3). Returns the updated state. |
@@ -144,6 +144,12 @@ The clock keeps running while a human is online. On timeout the server passes if
 Pausing a solo table freezes the current turn, including bot turns. Resume before requesting a hint or acting. Enabling a limit on an untimed turn starts the countdown immediately. Changing an existing limit preserves time already spent. The server rejects a new limit if the turn has already used it up.
 
 ## Live updates and errors
+
+To preview a friend lobby, open a separate `/ws` connection and send `{"action":"preview","code":"ABCDEF","offset":2}`. Use `null` for automatic seating. Update a preference with `{"offset":1,"preview_owner":0}`. The server sends `owner`, occupied `names`, per-seat `selecting` counts and your absolute `choice` or `null`. Counts include your own choice. The waiting room also receives `selecting` and `selection_seq`. Changes to preferences leave the game revision and idle timer alone.
+
+Only `join` takes a seat. Closing the picker, changing hosts or filling a seat clears the affected choices. A preview ends when the game starts. Guests can preview only the room on their invitation.
+
+On resistance, `events[0].jokers` gives the two seat indices holding cards 53 and 107, in that order. A seat may appear twice. Both cards stay in hand.
 
 Connect to `ws://127.0.0.1:8877/ws`. Within five seconds send one text frame with the JSON `code` and `token` object, using the exact code returned by the server. The stream sends full seat snapshots. Keep sending commands over HTTP. Browser clients should use the same origin as the table.
 

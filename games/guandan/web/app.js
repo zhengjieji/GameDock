@@ -198,6 +198,7 @@ function toast(text) {
   toastTimer = setTimeout(() => ($('toast').hidden = true), 2600);
 }
 function modal(title, html, cls = '') {
+  if (seatPreview && dialog.contains(seatPreview.form)) stopSeatPreview();
   dialog.className = cls;
   dialog.innerHTML =
     '<div class="dlg-title"><h2 id="title">' +
@@ -401,9 +402,21 @@ async function enter(route, req) {
   try {
     res = await api(route, req);
   } catch (e) {
+    if (route === 'join' && /房主已变更|座位已有人/.test(e.message)) {
+      if (!joinForm() && !room && tab === 'table') {
+        entryMode = 'join';
+        render();
+        $('code').value = req.code;
+      }
+      const form = joinForm();
+      if (form?.querySelector('#code').value === req.code) {
+        resetSeat(form, e.message.includes('房主') ? '房主已变更' : '座位已有人');
+        drawMap();
+      }
+    }
     if (hub && route === 'join' && e.code === 'name_taken') {
       // A table alias resolves a duplicate seat without mutating the account.
-      if (!$('code')) {
+      if (!joinForm()) {
         entryMode = 'join';
         render();
       }
@@ -429,6 +442,7 @@ async function enter(route, req) {
     busy = false;
   }
   const old = auth;
+  stopSeatPreview();
   closeFeed();
   if (old && old.token !== res.token) api('leave', old).catch(() => {});
   auth = { token: res.token, code: res.state.code };
@@ -469,7 +483,17 @@ async function command(route, fields = {}) {
 function receive(data) {
   if (!auth || auth.code !== data.code || room?.seq > data.seq) return;
   syncClock(data);
-  if (room?.seq === data.seq) return;
+  if (room?.seq === data.seq) {
+    // Preview activity must not invalidate a host action or reset the clock selector.
+    if (room.phase === 'lobby' && data.selection_seq > (room.selection_seq ?? 0)) {
+      room.selecting = data.selecting;
+      room.selection_seq = data.selection_seq;
+      const map = main.querySelector('.waiting .seat-map');
+      if (map) map.innerHTML = waitingMap(room);
+      if (dialog.open && $('roster')) refreshSlot('roster', roster(room));
+    }
+    return;
+  }
   const old = room;
   if (
     old?.phase === 'play' &&
@@ -829,6 +853,35 @@ function past(r) {
   if (r.phase === 'play' && !r.top) return [];
   return out;
 }
+// The two entries are the owners of cards 53 and 107. Older records only
+// identify one player, which is not enough to decide who held the second card.
+function resistanceOwners(e) {
+  const seats = e?.jokers;
+  if (e?.action !== 'resist' || !Array.isArray(seats) || seats.length !== 2) return [];
+  return seats.every((s) => Number.isInteger(s) && s >= 0 && s < 4) ? seats : [];
+}
+function resistanceLabel(e, name, [a, b] = resistanceOwners(e)) {
+  if (a === undefined) return name(e.seat);
+  return a === b ? name(a) + '亮出两张大王' : name(a) + '、' + name(b) + '各亮一张大王';
+}
+function resistanceScene(r, e, lead) {
+  const name = (seat) => seat === r.me ? '你' : esc(r.names[seat]);
+  const owners = resistanceOwners(e);
+  if (!owners.length) return '<div class="center">' + name(e.seat) + ' 抗贡 · ' + lead + '</div>';
+  const cards = owners.map((seat, i) => {
+    const id = i ? 107 : 53;
+    return '<div class="resist-card" aria-hidden="true" data-holder="' + seat +
+      '" data-joker="' + id + '">' + face(id, r.level) + '</div>';
+  });
+  // Keep each reveal on its own side of the table as seen by this viewer.
+  const firstPos = (owners[0] + 4 - r.me) % 4;
+  const swap = owners[0] !== owners[1] && (firstPos === 1 || firstPos === 2);
+  if (swap) cards.reverse();
+  return '<div class="resistance" role="status">' + cards[0] +
+    '<div class="resist-message"><strong>抗贡</strong><span>' +
+    resistanceLabel(e, name, swap ? [...owners].reverse() : owners) +
+    '</span><span>' + lead + '</span></div>' + cards[1] + '</div>';
+}
 function stage(r, old) {
   const hands = past(r)
     .map((e) => {
@@ -860,16 +913,15 @@ function stage(r, old) {
   const t = r.turn === r.me ? (entrusted(r) ? 'AI 代你' : '你') : esc(r.names[r.turn]);
   const title = r.phase === 'tribute' ? '进贡' : r.phase === 'return' ? '还贡' : !r.top ? '领出' : '';
   const last = r.events.at(-1);
-  const lead = last?.action === 'wind' ? '接风' : last?.action === 'resist' ? '抗贡' : '';
+  const lead = r.turn === r.me && !entrusted(r) ? '请你先出' : t + '领出';
   const empty = !hands || !r.top;
   return (
     '<section class="felt" aria-label="牌桌">' +
     [1, 2, 3].map((offset) => seatInfo((r.me + offset) % 4, r)).join('') +
     (empty && r.phase === 'play'
-      ? '<div class="center"><div>' +
-        (lead ? lead + ' · ' : '') +
-        (r.turn === r.me && !entrusted(r) ? '请你先出' : t + '领出') +
-        '</div></div>'
+      ? last?.action === 'resist'
+        ? resistanceScene(r, last, lead)
+        : '<div class="center"><div>' + (last?.action === 'wind' ? '接风 · ' : '') + lead + '</div></div>'
       : '') +
     hands +
     (title && r.phase !== 'play'
@@ -1007,7 +1059,7 @@ function paceSelect(id, value) {
     '</select>'
   );
 }
-function lobbyForm(mode, code = '', name = displayName()) {
+function lobbyForm(mode, code = '', name = displayName(), inDialog = false) {
   const join = mode === 'join';
   const soloMode = mode === 'solo';
   const fields = soloMode
@@ -1035,6 +1087,7 @@ function lobbyForm(mode, code = '', name = displayName()) {
           clockSelect(get('friend-seconds', 30), 'friend-seconds') +
           '</label>');
   return (
+    (join && inDialog ? '<div class="seat-map" id="setup-table">' + joinMap() + '</div>' : '') +
     '<div class="form-rows">' +
     fields +
     '</div>' +
@@ -1065,63 +1118,178 @@ function entryTabs(mode, inDialog) {
     '</div>'
   );
 }
-function positionMap(variant, l, name = '', seat = '') {
-  const join = variant === 'join';
-  const positions = ['我', '下家', '对家', '上家'];
+function positionMap(variant, l, name = '') {
+  if (variant === 'join') return joinMap();
   const slice = [0, 1, 2, 3]
     .map((i) => {
-      if (join && i !== 0)
-        return btn(
-          'pick-seat',
-          positions[i],
-          'chair c' + i,
-          false,
-          'data-position="' + i + '" aria-pressed="' + (String(i) === seat) + '"'
-        );
-      const who = join
-        ? '房主'
-        : i === 0
-          ? esc(name.trim()) || (variant === 'solo' ? '我' : '房主')
-          : variant === 'solo'
-            ? 'AI'
-            : '空位';
       return (
         '<div class="chair c' +
         i +
         '">' +
         (i === 0
-          ? '<strong>' + who + '</strong>'
+          ? '<strong>' + (esc(name.trim()) || (variant === 'solo' ? '我' : '房主')) + '</strong>'
           : (variant === 'solo'
               ? '<div class="backs" aria-hidden="true"><i></i><i></i></div>'
               : icon('solo')) +
             '<span>' +
-            positions[i] +
+            seatLabels[i] +
             (variant === 'solo' ? ' · Bot ' + i : '') +
             '</span>') +
         '</div>'
       );
     })
     .join('');
-  return (
-    slice +
-    (join
-      ? btn('pick-seat', '自动', 'map-level', false, 'data-position="" aria-pressed="' + !seat + '"')
-      : mapRank(l))
-  );
+  return slice + mapRank(l);
 }
 function mapRank(l) {
   const heart = (l - 2) * 4 + 2;
   return '<div class="map-level" aria-label="打 ' + levels[l] + '">' + face(heart, l) + '</div>';
 }
+const seatLabels = ['房主', '下家', '对家', '上家'];
+const selectingLabel = (n) => n > 1 ? n + ' 人在选' : n ? '选座中' : '';
+function joinMap() {
+  return '<div class="chair c0"><span>房主</span><strong></strong></div>' +
+    [1, 2, 3].map((i) => btn('pick-seat', '<span>' + seatLabels[i] + '</span><strong></strong>',
+      'chair c' + i, false, 'data-position="' + i + '" aria-pressed="false"')).join('') +
+    btn('pick-seat', '自动', 'map-level', false, 'data-position="" aria-pressed="true"');
+}
+function joinForm() {
+  const select = (dialog.open && dialog.querySelector('#seat')) || main.querySelector('#seat');
+  return select?.closest('.entry-form');
+}
+function resetSeat(form, reason) {
+  const select = form.querySelector('#seat');
+  let notice = select.querySelector('[hidden]');
+  if (!notice) {
+    notice = new Option('', '');
+    notice.hidden = notice.disabled = true;
+    select.add(notice);
+  }
+  notice.textContent = reason + '，请重选';
+  notice.selected = true;
+  form.querySelector('.launch').disabled = true;
+}
+function paintSeats(preview) {
+  const { form, state, error } = preview;
+  const select = form.querySelector('#seat');
+  const map = form.closest('.portal,dialog').querySelector('#setup-table');
+  const invalid = select.selectedOptions[0]?.hidden;
+  const owner = state?.owner ?? 0;
+  const host = map.querySelector('.c0');
+  const name = state?.names[owner] || '';
+  host.querySelector('strong').textContent = host.title = name;
+  host.classList.toggle('occupied', !!name);
+  for (const i of [1, 2, 3]) {
+    const seat = (owner + i) % 4;
+    const chosen = Number(select.value) === i;
+    const who = state?.names[seat];
+    // Account for an input made while the previous choice is still in flight.
+    const n = state ? state.selecting[seat] - Number(state.choice === seat) + Number(chosen) : 0;
+    const status = who || selectingLabel(n);
+    const button = map.querySelector('.c' + i);
+    button.disabled = !!who;
+    button.classList.toggle('occupied', !!who);
+    button.classList.toggle('selecting', !who && n > 0);
+    button.setAttribute('aria-pressed', String(chosen));
+    if (button.title !== status) button.querySelector('strong').textContent = button.title = status;
+    const option = select.querySelector('[value="' + i + '"]');
+    option.disabled = !!who;
+    const label = '房主' + seatLabels[i] + (status ? ' · ' + status : '');
+    if (option.textContent !== label) option.textContent = label;
+  }
+  map.querySelector('.map-level').setAttribute('aria-pressed', String(!select.value && !invalid));
+  const join = form.querySelector('.launch');
+  join.disabled = !!(invalid || error || !navigator.onLine ||
+    (preview.valid && preview.offset && !preview.connected));
+  join.textContent = error || '加入房间';
+}
+
+// Watching a lobby never changes the live game socket, even when the invite
+// is opened in a dialog over a solo deal.
+let seatPreview = null;
+function stopSeatPreview() {
+  if (!seatPreview) return;
+  const { socket, timer } = seatPreview;
+  seatPreview = null;
+  clearTimeout(timer);
+  if (!socket) return;
+  socket.onopen = socket.onclose = socket.onmessage = null;
+  socket.close();
+}
+function connectSeats(p) {
+  if (p !== seatPreview || !p.form.isConnected || p.error || p.socket || !navigator.onLine) return;
+  clearTimeout(p.timer);
+  const socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
+  p.socket = socket;
+  socket.onopen = () => socket.send(JSON.stringify({
+    action: 'preview', code: p.code, offset: p.offset, preview_owner: p.form.previewOwner,
+  }));
+  socket.onmessage = (event) => {
+    if (p !== seatPreview || event.data === 'pong') return;
+    const state = JSON.parse(event.data);
+    if (state.error) {
+      p.error = state.error;
+      p.state = null;
+      paintSeats(p);
+      socket.close();
+      return;
+    }
+    if (state.code !== p.code || state.phase !== 'lobby') return;
+    const changed = p.form.previewOwner != null && state.owner !== p.form.previewOwner;
+    const taken = p.offset && state.names[(state.owner + p.offset) % 4];
+    const revoked = p.confirmed && state.choice == null;
+    p.form.previewOwner = state.owner;
+    p.state = state;
+    p.connected = true;
+    p.retries = 0;
+    if (changed || taken || revoked) {
+      resetSeat(p.form, changed ? '房主已变更' : taken ? '座位已有人' : '选座已变更');
+      p.offset = null;
+      if (state.choice != null) socket.send(JSON.stringify({ offset: null }));
+    }
+    p.confirmed = !!p.offset && state.choice === (state.owner + p.offset) % 4;
+    paintSeats(p);
+  };
+  socket.onclose = () => {
+    p.socket = null;
+    if (p !== seatPreview || p.error) return;
+    p.connected = false;
+    paintSeats(p);
+    p.timer = setTimeout(() => connectSeats(p), Math.min(8000, 700 * 2 ** p.retries++));
+  };
+}
+function watchSeats(form) {
+  const code = form.querySelector('#code').value;
+  const select = form.querySelector('#seat');
+  const valid = /^[A-Z2-9]{6}$/.test(code);
+  if (valid && form.previewCode !== code) {
+    if (form.previewCode) select.value = '';
+    form.previewCode = code;
+    form.previewOwner = undefined;
+  }
+  const offset = Number(select.value) || null;
+  if (seatPreview?.form !== form || seatPreview.code !== code) {
+    stopSeatPreview();
+    seatPreview = { form, code, valid, offset, retries: 0 };
+    if (valid) connectSeats(seatPreview);
+  } else if (offset !== seatPreview.offset) {
+    seatPreview.offset = offset;
+    seatPreview.confirmed = false;
+    if (seatPreview.socket?.readyState === WebSocket.OPEN)
+      seatPreview.socket.send(JSON.stringify({ offset, preview_owner: form.previewOwner }));
+  }
+  paintSeats(seatPreview);
+}
 function drawMap() {
-  const panel = $('setup-table');
-  if (panel)
-    panel.innerHTML = positionMap(
-      entryMode,
-      Number($('level')?.value),
-      $('nickname')?.value || displayName(),
-      $('seat')?.value
-    );
+  const form = joinForm();
+  const panel = main.querySelector('#setup-table');
+  if (form) {
+    if (panel && !panel.querySelector('[data-position]')) panel.innerHTML = joinMap();
+    watchSeats(form);
+    return;
+  }
+  stopSeatPreview();
+  if (panel) panel.innerHTML = positionMap(entryMode, Number($('level')?.value), $('nickname')?.value || displayName());
 }
 function lobby() {
   if (resumable) {
@@ -1156,10 +1324,10 @@ function switchEntry(b) {
   if (pane !== dialog) entryMode = mode;
   for (const opt of pane.querySelectorAll('[data-entry]'))
     opt.setAttribute('aria-pressed', String(opt === b));
-  fields.innerHTML = lobbyForm(mode, saved.join?.code, saved.name);
+  fields.innerHTML = lobbyForm(mode, saved.join?.code, saved.name, pane === dialog);
   for (const el of fields.querySelectorAll('select'))
     if (saved[mode]?.[el.id] != null) el.value = saved[mode][el.id];
-  if (pane !== dialog) drawMap();
+  drawMap();
   if (mode === 'join') pane.querySelector('#code').focus();
 }
 function cleanCode(value) {
@@ -1180,7 +1348,8 @@ document.addEventListener('input', (e) => {
     if (hub) $('nickname')?.closest('label').remove();
   }
   if (e.target.id === 'nickname') e.target.removeAttribute('aria-invalid');
-  if (e.target.closest('.portal') && ['nickname', 'level', 'seat'].includes(e.target.id)) drawMap();
+  if (['code', 'seat'].includes(e.target.id) ||
+      (e.target.closest('.portal') && ['nickname', 'level'].includes(e.target.id))) drawMap();
 });
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || e.key !== 'Enter' || e.repeat || !e.target.matches('.entry-form input')) return;
@@ -1193,28 +1362,31 @@ function disconnected(r, i) {
 function canInvite(r) {
   return !hub?.guest && r.phase === 'lobby' && r.humans.includes(false);
 }
-function waiting(r) {
-  const host = r.owner === r.me;
+function waitingMap(r) {
   const seat = (offset) => {
     const i = (offset + r.me) % 4;
     const name = r.names[i];
+    const selecting = selectingLabel(r.selecting?.[i]);
     return (
       '<div class="chair c' +
       offset +
-      (name ? ' occupied' : '') +
+      (name ? ' occupied' : selecting ? ' selecting' : '') +
       '"><span>' +
       ['我', '下家', '对家', '上家'][offset] +
       (disconnected(r, i) ? ' · 离线' : i === r.owner ? ' · 房主' : '') +
       '</span><strong>' +
-      (name ? esc(name) : '空位') +
+      (name ? esc(name) : selecting || '空位') +
       '</strong></div>'
     );
   };
+  return [0, 1, 2, 3].map(seat).join('') + mapRank(r.level);
+}
+function waiting(r) {
+  const host = r.owner === r.me;
   return (
     '<section class="portal waiting" aria-label="好友房">' +
     '<div class="seat-map">' +
-    [0, 1, 2, 3].map(seat).join('') +
-    mapRank(r.level) +
+    waitingMap(r) +
     '</div>' +
     '<div class="entry-form"><div class="form-rows">' +
     '<div class="invite"><strong>' +
@@ -1335,6 +1507,7 @@ function settled(r) {
   );
 }
 function render(old) {
+  if (seatPreview && !seatPreview.form.closest('dialog')) stopSeatPreview();
   const oldRack = $('rack');
   const previousField = main.querySelector('.felt');
   const keepRack =
@@ -1373,6 +1546,7 @@ function render(old) {
   let content = tab === 'review' ? reviewTop() : table();
   if (tab === 'table' && (!room || room.phase === 'lobby' || isEnd(room))) {
     main.innerHTML = content;
+    if (!room && main.querySelector('#seat')) drawMap();
     return;
   }
   syncHand();
@@ -1417,12 +1591,31 @@ function render(old) {
   }
   if (tab === 'table' && !room.paused && !instant()) animateTurn(old, previousField);
 }
+function revealResistance(field) {
+  for (const el of field.querySelectorAll('.resist-card')) {
+    const pos = (Number(el.dataset.holder) + 4 - room.me) % 4;
+    const source = pos ? field.querySelector('.p' + pos + ' .backs') :
+      $('rack').querySelector('[data-card="' + el.dataset.joker + '"]') || $('rack');
+    const a = source.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const dx = (a.left + a.right - b.left - b.right) / 2;
+    const dy = (a.top + a.bottom - b.top - b.bottom) / 2;
+    el.animate([
+      { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.56) rotateY(70deg)` },
+      { opacity: 1, offset: .38 },
+      { opacity: 1, transform: 'translate(0, 0) scale(1) rotateY(0deg)' },
+    ], { id: 'resist', duration: 340, easing: 'cubic-bezier(.18,.68,.32,1)' });
+  }
+}
 // No input is queued behind motion. Even at the fastest speed a play settles
 // before the next AI seat can act.
 function animateTurn(old, previousField) {
   const field = main.querySelector('.felt');
   if (!old || old.round !== room.round) {
     if (room.events.some((e) => e.action === 'play')) return;
+    if (room.events[0]?.action === 'resist') {
+      if (!old || old.code !== room.code || old.phase !== 'round_end' || old.round + 1 !== room.round) return;
+      revealResistance(field);
+    }
     $('rack')
       .querySelectorAll('.group')
       .forEach((g, i) =>
@@ -1587,7 +1780,7 @@ function controls() {
     (hint ? ' data-hint="' + suggested + '"' : '') +
     '>' +
     (live || s.top ? btn('pass', '过牌', suggested === 'pass' ? 'primary' : 'secondary', !s.top) : '') +
-    (live && s.solo
+    (live
       ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一个') : '提示', 'quiet')
       : '') +
     btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !legal.length) +
@@ -1766,7 +1959,7 @@ function roster(r) {
       r.autoplay[i] ? '托管' : i === r.owner ? '房主' : '';
     const attr = 'data-seat="' + i + '"';
     return '<div><span>' + ['我', '下家', '对家', '上家'][offset] +
-      '</span><strong>' + (esc(r.names[i]) || '空位') + '</strong><small>' + status + '</small>' +
+      '</span><strong>' + (esc(r.names[i]) || selectingLabel(r.selecting?.[i]) || '空位') + '</strong><small>' + status + '</small>' +
       (manage && !disconnected(r, i) ? btn('transfer', '转让', 'quiet', false, attr) : '') +
       (manage && ['lobby', 'round_end'].includes(r.phase) ? btn('kick', '移出', 'quiet danger', false, attr) : '') +
       '</div>';
@@ -1774,6 +1967,7 @@ function roster(r) {
 }
 function friends(code = '') {
   const playing = room && !room.solo;
+  dialog.drafts = {};
   modal(
     '好友房',
     playing
@@ -1785,11 +1979,12 @@ function friends(code = '') {
           btn('leave', '离开房间', 'danger')
       : entryTabs(code ? 'join' : 'create', true) +
           '<div class="entry-form">' +
-          lobbyForm(code ? 'join' : 'create', code) +
+          lobbyForm(code ? 'join' : 'create', code, displayName(), true) +
           '</div>' +
           (room ? '<small>进入好友房将离开当前牌桌。</small>' : ''),
     'entry-dialog'
   );
+  if (!playing) drawMap();
 }
 function settings() {
   modal(
@@ -1860,12 +2055,14 @@ function movesLog() {
     '<div class="log">' +
       (r.events
         .map(
-          (e) =>
-            '<div><span>' +
+          (e) => e.action === 'resist'
+            ? '<div><span>' + resistanceLabel(e, (i) => esc(r.names[i])) +
+              '</span><b>抗贡' + (e.to == null ? '' : ' · ' + esc(r.names[e.to]) + '领出') + '</b></div>'
+            : '<div><span>' +
             esc(r.names[e.seat]) +
             (e.timeout ? ' · 超时' : e.autoplay ? ' · AI 托管' : '') +
             '</span><b>' +
-            ({ wind: '接风', tribute: '进贡', return: '还贡', resist: '抗贡' }[e.action] || '') +
+            ({ wind: '接风', tribute: '进贡', return: '还贡' }[e.action] || '') +
             (e.play ? textPlay(e.play, r.level) : e.action === 'pass' ? '过牌' : '') +
             (e.to != null ? ' → ' + esc(r.names[e.to]) : '') +
             (e.report ? ' · 报 ' + e.report : '') +
@@ -2042,7 +2239,8 @@ async function run(op, b) {
       openStep(replay.entry, replay.index, false);
       break;
     case 'pick-seat':
-      $('seat').value = b.dataset.position;
+      if (b.disabled || !joinForm()) break;
+      joinForm().querySelector('#seat').value = b.dataset.position;
       drawMap();
       break;
     case 'entry':
@@ -2084,7 +2282,7 @@ async function run(op, b) {
       if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
       const fields =
         op === 'join'
-          ? { code, offset: place ? Number(place) : null }
+          ? { code, offset: place ? Number(place) : null, preview_owner: form.previewOwner }
           : {
               level: Number(form.querySelector('#level').value),
               seconds: Number(form.querySelector('#friend-seconds').value),
@@ -2220,6 +2418,12 @@ async function run(op, b) {
 }
 function bindTable() {
   // Register input and layout callbacks only once all deferred scripts are ready.
+  dialog.addEventListener('close', () => {
+    if (dialog.open || !dialog.querySelector('#seat')) return;
+    if (seatPreview && dialog.contains(seatPreview.form)) stopSeatPreview();
+    dialog.replaceChildren();
+  });
+  window.addEventListener('pagehide', stopSeatPreview);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-do]');
     if (b) {
@@ -2251,16 +2455,19 @@ function bindTable() {
     if (!document.hidden) sync();
   });
   window.addEventListener('offline', () => {
+    if (seatPreview?.socket) seatPreview.socket.close();
     if (!auth) return;
     closeFeed();
     interrupted(true);
   });
   window.addEventListener('online', () => {
+    if (seatPreview?.valid) connectSeats(seatPreview);
     if (!auth) return;
     sync();
     listen();
   });
   window.addEventListener('pageshow', (e) => {
+    if (e.persisted && joinForm()) drawMap();
     if (e.persisted && auth) {
       sync();
       listen();
@@ -2325,7 +2532,10 @@ async function boot() {
   } else {
     if (invite) entryMode = 'join';
     render();
-    if (invite) $('code').value = cleanCode(invite);
+    if (invite) {
+      $('code').value = cleanCode(invite);
+      drawMap();
+    }
     return;
   }
   if (invite && room?.code === invite) {

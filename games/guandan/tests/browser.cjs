@@ -622,7 +622,14 @@ async function clockAndTimeout(phone, visit) {
     const mine = (await layout(host)).flat();
     const theirs = (await layout(guest)).flat();
     assert.ok(mine.length > 0 && theirs.length > 0 && !mine.some((c) => theirs.includes(c)));
-    assert.equal(await op('hint', guest).count(), 0);
+    await host.waitForFunction(() => room.humans[room.turn]);
+    const actor = await host.evaluate(() => room.turn === room.me) ? host : guest;
+    await actor.waitForSelector('[data-do=hint]');
+    await op('hint', actor).tap();
+    await actor.waitForSelector('.actions[data-hint]');
+    assert.equal(await actor.innerText('.decision .caption'), '');
+    assert.ok(await actor.evaluate(() => eqCards(selected, coach[hintIndex].play?.cards || [])));
+    assert.equal(await op('hint', actor === host ? guest : host).count(), 0);
     await guest.reload();
     await guest.waitForSelector('#rack');
     await checkTable(guest);
