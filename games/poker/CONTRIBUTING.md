@@ -8,21 +8,21 @@ Please [report security issues privately](SECURITY.md).
 
 ## Run the tests
 
-Use Rust 1.87 or later with `rustfmt` and `clippy`, and Python 3.11 or later. Run these commands from the repository root.
+Use Rust 1.87 or later with `rustfmt` and `clippy`, and Node.js 24 or later. Run these commands from the PokerLab directory.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --release --locked
 cargo build --release --locked -p pokerlab
-python tests/rooms.py -v
+node tests/service.cjs
 ```
 
 The room tests start a temporary server. Rebuild after editing the web app because the server embeds its assets.
 
-### API and Python client
+### API and Node.js client
 
-In a Python virtual environment, set `POKERLAB_BIN` to the server executable so the tests also exercise a local server.
+Set `POKERLAB_BIN` to the server executable so the tests also exercise a local server.
 
 ```sh
 export POKERLAB_BIN=target/release/pokerlab
@@ -31,21 +31,23 @@ export POKERLAB_BIN=target/release/pokerlab
 In Windows PowerShell, use `$env:POKERLAB_BIN = "target/release/pokerlab.exe"` instead.
 
 ```sh
-python -m pip install ./sdk
-python tests/contracts.py
-python sdk/test_sdk.py
-python sdk/test_replay.py
+node tests/api-contracts.cjs
+node sdk/test.cjs
+node sdk/replay.test.cjs
+node sdk/openpoker.test.cjs
 ```
 
 ### Web app
 
-Use Node.js 20 or later. If you set `CHROME_BIN` to an installed Chrome executable, you can skip the Chromium download.
+Use Node.js 24 or later. If you set `CHROME_BIN` to an installed Chrome executable, you can skip the Chromium download.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/browser.cjs
 ```
+
+For reproducing older published experiments, the [original benchmark scripts](https://github.com/zhengjieji/GameDock/tree/43f40237c6cd3cc858d013c84cf262af4b1eaa1a/games/poker/tests) are archived with their matching revision.
 
 ## Open a pull request
 

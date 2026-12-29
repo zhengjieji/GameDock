@@ -25,7 +25,7 @@ Add an entry to a copy of the catalog. Pass it to the hub with `--catalog`, conf
 
 - **Presentation** — The catalog renders a generic cover when no artwork matches. To add a cover, supply an `art` key, create a matching `art-KEY` template in [index.html](web/index.html) and scope its styles by `data-art`. A custom metric renderer can extend [history.js](web/history.js). Keep the generic path tested.
 - **Navigation** — Serve an HTML page with a `<head>` tag. The hub injects [client.js](web/client.js) before game scripts. Use `GameHub.home()`, `account()`, `invite(code)` and `logout()`. Consume `#join=CODE` and `#replay=ID` on entry, then clear the fragment. A room code identifies a room. Check access on the server.
-- **Adapters** — [catalog.py](catalog.py) turns capacity-changing actions into admissions. Standard servers implement POST `/api/create` with an optional integer `bots` and POST `/api/join` with `code`. Register an adapter for other mutations such as adding bots. Reserve capacity before accepting a command. Handle reconnects as existing seats.
+- **Adapters** — [catalog.rs](src/catalog.rs) turns capacity-changing actions into admissions. Standard servers implement POST `/api/create` with an optional integer `bots` and POST `/api/join` with `code`. Register an adapter for other mutations such as adding bots. Reserve capacity before accepting a command. Handle reconnects as existing seats.
 
 ## Server contract
 
@@ -41,7 +41,7 @@ The gateway supplies the trusted platform key, user ID, role, percent-encoded di
 
 Use `waiting`, `playing`, `between` and `finished` for public phases. Each occupied seat reports `uid`, `name`, `seat`, `online`, `bot` and `host`. Never put hidden game state in the room directory.
 
-Each result supplies `id`, `room`, `ended`, and `players` with seat, identity, name, bot, win and signed delta. Include rank and team where appropriate. A game can provide `replays` indexed by user ID. Exports must already be filtered for that player. [history.py](history.py) verifies ownership again on read.
+Each result supplies `id`, `room`, `ended`, and `players` with seat, identity, name, bot, win and signed delta. Include rank and team where appropriate. A game can provide `replays` indexed by user ID. Exports must already be filtered for that player. [history.rs](src/history.rs) verifies ownership again on read.
 
 ## Acceptance
 

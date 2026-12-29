@@ -27,17 +27,21 @@
 
 ## 自行部署
 
-使用 Python 3.12 和单个网关进程。私有目录放在仓库之外，仅授权服务账号读写。在 GameDock 根目录执行以下命令。
+使用 Rust 1.87 或更高版本构建。每个数据库运行一个网关进程。私有目录放在仓库之外，仅授权服务账号读写。在 GameDock 根目录执行以下命令。
+
+首次安装时运行 `init`。升级现有站点时，先备份数据库，跳过 `init`，沿用原来的 `accounts.db`、`gateway.key` 和游戏存档。新网关直接读取原有的账号、会话、邀请码和回放。
 
 ```sh
-python -m pip install -r platform/requirements.txt
-python platform/init_owner.py --private /srv/games/private
+cargo build --release --locked --manifest-path platform/Cargo.toml
+cargo build --release --locked --manifest-path games/guandan/Cargo.toml
+cargo build --release --locked --manifest-path games/poker/Cargo.toml -p pokerlab
+platform/target/release/gamedock init --private /srv/games/private
 ```
 
 分别启动两款支持平台模式的游戏。将 `GUANDANLAB_PLATFORM_KEY_FILE` 和 `POKERLAB_PLATFORM_KEY_FILE` 设为生成的 `gateway.key` 绝对路径。掼蛋和德州分别监听本机回环地址的 8892 和 8891 端口。德州存档密钥与网关密钥分开保存。
 
 ```sh
-python platform/server.py --private /srv/games/private --domain games.example.org
+platform/target/release/gamedock --private /srv/games/private --domain games.example.org
 ```
 
 将主域及其 `gd`、`poker` 子域的 HTTPS 和 WebSocket 请求转发到 127.0.0.1:8894，保留 Host 和 Origin。会话 Cookie 覆盖该域名，只在所有子域均可信时启用。只接受可信代理提供的客户端地址，禁止从外网直连游戏后端。
@@ -50,19 +54,25 @@ python platform/server.py --private /srv/games/private --domain games.example.or
 
 德州重型计算共用一个并发许可，可以单独暂停新任务。可用内存或磁盘不足、整机 CPU 连续 30 秒超过 75% 时，暂停新开房和重计算。在 Windows 上向 [Limit-GameDock.ps1](Limit-GameDock.ps1) 传入三个正在运行的服务进程对象，可将合计提交内存限制为 8 GiB，CPU 时间限制为 6 个逻辑核的份额。加上 `-VerifyOnly` 可只读复核。
 
+网关单次上传上限为 64 MiB。超过 1 MiB 或未声明大小的请求最多同时上传两个。上传名额用完时，玩家仍可正常操作牌桌。
+
 关闭房间、撤销房间邀请、强制下线和停用账号均需填写原因。所有管理变更都记录在操作记录中。管理员没有查看他人回放的特权。玩家可按游戏和对手类型筛选个人战绩、导出单局结果或打开自己的回放。回放保留 30 天，压缩数据总量超过 2 GiB 时优先清理旧回放，保留战绩摘要。
 
-把 `GUANDANLAB_RESULTS_DIR` 设为可写的私有目录，保存未确认的掼蛋结算。德州使用加密房间存档。网关写入战绩和各玩家的回放后才向游戏服务确认。用 `python platform/backup.py SOURCE.db SNAPSHOT.db` 创建一致的数据库快照。用 `python platform/backup.py SNAPSHOT.db NEW.db --restore` 恢复到新文件，旧登录状态和邀请会失效。切换文件前先停止网关，并分别保管游戏存档与密钥。
+把 `GUANDANLAB_RESULTS_DIR` 设为可写的私有目录，保存未确认的掼蛋结算。德州使用加密房间存档。网关写入战绩和各玩家的回放后才向游戏服务确认。用 `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db` 创建一致的数据库快照。用 `platform/target/release/gamedock restore SNAPSHOT.db NEW.db` 恢复到新文件，旧登录状态和邀请会失效。切换文件前先停止网关，并分别保管游戏存档与密钥。
 
 ## 测试
 
 ```sh
-PYTHONPATH=platform python -m unittest discover -s platform/tests -v
+cargo test --release --locked --manifest-path platform/Cargo.toml
+npm install --no-save playwright
+npx playwright install chromium
+export POKERLAB_BIN=games/poker/target/release/pokerlab
+export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
-python platform/tests/stack.py
-python platform/tests/stack.py --script admin.cjs
-python platform/tests/stack.py --script guandan-history.cjs
-python platform/tests/stack.py --script poker-history.cjs
+node platform/tests/stack.cjs
+node platform/tests/stack.cjs --script admin.cjs
+node platform/tests/stack.cjs --script guandan-history.cjs
+node platform/tests/stack.cjs --script poker-history.cjs
 ```
 
-浏览器测试使用 Playwright 和 Chromium。运行隔离的 HTTPS 环境前设置 `POKERLAB_BIN` 和 `GUANDANLAB_BIN`，必要时通过 `OPENSSL` 指定程序路径。给最后一条命令加上 `gd --timing` 或 `poker --timing` 可按实际时间验证房主移交。加上 `--abandoned` 可在 65 秒和 315 秒时分别检查两个无人房间。
+浏览器测试使用 Node.js 24、OpenSSL、Playwright 和 Chromium。运行隔离的 HTTPS 环境前设置 `POKERLAB_BIN` 和 `GUANDANLAB_BIN`，必要时通过 `OPENSSL` 指定程序路径。给 `node platform/tests/stack.cjs` 加上 `gd --timing` 或 `poker --timing` 可按实际时间验证房主移交。加上 `--abandoned` 可在 65 秒和 315 秒时分别检查两个无人房间。

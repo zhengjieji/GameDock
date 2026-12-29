@@ -2,9 +2,9 @@
 
 [English](README.md) · 简体中文
 
-在 PokerLab 里，你可以和朋友或 AI 打一局无限注德州扑克，回放整手牌，再挑出最难决定的一步练习。程序在本机运行，包含 Rust 服务端、浏览器界面和 Python SDK。牌桌使用虚拟筹码。
+在 PokerLab 里，你可以和朋友或 AI 打一局无限注德州扑克，回放整手牌，再挑出最难决定的一步练习。程序在本机运行，包含 Rust 服务端、浏览器界面和 Node.js SDK。牌桌使用虚拟筹码。
 
-[快速开始](#快速开始) · [练一手牌](docs/PRACTICE.zh-CN.md) · [求解器](docs/SOLVER.zh-CN.md) · [API](docs/API-QUICKSTART.zh-CN.md) · [Python SDK](sdk/README.zh-CN.md)
+[快速开始](#快速开始) · [练一手牌](docs/PRACTICE.zh-CN.md) · [求解器](docs/SOLVER.zh-CN.md) · [API](docs/API-QUICKSTART.zh-CN.md) · [Node.js SDK](sdk/README.zh-CN.md)
 
 ![PokerLab 三人桌上的下注、全压、主池和边池结算](docs/media/table.gif)
 
@@ -41,11 +41,10 @@ cargo run --release --locked -p pokerlab
 
 ## 开发与集成
 
-通过 [HTTP 和 WebSocket API](docs/API-QUICKSTART.zh-CN.md) 或 [Python SDK](sdk/README.zh-CN.md)，你可以提交求解任务，也可以让自己写的机器人入座。保持服务端运行，在另一个终端用 Python 3.11 或更高版本试打一手。
+通过 [HTTP 和 WebSocket API](docs/API-QUICKSTART.zh-CN.md) 或 [Node.js SDK](sdk/README.zh-CN.md)，你可以提交求解任务，也可以让自己写的机器人入座。保持服务端运行，在另一个终端用 Node.js 24 或更高版本试打一手。
 
 ```sh
-python -m pip install ./sdk
-python sdk/examples/seat_bot.py
+node sdk/examples/seat_bot.cjs
 ```
 
 [项目架构](docs/ARCHITECTURE.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [报告安全问题](SECURITY.zh-CN.md) · [MIT 许可证](LICENSE)

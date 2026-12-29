@@ -2,9 +2,9 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Play no-limit Texas Hold’em with friends or bots, replay a hand, and study the decisions that changed its value. PokerLab runs locally with a Rust server, a browser interface and a Python SDK. Tables use play chips.
+Play no-limit Texas Hold’em with friends or bots, replay a hand, and study the decisions that changed its value. PokerLab runs locally with a Rust server, a browser interface and a Node.js SDK. Tables use play chips.
 
-[Quick start](#quick-start) · [Practice a hand](docs/PRACTICE.md) · [Solver](docs/SOLVER.md) · [API](docs/API-QUICKSTART.md) · [Python SDK](sdk/README.md)
+[Quick start](#quick-start) · [Practice a hand](docs/PRACTICE.md) · [Solver](docs/SOLVER.md) · [API](docs/API-QUICKSTART.md) · [Node.js SDK](sdk/README.md)
 
 ![Three players bet, go all in and settle a main pot and a side pot in PokerLab](docs/media/table.gif)
 
@@ -24,7 +24,7 @@ Select **BB** at the table to enter bets in big blinds. PokerLab rounds to whole
 
 Open the keyboard menu to enable or change shortcuts. **F** selects fold, **C** checks or calls, and **R** selects bet or raise. Use **1–4** to choose a preset size. Press **Enter** to confirm or **Esc** to cancel. All-in bets have a separate confirmation.
 
-If you prefer Docker, run `docker compose up --build` from the repository root. Both options listen on localhost by default. To invite friends, follow the [private table guide](deploy/README.md).
+If you prefer Docker, run `docker compose up --build` from the PokerLab directory. Both options listen on localhost by default. To invite friends, follow the [private table guide](deploy/README.md).
 
 The optional [game hub](https://github.com/zhengjieji/GameDock/blob/main/platform/README.md) shares sign-in with GuanDanLab and supports invitation codes, guest links and seat recovery across devices.
 
@@ -41,11 +41,10 @@ The postflop solver studies heads-up, no-rake games with the ranges and bet size
 
 ## Build with PokerLab
 
-Use the [HTTP and WebSocket API](docs/API-QUICKSTART.md) or the [Python SDK](sdk/README.md) to run a solve or seat your own bot. With the server running, try a hand in a second terminal with Python 3.11 or later.
+Use the [HTTP and WebSocket API](docs/API-QUICKSTART.md) or the [Node.js SDK](sdk/README.md) to run a solve or seat your own bot. With the server running, try a hand in a second terminal with Node.js 24 or later.
 
 ```sh
-python -m pip install ./sdk
-python sdk/examples/seat_bot.py
+node sdk/examples/seat_bot.cjs
 ```
 
 [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

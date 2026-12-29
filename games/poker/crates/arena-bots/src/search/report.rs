@@ -1,4 +1,4 @@
-//! Paired continuation probes consumed by tests/multi_layers.py. Keep the
+//! Paired continuation probes consumed by tests/side-pots.mjs. Keep the
 //! equity oracle outside Rust and out of the policy implementation.
 use super::{
     posterior::{Randomness, Ranges, River},
@@ -32,7 +32,7 @@ fn probe(model: &Ranges, d: Decision<'_>, price: &Price, rng: &mut StdRng, momen
 }
 
 #[test]
-#[ignore = "paired all-hole river experiment for tests/multi_layers.py"]
+#[ignore = "paired all-hole river experiment for tests/side-pots.mjs"]
 fn report_multi_layers() {
     let seed = 0x0410_5001;
     let mut rng = StdRng::seed_from_u64(seed);

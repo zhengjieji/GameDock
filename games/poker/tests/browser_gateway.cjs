@@ -54,7 +54,7 @@ const {chromium}=require('playwright');
           ...(room?{'X-Platform-Room':room}:{})}});
       });
       await page.addInitScript(profile=>{
-        // The gateway WebSocket handshake is covered in gateway_rooms.py.
+        // The gateway WebSocket handshake is covered in gateway_rooms.cjs.
         // This test exercises the HTTP fallback and a fresh device.
         window.WebSocket=undefined;
         window.GameHub={...profile,revision:'revision',

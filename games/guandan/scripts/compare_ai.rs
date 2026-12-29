@@ -1,4 +1,4 @@
-//! Run with scripts/compare_ai.py. Each deal starts fresh, without tribute.
+//! Run with scripts/compare.mjs ai. Each deal starts fresh, without tribute.
 #[allow(dead_code)]
 mod ai;
 mod cards;

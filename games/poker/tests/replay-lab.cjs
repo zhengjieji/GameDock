@@ -70,7 +70,11 @@ assert.equal(env.canSizeRaise({min_raise_to:100,max_raise_to:110,all_in:true}),t
 assert.equal(env.canSizeRaise({min_raise_to:100}),true);
 const context=vm.createContext(env);
 vm.runInContext(source('session'),context);
-vm.runInContext(source('replay').replace('  if(location.hash===','  globalThis.test={studyFrame,load,sendStudy};if(location.hash==='),context);
+// Expose the closure's actual functions without depending on a particular URL branch.
+const replay=source('replay');
+const closure=/\}\)\(\);\s*$/;
+assert.match(replay,closure);
+vm.runInContext(replay.replace(closure,'globalThis.test={studyFrame,load,sendStudy};\n$&'),context);
 const {studyFrame,load,sendStudy}=context.test;
 const s=(i,cards)=>({name:'Secret'+i,kind:'human',state:'active',bet:0,stack:90+i,cards,roster_index:i});
 frame={street:'flop',actor:0,button:1,seats:[s(0,['As','Ad']),s(1,[])],bb:2,pot:20,

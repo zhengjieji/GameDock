@@ -1,5 +1,5 @@
 'use strict';
-// Run with stack.py --script poker-history.cjs against an isolated test domain.
+// Run with stack.cjs --script poker-history.cjs against an isolated test domain.
 const assert=require('node:assert/strict');
 const {randomBytes}=require('node:crypto');
 const {chromium}=require('playwright');

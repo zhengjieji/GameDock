@@ -1,6 +1,6 @@
 'use strict';
 
-// Destructive actions here are confined to stack.py's temporary accounts, TLS
+// Destructive actions here are confined to stack.cjs's temporary accounts, TLS
 // origins and game processes. Refuse any external or production domain.
 const { chromium } = require('playwright');
 const { randomBytes } = require('node:crypto');
@@ -131,6 +131,27 @@ async function limits(admin, rooms, bots, maintenance) {
     const admin = await client();
     const member = await client();
     await login(admin, 'owner', process.env.QA_OWNER);
+    step = 'manage a solver job through the public gateway methods';
+    const lab=await client(admin.context());
+    await lab.goto('https://poker.'+domain+'/account');
+    const statuses=await lab.evaluate(async()=>{
+      async function call(path,method,payload) {
+        return fetch('/api/jobs'+path,{method,headers:{'Content-Type':'application/json'},
+          body:payload?JSON.stringify(payload):undefined});
+      }
+      const submitted=await call('','POST',{board:['As','Kd','2h'],oop:['AhAc','3c4c'],ip:['KsKh'],
+        pot:100,stack:50,bets:[50],iterations:1301,root_only:true});
+      if(submitted.status!==202)return [submitted.status];
+      const path='/'+(await submitted.json()).id;
+      const results=[submitted.status];
+      try {
+        for(const pause of [true,false])results.push((await call(path,'PATCH',{pause})).status);
+      } finally {results.push((await call(path,'DELETE')).status);}
+      return results;
+    });
+    assert.deepEqual(statuses,[202,200,200,200]);
+    await lab.close();
+    step = 'invite registration and non-admin denial';
     await admin.click('[data-action=codes]');
     await admin.click('[data-action=create]');
     const code = await admin.innerText('#codes code');

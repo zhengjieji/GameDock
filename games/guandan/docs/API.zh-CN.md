@@ -6,30 +6,30 @@
 
 ## 试打第一手
 
-启动服务后运行这段 Python 3 示例。程序会创建单人局，按教练的第一条建议出牌，随后离桌。
+启动服务后把示例存为 `play.mjs`，使用 Node 22 或更新版本执行 `node play.mjs`。程序会创建单人局，按教练的第一条建议出牌，随后离桌。
 
-```python
-import json
-from urllib.request import Request, urlopen
+```js
+async function post(command, args) {
+  const response = await fetch("http://127.0.0.1:8877/api/" + command, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw Error(await response.text());
+  return response.json();
+}
 
-def post(command, **args):
-    req = Request("http://127.0.0.1:8877/api/" + command,
-                  data=json.dumps(args).encode(),
-                  headers={"Content-Type": "application/json"})
-    with urlopen(req, timeout=10) as response:
-        return json.load(response)
-
-room = post("create", level=2, solo=True)
-state = room["state"]
-seat = {"code": state["code"], "token": room["token"]}
-try:
-    turn = dict(seat, seq=state["seq"])
-    play = post("hint", **turn)[0]["play"]
-    state = post("act", **turn, action="play", cards=play["cards"],
-                 kind=play["kind"], high=play["high"])
-    print(state["phase"], state["counts"])
-finally:
-    post("leave", **seat)
+const {state, token} = await post("create", {level: 2, solo: true});
+const seat = {code: state.code, token};
+try {
+  const turn = {...seat, seq: state.seq};
+  const [{play}] = await post("hint", turn);
+  const next = await post("act", {...turn, action: "play", ...play});
+  console.log(next.phase, next.counts);
+} finally {
+  await post("leave", seat);
+}
 ```
 
 ## 牌张与理牌

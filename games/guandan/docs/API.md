@@ -6,30 +6,30 @@ The default address is `http://127.0.0.1:8877`. `GET /api/health` returns the se
 
 ## Play the first turn
 
-Start the server, then run this Python 3 example. It creates a solo table, plays the coach's first suggestion and leaves the table.
+Start the server, then save this example as `play.mjs` and run `node play.mjs` with Node 22 or later. It creates a solo table, plays the coach's first suggestion and leaves the table.
 
-```python
-import json
-from urllib.request import Request, urlopen
+```js
+async function post(command, args) {
+  const response = await fetch("http://127.0.0.1:8877/api/" + command, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw Error(await response.text());
+  return response.json();
+}
 
-def post(command, **args):
-    req = Request("http://127.0.0.1:8877/api/" + command,
-                  data=json.dumps(args).encode(),
-                  headers={"Content-Type": "application/json"})
-    with urlopen(req, timeout=10) as response:
-        return json.load(response)
-
-room = post("create", level=2, solo=True)
-state = room["state"]
-seat = {"code": state["code"], "token": room["token"]}
-try:
-    turn = dict(seat, seq=state["seq"])
-    play = post("hint", **turn)[0]["play"]
-    state = post("act", **turn, action="play", cards=play["cards"],
-                 kind=play["kind"], high=play["high"])
-    print(state["phase"], state["counts"])
-finally:
-    post("leave", **seat)
+const {state, token} = await post("create", {level: 2, solo: true});
+const seat = {code: state.code, token};
+try {
+  const turn = {...seat, seq: state.seq};
+  const [{play}] = await post("hint", turn);
+  const next = await post("act", {...turn, action: "play", ...play});
+  console.log(next.phase, next.counts);
+} finally {
+  await post("leave", seat);
+}
 ```
 
 ## Cards and arrangements

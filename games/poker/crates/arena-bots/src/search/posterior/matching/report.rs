@@ -1,4 +1,4 @@
-//! Paired old/new continuation decisions for tests/river_matching.py.
+//! Paired old/new continuation decisions for tests/side-pots.mjs.
 use super::{hands, River, BOARDS};
 use crate::search::{
     coordinated::Draw,

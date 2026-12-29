@@ -1,5 +1,5 @@
 'use strict';
-// Generated from the original solves with scripts/pack_origins.py.
+// Generated from the original solves with scripts/pack_origins.mjs.
 window.riverFlopOrigins=Object.freeze({
   "2-0-1-1-2-200-0-5-20-rrbook-1-8d736a0c7c6cbf62":{"oop":1,"ip":0,"exact":true,"adjustments":[{"projected_to":16,"seat":1,"step":2,"to":20}]},
   "2-0-1-1-3-450-0-8-25-rrbook-1-8d736a0c7c6cbf62":{"oop":1,"ip":0,"exact":false,"adjustments":[{"projected_to":7,"seat":0,"step":1,"to":8},{"projected_to":26,"seat":1,"step":2,"to":25}]},

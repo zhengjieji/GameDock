@@ -1,5 +1,5 @@
 'use strict';
-// Run through stack.py. Each player has a separate browser context and cookie jar.
+// Run through stack.cjs. Each player has a separate browser context and cookie jar.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
@@ -22,9 +22,10 @@ async function client(ctx, mobile=false){
   p.framesSeen=0;
   p.on('websocket',ws=>ws.on('framereceived',()=>p.framesSeen++));
   p.on('pageerror',e=>errors.push(e.name));
-  p.on('response',r=>{
+  p.on('response',async r=>{
     const u=new URL(r.url());
     if(r.status()>=400 && u.pathname!='/favicon.ico')console.log(' ',r.status(),u.pathname);
+    if(local && r.status()>=500) console.log('  service:',(await r.json().catch(()=>({}))).code);
   });
   return p;
 }

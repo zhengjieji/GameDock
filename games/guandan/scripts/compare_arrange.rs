@@ -1,4 +1,4 @@
-//! Run with scripts/compare_arrange.py. Each sample is one 27-card hand.
+//! Run with scripts/compare.mjs arrange. Each sample is one 27-card hand.
 pub mod arrange;
 #[allow(dead_code)]
 mod cards;

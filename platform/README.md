@@ -27,17 +27,21 @@ The timers are local policy. [Photon](https://doc.photonengine.com/realtime/v5/t
 
 ## Run your own hub
 
-Use Python 3.12 and a single hub process. Keep the private directory outside the repository with access limited to the service account. Run from the GameDock root.
+Build with Rust 1.87 or newer. Run one gateway per database. Keep the private directory outside the repository with access limited to the service account. Run from the GameDock root.
+
+Run `init` only for a fresh installation. For upgrades, back up the database, skip `init` and reuse `accounts.db`, `gateway.key` and your existing game stores. The gateway reads existing accounts, sessions, invitations and replays in place.
 
 ```sh
-python -m pip install -r platform/requirements.txt
-python platform/init_owner.py --private /srv/games/private
+cargo build --release --locked --manifest-path platform/Cargo.toml
+cargo build --release --locked --manifest-path games/guandan/Cargo.toml
+cargo build --release --locked --manifest-path games/poker/Cargo.toml -p pokerlab
+platform/target/release/gamedock init --private /srv/games/private
 ```
 
 Start both current game builds on loopback. Set `GUANDANLAB_PLATFORM_KEY_FILE` and `POKERLAB_PLATFORM_KEY_FILE` for their respective processes to the absolute path of the generated `gateway.key`. Use ports 8892 and 8891 respectively. Keep PokerLab state and its encryption key separate from the gateway key.
 
 ```sh
-python platform/server.py --private /srv/games/private --domain games.example.org
+platform/target/release/gamedock --private /srv/games/private --domain games.example.org
 ```
 
 Forward HTTPS and WebSocket connections for the base host and its `gd` and `poker` subdomains to 127.0.0.1:8894. Preserve Host and Origin. Trust only operator-controlled subdomains because the session cookie covers this domain. Accept client address headers only from a trusted proxy. Block direct external access to the game servers.
@@ -50,19 +54,25 @@ Sign in as `owner` and open **管理**. Limits apply across the catalog. Start w
 
 PokerLab's heavy calculations share one worker permit. New calculations can be paused independently of room creation. Low free memory or disk space, or CPU usage above 75% for 30 seconds, stops new rooms and heavy work. On Windows, pass the three running service process objects to [Limit-GameDock.ps1](Limit-GameDock.ps1) to cap their combined committed memory at 8 GiB and CPU time at six logical processors' share. Verify with the same arguments plus `-VerifyOnly`.
 
+The gateway accepts uploads up to 64 MiB. Requests over 1 MiB and those without a known size share two upload slots. Ordinary seat actions can continue while both slots are in use.
+
 The admin console records changes and requires a reason before closing a room, withdrawing invitations, signing a user out or changing access. The operator has no special replay permission. A player can filter personal records by game and opponent type, export an individual result or open an authorized replay. Replay payloads expire after 30 days or earlier when their combined compressed size exceeds 2 GiB. Summary records remain.
 
-Set `GUANDANLAB_RESULTS_DIR` to a private writable directory for pending results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `python platform/backup.py SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `python platform/backup.py SNAPSHOT.db NEW.db --restore`. This invalidates old sessions and invitations. Stop the hub before switching files.
+Set `GUANDANLAB_RESULTS_DIR` to a private writable directory for pending results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `platform/target/release/gamedock restore SNAPSHOT.db NEW.db`. This invalidates old sessions and invitations. Stop the hub before switching files.
 
 ## Verify
 
 ```sh
-PYTHONPATH=platform python -m unittest discover -s platform/tests -v
+cargo test --release --locked --manifest-path platform/Cargo.toml
+npm install --no-save playwright
+npx playwright install chromium
+export POKERLAB_BIN=games/poker/target/release/pokerlab
+export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
-python platform/tests/stack.py
-python platform/tests/stack.py --script admin.cjs
-python platform/tests/stack.py --script guandan-history.cjs
-python platform/tests/stack.py --script poker-history.cjs
+node platform/tests/stack.cjs
+node platform/tests/stack.cjs --script admin.cjs
+node platform/tests/stack.cjs --script guandan-history.cjs
+node platform/tests/stack.cjs --script poker-history.cjs
 ```
 
-The browser checks use Playwright with Chromium. Set `POKERLAB_BIN`, `GUANDANLAB_BIN` and optionally `OPENSSL` before running the isolated HTTPS stack. Use `gd --timing` or `poker --timing` as arguments to exercise real host migration. Use `--abandoned` to check both empty rooms after 65 and 315 seconds.
+Browser checks use Node.js 24, OpenSSL, Playwright and Chromium. Set `POKERLAB_BIN`, `GUANDANLAB_BIN` and optionally `OPENSSL` before running the isolated HTTPS stack. Pass `gd --timing` to `node platform/tests/stack.cjs` or `poker --timing` as arguments to exercise real host migration. Use `--abandoned` to check both empty rooms after 65 and 315 seconds.

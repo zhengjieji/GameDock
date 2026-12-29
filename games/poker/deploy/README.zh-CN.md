@@ -4,7 +4,7 @@
 
 一个人练习时，按[本机运行指南](../README.zh-CN.md)启动即可。邀请好友对战时，可以按下文启用 HTTPS、独立账号和加密房间快照。只有 Caddy 对外开放端口，网页、API 和 WebSocket 共用一个域名。
 
-以下命令适用于安装了 Docker Compose 和 Python 3.11 或更高版本的 Linux 主机。请用普通用户在仓库根目录打开 Bash。若之前通过根目录的 `compose.yaml` 启动过其他实例，请先停掉它。
+以下命令适用于安装了 Docker Compose 和 Rust 1.87 或更高版本的 Linux 主机。请用普通用户在 PokerLab 目录打开 Bash。若之前通过根目录的 `compose.yaml` 启动过其他实例，请先停掉它。
 
 ## 先在本机启动
 
@@ -21,8 +21,9 @@ export ROOM_BIND=127.0.0.1 ROOM_DOMAIN=localhost
 export ROOM_PRIVATE_DIR="$HOME/.pokerlab-private"
 export ROOM_UID="$(id -u)" ROOM_GID="$(id -g)"
 umask 077
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" add alice --role member
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" add bob --role player
+cargo build --release --locked --manifest-path deploy/Cargo.toml
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" add alice --role member
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" add bob --role player
 ```
 
 每个账号的随机密钥保存在 `$ROOM_PRIVATE_DIR/admin/` 下，命令会打印文件路径。请通过私密渠道将密钥分别交给账号本人。私有目录应放在仓库之外。容器只读挂载 `server/`，可写入 `state/`，无法访问宿主机上的 `admin/`。
@@ -58,7 +59,7 @@ curl --fail --cacert "$ROOM_PRIVATE_DIR/root.crt" --user "$ROOM_USER" https://lo
 在同一终端运行以下命令可以更换密钥。要修改角色或移除账号，将 `rotate alice` 换成 `role bob --role member` 或 `remove bob`。变更在 PokerLab 重启后生效。
 
 ```sh
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" rotate alice
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" rotate alice
 pokerlab_compose restart pokerlab
 ```
 
@@ -82,8 +83,8 @@ HTTPS 检查成功后再分享网址，登录凭据另行发送。升级时请�
 BACKUP="$HOME/.pokerlab-backups/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$HOME/.pokerlab-backups"
 pokerlab_compose stop &&
-  python3 deploy/backup.py --dir "$ROOM_PRIVATE_DIR" create "$BACKUP" &&
-  python3 deploy/backup.py --dir "$ROOM_PRIVATE_DIR" verify "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$ROOM_PRIVATE_DIR" create "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$ROOM_PRIVATE_DIR" verify "$BACKUP" &&
   pokerlab_compose start
 ```
 
@@ -94,7 +95,7 @@ pokerlab_compose stop &&
   NEXT="$(mktemp -d "$HOME/.pokerlab-recovered.XXXXXXXX")" &&
   mkdir "$NEXT/server" &&
   cp "$ROOM_PRIVATE_DIR/server/"{state.key,accounts.json} "$NEXT/server/" &&
-  python3 deploy/backup.py --dir "$NEXT" restore "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$NEXT" restore "$BACKUP" &&
   export ROOM_PRIVATE_DIR="$NEXT" &&
   pokerlab_compose up -d --no-build --force-recreate
 ```

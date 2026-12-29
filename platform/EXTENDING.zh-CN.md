@@ -25,7 +25,7 @@
 
 - **封面**　没有专属插画时使用通用图案。需要定制时，在目录里填 `art`，在 [index.html](web/index.html) 加对应的 `art-KEY` 模板，样式按 `data-art` 区分。专属战绩指标可以扩展 [history.js](web/history.js)。
 - **导航**　游戏 HTML 需要包含 `<head>`，网关会先加载 [client.js](web/client.js)。使用 `GameHub.home()`、`account()`、`invite(code)` 和 `logout()`。进入游戏时处理 `#join=CODE` 或 `#replay=ID`，随后清除地址栏片段。服务端独立核实权限。
-- **资源**　[catalog.py](catalog.py) 将入座操作转换成配额请求。标准接口接收 POST `/api/create` 和 `/api/join`，分别读取可选电脑数量 `bots` 和房间号 `code`。增加电脑等操作需要在适配器里声明。原席位重连无需再占一份配额。
+- **资源**　[catalog.rs](src/catalog.rs) 将入座操作转换成配额请求。标准接口接收 POST `/api/create` 和 `/api/join`，分别读取可选电脑数量 `bots` 和房间号 `code`。增加电脑等操作需要在适配器里声明。原席位重连无需再占一份配额。
 
 ## 游戏服务接口
 
@@ -41,7 +41,7 @@
 
 房间阶段统一为 `waiting`、`playing`、`between` 和 `finished`。每席提供 `uid`、`name`、`seat`、`online`、`bot`、`host`。房间目录不应包含任何隐藏牌面或棋局隐私。
 
-战绩包含 `id`、`room`、`ended` 和 `players`。每位玩家提供身份、座位、昵称、是否电脑、胜负、净变化和可选的队伍及名次。需要回放时，服务端先按权限生成各自视角，以用户 ID 为键写入 `replays`。[history.py](history.py) 在读取时再次检查归属。
+战绩包含 `id`、`room`、`ended` 和 `players`。每位玩家提供身份、座位、昵称、是否电脑、胜负、净变化和可选的队伍及名次。需要回放时，服务端先按权限生成各自视角，以用户 ID 为键写入 `replays`。[history.rs](src/history.rs) 在读取时再次检查归属。
 
 ## 验收
 

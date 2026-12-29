@@ -8,21 +8,21 @@
 
 ## 运行测试
 
-准备 Rust 1.87 或更高版本、`rustfmt`、`clippy` 和 Python 3.11 或更高版本。在仓库根目录运行以下命令。
+准备 Rust 1.87 或更高版本、`rustfmt`、`clippy` 和 Node.js 24 或更高版本。在 PokerLab 目录运行以下命令。
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --release --locked
 cargo build --release --locked -p pokerlab
-python tests/rooms.py -v
+node tests/service.cjs
 ```
 
 房间测试会启动临时服务。网页资源嵌在服务端程序中，修改界面后请重新构建。
 
-### API 和 Python 客户端
+### API 和 Node.js 客户端
 
-进入 Python 虚拟环境后，将 `POKERLAB_BIN` 指向服务端程序，以便同时运行本地联调测试。
+将 `POKERLAB_BIN` 指向服务端程序，以便同时运行本地联调测试。
 
 ```sh
 export POKERLAB_BIN=target/release/pokerlab
@@ -31,21 +31,23 @@ export POKERLAB_BIN=target/release/pokerlab
 Windows PowerShell 用户请改用 `$env:POKERLAB_BIN = "target/release/pokerlab.exe"`。
 
 ```sh
-python -m pip install ./sdk
-python tests/contracts.py
-python sdk/test_sdk.py
-python sdk/test_replay.py
+node tests/api-contracts.cjs
+node sdk/test.cjs
+node sdk/replay.test.cjs
+node sdk/openpoker.test.cjs
 ```
 
 ### 网页界面
 
-使用 Node.js 20 或更高版本。如果已将 `CHROME_BIN` 指向本机的 Chrome 程序，可以跳过下载 Chromium 的步骤。
+使用 Node.js 24 或更高版本。如果已将 `CHROME_BIN` 指向本机的 Chrome 程序，可以跳过下载 Chromium 的步骤。
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/browser.cjs
 ```
+
+需要复现早期发布的实验时，可从[对应的历史版本](https://github.com/zhengjieji/GameDock/tree/43f40237c6cd3cc858d013c84cf262af4b1eaa1a/games/poker/tests)获取原始基准测试脚本。
 
 ## 提交 Pull Request
 

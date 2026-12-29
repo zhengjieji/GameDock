@@ -1,4 +1,4 @@
-// Private ephemeral server and generated account from browser_secure.py.
+// Private ephemeral server and a replay exported from an authenticated hand.
 'use strict';
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -152,7 +152,7 @@ async function checkPlayerReplay(browser,url){
   await player.close();
 }
 
-(async()=>{
+async function runBrowser(){
   const url=process.env.QA_ORIGIN;
   assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,
@@ -251,4 +251,34 @@ async function checkPlayerReplay(browser,url){
     assert.deepEqual(errors,[]);
     console.log('PASS session, table, book, WS, checkpoint, reload and logout');
   }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+}
+
+async function replayFixture(server){
+  const sessions = [await server.login('practice'),await server.login('bob')];
+  const host=await server.api('create',{name:'FixtureBTN',capacity:2,bots:0,sb:1,bb:2,
+    buy_in:200,min_buy_in:40,max_buy_in:400},sessions[0]);
+  const guest=await server.api('join',{name:'FixtureBB',room:host.room,buy_in:200},sessions[1]);
+  for(const [actor,move] of [[0,'start'],[0,5],[1,'call'],[1,'check'],[0,7],[1,'call'],
+    [1,'check'],[0,'check'],[1,'check'],[0,11],[1,'fold']]){
+    const seat=[host,guest][actor],session=sessions[actor];
+    const state=await server.api('state',null,session,seat);
+    if(move!=='start')assert.equal(state.hand.actor,actor);
+    const command=typeof move==='number'?{action:'raise_to',to:move}:{action:move};
+    await server.api('command',{seq:state.seq,...command},session,seat);
+  }
+  const {hand,me,replay}=await server.api('state',null,sessions[0],host);
+  assert.equal(hand.street,'finished');
+  const file=path.join(server.base,'hand.json');
+  await fs.writeFile(file,JSON.stringify({me,replay}));
+  return file;
+}
+
+async function main(){
+  if(process.env.QA_ORIGIN)return runBrowser();
+  await require('./private-server.cjs').withServer(async server=>{
+    Object.assign(process.env,{QA_ORIGIN:server.url,QA_KEY:server.keys.alice,
+      QA_KEY_B:server.keys.bob,QA_PLAYER_KEY:server.keys.practice,QA_REPLAY:await replayFixture(server)});
+    await runBrowser();
+  });
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

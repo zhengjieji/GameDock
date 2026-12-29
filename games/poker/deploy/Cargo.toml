@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "pokerlab-admin"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+license = "MIT"
+description = "Offline tools for PokerLab access keys and encrypted room backups"
+
+[dependencies]
+clap = { version = "=4.5.54", features = ["derive"] }
+fs2 = "0.4"
+hex = "0.4"
+hmac = "0.12"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }

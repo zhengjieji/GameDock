@@ -16,31 +16,24 @@ PokerLab 根据双方的带权范围、有效筹码和指定的下注尺度，�
 
 河牌面为 A♣ A♥ K♣ K♦ 2♦。先手方（OOP）有一半机会拿到四条 A，另一半机会拿到 3♣ 4♣。后手方（IP）始终持有四条 K。底池有 100 枚筹码，双方各剩 100 枚，下注即全下。
 
-先[启动服务器](API-QUICKSTART.zh-CN.md)并[安装 Python SDK](../sdk/README.zh-CN.md)，再用 Python 3.11 或更高版本运行以下示例。
+先[启动服务器](API-QUICKSTART.zh-CN.md)并[查看 Node.js 客户端指南](../sdk/README.zh-CN.md)，再在 Node.js 24 的交互环境运行以下示例。
 
-```python
-from pokerlab import Client
-
-client = Client()
-job = client.submit({
-    "board": ["Ac", "Ah", "Kc", "Kd", "2d"],
-    "oop": ["AsAd", "3c4c"], "ip": ["KsKh"],
-    "pot": 100, "stack": 100, "bets": [100],
-    "iterations": 2000, "save_checkpoint": True,
+```js
+const { Client } = require('./sdk/client.cjs')
+const client = new Client()
+const job = await client.submit({
+  board: ['Ac','Ah','Kc','Kd','2d'],
+  oop: ['AsAd','3c4c'], ip: ['KsKh'],
+  pot: 100, stack: 100, bets: [100],
+  iterations: 2000, save_checkpoint: true
 })
-
-def result(job_id):
-    state = client.wait(job_id)
-    if state["status"] != "done":
-        raise RuntimeError(state.get("error") or state["status"])
-    return state["result"]
-
-report = result(job)
-print(f"OOP EV {report['oop_ev']:.2f}, gap {report['gap']:.4f}")
-root = report["nodes"][0]
-for hand in root["combos"]:
-    for action, freq, ev in zip(root["actions"], hand["strategy"], hand["action_ev"], strict=True):
-        print(f"{hand['combo']}  {action['label']:12} {freq:7.2%}  EV {ev:.2f}")
+const { result } = await client.wait(job)
+console.log(result.oop_ev, result.gap)
+const root = result.nodes[0]
+for (const hand of root.combos) {
+  root.actions.forEach((a, i) =>
+    console.log(hand.combo, a.label, hand.strategy[i], hand.action_ev[i]))
+}
 ```
 
 ## 读懂结果
@@ -59,24 +52,21 @@ OOP 拿到四条 A 时几乎总是全下，拿到 3♣ 4♣ 时约有一半的�
 
 ## 保存检查点并续算
 
-上面的示例启用了检查点，服务器重启后仍可从本地文件恢复训练进度。在同一个 Python 会话中继续运行以下代码。每次保存请使用新的文件名。
+上面的示例启用了检查点，服务器重启后仍可从本地文件恢复训练进度。在同一个 Node.js 会话中继续运行以下代码。每次保存请使用新的文件名。
 
-```python
-with open("river.rrcp", "xb") as out:
-    client.checkpoint_to(job, out)
-
-with open("river.rrcp", "rb") as saved:
-    resumed = client.resume_checkpoint(saved, iterations=4000)
-
-updated = result(resumed["id"])
-print(updated["iterations"], updated["gap"])
+```js
+const fs = require('node:fs')
+fs.writeFileSync('river.rrcp', await client.checkpoint(job), { flag: 'wx' })
+const resumed = await client.resumeCheckpoint(fs.readFileSync('river.rrcp'), 4000)
+const updated = await client.wait(resumed.id)
+console.log(updated.result.iterations, updated.result.gap)
 ```
 
-这里的目标是**总共迭代 4,000 轮**，因此会再算 2,000 轮。如果服务器还保留着已完成的任务，直接调用 `client.resume_job(job, iterations=4000)` 即可获取新任务，无需传输文件。请在关闭服务器前下载检查点。文件包含双方的范围和训练所得的策略。
+这里的目标是**总共迭代 4,000 轮**，因此会再算 2,000 轮。如果服务器还保留着已完成的任务，直接调用 `client.resumeJob(job, 4000)` 即可获取新任务，无需传输文件。请在关闭服务器前下载检查点。文件包含双方的范围和训练所得的策略。
 
 ## 复现测量结果
 
-在仓库根目录运行以下命令。[河牌测试](../crates/postflop-solver/tests/river_oracle.rs) 用手工列出的 4 × 5 收益表独立计算所有行动和最佳回应的 EV。底池为 100 时，第一轮的差距为 46.609 枚筹码。迭代 2,000 轮后，CFR+ 降至 0.00086，DCFR 降至 0.00157。[翻牌测试](../crates/postflop-solver/src/tests/showdown.rs) 对每组合法配对枚举 1,980 种有序的转牌和河牌，核对双方的加权收益。
+在 PokerLab 目录运行以下命令。[河牌测试](../crates/postflop-solver/tests/river_oracle.rs) 用手工列出的 4 × 5 收益表独立计算所有行动和最佳回应的 EV。底池为 100 时，第一轮的差距为 46.609 枚筹码。迭代 2,000 轮后，CFR+ 降至 0.00086，DCFR 降至 0.00157。[翻牌测试](../crates/postflop-solver/src/tests/showdown.rs) 对每组合法配对枚举 1,980 种有序的转牌和河牌，核对双方的加权收益。
 
 ```sh
 cargo test --release --locked -p postflop-solver --test river_oracle -- --nocapture

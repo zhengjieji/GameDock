@@ -11,7 +11,7 @@ GameDock 是可以自己部署的多人游戏大厅。登录后可以创建好�
 
 ## 快速开始
 
-按[大厅部署指南](platform/README.zh-CN.md)启用统一登录。两款游戏也可以单独运行在 Windows、macOS 和 Linux 上。
+网关和两款游戏的服务端均为 Rust 原生程序。按[大厅部署指南](platform/README.zh-CN.md)启用统一登录。两款游戏也可以单独运行在 Windows、macOS 和 Linux 上。
 
 站点管理员可以查看当前房间、管理账号和调整资源配额。默认值见[管理与恢复](platform/README.zh-CN.md#管理与恢复)。
 

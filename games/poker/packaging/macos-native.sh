@@ -62,14 +62,9 @@ cd "$root"
 unset POKERLAB_URL POKERLAB_BIN POKERLAB_ACCOUNTS POKERLAB_STATE POKERLAB_STATE_KEY_FILE
 unset POKERLAB_CACHE POKERLAB_KEY POKERLAB_KEY_FILE POKERLAB_SESSION POKERLAB_DATA
 unset POKERLAB_GATEWAY_USER POKERLAB_GATEWAY_PASSWORD POKERLAB_GATEWAY_PASSWORD_FILE
-unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy PYTHONOPTIMIZE
-export NO_PROXY='localhost,127.0.0.1,::1' PYTHONDONTWRITEBYTECODE=1 CARGO_NET_OFFLINE=true
-python3 - <<'PY'
-import sys
-from importlib.metadata import version
-if sys.version_info < (3, 11) or version('websockets') != '15.0.1':
-    raise SystemExit('Use Python 3.11+ and websockets==15.0.1 in the active environment.')
-PY
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+export NO_PROXY='localhost,127.0.0.1,::1' CARGO_NET_OFFLINE=true
+node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)' || fail 'Use Node 22 or later.'
 
 if [[ -n "$identity" ]]; then
     /usr/bin/security find-identity -v -p codesigning |
@@ -88,8 +83,8 @@ exec > >(tee "$out/acceptance.log") 2>&1
 date -u '+%Y-%m-%dT%H:%M:%SZ'
 sw_vers
 printf 'Mode  %s\nTarget  %s\n' "$mode" "$target"
-python3 --version
-name=$(python3 -c 'import sys; sys.path.insert(0,"packaging"); import release; print(f"PokerLab-v{release.VERSION}-{release.PLATFORMS[sys.argv[1]]}")' "$target")
+node --version
+name=$(node packaging/release.mjs --name "$target")
 archive="$out/$name.tar.gz"
 if [[ "$mode" == build ]]; then
     [[ $(rustc -vV | awk '/^host:/ {print $2}') == "$target" ]] || fail 'Use the native Rust toolchain.'
@@ -101,54 +96,21 @@ if [[ "$mode" == build ]]; then
     native="$root/target/$target/release/pokerlab"
     library="$root/target/preflop-library"
     if [[ ! -f "$library/library.json" ]]; then
-        python3 scripts/build_preflop_library.py --tier standard --verify --binary "$native" --output "$out/positions.json"
+        node scripts/build_preflop_library.mjs --tier standard --verify --binary "$native" --output "$out/positions.json"
         "$native" --build-preflop-library "$out/positions.json" --preflop-library "$library"
     fi
     "$native" --verify-preflop-library "$library"
     # Reuse release tooling with a private destination. Never replace a published archive.
-    python3 - "$target" "$out" <<'PY'
-import sys
-from pathlib import Path
-sys.path.insert(0, "packaging")
-import release
-release.DIST = Path(sys.argv[2])
-import verify
-release.package(sys.argv[1])
-print(verify.verify(sys.argv[1]))
-PY
+    POKERLAB_DIST="$out" node packaging/release.mjs "$target"
+    # Let tar preserve the public executable mode inside its private temp directory.
+    (umask 022; POKERLAB_DIST="$out" node packaging/verify.mjs "$target")
 else
     cp "$input" "$archive"
 fi
 
 # Verify the exact bytes that will be extracted, including a user-supplied digest
 # for an external build. Keep extraction separate from source and prior builds.
-python3 - "$archive" "$name" "$target" "$expected" <<'PY'
-import hashlib
-from pathlib import Path, PurePosixPath
-import sys
-import tarfile
-sys.path.insert(0, "packaging")
-from verify import check, check_macho
-archive, name, target, expected = sys.argv[1:]
-with open(archive, "rb") as f:
-    digest = hashlib.file_digest(f, "sha256").hexdigest()
-check(not expected or digest == expected.lower(), "Archive SHA-256 does not match")
-print("Archive SHA-256", digest)
-with tarfile.open(archive, "r:gz") as tar:
-    seen = set()
-    for member in tar:
-        path = PurePosixPath(member.name)
-        check((member.isfile() or member.isdir()) and path.parts and path.parts[0] == name
-              and ".." not in path.parts and path.as_posix().casefold() not in seen
-              and ":" not in member.name and "\\" not in member.name, member.name)
-        seen.add(path.as_posix().casefold())
-    binary = tar.getmember(name + "/pokerlab")
-    check(binary.isfile() and binary.mode == 0o755, "Executable permissions")
-    check_macho(tar.extractfile(binary).read(), target.startswith("aarch64"))
-    for local, packaged in (("LICENSE", "LICENSE"), ("apps/arena-server/openapi.json", "docs/openapi.json")):
-        check(Path(local).read_bytes() == tar.extractfile(name + "/" + packaged).read(), packaged)
-    check(target in tar.extractfile(name + "/notices/INDEX.txt").readline().decode(), "Target metadata")
-PY
+(umask 022; POKERLAB_DIST="$out" POKERLAB_EXPECTED_SHA256="$expected" node packaging/verify.mjs "$target")
 mkdir "$out/unpacked"
 tar -xzf "$archive" -C "$out/unpacked"
 package="$out/unpacked/$name"
@@ -158,10 +120,7 @@ file "$POKERLAB_BIN"
 otool -L "$POKERLAB_BIN"
 shasum -a 256 "$POKERLAB_BIN"
 "$POKERLAB_BIN" --verify-preflop-library "$package/preflop-library"
-for suite in contracts rooms acceptance decisions cache checkpoints security; do
-    python3 "tests/$suite.py" -v
-done
-python3 sdk/test_sdk.py -v
+node tests/service.cjs
 printf 'PASS  Native package (%s)\n' "$target"
 if [[ -z "$identity" ]]; then
     exit 0
@@ -181,8 +140,7 @@ codesign --force --timestamp --options runtime --identifier org.pokerlab.cli \
     --sign "$identity" "$POKERLAB_BIN"
 codesign --verify --strict --verbose=2 "$POKERLAB_BIN"
 "$POKERLAB_BIN" --verify-preflop-library "$payload/preflop-library"
-python3 tests/rooms.py -v
-python3 tests/decisions.py -v
+node tests/service.cjs
 image="$out/$name.dmg"
 hdiutil create -quiet -format UDZO -volname PokerLab -srcfolder "$payload" "$image"
 codesign --timestamp --identifier org.pokerlab.distribution --sign "$identity" "$image"
@@ -190,15 +148,7 @@ codesign --verify --strict --verbose=2 "$image"
 if [[ -n "$profile" ]]; then
     xcrun notarytool submit "$image" --keychain-profile "$profile" --wait \
         --output-format json > "$out/notary.json"
-    python3 - "$out/notary.json" <<'PY'
-import json
-from pathlib import Path
-import sys
-response = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-print("Notary submission", response.get("id"), response.get("status"))
-if response.get("status") != "Accepted":
-    raise SystemExit("Notarization did not succeed. See notary.json.")
-PY
+    node -e 'const r = JSON.parse(require("node:fs").readFileSync(process.argv[1])); console.log("Notary submission", r.id, r.status); if (r.status !== "Accepted") process.exit(1)' "$out/notary.json"
     xcrun stapler staple "$image"
     xcrun stapler validate "$image"
     spctl --assess --type open --context context:primary-signature --verbose=2 "$image"
@@ -212,7 +162,7 @@ hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$image"
 trap 'hdiutil detach -quiet "$mount"' EXIT
 cmp "$POKERLAB_BIN" "$mount/pokerlab"
 codesign --verify --strict --verbose=2 "$mount/pokerlab"
-POKERLAB_BIN="$mount/pokerlab" python3 tests/rooms.py -v
+POKERLAB_BIN="$mount/pokerlab" node tests/service.cjs
 hdiutil detach -quiet "$mount"
 trap - EXIT
 shasum -a 256 "$image"

@@ -1,6 +1,6 @@
 'use strict';
 
-// Run with stack.py --script guandan-history.cjs. Use the isolated TLS stack only.
+// Run with stack.cjs --script guandan-history.cjs. Use the isolated TLS stack only.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const domain = process.env.QA_DOMAIN || '';

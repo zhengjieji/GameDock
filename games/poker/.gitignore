@@ -1,7 +1,6 @@
 /target/
 /.build-tools/
 /dist/
-**/__pycache__/
 .DS_Store
 *.pdb
 *.log
@@ -9,9 +8,6 @@
 .env.*
 !.env.example
 /NUL
-*.py[cod]
-.venv/
-*.egg-info/
 *.rr1.*
 *.flop
 *.seek
@@ -22,7 +18,6 @@
 /.vscode/
 /node_modules/
 /sdk/build/
-/sdk/*.egg-info/
 *-seat.json
 /.cache/
 *.rrpf

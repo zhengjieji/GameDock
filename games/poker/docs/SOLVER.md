@@ -16,31 +16,24 @@ To enter a range directly, expand **范围文本**. Try `QQ+ A5s-A2s:50% AK AsKd
 
 On A♣ A♥ K♣ K♦ 2♦, the first player (OOP) holds either four aces or 3♣ 4♣ with equal probability. The second player (IP) always holds four kings. Both have 100 chips left in a 100-chip pot. A bet puts the entire stack in.
 
-[Start the server](API-QUICKSTART.md) and [install the Python SDK](../sdk/README.md). Run this example with Python 3.11 or later.
+[Start the server](API-QUICKSTART.md) and [open the Node.js client guide](../sdk/README.md). Run this example with a Node.js 24 REPL.
 
-```python
-from pokerlab import Client
-
-client = Client()
-job = client.submit({
-    "board": ["Ac", "Ah", "Kc", "Kd", "2d"],
-    "oop": ["AsAd", "3c4c"], "ip": ["KsKh"],
-    "pot": 100, "stack": 100, "bets": [100],
-    "iterations": 2000, "save_checkpoint": True,
+```js
+const { Client } = require('./sdk/client.cjs')
+const client = new Client()
+const job = await client.submit({
+  board: ['Ac','Ah','Kc','Kd','2d'],
+  oop: ['AsAd','3c4c'], ip: ['KsKh'],
+  pot: 100, stack: 100, bets: [100],
+  iterations: 2000, save_checkpoint: true
 })
-
-def result(job_id):
-    state = client.wait(job_id)
-    if state["status"] != "done":
-        raise RuntimeError(state.get("error") or state["status"])
-    return state["result"]
-
-report = result(job)
-print(f"OOP EV {report['oop_ev']:.2f}, gap {report['gap']:.4f}")
-root = report["nodes"][0]
-for hand in root["combos"]:
-    for action, freq, ev in zip(root["actions"], hand["strategy"], hand["action_ev"], strict=True):
-        print(f"{hand['combo']}  {action['label']:12} {freq:7.2%}  EV {ev:.2f}")
+const { result } = await client.wait(job)
+console.log(result.oop_ev, result.gap)
+const root = result.nodes[0]
+for (const hand of root.combos) {
+  root.actions.forEach((a, i) =>
+    console.log(hand.combo, a.label, hand.strategy[i], hand.action_ev[i]))
+}
 ```
 
 ## Read the result
@@ -59,24 +52,21 @@ For a multiway all-in with known hands, `POST /api/study/showdown` calculates pa
 
 ## Save and resume
 
-The example requests a checkpoint so you can keep the training state across server restarts. Run the following in the same Python session. Choose a fresh filename for each save.
+The example requests a checkpoint so you can keep the training state across server restarts. Run the following in the same Node.js session. Choose a fresh filename for each save.
 
-```python
-with open("river.rrcp", "xb") as out:
-    client.checkpoint_to(job, out)
-
-with open("river.rrcp", "rb") as saved:
-    resumed = client.resume_checkpoint(saved, iterations=4000)
-
-updated = result(resumed["id"])
-print(updated["iterations"], updated["gap"])
+```js
+const fs = require('node:fs')
+fs.writeFileSync('river.rrcp', await client.checkpoint(job), { flag: 'wx' })
+const resumed = await client.resumeCheckpoint(fs.readFileSync('river.rrcp'), 4000)
+const updated = await client.wait(resumed.id)
+console.log(updated.result.iterations, updated.result.gap)
 ```
 
-The target is **4,000 total iterations**, so this adds 2,000. If the server still holds the completed job, `client.resume_job(job, iterations=4000)` returns a new job handle without transferring the file. Download checkpoints before stopping the server. Each file contains both ranges and the learned strategies.
+The target is **4,000 total iterations**, so this adds 2,000. If the server still holds the completed job, `client.resumeJob(job, 4000)` returns a new job handle without transferring the file. Download checkpoints before stopping the server. Each file contains both ranges and the learned strategies.
 
 ## Reproduce the measurements
 
-Run from the repository root. The [river test](../crates/postflop-solver/tests/river_oracle.rs) prices all actions and best responses from a hand-written 4 × 5 payoff table. With a pot of 100, the gap fell from 46.609 chips after one iteration to 0.00086 with CFR+ and 0.00157 with DCFR after 2,000. The [flop test](../crates/postflop-solver/src/tests/showdown.rs) enumerates 1,980 ordered runouts per legal pairing and checks the weighted payouts for both players.
+Run from the PokerLab directory. The [river test](../crates/postflop-solver/tests/river_oracle.rs) prices all actions and best responses from a hand-written 4 × 5 payoff table. With a pot of 100, the gap fell from 46.609 chips after one iteration to 0.00086 with CFR+ and 0.00157 with DCFR after 2,000. The [flop test](../crates/postflop-solver/src/tests/showdown.rs) enumerates 1,980 ordered runouts per legal pairing and checks the weighted payouts for both players.
 
 ```sh
 cargo test --release --locked -p postflop-solver --test river_oracle -- --nocapture

@@ -2,17 +2,17 @@
 <#
 .SYNOPSIS
 Check GameDock job lifetime and membership with two throwaway game servers
-on ephemeral loopback ports and a sleeping Python interpreter.
+on ephemeral loopback ports and a real Rust gateway.
 #>
 [CmdletBinding()]
 param(
     [string] $PokerPath = $env:POKERLAB_BIN,
     [string] $GuanDanPath = $env:GUANDANLAB_BIN,
-    [string] $PythonPath = $env:GAMEDOCK_PYTHON
+    [string] $DockPath = $env:GAMEDOCK_BIN
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if (-not $PythonPath) { $PythonPath = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source }
+if (-not $DockPath) { $DockPath = (Get-Command gamedock.exe -CommandType Application | Select-Object -First 1).Source }
 $limit = Join-Path (Split-Path -Parent $PSScriptRoot) 'Limit-GameDock.ps1'
 $instance = 'Test_' + [guid]::NewGuid().ToString('N')
 $temporary = Join-Path ([IO.Path]::GetTempPath()) $instance
@@ -49,21 +49,27 @@ function Assert-GameDockLimitReport($Report, [int]$Added) {
     }
 }
 
-foreach ($file in @($PokerPath, $GuanDanPath, $PythonPath)) {
+foreach ($file in @($PokerPath, $GuanDanPath, $DockPath)) {
     if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        throw 'Supply the PokerLab, GuanDanLab and Python executable paths.'
+        throw 'Supply the PokerLab, GuanDanLab and GameDock executable paths.'
     }
 }
 $null = New-Item -ItemType Directory -Path $temporary
 try {
+    $credential = [guid]::NewGuid().ToString('N')
+    [IO.File]::WriteAllText((Join-Path $temporary 'gateway.key'), $credential + [guid]::NewGuid().ToString('N'))
+    [IO.File]::WriteAllLines((Join-Path $temporary 'owner.txt'), @('Username: owner', "Password: $credential", "Key: $credential"))
     $poker = Join-Path $temporary 'pokerlab.exe'
     $guandan = Join-Path $temporary 'guandanlab.exe'
     Copy-Item -LiteralPath $PokerPath -Destination $poker
     Copy-Item -LiteralPath $GuanDanPath -Destination $guandan
     Start-GameDockTestService $poker '--bind 127.0.0.1:0'
     Start-GameDockTestService $guandan '--bind 127.0.0.1:0'
-    Start-GameDockTestService $PythonPath '-I -S -c "import time;time.sleep(120)"'
-    Start-Sleep -Milliseconds 700
+    Start-GameDockTestService $DockPath '--private . --domain games.test --port 0 --import-players .'
+    $ready = $children[2].StandardOutput.ReadLineAsync()
+    if (-not $ready.Wait(15000) -or $ready.Result -notmatch '^GameDock listening on 127\.0\.0\.1:\d+$') {
+        throw 'Gateway failed to start within the test deadline.'
+    }
     foreach ($child in $children) {
         if ($child.HasExited) { throw "Test service exited early: $($child.StandardError.ReadToEnd())" }
     }
@@ -105,7 +111,7 @@ try {
     }
     # A replacement gateway must be rejected in read-only mode. Reapplying
     # after a restart attaches that gateway and leaves the game jobs alone.
-    Start-GameDockTestService $PythonPath '-I -S -c "import time;time.sleep(120)"'
+    Start-GameDockTestService $DockPath '--private . --domain games.test --port 0 --import-players .'
     Assert-GameDockLimitFailure { & $limit -Processes @($children[0], $children[2], $children[3]) -Instance $instance }
     $children[2].Kill()
     if (-not $children[2].WaitForExit(5000)) { throw 'Test gateway did not stop.' }
@@ -125,6 +131,10 @@ try {
     foreach ($child in $children) {
         if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit(5000) | Out-Null }
         $child.Dispose()
+    }
+    foreach ($name in 'owner.txt','gateway.key','accounts.db','accounts.db-shm','accounts.db-wal') {
+        $generated = Join-Path $temporary $name
+        if (Test-Path -LiteralPath $generated) { Remove-Item -LiteralPath $generated -Force }
     }
     foreach ($file in @($poker, $guandan)) {
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }

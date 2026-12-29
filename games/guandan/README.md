@@ -60,8 +60,8 @@ The Rust library contains the rules, move generator, grouping search and bots. T
 ```sh
 cargo test --release --locked
 cargo build --release --locked
-python tests/session.py target/release/guandanlab
-python tests/rooms.py target/release/guandanlab
+node tests/session.mjs target/release/guandanlab
+node tests/platform.mjs target/release/guandanlab
 ```
 
 Use the `.exe` suffix on Windows. CI runs the native tests and builds archives for Windows, Linux and both Mac architectures. The Linux job also plays a full deal in Chromium.
@@ -69,8 +69,8 @@ Use the `.exe` suffix on Windows. CI runs the native tests and builds archives f
 The session suite plays a full four-seat match. Add `--solo-match` to also play against three timed bots. To repeat a paired comparison against v0.4.0, build once in a clone containing `5667575`, then run the following commands. The first swaps the teams on each deal. The second compares the same hands and checks whether a player on lead can run out all but the last group without a possible reply from the pooled unseen cards.
 
 ```sh
-python scripts/compare_ai.py --pairs 2080 --seed 20261229
-python scripts/compare_arrange.py --hands 640 --seed 5124017 --endings 10000
+node scripts/compare.mjs ai --pairs 2080 --seed 20261229
+node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 ```
 
 [Roadmap](docs/ROADMAP.md)

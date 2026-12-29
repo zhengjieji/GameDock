@@ -30,7 +30,7 @@ if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or -not [Environment]::Is64
 
 # Hold references to the original process handles throughout the operation.
 # Never discover services by name or reopen an unverified numeric PID.
-$remaining = @('pokerlab.exe', 'guandanlab.exe', 'python.exe')
+$remaining = @('pokerlab.exe', 'guandanlab.exe', 'gamedock.exe')
 $handles = [IntPtr[]]::new(3)
 $ids = [int[]]::new(3)
 $privateBytes = [long]0

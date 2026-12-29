@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md) · [PokerLab](../README.md)
 
 For solo play, follow the [local setup](../README.md). To invite other players, this guide runs PokerLab behind Caddy with HTTPS, individual accounts and encrypted room snapshots. Only Caddy publishes ports. The table, API and WebSocket share one hostname.
 
-Run the examples from the repository root in a Bash shell on Linux, as a regular user with Docker Compose and Python 3.11 or later. Stop any separate instance started with the root `compose.yaml`.
+Run the examples from the PokerLab directory in a Bash shell on Linux, as a regular user with Docker Compose and Rust 1.87 or later. Stop any separate instance started with the root `compose.yaml`.
 
 ## Start on localhost
 
@@ -21,8 +21,9 @@ export ROOM_BIND=127.0.0.1 ROOM_DOMAIN=localhost
 export ROOM_PRIVATE_DIR="$HOME/.pokerlab-private"
 export ROOM_UID="$(id -u)" ROOM_GID="$(id -g)"
 umask 077
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" add alice --role member
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" add bob --role player
+cargo build --release --locked --manifest-path deploy/Cargo.toml
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" add alice --role member
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" add bob --role player
 ```
 
 Each account gets a random key in `$ROOM_PRIVATE_DIR/admin/`. The command prints its path. Send each person only their own key over a private channel. Keep this directory outside the repository. Docker mounts `server/` read-only and `state/` for writes. The keys in `admin/` stay on the host.
@@ -58,7 +59,7 @@ Visitors enter the shared credentials at the gateway, then sign in to PokerLab w
 To rotate a key, run the following commands in the same shell. To change a role or remove a user, replace `rotate alice` with `role bob --role member` or `remove bob`. Changes take effect when PokerLab restarts.
 
 ```sh
-python3 deploy/accounts.py --dir "$ROOM_PRIVATE_DIR" rotate alice
+deploy/target/release/pokerlab-admin accounts --dir "$ROOM_PRIVATE_DIR" rotate alice
 pokerlab_compose restart pokerlab
 ```
 
@@ -82,8 +83,8 @@ Use one server per state directory. Stop it before each backup or upgrade. The b
 BACKUP="$HOME/.pokerlab-backups/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$HOME/.pokerlab-backups"
 pokerlab_compose stop &&
-  python3 deploy/backup.py --dir "$ROOM_PRIVATE_DIR" create "$BACKUP" &&
-  python3 deploy/backup.py --dir "$ROOM_PRIVATE_DIR" verify "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$ROOM_PRIVATE_DIR" create "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$ROOM_PRIVATE_DIR" verify "$BACKUP" &&
   pokerlab_compose start
 ```
 
@@ -94,7 +95,7 @@ pokerlab_compose stop &&
   NEXT="$(mktemp -d "$HOME/.pokerlab-recovered.XXXXXXXX")" &&
   mkdir "$NEXT/server" &&
   cp "$ROOM_PRIVATE_DIR/server/"{state.key,accounts.json} "$NEXT/server/" &&
-  python3 deploy/backup.py --dir "$NEXT" restore "$BACKUP" &&
+  deploy/target/release/pokerlab-admin backup --dir "$NEXT" restore "$BACKUP" &&
   export ROOM_PRIVATE_DIR="$NEXT" &&
   pokerlab_compose up -d --no-build --force-recreate
 ```

@@ -1,6 +1,6 @@
 // MIT. Linux x86-64 fixture for the PokerLab test subprocess only.
 // Use a fixed UTC instant for CLOCK_REALTIME. Kernel timers, monotonic
-// deadlines, WebSocket traffic, Python and the host clock remain live.
+// deadlines, WebSocket traffic, the test client and the host clock remain live.
 #define _GNU_SOURCE
 #include <time.h>
 #include <fcntl.h>

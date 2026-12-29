@@ -60,8 +60,8 @@ Rust 库负责规则、出牌生成、理牌搜索和 AI。网页资源从 `web/
 ```sh
 cargo test --release --locked
 cargo build --release --locked
-python tests/session.py target/release/guandanlab
-python tests/rooms.py target/release/guandanlab
+node tests/session.mjs target/release/guandanlab
+node tests/platform.mjs target/release/guandanlab
 ```
 
 Windows 可执行文件带 `.exe` 后缀。CI 在 Windows、Linux、Apple 芯片和 Intel Mac 上运行原生测试并打包，Linux 还会用 Chromium 完成整副牌的交互验收。
@@ -69,8 +69,8 @@ Windows 可执行文件带 `.exe` 后缀。CI 在 Windows、Linux、Apple 芯片
 会话测试包含从 2 打到过 A 的四座比赛。加上 `--solo-match` 可再与三名 AI 打完一场单人比赛。在含有 `5667575` 提交的仓库里完成一次构建后，可用以下命令与 v0.4.0 对比。第一项让两代 AI 同牌换座，第二项用相同手牌比较理牌结果，并检查残局中能否排出一套只有最后一组可能被外面余牌压住的方案。
 
 ```sh
-python scripts/compare_ai.py --pairs 2080 --seed 20261229
-python scripts/compare_arrange.py --hands 640 --seed 5124017 --endings 10000
+node scripts/compare.mjs ai --pairs 2080 --seed 20261229
+node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 ```
 
 [开发路线](docs/ROADMAP.zh-CN.md)

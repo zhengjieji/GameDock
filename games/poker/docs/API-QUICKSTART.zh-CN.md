@@ -6,7 +6,7 @@ PokerLab 通过 HTTP 接收分析请求和牌桌指令，通过 WebSocket 实时
 
 ## 启动本地服务器
 
-使用 Rust 1.87 或更高版本，在仓库根目录运行以下命令。
+使用 Rust 1.87 或更高版本，在 PokerLab 目录运行以下命令。
 
 ```sh
 cargo run --release --locked -p pokerlab
@@ -24,44 +24,25 @@ curl -fsS -H "Content-Type: application/json" --data-binary "@sdk/examples/range
 
 先手方（`oop`）的摊牌权益是 **47.72%**，后手方（`ip`）是 **52.28%**。有一种手牌搭配重复使用了 A♠，排除后还剩五种合法搭配。服务器为每种搭配枚举 990 种转牌与河牌组合。`next` 数组列出每张可能的转牌、出现概率，以及发出该牌后双方的摊牌权益。
 
-如果想比较不同下注的收益，请看 [Python 求解示例](../sdk/README.zh-CN.md)。
+如果想比较不同下注的收益，请看 [Node.js 求解示例](../sdk/README.zh-CN.md)。
 
 ## 连接牌桌
 
-这个示例只用 Python 标准库，创建一张有一个 AI 对手的牌桌，打印玩家名单后离桌。
+在 Node.js 24 交互环境中创建一张有一个 AI 对手的牌桌，打印玩家名单后离桌。
 
-```python
-import json
-from http.client import HTTPConnection
-from pathlib import Path
-
-conn = HTTPConnection("127.0.0.1", 8787, timeout=10)
-headers = {"Content-Type": "application/json"}
-
-def request(method, path, data=None):
-    body = json.dumps(data) if data is not None else None
-    conn.request(method, "/api/" + path, body, headers)
-    response = conn.getresponse()
-    raw = response.read()
-    if response.status >= 400:
-        raise RuntimeError(response.status, raw)
-    return json.loads(raw)
-
-try:
-    config = json.loads(Path("sdk/examples/table.json").read_text())
-    seat = request("POST", "create", config)
-    headers.update({"X-Room": seat["room"], "X-Token": seat["token"]})
-    state = request("GET", "state")
-    print([player["name"] for player in state["players"]])
-    request("POST", "command", {"seq": state["seq"], "action": "leave"})
-finally:
-    conn.close()
+```js
+const { Client } = require('./sdk/client.cjs')
+const client = new Client()
+await client.create(require('./sdk/examples/table.json'))
+const view = await client.state()
+console.log(view.players.map(player => player.name))
+await client.command(view.seq, 'leave')
 ```
 
 每条指令都要带上最新的牌桌版本号（`seq`）。如果服务器返回 HTTP 409，先刷新牌桌状态，再确认当前还能采取哪些行动。
 
-要接收实时更新，连接 `ws://127.0.0.1:8787/api/ws`，在第一条文本消息中发送包含 `room` 和 `token` 的 JSON 对象。此后每条消息都是当前座位的完整快照。[示例程序](../sdk/examples/seat_bot.py)展示了如何通过这个接口打一手牌。
+要接收实时更新，连接 `ws://127.0.0.1:8787/api/ws`，在第一条文本消息中发送包含 `room` 和 `token` 的 JSON 对象。此后每条消息都是当前座位的完整快照。[示例程序](../sdk/examples/seat_bot.cjs)展示了如何通过这个接口打一手牌。
 
 如果服务器启用了账号，先向 `POST /api/auth/session` 提交登录请求。将返回的会话令牌放入 HTTP 请求头 `X-Session`，连接 WebSocket 时在首条消息中加入 `session` 字段。远程连接请使用 HTTPS 和 WSS，妥善保管会话令牌与座位令牌。
 
-[OpenAPI 规范](../apps/arena-server/openapi.json) · [本地接口定义](http://127.0.0.1:8787/api/openapi.json) · [Python SDK](../sdk/README.zh-CN.md)
+[OpenAPI 规范](../apps/arena-server/openapi.json) · [本地接口定义](http://127.0.0.1:8787/api/openapi.json) · [Node.js SDK](../sdk/README.zh-CN.md)
