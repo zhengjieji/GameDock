@@ -5,7 +5,7 @@ use serde::Serialize;
 mod endgame;
 mod plan;
 mod table;
-use plan::{Plan, Planner};
+use plan::{Plan, Planner, Rack};
 use table::Table;
 
 pub struct View<'a> {
@@ -107,6 +107,7 @@ impl Table {
         before: Plan,
         left: Plan,
         mut role: &'static str,
+        free: &[u8],
     ) -> (i32, String, &'static str) {
         if p.cards.len() == v.hand.len() {
             return (1000, "这一手能直接出完。".into(), "run");
@@ -315,7 +316,7 @@ impl Table {
             "用强牌抢回主动，消耗一次控场机会。".into()
         } else if same_control {
             "按已知牌面，没有更大的同型牌。".into()
-        } else if p.kind == "single" && !wild(p.cards[0], v.level) && rank_count(v, p) == 2 {
+        } else if p.kind == "single" && !wild(p.cards[0], v.level) && rank_count(free, p) == 2 {
             if left.turns < before.turns {
                 "拆对走单，余牌可以重新组合，减少出牌手数。".into()
             } else {
@@ -346,10 +347,12 @@ struct Choice {
     endgame: bool,
 }
 
-fn rank_count(v: &View<'_>, p: &Play) -> usize {
+fn rank_count(free: &[u8], p: &Play) -> usize {
+    if !free.contains(&p.cards[0]) {
+        return 0;
+    }
     let rank = crate::cards::rank(p.cards[0]);
-    v.hand
-        .iter()
+    free.iter()
         .filter(|&&c| crate::cards::rank(c) == rank)
         .count()
 }
@@ -358,7 +361,7 @@ fn rank_count(v: &View<'_>, p: &Play) -> usize {
 // while also costing a stop. When there is no greater need to regain
 // the lead, prefer the isolated card if it leaves fewer weak singles,
 // more control and no loss of a bomb or straight-flush opportunity.
-fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice]) {
+fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice], free: &[u8]) {
     if t.urgent || t.partner_leads || t.yield_exit || v.top.is_none_or(|p| p.kind != "single") {
         return;
     }
@@ -368,7 +371,7 @@ fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice]) {
     let Some(p) = &first.play else {
         return;
     };
-    if p.kind != "single" || p.high > 11 || t.ceiling(p) || rank_count(v, p) != 2 {
+    if p.kind != "single" || p.high > 11 || t.ceiling(p) || rank_count(free, p) != 2 {
         return;
     }
     let a = first.left;
@@ -376,7 +379,7 @@ fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice]) {
         let b = c.left;
         c.play
             .as_ref()
-            .is_some_and(|q| q.kind == "single" && q.high <= 11 && rank_count(v, q) == 1)
+            .is_some_and(|q| q.kind == "single" && q.high <= 11 && rank_count(free, q) == 1)
             && b.weak < a.weak
             && b.controls > a.controls
             && b.secure >= a.secure
@@ -545,7 +548,7 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
         } else {
             planner.continuation(rest, candidates)
         };
-        let (score, reason, role) = table.score(v, &p, before, left, role);
+        let (score, reason, role) = table.score(v, &p, before, left, role, v.hand);
         choices.push(Choice {
             score,
             flush_high: planner.flush_high(rest),
@@ -574,7 +577,7 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
     }
     endgame::rank(v, &table.pool, &mut choices);
     choices.sort_by_key(|c| std::cmp::Reverse((c.score, c.flush_high)));
-    preserve_pair(v, &table, &mut choices);
+    preserve_pair(v, &table, &mut choices, v.hand);
     if let Some((best, others)) = choices.split_first_mut() {
         if !best.endgame && !table.urgent && best.flush_high > 0 {
             if let Some(p) = best.play.as_ref().filter(|p| p.kind == "full") {
@@ -601,26 +604,148 @@ fn evaluate(v: &View<'_>, actual: Option<&Play>) -> Vec<Choice> {
 
 /// Best first, with up to three distinct declarations plus a legal pass.
 pub fn suggest(v: &View<'_>) -> Vec<Advice> {
-    suggest_with_locks(v, &[])
+    suggest_with_pins(v, &[])
+}
+
+/// Resolve only complete, disjoint pins in this hand. Manual piles with
+/// no legal declaration cannot be counted as a playable group.
+pub fn locked_plays(hand: &[u8], level: u8, locked: &[Vec<u8>]) -> Vec<Play> {
+    declared_locks(hand, level, locked, &[])
+}
+
+/// Missing declarations use the strongest legal interpretation. An
+/// explicit but impossible interpretation cannot contribute a control.
+pub fn declared_locks(
+    hand: &[u8],
+    level: u8,
+    locked: &[Vec<u8>],
+    declarations: &[Option<(String, u8)>],
+) -> Vec<Play> {
+    let mut taken = 0u128;
+    locked
+        .iter()
+        .enumerate()
+        .filter_map(|(i, ids)| {
+            let mut legal = crate::cards::resolve(ids, level).into_iter();
+            let play = match declarations.get(i) {
+                Some(Some((kind, high))) => legal.find(|p| p.kind == *kind && p.high == *high)?,
+                _ => legal.next()?,
+            };
+            let used = table::mask(ids);
+            if taken & used != 0 || !ids.iter().all(|id| hand.contains(id)) {
+                return None;
+            }
+            taken |= used;
+            Some(play)
+        })
+        .collect()
+}
+
+fn plan_with_locks(v: &View<'_>, pins: &[Play], choices: &mut [Choice]) {
+    if pins.is_empty() || choices.is_empty() {
+        return;
+    }
+    // The opponents' pool excludes the whole hand, not only the free cards.
+    let table = Table::new(v);
+    let mut rack = Rack::new(v.hand, v.level, pins, &table);
+    let n = choices.len();
+    let (before, flush) = rack.after(None, n).unwrap();
+    let role = match table.role(v, before) {
+        _ if table.urgent => "block",
+        Role::Run => "run",
+        Role::Support => "support",
+        Role::Develop => "develop",
+    };
+    let reorder = !table.urgent && !choices[0].endgame && choices[0].score < 500;
+    let bomb_only = choices.iter().filter_map(|c| c.play.as_ref()).all(power);
+    for c in &mut *choices {
+        let Some(p) = c.play.as_ref() else {
+            c.left = before;
+            c.flush_high = flush;
+            if !c.endgame {
+                (c.score, c.reason) = table.pass(v, before, n > 1, bomb_only);
+                c.role = if table.partner_leads || table.yield_exit {
+                    "support"
+                } else {
+                    role
+                };
+            }
+            continue;
+        };
+        let Some((left, high)) = rack.after(Some(p), n) else {
+            c.reason = if c.endgame {
+                "按余牌推演，拆开锁定组争取更好名次。"
+            } else if table.urgent {
+                "拆开锁定组，先拦住对手。"
+            } else {
+                "这手需要拆开锁定组。"
+            }
+            .into();
+            continue;
+        };
+        let (score, reason, role) = table.score(v, p, before, left, role, &rack.free);
+        if c.endgame {
+            // The completed search may freely break a pin later.
+            if c.left.returns != left.returns
+                || c.left.secure != left.secure
+                || c.left.turns != left.turns
+            {
+                c.reason = "按余牌推演到收官，后续可视牌权调整锁定组。".into();
+            }
+        } else if c.score >= 500 && score < 500 {
+            c.reason = "先抢回牌权，之后可拆开锁定组连续领出。".into();
+        } else {
+            c.score = score;
+            c.reason = reason;
+            c.role = role;
+        }
+        c.left = left;
+        c.flush_high = high;
+    }
+    if reorder {
+        choices.sort_by_key(|c| std::cmp::Reverse((c.score, c.flush_high)));
+        preserve_pair(v, &table, choices, &rack.free);
+    }
 }
 
 /// Respect a player's pinned piles when the position allows it. A lock
 /// cannot change the legal actions, a forced finish or a searched endgame.
 pub fn suggest_with_locks(v: &View<'_>, locked: &[Vec<u8>]) -> Vec<Advice> {
+    if locked.is_empty() {
+        return suggest_with_pins(v, &[]);
+    }
+    suggest_with_pins(v, &locked_plays(v.hand, v.level, locked))
+}
+
+/// Use the legal, disjoint physical declarations from `declared_locks`.
+pub fn suggest_with_pins(v: &View<'_>, pins: &[Play]) -> Vec<Advice> {
     let mut choices = evaluate(v, None);
-    if !locked.is_empty() {
-        let pinned = |id: u8| locked.iter().any(|g| g.contains(&id));
+    if !pins.is_empty() {
+        let pinned = |id: u8| pins.iter().any(|g| g.cards.contains(&id));
         let partial = |g: &[u8], p: &Play| {
             g.iter().any(|id| p.cards.contains(id)) && !g.iter().all(|id| p.cards.contains(id))
         };
         for p in choices.iter_mut().filter_map(|c| c.play.as_mut()) {
             // The generator emits one canonical copy per face. First try
             // to keep the exact declaration with an unpinned duplicate.
-            for g in locked {
-                if !partial(g, p) {
+            for g in pins {
+                if !partial(&g.cards, p) {
                     continue;
                 }
-                for &id in g {
+                // The reverse can happen as well: an intact pinned play
+                // needs the upper copy in the rack instead of the lower.
+                if p.kind == g.kind
+                    && p.high == g.high
+                    && p.wild_as == g.wild_as
+                    && p.cards
+                        .iter()
+                        .map(|id| id % 54)
+                        .eq(g.cards.iter().map(|id| id % 54))
+                {
+                    p.cards.clone_from(&g.cards);
+                    break;
+                }
+                for &id in &g.cards {
                     let twin = if id >= 54 { id - 54 } else { id + 54 };
                     if pinned(twin) || !v.hand.contains(&twin) || p.cards.contains(&twin) {
                         continue;
@@ -631,9 +756,21 @@ pub fn suggest_with_locks(v: &View<'_>, locked: &[Vec<u8>]) -> Vec<Advice> {
                 }
             }
         }
-        let splits = |p: &Play| locked.iter().any(|g| partial(g, p));
+        plan_with_locks(v, pins, &mut choices);
+        // If the last pile can go out under its own declaration, keep
+        // that declaration on a tie. A higher table play may require a
+        // different interpretation of the same wild cards.
+        if let [pin] = pins {
+            if pin.cards.len() == v.hand.len() && choices.first().is_some_and(|c| !c.endgame) {
+                if let Some(i) = choices.iter().position(|c| c.play.as_ref() == Some(pin)) {
+                    choices[..=i].rotate_right(1);
+                }
+            }
+        }
+        let splits = |p: &Play| pins.iter().any(|g| partial(&g.cards, p));
         if let Some(first) = choices.first().filter(|c| {
             !c.endgame
+                && c.score < 500
                 && c.role != "block"
                 && c.play
                     .as_ref()
@@ -678,6 +815,20 @@ pub fn suggest_with_locks(v: &View<'_>, locked: &[Vec<u8>]) -> Vec<Advice> {
 
 /// Assess a legal declaration or pass from that seat's pre-action view.
 pub fn assess(v: &View<'_>, play: Option<&Play>) -> Option<Advice> {
+    assess_with_pins(v, play, &[])
+}
+
+/// Evaluate the physical cards actually played. Unlike a suggestion, a
+/// replay must not silently replace one copy by another.
+pub fn assess_with_locks(v: &View<'_>, play: Option<&Play>, locked: &[Vec<u8>]) -> Option<Advice> {
+    if locked.is_empty() {
+        return assess_with_pins(v, play, &[]);
+    }
+    assess_with_pins(v, play, &locked_plays(v.hand, v.level, locked))
+}
+
+/// Replay a legal action with the exact declarations in the original rack.
+pub fn assess_with_pins(v: &View<'_>, play: Option<&Play>, pins: &[Play]) -> Option<Advice> {
     if let Some(p) = play {
         if !p.cards.iter().all(|id| v.hand.contains(id))
             || v.top.is_some_and(|top| !beats(p, top))
@@ -688,7 +839,11 @@ pub fn assess(v: &View<'_>, play: Option<&Play>) -> Option<Advice> {
     } else if v.top.is_none() {
         return None;
     }
-    evaluate(v, play)
+    let mut choices = evaluate(v, play);
+    if !pins.is_empty() {
+        plan_with_locks(v, pins, &mut choices);
+    }
+    choices
         .into_iter()
         .find(|c| c.play.as_ref() == play)
         .map(Choice::advice)
@@ -713,6 +868,159 @@ mod tests {
             played: &[],
             history: &[],
         }
+    }
+
+    #[test]
+    fn an_ordinary_straight_declared_with_a_wild_does_not_become_a_flush() {
+        let hand = [4, 8, 12, 16, 2, 36, 53];
+        let locked = [vec![4, 8, 12, 16, 2]];
+        let default = locked_plays(&hand, 2, &locked);
+        assert_eq!(default[0].kind, "flush");
+        let pins = declared_locks(&hand, 2, &locked, &[Some(("straight".into(), 7))]);
+        assert_eq!((pins[0].kind.as_str(), pins[0].high), ("straight", 7));
+        assert!(declared_locks(&hand, 2, &locked, &[Some(("full".into(), 7))]).is_empty());
+        let top = resolve(&[32], 2).remove(0);
+        let mut v = table(&hand);
+        v.top = Some(&top);
+        v.leader = 3;
+        let jack = resolve(&[36], 2).remove(0);
+        let left = |pins: &[Play]| assess_with_pins(&v, Some(&jack), pins).unwrap().plan;
+        assert_eq!(left(&default).bombs, 1);
+        assert_eq!(left(&pins).bombs, 0);
+        let replies = suggest_with_pins(&v, &pins);
+        let pass = replies.iter().find(|a| a.play.is_none()).unwrap();
+        assert_eq!((pass.plan.turns, pass.plan.bombs), (3, 0));
+        let mut tail = table(&hand[..5]);
+        let finish = suggest_with_pins(&tail, &pins);
+        assert_eq!(finish[0].play.as_ref(), Some(&pins[0]));
+        let bomb = resolve(&[20, 21, 22, 23], 2).remove(0);
+        tail.top = Some(&bomb);
+        tail.leader = 3;
+        let forced = suggest_with_pins(&tail, &pins);
+        assert_eq!(forced[0].play.as_ref().unwrap().kind, "flush");
+    }
+
+    #[test]
+    fn an_intact_pinned_flush_can_use_the_upper_copy_to_reply() {
+        let hand = [4, 8, 12, 16, 20, 58, 32, 43];
+        let locked = [vec![58, 8, 12, 16, 20]];
+        let mut v = table(&hand);
+        let top = resolve(&[53], 9).remove(0);
+        v.level = 9;
+        v.levels = [9; 2];
+        v.top = Some(&top);
+        v.leader = 3;
+        let options = suggest_with_locks(&v, &locked);
+        let flush = options
+            .iter()
+            .find_map(|a| a.play.as_ref().filter(|p| p.kind == "flush"))
+            .unwrap();
+        assert_eq!(flush.cards, locked[0]);
+    }
+
+    #[test]
+    fn a_pinned_diamond_jack_cannot_also_recover_a_straight() {
+        let hand = [
+            98, 107, 15, 88, 35, 13, 25, 12, 95, 19, 16, 1, 2, 37, 9, 33, 79, 96, 24, 83, 4, 76,
+            61, 102, 28, 3, 49,
+        ];
+        let locked = [vec![25, 83, 33, 37, 95]];
+        let mut v = table(&hand);
+        v.level = 14;
+        v.levels = [14; 2];
+        v.counts = [27; 4];
+        let straight = resolve(&[9, 12, 16, 76, 24], 14).remove(0);
+        let line = assess_with_locks(&v, Some(&straight), &locked).unwrap();
+        assert_eq!(line.plan.bombs, 1);
+        assert!(!line.reason.contains("同型大牌"), "{line:?}");
+        let options = suggest_with_locks(&v, &locked);
+        let lead = options[0].play.as_ref().unwrap();
+        assert!(
+            lead.cards.iter().all(|c| !locked[0].contains(c)),
+            "{options:?}"
+        );
+        for choice in &options {
+            if choice.play.as_ref().is_some_and(|p| p.kind == "straight") {
+                assert!(!choice.reason.contains("同型大牌"), "{options:?}");
+            }
+        }
+
+        // Later the J came from the right. The heart Q is a singleton,
+        // since the other queen is still part of the diamond flush.
+        let top = resolve(&[90], 14).remove(0);
+        let left: Vec<_> = hand
+            .iter()
+            .copied()
+            .filter(|id| !straight.cards.contains(id))
+            .collect();
+        v.hand = &left;
+        v.top = Some(&top);
+        v.leader = 3;
+        v.counts = [22, 22, 11, 21];
+        v.played = &[
+            9, 12, 16, 76, 24, 26, 29, 89, 36, 40, 32, 92, 97, 46, 48, 0, 54, 56, 62, 65, 66, 68,
+            69, 87, 104, 103, 51, 105, 30, 31, 70, 90,
+        ];
+        let replies = suggest_with_locks(&v, &locked);
+        let reply = &replies[0];
+        assert_eq!(reply.play.as_ref().unwrap().cards, [96], "{replies:?}");
+        assert_eq!(reply.plan.bombs, 1);
+        assert!(!reply.reason.contains("拆对"));
+        let played = assess_with_locks(&v, reply.play.as_ref(), &locked).unwrap();
+        assert!(!played.reason.contains("拆对"));
+        let diamond = resolve(&[95], 14).remove(0);
+        let split = assess_with_locks(&v, Some(&diamond), &locked).unwrap();
+        assert!(split.reason.contains("拆开锁定"));
+    }
+
+    #[test]
+    fn choose_the_unpinned_copy_but_record_the_actual_one() {
+        let hand = [4, 8, 12, 16, 20, 58, 32, 43];
+        let locked = [vec![4, 8, 12, 16, 20]];
+        let mut v = table(&hand);
+        let top = resolve(&[0], 9).remove(0);
+        v.level = 9;
+        v.levels = [9; 2];
+        v.top = Some(&top);
+        v.leader = 3;
+        let choices = suggest_with_locks(&v, &locked);
+        let three = choices
+            .iter()
+            .find_map(|c| {
+                c.play
+                    .as_ref()
+                    .filter(|p| p.high == 3 && p.kind == "single")
+            })
+            .unwrap();
+        assert_eq!(three.cards, [58]);
+        let original = resolve(&[4], 9).remove(0);
+        let actual = assess_with_locks(&v, Some(&original), &locked).unwrap();
+        assert_eq!(actual.play, Some(original));
+        assert!(actual.reason.contains("拆开锁定"));
+    }
+
+    #[test]
+    fn a_lock_does_not_prevent_an_emergency_block() {
+        let hand = [53, 107, 12, 20, 32];
+        let mut v = table(&hand);
+        let top = resolve(&[4], 2).remove(0);
+        v.top = Some(&top);
+        v.leader = 2;
+        v.counts[1] = 1;
+        let choices = suggest_with_locks(&v, &[vec![53, 107]]);
+        let first = &choices[0];
+        assert_eq!(first.play.as_ref().unwrap().high, 17);
+        assert!(first.reason.contains("拆开锁定"));
+    }
+
+    #[test]
+    fn only_reserve_complete_disjoint_legal_piles() {
+        let hand = [4, 5, 7, 8, 9];
+        let locked = [vec![4, 8], vec![4, 5], vec![4, 7], vec![12], vec![8, 9]];
+        let pins = locked_plays(&hand, 2, &locked);
+        assert_eq!(pins.len(), 2);
+        assert_eq!(pins[0].cards, [4, 5]);
+        assert_eq!(pins[1].cards, [8, 9]);
     }
 
     #[test]

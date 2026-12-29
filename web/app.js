@@ -1348,10 +1348,16 @@ function declare(arr, fn) {
       })
   );
 }
+function pinFields(pins) {
+  return {
+    locked: pins.map((g) => g.cards),
+    declarations: pins.map((g) => types[g.kind] && Number.isInteger(g.high) ? [g.kind, g.high] : null),
+  };
+}
 function visiblePiles() {
   return {
     layout: groups.filter((g) => !g.locked).map((g) => g.cards),
-    locked: groups.filter((g) => g.locked).map((g) => g.cards),
+    ...pinFields(groups.filter((g) => g.locked)),
   };
 }
 async function play(p) {

@@ -71,7 +71,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 
 ## Room commands
 
-`hint` and `act` accept an optional `layout` of unlocked piles as arrays of card IDs. Send pinned piles separately in `locked`. The coach prefers an interchangeable copy outside the pins and can favor a similarly rated move of the same type to preserve them. A lock never prohibits a legal play. The coach can choose an intact pile if the declaration, rank composition, wild cards and straight flush options are equivalent. For a full house, the coach may also substitute a different kicker pair to keep a pile intact after comparing both remainders. The actual move always uses the IDs in `cards`.
+`hint` and `act` accept an optional `layout` of unlocked piles as arrays of card IDs. Send pinned piles separately in `locked`, with optional `declarations` in the same order as for `arrange`. The coach prefers an interchangeable copy outside the pins and can favor a similarly rated move of the same type to preserve them. A lock never prohibits a legal play. The coach can choose an intact pile if the declaration, rank composition, wild cards and straight flush options are equivalent. For a full house, the coach may also substitute a different kicker pair to keep a pile intact after comparing both remainders. The actual move always uses the IDs in `cards`.
 
 `create` and `join` return a private `token` and a seat-specific `state`. Share only `state.code` with friends. All subsequent room commands need `code` and `token`. Include the latest `state.seq` as `seq` except for `state` and `leave`.
 
@@ -106,6 +106,8 @@ During `play`, a null `top` means a fresh lead. Each entry in `events` has `seat
 At `round_end` or `match_end`, pair `state.review[i]` with `state.advice[i]` for your plays and passes. Each decision captures `hand`, `seat`, `level`, `levels`, `leader`, `top`, `counts`, `reports` and `played` **before** the action. The same seat privacy rules apply. `index` points to the action in `events`, and `actual` is the play or `null` for a pass.
 
 A decision also includes the trick start index `trick` and an `assessment` for the move you made. Both assessments and suggestions include `plan`. Its `role` is `run`, `support`, `block` or `develop`. The estimated partition after the move has `turns` groups, including `weak` loose singles, `bombs` of all types and `controls` likely to win the lead. The `secure` subset rules out an opposing reply given public cards and hand sizes. `endgame` indicates use of a bounded finish search.
+
+A decision with playable locked piles stores them in `pins` as resolved plays. A move releases the piles it touches. Other piles retain their cards and declarations in the remaining hand. To evaluate a new move with `remaining`, send the intact piles in `locked` and `declarations`. Exclude them from `cards` but include them in `counts`. The response covers the whole remaining hand.
 
 Each suggestion and assessment includes `groups` and `exact` alongside `plan`. These groups cover every physical card left after the action once, including the entire hand for a pass. `groups.length` equals `plan.turns`. The service compares a short arrangement with a balanced one to preserve control and secure finishes. Only `exact: true` certifies a minimum group count. `remaining` returns the same groups and flag alongside the plan fields at the top level. After a full house, `available_flush` can identify an alternative straight flush that uses cards in the displayed groups. Do not count it twice.
 

@@ -10,7 +10,10 @@ use axum::{
     Json, Router,
 };
 use guandanlab::{
-    ai::{assess, exchange, remaining, suggest, suggest_with_locks, Advice, View},
+    ai::{
+        assess_with_pins, declared_locks, exchange, remaining, suggest, suggest_with_pins, Advice,
+        View,
+    },
     arrange::arrange_declared,
     cards::{beats, moves, rank, resolve, wild, Play},
     game::{Event, Game},
@@ -46,6 +49,8 @@ struct Player {
 #[derive(Serialize, Clone)]
 struct Decision {
     hand: Vec<u8>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pins: Vec<Play>,
     level: u8,
     levels: [u8; 2],
     seat: usize,
@@ -68,6 +73,7 @@ impl Decision {
     fn current(game: &Game) -> Self {
         Self {
             hand: game.hands[game.turn].clone(),
+            pins: Vec::new(),
             level: game.level,
             levels: game.levels,
             seat: game.turn,
@@ -93,14 +99,9 @@ impl Decision {
     fn advice(&self, events: &[Event]) -> Vec<Advice> {
         suggest(&self.view(events))
     }
-    fn grouped_advice(
-        &self,
-        events: &[Event],
-        layout: &[Vec<u8>],
-        locked: &[Vec<u8>],
-    ) -> Vec<Line> {
+    fn grouped_advice(&self, events: &[Event], layout: &[Vec<u8>]) -> Vec<Line> {
         let view = self.view(events);
-        let all = layout.iter().chain(locked);
+        let all = layout.iter().chain(self.pins.iter().map(|g| &g.cards));
         if all.clone().any(|g| g.is_empty() || g.len() > 10)
             || !distinct_cards(all.clone().flatten())
             || !all.flatten().all(|c| self.hand.contains(c))
@@ -108,12 +109,15 @@ impl Decision {
             return self
                 .advice(events)
                 .into_iter()
-                .map(|a| Line::new(&view, a))
+                .map(|a| Line::new(&view, a, &[]))
                 .collect();
         }
-        let mut advice = suggest_with_locks(&view, locked);
+        let mut advice = suggest_with_pins(&view, &self.pins);
         if layout.is_empty() {
-            return advice.into_iter().map(|a| Line::new(&view, a)).collect();
+            return advice
+                .into_iter()
+                .map(|a| Line::new(&view, a, &self.pins))
+                .collect();
         }
         let protected = flush_faces(&self.hand, self.level);
         for p in advice.iter_mut().filter_map(|x| x.play.as_mut()) {
@@ -121,7 +125,7 @@ impl Decision {
         }
         advice
             .into_iter()
-            .map(|a| Line::on_rack(&view, a, layout))
+            .map(|a| Line::on_rack(&view, a, layout, &self.pins))
             .collect()
     }
     fn view<'a>(&'a self, events: &'a [Event]) -> View<'a> {
@@ -448,14 +452,16 @@ impl Room {
             d.trick = self.trick;
         }
         if let Some(mut d) = step {
-            let advice = d.grouped_advice(&g.events, &r.layout, &r.locked);
+            d.pins = declared_locks(&d.hand, d.level, &r.locked, &r.declarations);
+            let advice = d.grouped_advice(&g.events, &r.layout);
             d.assessment = advice
                 .iter()
                 .find(|x| x.advice.play == d.actual)
                 .cloned()
                 .or_else(|| {
                     let v = d.view(&g.events);
-                    assess(&v, d.actual.as_ref()).map(|a| Line::new(&v, a))
+                    assess_with_pins(&v, d.actual.as_ref(), &d.pins)
+                        .map(|a| Line::new(&v, a, &d.pins))
                 });
             self.advice[me].push(advice);
             self.decisions[me].push(d);
@@ -687,11 +693,11 @@ async fn api(
             return Err(err("请选择普通跟牌牌型"));
         }
         if path == "remaining"
-            && (!req.locked.is_empty()
-                || req
-                    .seat
-                    .is_none_or(|i| i >= 4 || req.counts[i] != req.cards.len())
-                || req.counts.iter().any(|&n| n > 27)
+            && (req.seat.is_none_or(|i| {
+                i >= 4
+                    || req.counts[i]
+                        != req.cards.len() + req.locked.iter().map(Vec::len).sum::<usize>()
+            }) || req.counts.iter().any(|&n| n > 27)
                 || req.counts.iter().sum::<usize>() + req.played.len() != 108)
         {
             return Err(err("余牌张数与已出牌不符"));
@@ -706,8 +712,10 @@ async fn api(
             match path.as_str() {
                 "remaining" => {
                     let history = exchange_history(&req)?;
+                    let mut hand = req.cards;
+                    hand.extend(req.locked.iter().flatten());
                     let mut plan = remaining(
-                        &req.cards,
+                        &hand,
                         req.level,
                         &req.played,
                         req.seat.unwrap(),
@@ -716,7 +724,7 @@ async fn api(
                     );
                     let seat = req.seat.unwrap();
                     let view = View {
-                        hand: &req.cards,
+                        hand: &hand,
                         level: req.level,
                         levels: [req.level; 2],
                         seat,
@@ -726,7 +734,13 @@ async fn api(
                         top: None,
                         history: &history,
                     };
-                    let rest = review::cover(&view, None, &mut plan);
+                    let pins = declared_locks(&hand, req.level, &req.locked, &req.declarations);
+                    if pins.len() != req.locked.len()
+                        || (!req.declarations.is_empty() && req.declarations.len() != pins.len())
+                    {
+                        return Err("锁定牌组与牌型不符".to_owned());
+                    }
+                    let rest = review::cover(&view, None, &mut plan, &pins);
                     let mut result = json!(plan);
                     result["groups"] = json!(rest.groups);
                     result["exact"] = json!(rest.exact);
@@ -886,11 +900,9 @@ async fn api(
                     .as_ref()
                     .filter(|g| g.turn == me && g.phase == "play")
                     .ok_or_else(|| err("等待出牌"))?;
-                return Ok(Json(json!(Decision::current(g).grouped_advice(
-                    &g.events,
-                    &req.layout,
-                    &req.locked
-                ))));
+                let mut d = Decision::current(g);
+                d.pins = declared_locks(&d.hand, d.level, &req.locked, &req.declarations);
+                return Ok(Json(json!(d.grouped_advice(&g.events, &req.layout))));
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {

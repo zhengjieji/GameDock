@@ -135,6 +135,17 @@ def hand_limits(table):
     normal = table.post("arrange", **hand, declarations=[["straight", 6]])["options"][0]
     suited = table.post("arrange", **hand, declarations=[["flush", 6]])["options"][0]
     assert normal["flushes"] == 0 and suited["flushes"] == 1
+    # The same five physical cards may have been pinned as a weaker straight.
+    # Replaying an unrelated action must preserve its actual declaration.
+    alternate = dict(level=2, seat=0, cards=[50], locked=hand["locked"],
+                     played=list(range(20, 41)), counts=[6, 27, 27, 27])
+    for kind in ("straight", "flush"):
+        result = table.post("remaining", **alternate, declarations=[[kind, 6]])
+        assert result["groups"][0]["kind"] == kind and result["groups"][0]["high"] == 6
+        assert set(result["groups"][0]["cards"]) == set(hand["locked"][0])
+        assert result["groups"][1]["cards"] == [50] and result["turns"] == 2
+        assert result["bombs"] == int(kind == "flush") and not result["exact"]
+    table.post("remaining", **alternate, declarations=[["bomb", 6]], status=400)
     table.post("arrange", **hand, declarations=[["bomb", 6]], status=400)
     table.post("arrange", **hand, declarations=[None, None], status=400)
     residue = dict(level=2, cards=[0], seat=2, counts=[27, 27, 1, 27], played=list(range(1, 27)))

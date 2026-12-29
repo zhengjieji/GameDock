@@ -452,6 +452,24 @@ pub fn arrange_with_context(
     plan_for(hand, &strategy, &all)
 }
 
+/// As in arrange_with_context, but preserve the chosen wildcard declarations
+/// of previously resolved groups when evaluating control and return leads.
+pub fn arrange_with_pins(
+    hand: &[u8],
+    level: u8,
+    mode: &str,
+    played: &[u8],
+    pins: &[Play],
+) -> Arrangement {
+    let known = hand
+        .iter()
+        .chain(played)
+        .chain(pins.iter().flat_map(|p| &p.cards))
+        .copied();
+    let strategy = Strategy::from_known(level, mode, known, pins.to_vec(), false);
+    plan_for(hand, &strategy, &moves(hand, level))
+}
+
 fn plan_for(hand: &[u8], strategy: &Strategy, all: &[Play]) -> Arrangement {
     if all.is_empty() {
         return Arrangement {

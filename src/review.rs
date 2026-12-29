@@ -1,8 +1,8 @@
 //! Human-facing continuations. The compact AI search ranks actions quickly.
 //! Once an action is selected, keep a concrete cover for the replay.
 use guandanlab::{
-    ai::{assess, from_groups, Advice, Outlook, View},
-    arrange::{arrange_with_context, straight_flushes, Arrangement},
+    ai::{assess_with_pins, from_groups, Advice, Outlook, View},
+    arrange::{arrange_with_pins, straight_flushes, Arrangement},
     cards::{moves, resolve, wild, Play},
 };
 use serde::Serialize;
@@ -24,18 +24,40 @@ fn residue(hand: &[u8], action: Option<&Play>) -> Vec<u8> {
         .collect()
 }
 
-pub(super) fn cover(view: &View<'_>, action: Option<&Play>, plan: &mut Outlook) -> Arrangement {
-    let hand = residue(view.hand, action);
+pub(super) fn cover(
+    view: &View<'_>,
+    action: Option<&Play>,
+    plan: &mut Outlook,
+    locked: &[Play],
+) -> Arrangement {
+    let mut hand = residue(view.hand, action);
+    // Locks belong to physical cards. A play that broke one lock must not
+    // release an unrelated pile or pin the other copy of the same face.
+    let fixed: Vec<_> = locked
+        .iter()
+        .filter(|g| g.cards.iter().all(|id| hand.contains(id)))
+        .cloned()
+        .collect();
+    hand.retain(|c| !fixed.iter().any(|g| g.cards.contains(c)));
     let mut played = view.played.to_vec();
     if let Some(p) = action {
         played.extend_from_slice(&p.cards);
     }
-    let short = arrange_with_context(&hand, view.level, "fewest", &played, &[]);
+    let arrange = |mode| {
+        let mut rest = arrange_with_pins(&hand, view.level, mode, &played, &fixed);
+        if !fixed.is_empty() {
+            rest.groups.splice(..0, fixed.iter().cloned());
+            // An optimum of the free cards is not a global minimum.
+            rest.exact = rest.groups.len() == 1;
+        }
+        rest
+    };
+    let short = arrange("fewest");
     from_groups(plan, &short.groups, view);
     // A longer route can still need fewer re-entries. In particular, never
     // replace three unbeatable pairs with a short line that loses the lead.
     if plan.secure + 1 < plan.turns {
-        let balanced = arrange_with_context(&hand, view.level, "balanced", &played, &[]);
+        let balanced = arrange("balanced");
         let mut other = plan.clone();
         from_groups(&mut other, &balanced.groups, view);
         if other.secure + 1 >= other.turns
@@ -54,8 +76,8 @@ pub(super) fn cover(view: &View<'_>, action: Option<&Play>, plan: &mut Outlook) 
 }
 
 impl Line {
-    pub(super) fn new(view: &View<'_>, mut advice: Advice) -> Self {
-        let rest = cover(view, advice.play.as_ref(), &mut advice.plan);
+    pub(super) fn new(view: &View<'_>, mut advice: Advice, locked: &[Play]) -> Self {
+        let rest = cover(view, advice.play.as_ref(), &mut advice.plan, locked);
         // A kicker can preserve a stronger straight flush than the one used
         // in the displayed cover. Make its exact five cards inspectable.
         let available_flush = advice
@@ -63,7 +85,12 @@ impl Line {
             .as_ref()
             .filter(|p| p.kind == "full")
             .and_then(|p| {
-                let left = residue(view.hand, Some(p));
+                let mut left = residue(view.hand, Some(p));
+                left.retain(|c| {
+                    !locked
+                        .iter()
+                        .any(|g| rest.groups.contains(g) && g.cards.contains(c))
+                });
                 let plays = moves(&left, view.level);
                 straight_flushes(&plays, view.level)
                     .into_iter()
@@ -79,8 +106,13 @@ impl Line {
     /// Change a full house's kicker only when doing so preserves its strength,
     /// does not cost controls and preserves the flushes in the chosen cover.
     /// A searched endgame must keep the exact move used in the search.
-    pub(super) fn on_rack(view: &View<'_>, advice: Advice, layout: &[Vec<u8>]) -> Self {
-        let original = Self::new(view, advice);
+    pub(super) fn on_rack(
+        view: &View<'_>,
+        advice: Advice,
+        layout: &[Vec<u8>],
+        locked: &[Play],
+    ) -> Self {
+        let original = Self::new(view, advice, locked);
         let Some(p) = original.advice.play.as_ref() else {
             return original;
         };
@@ -113,10 +145,10 @@ impl Line {
             if wilds(&other) > wilds(p) || strength(&other) < strength(p) {
                 continue;
             }
-            let Some(alt) = assess(view, Some(&other)) else {
+            let Some(alt) = assess_with_pins(view, Some(&other), locked) else {
                 continue;
             };
-            let trial = Self::new(view, alt);
+            let trial = Self::new(view, alt, locked);
             let a = &original.advice.plan;
             let b = &trial.advice.plan;
             if b.turns <= a.turns
@@ -152,7 +184,7 @@ fn keeps_flushes(original: &Arrangement, other: &Arrangement) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use guandanlab::ai::suggest;
+    use guandanlab::ai::{assess, suggest};
     fn seat<'a>(hand: &'a [u8], played: &'a [u8]) -> View<'a> {
         View {
             hand,
@@ -166,6 +198,55 @@ mod tests {
             history: &[],
         }
     }
+    #[test]
+    fn opening_a_low_straight_cannot_borrow_the_only_jack_from_the_pinned_flush() {
+        // Level A. There are two diamond eights, but just one jack.
+        let hand = [
+            24, 25, 28, 83, 33, 88, 35, 37, 95, 98, 102, 9, 12, 16, 76, 79, 1, 2, 3, 4, 61, 13, 15,
+            107, 49, 96, 19,
+        ];
+        let view = View {
+            level: 14,
+            levels: [14; 2],
+            ..seat(&hand, &[])
+        };
+        let pins = guandanlab::ai::declared_locks(
+            &hand,
+            14,
+            &[vec![25, 83, 33, 37, 95]],
+            &[Some(("flush".into(), 12))],
+        );
+        let lead = resolve(&[9, 12, 16, 76, 24], 14).remove(0);
+        let advice = assess_with_pins(&view, Some(&lead), &pins).unwrap();
+        let line = Line::new(&view, advice, &pins);
+        assert_eq!(line.rest.groups[0], pins[0]);
+        assert!(!line.rest.exact);
+        assert!(!line
+            .rest
+            .groups
+            .iter()
+            .any(|p| p.kind == "straight" && p.high >= 11));
+        let mut left = line
+            .rest
+            .groups
+            .iter()
+            .flat_map(|g| &g.cards)
+            .copied()
+            .collect::<Vec<_>>();
+        let mut expected = residue(&hand, Some(&lead));
+        left.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(left, expected);
+        // Playing a locked card releases only the affected group.
+        let two = resolve(&[1, 2], 14).remove(0);
+        let all = vec![pins[0].clone(), two.clone()];
+        let jack = resolve(&[37], 14).remove(0);
+        let advice = assess_with_pins(&view, Some(&jack), &all).unwrap();
+        let line = Line::new(&view, advice, &all);
+        assert_eq!(line.rest.groups[0], two);
+        assert!(!line.rest.groups.iter().any(|p| p.cards.contains(&37)));
+    }
+
     #[test]
     fn three_unanswerable_pairs_are_better_than_a_shorter_but_exposed_exit() {
         let hand = [107, 74, 3, 2, 8, 77, 45, 44];
@@ -181,7 +262,7 @@ mod tests {
             ..seat(&hand, &played)
         };
         let play = resolve(&[107], 2).remove(0);
-        let line = Line::new(&view, assess(&view, Some(&play)).unwrap());
+        let line = Line::new(&view, assess(&view, Some(&play)).unwrap(), &[]);
         assert_eq!(line.rest.groups.len(), 4);
         assert_eq!(line.advice.plan.turns, 4);
         assert!(line.advice.plan.secure >= 3);
@@ -194,7 +275,7 @@ mod tests {
         ];
         let view = seat(&hand, &[]);
         let move_out = resolve(&[16, 17, 19, 5, 59], 2).remove(0);
-        let line = Line::new(&view, assess(&view, Some(&move_out)).unwrap());
+        let line = Line::new(&view, assess(&view, Some(&move_out)).unwrap(), &[]);
         let flush = line
             .available_flush
             .as_ref()
@@ -220,6 +301,7 @@ mod tests {
             &view,
             assess(&view, Some(&original)).unwrap(),
             &[vec![28, 29, 30, 24, 25]],
+            &[],
         );
         assert_eq!(line.advice.play.unwrap(), original);
     }
@@ -232,6 +314,7 @@ mod tests {
             &view,
             assess(&view, Some(&cross)).unwrap(),
             &[vec![12, 13, 14, 4, 5], vec![44, 45, 46, 40, 41]],
+            &[],
         );
         assert_eq!(line.advice.play.unwrap().cards, vec![12, 13, 14, 4, 5]);
         assert_eq!(line.rest.groups.len(), 1);
@@ -247,7 +330,7 @@ mod tests {
         let actual = resolve(&[70, 17, 71, 33, 35], 2).remove(0);
         advice.push(assess(&view, Some(&actual)).unwrap());
         for pick in advice {
-            let line = Line::new(&view, pick);
+            let line = Line::new(&view, pick, &[]);
             let groups = line.rest.groups;
             assert_eq!(groups.len(), line.advice.plan.turns as usize);
             let mut remaining = residue(&hand, line.advice.play.as_ref());

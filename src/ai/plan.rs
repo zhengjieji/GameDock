@@ -96,6 +96,63 @@ pub(super) struct Planner {
     budget: usize,
 }
 
+/// A separate search on free cards. Locked groups remain available as
+/// intact controls and recoveries, but not as ingredients of another play.
+pub(super) struct Rack {
+    pub free: Vec<u8>,
+    free_mask: u128,
+    fixed: Vec<(u128, Plan, u8)>,
+    planner: Planner,
+}
+
+impl Rack {
+    pub fn new(hand: &[u8], level: u8, pins: &[Play], table: &Table) -> Self {
+        let free: Vec<_> = hand
+            .iter()
+            .copied()
+            .filter(|id| !pins.iter().any(|g| g.cards.contains(id)))
+            .collect();
+        let fixed = pins
+            .iter()
+            .map(|g| {
+                (
+                    super::table::mask(&g.cards),
+                    Plan::group(g, table),
+                    if g.kind == "flush" { g.high } else { 0 },
+                )
+            })
+            .collect();
+        let planner = Planner::new(&free, level, &crate::cards::moves(&free, level), table);
+        Self {
+            free_mask: super::table::mask(&free),
+            free,
+            fixed,
+            planner,
+        }
+    }
+
+    /// A partial lock break requires the unrestricted line instead.
+    pub fn after(&mut self, play: Option<&Play>, candidates: usize) -> Option<(Plan, u8)> {
+        let used = play.map_or(0, |p| super::table::mask(&p.cards));
+        let mut left = Plan::default();
+        let mut flush = 0;
+        for &(mask, plan, high) in &self.fixed {
+            if used & mask == 0 {
+                left = left.with(plan);
+                flush = flush.max(high);
+            } else if used & mask != mask {
+                return None;
+            }
+        }
+        let mut rest = self.planner.all;
+        for id in super::table::cards(used & self.free_mask) {
+            rest -= self.planner.unit[id as usize];
+        }
+        let tail = self.planner.continuation(rest, candidates);
+        Some((tail.with(left), flush.max(self.planner.flush_high(rest))))
+    }
+}
+
 impl Planner {
     pub fn new(hand: &[u8], level: u8, actions: &[Play], t: &Table) -> Self {
         // Suits only affect future legality inside a straight flush. The

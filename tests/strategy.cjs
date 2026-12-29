@@ -135,6 +135,13 @@ async function checkPlans(visit) {
       6,
     ]);
   }
+  const fields = await p2.evaluate(async (cards) => {
+    const options = await api('resolve', { level: 2, cards });
+    setLayout([{ ...options.find((p) => p.kind === 'straight' && p.high === 6), locked: true }]);
+    return visiblePiles();
+  }, run);
+  assert.deepEqual(fields.declarations, [['straight', 6]]);
+  assert.deepEqual(fields.locked.flat().sort((a,b) => a-b), [...run].sort((a,b) => a-b));
   await p2.close();
   console.log('PASS plan geometry, ten-card lock, recovery IDs and weaker wildcard declarations');
 }

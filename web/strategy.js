@@ -13,10 +13,7 @@ function mergePins(plan, flush) {
 async function arrange(compare = false, preference = mode, initial = false) {
   const before = checks;
   const pinsInOrder = groups.filter((g) => g.locked);
-  const locked = pinsInOrder.map((g) => g.cards);
-  const declarations = pinsInOrder.map((g) =>
-    types[g.kind] && Number.isInteger(g.high) ? [g.kind, g.high] : null
-  );
+  const { locked, declarations } = pinFields(pinsInOrder);
   const pins = new Set(locked.flat());
   const cards = state().hand.filter((c) => !pins.has(c));
   if (!cards.length) return toast('所有牌组都已锁定');
@@ -479,13 +476,16 @@ async function retryMove(play) {
       : null;
     if (!plan) {
       const used = play?.cards || [],
-        counts = countsAt(d);
+        counts = countsAt(d),
+        kept = pinFields((d.pins || []).filter((g) => g.cards.every((id) => !used.includes(id)))),
+        pins = new Set(kept.locked.flat());
       counts[d.seat] -= used.length;
       plan = await api('remaining', {
         level: d.level,
         seat: d.seat,
         counts,
-        cards: d.hand.filter((id) => !used.includes(id)),
+        cards: d.hand.filter((id) => !used.includes(id) && !pins.has(id)),
+        ...kept,
         played: [...d.played, ...used],
         exchanges: beforeDecision(d)
           .filter((e) => ['tribute', 'return'].includes(e.action) && e.play && e.to != null)

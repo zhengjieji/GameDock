@@ -174,8 +174,28 @@ impl Strategy {
             // A manual pile with no legal declaration is still known,
             // but cannot contribute a stopper or a recovery.
         }
+        let unresolved = pinned.len() != locked.len();
+        Ok(Self::from_known(
+            level,
+            mode,
+            hand.iter()
+                .chain(played)
+                .chain(locked.iter().flatten())
+                .copied(),
+            pinned,
+            unresolved,
+        ))
+    }
+
+    pub(super) fn from_known(
+        level: u8,
+        mode: &str,
+        cards: impl Iterator<Item = u8>,
+        locked: Vec<Play>,
+        unresolved: bool,
+    ) -> Self {
         let mut known = 0_u128;
-        for &id in hand.iter().chain(played).chain(locked.iter().flatten()) {
+        for id in cards {
             if id < 108 {
                 known |= 1_u128 << id;
             }
@@ -185,13 +205,13 @@ impl Strategy {
             "control" => "control",
             _ => "balanced",
         };
-        Ok(Self {
+        Self {
             level,
             mode,
             replies: Replies::new(known, level),
-            unresolved: pinned.len() != locked.len(),
-            locked: pinned,
-        })
+            unresolved,
+            locked,
+        }
     }
 
     pub(super) fn secure(&self, p: &Play) -> bool {
