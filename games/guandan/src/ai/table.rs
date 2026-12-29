@@ -118,12 +118,13 @@ impl Pool {
         }
         held[v.seat] = mine;
         free &= !held.iter().fold(0, |all, hand| all | hand);
-        let complete = public & mine == 0
+        let mut complete = public & mine == 0
+            && v.counts[v.seat] == v.hand.len()
             && free.count_ones() as usize
                 + held.iter().map(|h| h.count_ones() as usize).sum::<usize>()
                 == v.counts.iter().sum::<usize>()
             && (0..4).all(|s| held[s].count_ones() as usize <= v.counts[s]);
-        let possible = std::array::from_fn(|s| {
+        let mut possible = std::array::from_fn(|s| {
             let mut range = held[s];
             if v.counts[s] > held[s].count_ones() as usize {
                 range |= free;
@@ -139,6 +140,46 @@ impl Pool {
             }
             range
         });
+        // A low tribute can force all stronger cards into the other seats.
+        // Once a seat is full, those cards cannot form a reply elsewhere.
+        if complete && cap.iter().any(|&high| high < 17) {
+            while free != 0 {
+                let before = free;
+                for s in 0..4 {
+                    let slots = v.counts[s] - held[s].count_ones() as usize;
+                    let available = possible[s] & free;
+                    let mut forced = available;
+                    if available.count_ones() as usize > slots {
+                        for (other, &range) in possible.iter().enumerate() {
+                            if other != s {
+                                forced &= !range;
+                            }
+                        }
+                    }
+                    if (available.count_ones() as usize) < slots
+                        || forced.count_ones() as usize > slots
+                    {
+                        complete = false;
+                        break;
+                    }
+                    if forced == 0 {
+                        continue;
+                    }
+                    held[s] |= forced;
+                    free &= !forced;
+                    for (other, range) in possible.iter_mut().enumerate() {
+                        if other != s {
+                            *range &= !forced;
+                        } else if held[s].count_ones() as usize == v.counts[s] {
+                            *range = held[s];
+                        }
+                    }
+                }
+                if !complete || free == before {
+                    break;
+                }
+            }
+        }
         Self {
             free,
             held,
@@ -325,6 +366,17 @@ impl Table {
                 .unwrap(),
             kings: count[16] + count[17] == 4,
         };
+        // When beating this shape would empty an opponent's hand, each
+        // opponent must form it alone. In particular two big jokers shown
+        // by different seats at resistance can never make a pair.
+        if (1..=3).contains(&t.max_foe) {
+            t.highest[t.max_foe - 1] = opponents
+                .iter()
+                .filter(|&&s| v.counts[s] == t.max_foe)
+                .map(|&s| t.exit_high[s])
+                .max()
+                .unwrap_or_default();
+        }
         if let Some(top) = v.top {
             // If we pass, only players *before* the leader can still act.
             t.block = (1..4)
@@ -390,7 +442,7 @@ impl Table {
 
     pub fn next_can_answer(&self, v: &View<'_>, p: &Play) -> bool {
         let seat = self.opponents[0];
-        if v.counts[seat] == 1 {
+        if v.counts[seat] <= 3 && v.counts[seat] == p.cards.len() {
             return self.can_exit(v, seat, p);
         }
         self.can_beat(v.counts[seat], p)
@@ -516,6 +568,47 @@ mod tests {
         assert_eq!(check(&e, &[53])[1], 0);
         e.jokers = Some([1, 1]);
         assert_eq!(check(&e, &[])[1], mask(&[53, 107]));
+    }
+
+    #[test]
+    fn split_resistance_cannot_stop_a_small_pair() {
+        let mut e = Event {
+            seat: 1,
+            action: "resist".into(),
+            play: None,
+            to: Some(0),
+            jokers: Some([1, 3]),
+            report: None,
+            timeout: false,
+            autoplay: false,
+        };
+        let hand = [4, 5, 12];
+        let rest = [53, 107, 8, 16, 17, 25, 26, 30, 31, 36, 37, 38, 39];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !rest.contains(id))
+            .collect();
+        let pair = resolve(&hand[..2], 2).remove(0);
+        let check = |event: &Event| {
+            let v = View {
+                hand: &hand,
+                seat: 0,
+                level: 2,
+                levels: [2; 2],
+                ace_tries: [0; 2],
+                counts: [3, 2, 9, 2],
+                top: None,
+                leader: 0,
+                played: &played,
+                history: std::slice::from_ref(event),
+            };
+            let t = Table::new(&v);
+            (t.secure(&pair), t.next_can_answer(&v, &pair))
+        };
+        assert_eq!(check(&e), (true, false));
+        e.jokers = Some([1, 1]);
+        assert_eq!(check(&e), (false, true));
+        e.jokers = None;
+        assert_eq!(check(&e), (false, true));
     }
 
     #[test]

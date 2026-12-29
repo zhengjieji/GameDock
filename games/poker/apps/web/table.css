@@ -114,6 +114,21 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 .sizing .target { flex-direction:row;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px }
 .sizing #raise { width:106px;height:34px;text-align:right;font-variant-numeric:tabular-nums }
 .action-dock .moves { flex:1.35 }
+.action-dock.pre-actions { display:flex;min-height:100px;gap:12px;flex-wrap:wrap }
+.pre-actions .waiting { border:0;padding:0;text-align:left;min-width:0;overflow-wrap:anywhere }
+.pre-actions .waiting strong { color:var(--ink) }
+.pre-actions [role=group] { display:flex;align-items:center;gap:10px;margin-left:auto }
+.pre-actions button { min-width:132px;min-height:48px;gap:8px;font-size:15px }
+.pre-actions button span { width:16px;height:16px;border:1px solid var(--control);border-radius:5px }
+.pre-actions [aria-pressed=true] { background:var(--selection);border-color:var(--accent);color:var(--accent) }
+.pre-actions [aria-pressed=true] span { display:grid;place-items:center;background:var(--accent);border-color:var(--accent) }
+.pre-actions [aria-pressed=true] span::after { content:"";width:5px;height:9px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg) }
+@media(max-width:640px) {
+  .action-dock.pre-actions { gap:8px }
+  .pre-actions [role=group] { width:100%;gap:6px }
+  .pre-actions button { min-width:0;flex:1;min-height:44px;gap:5px;padding:6px;font-size:13px }
+  .pre-actions button span { flex:none }
+}
 /* A selected shove takes both betting slots so Fold and Call stay put. */
 #below .moves [data-cmd=raise_to][aria-haspopup=dialog] { grid-column:span 2!important }
 .moves button { min-height:74px;display:flex;flex-direction:column;gap:1px;font-size:16px }

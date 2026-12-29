@@ -303,13 +303,13 @@ impl Strategy {
         groups: impl Iterator<Item = Group>,
         mut record: impl FnMut(usize, usize, usize, usize),
     ) -> i32 {
-        let mut ranks = [[(0_u8, 0_usize); 27]; ORDINARY];
+        let mut ranks = [[(0_u8, 0_usize); 28]; ORDINARY];
         let mut len = [0; ORDINARY];
         let mut powers = 0;
         for (i, g) in groups.chain(self.locked.iter().map(Group::new)).enumerate() {
             if g.power() {
                 powers += 1;
-            } else if len[g.family] < 27 {
+            } else if len[g.family] < 28 {
                 ranks[g.family][len[g.family]] = (g.high as u8, i);
                 len[g.family] += 1;
             }

@@ -154,7 +154,7 @@ impl Generator {
 type Choices = [[Vec<Block>; 4]; 17];
 
 fn generate(hand: &[u8], level: u8, exact: bool) -> Vec<Play> {
-    if !(2..=14).contains(&level) || hand.len() > 27 || hand.is_empty() {
+    if !(2..=14).contains(&level) || hand.len() > 28 || hand.is_empty() {
         return Vec::new();
     }
     let want = |n| {

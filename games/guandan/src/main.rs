@@ -2,6 +2,7 @@ mod dock;
 mod presence;
 mod preview;
 mod review;
+mod updates;
 use axum::{
     extract::{
         ws::{CloseFrame, Message, WebSocket},
@@ -14,7 +15,7 @@ use axum::{
 };
 use guandanlab::{
     ai::{
-        assess_with_pins, declared_locks, delegated_play, exchange, remaining, seat_groups,
+        assess_with_pins, declared_locks, delegated_play, exchange_at, remaining, seat_groups,
         suggest, suggest_with_pins, Advice, View,
     },
     arrange::{arrange_declared, arrange_with_context},
@@ -40,6 +41,7 @@ const TTL: Duration = Duration::from_secs(6 * 3600);
 
 #[derive(Clone)]
 struct Server {
+    clients: updates::Clients,
     rooms: Rooms,
     workers: Arc<Semaphore>,
     platform: Option<Arc<str>>,
@@ -257,6 +259,7 @@ fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
     }
 }
 struct Room {
+    client: updates::Client,
     code: String,
     instance: String,
     closed_by_admin: bool,
@@ -328,6 +331,7 @@ impl Room {
             clock: None,
             ready: [false; 4],
             ready_since: 0,
+            client: updates::Client::new("bundled".into()),
             autoplay: [false; 4],
             control_revision: [1; 4],
             pending_timeout: [false; 4],
@@ -448,7 +452,7 @@ impl Room {
                 history: &g.events,
             };
             if g.phase == "return" && hand.len() == 28 {
-                let id = exchange(hand, g.level, &g.exchange_choices(seat));
+                let id = exchange_at(g, seat);
                 let rest: Vec<_> = hand.iter().copied().filter(|&c| c != id).collect();
                 let mut counts = counts;
                 counts[seat] = rest.len();
@@ -516,6 +520,7 @@ impl Room {
             self.preview.reconcile(self.owner, &self.players);
         }
         self.seq += 1;
+        self.check_release();
         self.changed.send_replace(self.seq);
     }
     fn prepare(&mut self, me: usize, req: &Command) -> Result<bool, (StatusCode, Json<Value>)> {
@@ -540,6 +545,10 @@ impl Room {
             return Ok(false);
         }
         self.reserve_result()?;
+        self.client.later(
+            req.round
+                .unwrap_or_else(|| self.game.as_ref().unwrap().round),
+        );
         self.ready[me] = true;
         self.deal_if_ready().map_err(err)?;
         Ok(true)
@@ -594,6 +603,7 @@ impl Room {
             "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,
             "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"online":online,"away":away,"autoplay":autoplay,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
+        self.client.describe(&mut v);
         if self.game.is_none() {
             v["selecting"] = json!(self.preview.counts());
             v["selection_seq"] = json!(self.preview.revision);
@@ -759,6 +769,7 @@ fn delay(ms: u64) -> u64 {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Command {
+    version: String,
     code: String,
     token: String,
     seq: u64,
@@ -789,8 +800,7 @@ struct Command {
 
 fn bot_choice(g: &Game) -> Command {
     if g.phase != "play" {
-        let options = g.exchange_options();
-        let selected = exchange(&g.hands[g.turn], g.level, &options);
+        let selected = exchange_at(g, g.turn);
         return Command {
             action: g.phase.clone(),
             cards: vec![selected],
@@ -851,11 +861,11 @@ fn run_clock(room: &Arc<Mutex<Room>>, mut changes: watch::Receiver<u64>) {
     });
 }
 
-fn valid_arrangement(req: &Command) -> bool {
-    if req.locked.len() > 27
+fn valid_arrangement(req: &Command, limit: usize) -> bool {
+    if req.locked.len() > limit
         || req.played.len() > 108
         || req.locked.iter().any(|g| !(1..=10).contains(&g.len()))
-        || req.cards.len() + req.locked.iter().map(Vec::len).sum::<usize>() > 27
+        || req.cards.len() + req.locked.iter().map(Vec::len).sum::<usize>() > limit
     {
         return false;
     }
@@ -895,8 +905,8 @@ fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
         })
         .collect()
 }
-fn valid_hand(cards: &[u8], level: u8) -> bool {
-    (2..=14).contains(&level) && (1..=27).contains(&cards.len()) && distinct_cards(cards.iter())
+fn valid_hand(cards: &[u8], level: u8, limit: usize) -> bool {
+    (2..=14).contains(&level) && (1..=limit).contains(&cards.len()) && distinct_cards(cards.iter())
 }
 fn distinct_cards<'a>(mut cards: impl Iterator<Item = &'a u8>) -> bool {
     let mut seen = 0u128;
@@ -932,7 +942,9 @@ async fn api(
     }
     let peer = s.peer(&headers)?;
     if matches!(path.as_str(), "resolve" | "arrange" | "pick" | "remaining") {
-        if !(valid_hand(&req.cards, req.level)
+        // A tribute recipient holds 28 cards until the return is confirmed.
+        let limit = if path == "arrange" { 28 } else { 27 };
+        if !(valid_hand(&req.cards, req.level, limit)
             || (path == "remaining" && req.cards.is_empty() && (2..=14).contains(&req.level)))
         {
             return Err(err("手牌或级牌无效"));
@@ -943,7 +955,7 @@ async fn api(
             }
             return Ok(Json(json!(resolve(&req.cards, req.level))));
         }
-        if !valid_arrangement(&req) {
+        if !valid_arrangement(&req, limit) {
             return Err(err("手牌、锁定组和已出牌有重复或无效的牌"));
         }
         if path == "pick"
@@ -1056,6 +1068,7 @@ async fn api(
             key = code()
         }
         let mut r = Room::new(key.clone(), &req, seconds);
+        r.client = updates::Client::new(s.clients.current());
         r.players[0] = Some(peer.player(&req, &[])?);
         r.report.queue = s.outbox.clone();
         if r.solo {
@@ -1157,6 +1170,8 @@ async fn api(
         if !r.set_autoplay(me, &req, now)? {
             return Ok(Json(r.view(me)));
         }
+    } else if path == "upgrade" {
+        r.vote(me, &req)?;
     } else if path == "next" {
         if !r.prepare(me, &req)? {
             return Ok(Json(r.view(me)));
@@ -1345,23 +1360,26 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
     }
 }
 
-fn routes(platform: Option<Arc<str>>, outbox: Option<dock::Outbox>) -> Router {
+fn routes(
+    platform: Option<Arc<str>>,
+    outbox: Option<dock::Outbox>,
+    (clients, dir): (updates::Clients, Option<std::path::PathBuf>),
+) -> Router {
     let state = Server {
+        clients,
         rooms: Default::default(),
         workers: Arc::new(Semaphore::new(4)),
         platform,
         outbox,
     };
+    if let Some(path) = dir {
+        state.clients.watch(path, state.rooms.clone());
+    }
     state.sweep();
     Router::new()
-        .route("/",get(||async {Html(include_str!("../web/index.html"))}))
-        .route("/art.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/art.js"))}))
-        .route("/hand.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/hand.js"))}))
-        .route("/clock.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/clock.js"))}))
-        .route("/app.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/app.js"))}))
-        .route("/strategy.js",get(||async {([("content-type","text/javascript; charset=utf-8")],include_str!("../web/strategy.js"))}))
-        .route("/style.css",get(||async {([("content-type","text/css; charset=utf-8")],include_str!("../web/style.css"))}))
-        .route("/replay.css",get(||async {([("content-type","text/css; charset=utf-8")],include_str!("../web/replay.css"))}))
+        .route("/",get(updates::index))
+        .route("/{name}",get(updates::original))
+        .route("/ui/{id}/{name}",get(updates::released))
         .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
         .route("/api/platform/resume",get(presence::resume))
         .route("/api/platform/rooms",get(dock::rooms))
@@ -1388,12 +1406,20 @@ async fn main() -> std::io::Result<()> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--bind" => addr = args.next().expect("--bind HOST:PORT"),
+            "--stage-ui" => {
+                let (Some(dir), Some(id), None) = (args.next(), args.next(), args.next()) else {
+                    return Err(std::io::Error::other(
+                        "Expected --stage-ui DIRECTORY RELEASE",
+                    ));
+                };
+                return updates::stage(dir.into(), id);
+            }
             "-V" | "--version" => {
                 println!("GuanDanLab {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             _ => {
-                println!("guandanlab [--bind 127.0.0.1:8877]");
+                println!("guandanlab [--bind 127.0.0.1:8877] | --stage-ui DIRECTORY RELEASE");
                 return Ok(());
             }
         }
@@ -1414,7 +1440,8 @@ async fn main() -> std::io::Result<()> {
         ));
     }
     println!("GuanDanLab http://{}/", listener.local_addr()?);
-    axum::serve(listener, routes(platform, outbox)).await
+    let clients = updates::Clients::start(platform.is_some())?;
+    axum::serve(listener, routes(platform, outbox, clients)).await
 }
 
 #[cfg(test)]

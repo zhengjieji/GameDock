@@ -168,6 +168,7 @@ pub struct Command {
     pub to: Option<u64>,
     pub seat: Option<usize>,
     pub buy_in: Option<u64>,
+    pub expected_buy_in: Option<u64>,
     pub kind: Option<String>,
     #[serde(default)]
     pub review: bool,
@@ -176,6 +177,9 @@ pub struct Command {
 struct Player {
     name: String,
     stack: u64,
+    // A one-hand private target. Never part of the hand's effective stacks.
+    #[serde(default)]
+    pending_rebuy: Option<u64>,
     kind: String,
     eliminated: bool,
     // Private snapshot fields. Neither is ever included in a seat view.
@@ -596,6 +600,7 @@ impl Room {
         self.add(Player {
             name: name.trim().into(),
             stack: amount,
+            pending_rebuy: None,
             kind: "human".into(),
             eliminated: false,
             token: Some(digest(&token)),
@@ -619,6 +624,7 @@ impl Room {
         self.add(Player {
             name,
             stack: amount,
+            pending_rebuy: None,
             kind: kind.into(),
             eliminated: false,
             token: None,
@@ -777,6 +783,13 @@ impl Room {
         self.turn_started = SystemTime::now();
         if self.platform && !self.running() {
             self.archive_settlement();
+        }
+        if !self.running() && self.rules.mode == Mode::Cash {
+            for p in &mut self.players {
+                if let Some(target) = p.pending_rebuy.take() {
+                    p.stack = p.stack.max(target);
+                }
+            }
         }
     }
     fn timeout_ready(&self) -> bool {
@@ -969,6 +982,26 @@ impl Room {
         if action == "resume_review" {
             return Err("牌局未在点评中".into());
         }
+        if action == "reserve_rebuy" {
+            if self.rules.mode != Mode::Cash || !self.running() || self.timeout_ready() {
+                return Err("仅可在常规桌本手进行中预约补码".into());
+            }
+            let target = cmd.buy_in.ok_or("缺少补码目标")?;
+            if target != 0 {
+                self.check_buy_in(target)?;
+            }
+            let player = &mut self.players[me];
+            if cmd.expected_buy_in != player.pending_rebuy {
+                return Err("补码预约已变更，请重新确认".into());
+            }
+            if target != 0 && player.stack >= target {
+                return Err("补码目标应高于当前剩余筹码".into());
+            }
+            // Save in the room transaction without changing the betting
+            // revision, the actor's draft, or their turn deadline.
+            player.pending_rebuy = (target > 0).then_some(target);
+            return Ok(());
+        }
         if self.running() {
             // Expiry changes the allowed command even though the hand's seq
             // has not advanced. Check under the same lock as the action.
@@ -1017,6 +1050,9 @@ impl Room {
         match action {
             "leave" => self.remove(me),
             "rebuy" => {
+                if self.rules.mode != Mode::Cash {
+                    return Err("锦标赛不能补码".into());
+                }
                 let amount = cmd.buy_in.ok_or("缺少补码目标")?;
                 self.check_buy_in(amount)?;
                 if amount <= self.players[me].stack {
@@ -1070,6 +1106,8 @@ impl Room {
             // offered at the start of the turn, before its clock expired.
             if self.review_paused || expired {
                 v["legal"] = Value::Null;
+            } else if let Some((call_add, check)) = h.waiting_price(viewer) {
+                v["pre_action"] = json!({"call_add":call_add,"check":check});
             }
             if self.review_paused {
                 v["review_paused"] = json!(true);
@@ -1115,6 +1153,19 @@ impl Room {
           "buy_in":self.rules.buy_in,"min_buy_in":self.rules.min_buy_in,
           "max_buy_in":self.rules.max_buy_in,"capacity":self.rules.capacity,
           "hand_no":self.number});
+        if let Some(player) = self
+            .players
+            .get(me)
+            .filter(|_| self.rules.mode == Mode::Cash)
+        {
+            let min = self.rules.min_buy_in.max(player.stack.saturating_add(1));
+            state["top_up"] = json!({
+                "min": (min <= self.rules.max_buy_in).then_some(min),
+                "max": self.rules.max_buy_in,
+                "pending": player.pending_rebuy,
+                "after_hand": self.running(),
+            });
+        }
         if self.platform {
             state["owner"] = json!(self.owner);
             for (i, p) in self.players.iter().enumerate() {
@@ -1164,10 +1215,70 @@ mod tests {
                 to: None,
                 seat: None,
                 buy_in: None,
+                expected_buy_in: None,
                 kind: None,
                 review: false,
             },
         )
+    }
+
+    #[test]
+    fn cash_top_up_uses_the_table_cap_and_cannot_touch_a_live_pot() {
+        let mut r = table();
+        let buy = |r: &mut Room, n| {
+            r.command(
+                0,
+                serde_json::from_value(json!({
+                    "action":"rebuy","seq":r.seq,"buy_in":n
+                }))
+                .unwrap(),
+            )
+        };
+        assert_eq!(r.view(0)["top_up"]["min"], 201);
+        assert!(buy(&mut r, 200).is_err());
+        assert!(buy(&mut r, 401).is_err());
+        buy(&mut r, 400).unwrap();
+        assert!(r.view(0)["top_up"]["min"].is_null());
+        play(&mut r, 0, "start").unwrap();
+        let before = r.view(0);
+        assert!(buy(&mut r, 400).is_err());
+        assert_eq!(r.view(0)["hand"], before["hand"]);
+        let mut t = Room::new("TOUR00".into(), tournament()).unwrap().0;
+        assert!(t.view(0).get("top_up").is_none());
+        assert!(buy(&mut t, 200).is_err());
+    }
+
+    #[test]
+    fn reserved_chips_settle_once_without_resetting_the_actor_or_rewriting_results() {
+        let mut r = table();
+        play(&mut r, 0, "start").unwrap();
+        let reserve = |r: &mut Room, seat, n, previous: Option<u64>| {
+            r.command(
+                seat,
+                serde_json::from_value(json!({
+                    "action":"reserve_rebuy","seq":r.seq,"buy_in":n,"expected_buy_in":previous
+                }))
+                .unwrap(),
+            )
+        };
+        let before = (r.seq, r.turn_started, r.view(0)["hand"].clone());
+        assert!(reserve(&mut r, 0, 401, None).is_err());
+        reserve(&mut r, 0, 300, None).unwrap();
+        assert!(reserve(&mut r, 0, 280, None).is_err());
+        assert_eq!(r.view(0)["top_up"]["pending"], 300);
+        assert!(r.view(1)["top_up"]["pending"].is_null());
+        reserve(&mut r, 0, 0, Some(300)).unwrap();
+        reserve(&mut r, 0, 400, None).unwrap();
+        reserve(&mut r, 1, 200, None).unwrap();
+        assert_eq!((r.seq, r.turn_started, r.view(0)["hand"].clone()), before);
+        play(&mut r, 0, "fold").unwrap();
+        assert_eq!(r.players[0].stack, 400);
+        assert_eq!(r.players[1].stack, 201);
+        assert_eq!(r.view(0)["hand"]["seats"][0]["stack"], 199);
+        assert!(r.players.iter().all(|p| p.pending_rebuy.is_none()));
+        assert!(reserve(&mut r, 1, 300, None).is_err());
+        play(&mut r, 0, "start").unwrap();
+        assert_eq!(r.players[0].stack, 398);
     }
 
     fn tournament() -> Create {

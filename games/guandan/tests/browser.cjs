@@ -237,6 +237,7 @@ async function clockAndTimeout(phone, visit) {
     const phone = await rotateAndFullscreen(visit, audioCalls);
     await clockAndTimeout(phone, visit);
     await require('./autoplay.cjs').checkAutoplay(visit, screenshot);
+    await require('./exchange-layout.cjs').checkExchangeLayout(visit, screenshot, checkTable);
     await require('./finish.cjs').checkFinish(visit, screenshot);
     const p = await visit(1366, 850);
     const op = (action, page = p) => page.locator('[data-do="' + action + '"]').first();

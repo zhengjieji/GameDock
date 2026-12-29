@@ -85,13 +85,16 @@ async function handLimits(table){
   const suit=range(13).map(i=>4*i);
   const deck=[...suit,...suit.map(c=>c+54),107];
   for(const path of ['resolve','arrange','pick']){
-    for(const cards of [[],[13,13],[108],[255],[...deck,53],range(108)]) await ask(path,{cards,level:7,status:400});
+    for(const cards of [[],[13,13],[108],[255],path==='arrange'?[...deck,53,52]:[...deck,53],range(108)]) await ask(path,{cards,level:7,status:400});
     for(const cards of [[-1],[256]]) await ask(path,{cards,level:7,status:422});
     for(const level of [0,1,15]) await ask(path,{cards:[0],level,status:400});
   }
   for(const invalid of [{played:[1,1]},{played:[0]},{played:[108]},{locked:[[0]]},{locked:[[]]},
-    {locked:[[1],[1]]},{locked:[range(11,1)]},{locked:[[1]],played:[1]},{locked:range(27,1).map(i=>[i])}])
+    {locked:[[1],[1]]},{locked:[range(11,1)]},{locked:[[1]],played:[1]},{locked:range(28,1).map(i=>[i])}])
     await ask('arrange',{cards:[0],level:7,status:400,...invalid});
+  const received=[...deck,53].sort((a,b)=>a-b);
+  for(const mode of ['balanced','fewest','control']) eq(grouped((await ask('arrange',{cards:received,level:7,mode})).groups),received);
+  eq(grouped((await ask('arrange',{cards:deck,level:7,locked:[[53]]})).groups),deck);
   const kept=await ask('arrange',{cards:[0,54],level:7,locked:[[1,2]],played:[7,8]});
   eq(grouped(kept.groups),[0,54]);
   for(let n=1;n<=27;n++){

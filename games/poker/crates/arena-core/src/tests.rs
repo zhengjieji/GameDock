@@ -142,6 +142,171 @@ fn play(hand: &mut Hand, action: &str, to: u64) {
 }
 
 #[test]
+fn limps_leave_one_big_blind_option_at_every_table_size() {
+    // A forced blind is not a voluntary action. Once everyone has acted,
+    // equal bets close the street even if the same seat will open the flop.
+    let mut rng = StdRng::seed_from_u64(407);
+    for n in 2..=9 {
+        for button in 0..n {
+            for sb in [5, 10] {
+                let stakes = Stakes {
+                    sb,
+                    bb: 10,
+                    ante: 2,
+                    ..Stakes::default()
+                };
+                let mut h = Hand::with_stakes_rng(vec![102; n], button, stakes, &mut rng).unwrap();
+                let small = if n == 2 { button } else { (button + 1) % n };
+                let big = (small + 1) % n;
+                for offset in 1..n {
+                    let seat = (big + offset) % n;
+                    let owed = if seat == small { 10 - sb } else { 10 };
+                    let legal = h.decision(seat).unwrap();
+                    assert_eq!(legal.call, owed);
+                    h.act(seat, if owed == 0 { "check" } else { "call" }, 0)
+                        .unwrap();
+                    assert!(h.decision(seat).is_none());
+                    assert!(h.act(seat, "raise_to", 20).is_err());
+                }
+                let before = h.view(big);
+                assert_eq!(before["street"], "preflop");
+                assert_eq!(before["legal"]["call_add"], 0);
+                assert_eq!(before["legal"]["min_raise_to"], 20);
+                assert!(h.act(big, "call", 0).is_err());
+                assert!(h.act(big, "raise_to", 19).is_err());
+                assert_eq!(h.view(big), before);
+
+                let mut raised = h.clone();
+                raised.act(big, "raise_to", 25).unwrap();
+                let next = (big + 1) % n;
+                let reply = raised.decision(next).unwrap();
+                assert_eq!((reply.call, reply.full_raise), (15, Some((40, 100))));
+                assert!(raised.act(next, "raise_to", 39).is_err());
+                raised.act(next, "raise_to", 40).unwrap();
+
+                h.act(big, "check", 0).unwrap();
+                let opener = (button + 1) % n;
+                let flop = h.decision(opener).unwrap();
+                assert_eq!(flop.board.len(), 3);
+                assert_eq!(flop.pot, 12 * n as u64);
+                assert_eq!(
+                    (flop.bet, flop.call, flop.full_raise),
+                    (0, 0, Some((10, 90)))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn last_call_can_start_a_new_street_with_the_same_actor_but_never_a_reraise() {
+    let mut h = Hand::new(vec![200; 2], 0, 5, 10).unwrap();
+    h.act(0, "raise_to", 40).unwrap();
+    assert_eq!(h.decision(1).unwrap().full_raise, Some((70, 200)));
+    h.act(1, "call", 0).unwrap();
+    let flop = h.view(1);
+    assert_eq!(flop["street"], "flop");
+    assert_eq!(flop["legal"]["call_add"], 0);
+    assert_eq!(flop["legal"]["min_raise_to"], 10);
+    assert_eq!(flop["pot"], 80);
+    assert!(flop["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["bet"] == 0));
+    assert!(h.view(0)["legal"].is_null());
+    h.act(1, "raise_to", 10).unwrap();
+    assert!(matches!(h.events.last().unwrap().kind, Kind::Bet));
+    h.act(0, "call", 0).unwrap();
+    assert_eq!(h.view(1)["street"], "turn");
+    for board_len in [4, 5] {
+        assert_eq!(h.board.len(), board_len);
+        h.act(1, "check", 0).unwrap();
+        h.act(0, "raise_to", 15).unwrap();
+        h.act(1, "call", 0).unwrap();
+    }
+    assert_eq!(h.actor(), None);
+    assert!(h.act(1, "raise_to", 15).is_err());
+    let replay = h.replay(1);
+    let boundary = replay
+        .windows(2)
+        .find(|w| w[0]["street"] == "preflop" && w[1]["street"] == "flop")
+        .unwrap();
+    assert!(boundary[0]["actor"].is_null() && boundary[0]["legal"].is_null());
+    assert_eq!(boundary[1]["actor"], 1);
+    assert_eq!(boundary[1]["legal"], flop["legal"]);
+}
+
+#[test]
+fn short_flop_bets_reopen_for_a_checker_only_at_one_full_blind() {
+    for second in [9, 10] {
+        let mut h = Hand::new(vec![100, 100, 16, 100, 10 + second], 0, 5, 10).unwrap();
+        for seat in [3, 4, 0, 1] {
+            h.act(seat, "call", 0).unwrap();
+        }
+        h.act(2, "check", 0).unwrap();
+        h.act(1, "check", 0).unwrap();
+        h.act(2, "all_in", 0).unwrap(); // six on the flop
+        let reply = h.decision(3).unwrap();
+        assert_eq!((reply.call, reply.full_raise), (6, Some((16, 90))));
+        assert!(h.act(3, "raise_to", 10).is_err());
+        h.act(3, "call", 0).unwrap();
+        h.act(4, "all_in", 0).unwrap();
+        h.act(0, "fold", 0).unwrap();
+        let opt = h.decision(1).unwrap();
+        assert_eq!(opt.call, second);
+        assert_eq!(opt.full_raise, (second == 10).then_some((20, 90)));
+        if second == 9 {
+            assert!(h.act(1, "raise_to", 19).is_err());
+            assert!(h.act(1, "all_in", 0).is_err());
+        } else {
+            let mut raised = h.clone();
+            raised.act(1, "raise_to", 20).unwrap();
+            assert_eq!(raised.decision(3).unwrap().full_raise, Some((30, 90)));
+        }
+        h.act(1, "call", 0).unwrap();
+        // The intermediate caller is only facing the last three or four.
+        let before = h.view(3);
+        assert_eq!(before["legal"]["call_add"], second - 6);
+        assert!(before["legal"]["min_raise_to"].is_null());
+        assert_eq!(before["legal"]["all_in"], false);
+        assert!(h.act(3, "raise_to", second + 10).is_err());
+        assert!(h.act(3, "all_in", 0).is_err());
+        assert_eq!(h.view(3), before);
+        h.act(3, "call", 0).unwrap();
+        assert_eq!(h.view(1)["street"], "turn");
+        assert_eq!(h.actor(), Some(1));
+    }
+}
+
+#[test]
+fn folds_leave_no_side_betting_against_a_short_blind() {
+    let mut h = Hand::new(vec![100, 100, 7, 100], 0, 5, 10).unwrap();
+    assert_eq!(h.decision(3).unwrap().call, 10);
+    h.act(3, "fold", 0).unwrap();
+    let btn = h.decision(0).unwrap();
+    assert_eq!((btn.call, btn.full_raise), (10, Some((20, 100))));
+    h.act(0, "fold", 0).unwrap();
+    let last = h.decision(1).unwrap();
+    assert_eq!((last.call, last.full_raise, last.all_in), (2, None, false));
+    assert!(h.act(1, "raise_to", 20).is_err());
+    assert!(h.act(1, "all_in", 0).is_err());
+    h.act(1, "call", 0).unwrap();
+    assert_eq!(h.actor(), None);
+    assert_eq!(h.view(1)["pot"], 14);
+    assert_eq!(h.board.len(), 5);
+
+    let mut walk = Hand::new(vec![100; 4], 0, 5, 10).unwrap();
+    for seat in [3, 0, 1] {
+        walk.act(seat, "fold", 0).unwrap();
+    }
+    assert_eq!(walk.actor(), None);
+    assert!(walk.board.is_empty());
+    assert_eq!(walk.stacks(), [100, 95, 105, 100]);
+    assert!(walk.act(2, "raise_to", 20).is_err());
+}
+
+#[test]
 fn repeatable_practice_deal_and_no_reused_cards() {
     let deal = || Hand::with_rng(vec![100; 9], 2, 1, 2, &mut StdRng::seed_from_u64(9)).unwrap();
     let mut first = deal();

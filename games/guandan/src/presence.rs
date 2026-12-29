@@ -507,6 +507,7 @@ mod tests {
         };
         let s = Server {
             rooms: Default::default(),
+            clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
             outbox: None,

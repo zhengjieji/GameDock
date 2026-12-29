@@ -80,6 +80,7 @@ function saveSeat() {
   } catch { return false; }
 }
 function reset() {
+  preAction=null;
   window.riverShowdown?.reset();
   window.riverAccount?.clearStudies?.();
   if(el('dialog').open&&el('suggest-form'))el('dialog').close();
@@ -149,6 +150,7 @@ function trackTableMotion(refresh=false) {
     if(current!==tableMotion)return;
     stopTableMotion();
     if(current.refresh)render();
+    runPreAction();
   });
 }
 function skipTableMotion() {
@@ -190,7 +192,13 @@ function accept(next) {
     saveSeat();
   }
   const redraw = !state || state.seq !== next.seq || !connected ||
+    state.top_up?.pending!==next.top_up?.pending ||
     state.hand?.timeout_ready !== next.hand?.timeout_ready;
+  if(el('dialog').open&&el('top-delta')&&
+     (state?.top_up?.pending!==next.top_up?.pending||state?.hand_no!==next.hand_no||
+       state?.top_up?.after_hand!==next.top_up?.after_hand||next.hand?.timeout_ready||
+       (!next.top_up?.after_hand&&state?.seq!==next.seq)||
+       (next.hand?.legal&&!state?.hand?.legal)))el('dialog').close();
   const sameHand=state?.hand_no===next.hand_no;
   if(!sameHand||state?.room!==next.room||(state?.hand&&!next.hand)||(next.hand&&next.hand.street!=='finished'))
     window.riverShowdown?.reset();
@@ -198,6 +206,7 @@ function accept(next) {
     raiseDraft=null;
     cancelAllIn();
   }else if(!connected)cancelAllIn();
+  reconcilePreAction(next);
   state = next;
   connected = true;
   if(redraw)window.riverHistory?.observe(next);
@@ -222,6 +231,7 @@ async function poll() {
       message(e.message);
     } else if (connected) {
       connected = false;
+      preAction=null;
       cancelAllIn();
       if (state) render();
       else {
@@ -236,6 +246,7 @@ async function poll() {
   } finally { polling = false; }
 }
 function command(action,data = {},expected = state?.seq) {
+  if(['check','fold','call','all_in','raise_to','leave'].includes(action))preAction=null;
   const send=()=>sendTableCommand(action,data,expected);
   return ['raise_to','all_in','call'].includes(action)?confirmWager(action,data.to,send):send();
 }
@@ -287,6 +298,7 @@ async function sendTableCommand(action,data,expected) {
     if(action==='replace_bots')el('room-panel').removeAttribute('aria-busy');
     if (state && forSeat === ticket) {
       if(!accepted||(state.hand?.review_paused&&!el('coach-panel')))render();
+      runPreAction();
       poll();
     }
   }
@@ -614,8 +626,7 @@ function roomButtons() {
     else if(!canDeal && !state.host)notice='等待房主安排下一手。';
     else if(!canDeal && state.players.some(p=>p.online===false))notice='等待玩家重新连接。';
     else if(!canDeal && bots)notice=`${bots} 位 AI 筹码归零，可更换对手。`;
-    else if(!canDeal && open)notice='邀请好友或添加 AI。';
-    else if(!canDeal)notice='已满座，等待其他玩家自行补码。';
+    else if(!canDeal && !open)notice='已满座，等待其他玩家自行补码。';
     else if(bots||others||(!state.hand && state.hand_no))notice=`下一手 ${playing.length} 人参加。`;
     if(others && (canDeal || bots || open || broke || !state.host))notice+=' 零筹码玩家可自行补码。';
     if(state.host && open)control('add_bot',icon('bot')+'添加 AI',!canDeal && !broke && !bots);
@@ -866,6 +877,68 @@ function settlement(h) {
     <div class="hand-actions">${retry?'<button class="retry-hand" data-ui="hand-report">整手复盘</button><button data-ui="retry-hand" aria-label="重练末次决策">重练末次</button>':''}
     ${state.replay?.length?'<button data-ui="replay">回放本手</button>':''}<button class="plain" data-ui="export">保存牌谱 ↓</button></div></div>`;
 }
+// One local intent, scoped to a single street. The server still validates
+// the current actor, legal action and revision at submission time.
+let preAction=null;
+function pendingSeat(s) {
+  const h=s?.hand;
+  if(!h||h.street==='finished'||h.review_paused||h.timeout_ready||h.actor==null)return null;
+  const seat=h.seats.find(p=>p.roster_index===s.me);
+  if(!seat||seat.state!=='active'||!seat.stack)return null;
+  const quote=h.legal||h.pre_action;
+  if(!quote)return null;
+  return {seat,add:quote.call_add,price:seat.bet+quote.call_add,check:quote.check};
+}
+function reconcilePreAction(next) {
+  if(!preAction)return;
+  const q=preAction, p=pendingSeat(next);
+  if(!p||q.ticket!==ticket||q.room!==next.room||q.me!==next.me||q.hand!==next.hand_no||
+    q.street!==next.hand.street||q.bet!==p.seat.bet||q.stack!==p.seat.stack){
+    preAction=null;
+    return;
+  }
+  if(q.action==='check-fold'&&p.add)q.action='fold';
+  if((q.action==='check'&&p.add)||(q.action==='call'&&p.price!==q.price)){
+    preAction=null;
+    message('下注已变，预选已取消');
+  }
+}
+function preselect(button) {
+  const p=pendingSeat(state);
+  if(!p||!connected||!ticket||state.hand.legal||tableMotion||!button.isConnected||
+    button.dataset.seq!==String(state.seq))return;
+  const action=button.dataset.preaction;
+  preAction=preAction?.action===action?null:{
+    ticket,action,room:state.room,me:state.me,hand:state.hand_no,street:state.hand.street,
+    price:p.price,bet:p.seat.bet,stack:p.seat.stack
+  };
+  for(const b of el('below').querySelectorAll('[data-preaction]'))
+    b.setAttribute('aria-pressed',String(preAction?.action===b.dataset.preaction));
+}
+function runPreAction() {
+  if(!preAction||working||tableMotion||!connected||!state?.hand?.legal)return;
+  reconcilePreAction(state);
+  if(!preAction)return;
+  const h=state.hand, l=h.legal, actor=h.seats[h.actor], q=preAction;
+  preAction=null;
+  if(actor.roster_index!==state.me||q.ticket!==ticket||el('all-in-preview'))return;
+  let action=q.action;
+  if(action==='check-fold')action=l.check?'check':'fold';
+  if(action==='call'&&(l.check||l.call_add!==q.price-q.bet||l.call_add>=actor.stack))return;
+  if(action==='check'&&!l.check||action==='fold'&&l.check)return;
+  command(action,{},state.seq);
+}
+function preActions(actor) {
+  const p=pendingSeat(state);
+  const waiting=`等待 <strong>${esc(actor?.name||'下一位玩家')}</strong> 行动`;
+  if(!p)return `<div class="waiting" role="status">${waiting}</div>`;
+  const option=(key,text)=>`<button type="button" data-seq="${state.seq}" data-preaction="${key}" aria-pressed="${preAction?.action===key}"><span></span>${text}</button>`;
+  const choices=p.add?option('fold','弃牌')+(p.add<p.seat.stack?option('call','跟注 '+wagerMoney(p.add)):''):
+    p.check?option('check','过牌')+option('check-fold','过牌 / 弃牌'):
+      option('fold',p.price?'遇加注弃牌':'遇下注弃牌');
+  return `<div class="action-dock pre-actions"><div class="waiting" role="status">${waiting}</div>
+    <div role="group" aria-label="预选行动"><small>预选</small>${choices}</div></div>`;
+}
 function dock(h) {
   if(h.street==='finished')return settlement(h);
   const actor=h.seats[h.actor];
@@ -881,12 +954,12 @@ function dock(h) {
       <button class="primary" data-cmd="advance">处理超时</button></div>`;
   }
   if(!h.legal||actor?.roster_index!==state.me)
-    return `<div class="waiting" role="status">等待 <strong>${esc(actor?.name||'下一位玩家')}</strong> 行动</div>`;
+    return preActions(actor);
   const l=h.legal,raise=canSizeRaise(l),quote=callQuote(h),allInCall=l.call_add===actor.stack;
   const live=h.seats.some(p=>p.bet>0);
   return `<div class="action-dock">
     <div class="your-turn"><h3>轮到你了</h3>
-      <small>${l.check?'可以过牌':'跟注需 '+wagerMoney(l.call_add)}</small>
+      <small>${l.check?(h.street==='preflop'?'大盲可过牌':street[h.street]+' · 可过牌'):'跟注需 '+wagerMoney(l.call_add)}</small>
       ${raise?`<small id="raise-bb">${esc(wagerPreview(l.min_raise_to,live))}</small>`:''}
     </div>
     ${contestableAfterCall(quote)}
@@ -998,6 +1071,8 @@ function tableTools(h) {
     ${!h||h.street==='finished'?'<button data-ui="sizing" title="设置快捷下注">快捷下注</button>':''}
     ${soloRoom()?toggle('coach','答后点评','提交行动后查看各选项的模拟 EV'):''}
     ${h?.legal&&!h.timeout_ready&&!gameHub?.guest?'<button data-ui="hint">提示</button>':''}
+    ${state.top_up?.after_hand&&!h?.timeout_ready&&!h?.review_paused&&(state.top_up.min||state.top_up.pending)?
+      `<button data-ui="reserve_rebuy" aria-haspopup="dialog">${state.top_up.pending?'已约补至 '+fmt(state.top_up.pending):'预约补码'}</button>`:''}
     ${gameHub&&soloRoom()&&h&&h.street!=='finished'?'<button data-ui="leave">离桌</button>':''}
     ${toggle('bb','BB','切换大盲与筹码输入和显示')}
     <select data-ui="motion" aria-label="牌桌动画速度" title="牌桌动画速度">
@@ -1052,11 +1127,12 @@ function render() {
     <b>${fmt(state.min_buy_in)} – ${fmt(state.max_buy_in)}</b></div></div>`;
   el('room-panel').innerHTML=inPlay||settling?'':(atTable?
     `${waitingSeats(h)}<div class="next-hand">${roomButtons()}</div><details class="manage"><summary>房间与座位</summary>${room}${roster()}</details>`:
-    room+roomButtons()+roster());
+    room+roster()+'<div class="room-actions">'+roomButtons()+'</div>');
   if(!connected&&!inPlay)el('room-panel').insertAdjacentHTML('beforeend',reconnectExit());
   if(el('continue-play'))el('continue-play').disabled=!connected&&!!h?.review_paused;
   if(!connected)document.querySelectorAll('[data-cmd],[data-ui]:not([data-ui=reset])').forEach(b=>b.disabled=true);
   if(connected)trackTableMotion(!!settling);
+  if(preAction&&h?.legal&&!tableMotion)queueMicrotask(runPreAction);
   if(!settling&&el('dialog').open&&el('dialog-content').querySelector('.events')&&h)showLog();
   document.title=(h?.review_paused?'点评暂停 · ':h?.timeout_ready?'行动超时 · ':h?.legal?'轮到你了 · ':'')+'PokerLab · '+state.room;
 }
@@ -1168,7 +1244,44 @@ function exportHand({hand_no,sb,bb,ante,me,hand,replay}) {
 function reconnectExit(){
   return '<button data-ui="reset">'+(gameHub?'回到德州':'返回大厅')+'</button>';
 }
+function topUp() {
+  const s=state,t=s.top_up;
+  if(!t?.min||s.mode!=='cash')return;
+  const {min,max,pending,after_hand:later}=t,seat=ticket;
+  const balance=s.players[s.me].stack;
+  const target=pending||Math.min(max,Math.max(min,s.buy_in>balance?s.buy_in:max));
+  modal(later?'预约补码':'补充筹码',`
+    <form id="confirm-action" class="top-up">
+      <div class="row"><span>当前筹码</span><b>${fmt(balance)}</b></div>
+      <label for="top-target">补至总额 <small>${fmt(min)} – ${fmt(max)}</small></label>
+      <div class="row"><input id="top-target" name="buy_in" type="number" inputmode="numeric" required min="${min}" max="${max}" step="1" value="${target}">
+        <button id="top-max" type="button">补到上限</button></div>
+      <div id="top-delta" aria-live="polite"></div>
+      <div class="row">${pending?'<button class="plain" type="button" id="top-cancel">取消预约</button>':''}
+        <button type="submit" class="primary">${later?(pending?'修改预约':'确认预约'):'确认补码'}</button></div>
+    </form>`);
+  const input=el('top-target'),form=el('confirm-action');
+  const refresh=()=>{
+    const amount=input.valueAsNumber,ok=input.validity.valid;
+    form.querySelector('[type=submit]').disabled=!ok||amount===pending;
+    el('top-delta').textContent=!ok?'请输入范围内的整数':later?
+      '本手结算后，低于 '+fmt(amount)+' 时补齐一次':'增加 '+fmt(amount-balance)+' 筹码';
+  };
+  input.oninput=refresh;
+  el('top-max').onclick=()=>{input.value=max;refresh();};
+  const apply=amount=>{
+    if(!connected||working||tableMotion||seat!==ticket||state.hand_no!==s.hand_no||
+      state.top_up?.after_hand!==later||state.top_up.pending!==pending)return;
+    el('dialog').close();
+    if(later)command('reserve_rebuy',{buy_in:amount,expected_buy_in:pending},state.seq);
+    else command('rebuy',{buy_in:amount},s.seq);
+  };
+  if(pending)el('top-cancel').onclick=()=>apply(0);
+  form.onsubmit=e=>{e.preventDefault();if(input.validity.valid)apply(input.valueAsNumber);};
+  refresh();
+}
 async function roomTool(ui,seat) {
+  if(ui==='rebuy'||ui==='reserve_rebuy')return topUp();
   if (ui==='shortcuts'&&state)return editTableKeys();
   if (ui==='sizing'&&state) return editSizes();
   if (ui==='log')return showLog();
@@ -1224,13 +1337,13 @@ async function roomTool(ui,seat) {
     const p=state.players[seat];
     const warning=gameHub&&p.kind==='human'?'该玩家不能重回本桌，已发出的邀请将失效。':'';
     confirmAction('移除玩家','确认移除 '+p.name+'？'+warning,p.kind==='human'?'kick':'remove_bot',{seat});
-  } else if (ui==='add_bot' || ui==='rebuy' || ui==='replace_bots') {
-    const replace=ui==='replace_bots',add=ui==='add_bot'||replace;
-    const min=add?state.min_buy_in:Math.max(state.min_buy_in,state.players[state.me].stack+1);
+  } else if (ui==='add_bot' || ui==='replace_bots') {
+    const replace=ui==='replace_bots';
+    const min=state.min_buy_in;
     const max=state.max_buy_in;
     const initial=Math.min(max,Math.max(min,replace||state.players[state.me].stack===0?state.buy_in:state.bb*100));
-    const kinds=add?`<div><label>AI 类型<select name="kind" aria-describedby="add-hybrid-note">${replace?'<option value="">保留原策略</option>':''}</select></label>
-      <small id="add-hybrid-note" class="strategy-note" aria-live="polite" hidden>${hybridRule}</small></div>`:'';
+    const kinds=`<div><label>AI 类型<select name="kind" aria-describedby="add-hybrid-note">${replace?'<option value="">保留原策略</option>':''}</select></label>
+      <small id="add-hybrid-note" class="strategy-note" aria-live="polite" hidden>${hybridRule}</small></div>`;
     if(replace){
       const bots=emptyBots();
       if(!state.host || !bots.length)return;
@@ -1248,8 +1361,8 @@ async function roomTool(ui,seat) {
       return;
     }
     if(state.mode==='tournament')return confirmAction('添加 AI','固定起始筹码 '+fmt(state.buy_in),ui,{buy_in:state.buy_in},kinds);
-    confirmAction(add?'添加 AI':'补充筹码',`可选范围 ${fmt(min)} – ${fmt(max)} 筹码`,ui,{},
-      `${kinds}<label>${add?'买入金额':'补充至目标总额'}<input name="buy_in" type="number" inputmode="numeric" required min="${min}" max="${max}" value="${initial}"></label>`);
+    confirmAction('添加 AI',`可选范围 ${fmt(min)} – ${fmt(max)} 筹码`,ui,{},
+      `${kinds}<label>买入金额<input name="buy_in" type="number" inputmode="numeric" required min="${min}" max="${max}" value="${initial}"></label>`);
   } else if (ui==='export' && state.hand?.street==='finished') {
     exportHand(state);
   }
@@ -1273,7 +1386,8 @@ document.addEventListener('click',ev=>{
   const button=ev.target.closest('button');
   if (!button || button.disabled || working) return;
   const d=button.dataset;
-  if (d.mode) modeSelect(d.mode);
+  if (d.preaction) preselect(button);
+  else if (d.mode) modeSelect(d.mode);
   else if (d.bb || d.blinds) {
     if(d.blinds)[el('sb').value,el('bb').value]=d.blinds.split('/');
     else depths.set('buyin',Number(d.bb));

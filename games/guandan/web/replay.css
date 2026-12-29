@@ -183,3 +183,51 @@
   cursor: pointer;
   touch-action: pan-y;
 }
+
+dialog.update-sheet {
+  width: min(400px, calc(100% - 24px));
+}
+#update-seats:empty {
+  display: none;
+}
+#update-seats > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  min-height: 36px;
+}
+#update-seats > div + div {
+  border-top: 1px solid var(--line);
+}
+#update-seats span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#update-seats b {
+  flex: none;
+  color: var(--dim);
+  font-weight: 500;
+}
+#update-seats .confirmed {
+  color: var(--blue);
+}
+.update-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
+  gap: 8px;
+}
+.update-actions button {
+  min-height: 42px;
+  padding-inline: 8px;
+}
+@media (max-height: 360px) {
+  dialog.update-sheet[open] {
+    gap: 10px;
+    padding: 14px 18px;
+  }
+  #update-seats > div {
+    min-height: 31px;
+  }
+}

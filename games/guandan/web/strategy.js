@@ -11,7 +11,7 @@ function mergePins(plan, flush) {
   return ordered;
 }
 async function arrange(compare = false, preference = mode, initial = false) {
-  if (tab === 'table' && entrusted(room)) return;
+  if (tab === 'table' && (entrusted(room) || room.paused)) return;
   const before = checks;
   const pinsInOrder = groups.filter((g) => g.locked);
   const { locked, declarations } = pinFields(pinsInOrder);
@@ -19,6 +19,10 @@ async function arrange(compare = false, preference = mode, initial = false) {
   const cards = state().hand.filter((c) => !pins.has(c));
   if (!cards.length) return toast('所有牌组都已锁定');
   const ticket = ++generation;
+  const exchange = tab === 'table' && exchanging(room) ? room : null;
+  const current = () => ticket === generation && (!exchange ||
+    (tab === 'table' && room?.code === exchange.code && room.round === exchange.round &&
+      room.phase === exchange.phase && !entrusted(room) && !room.paused));
   const played =
     tab === 'review'
       ? replay.played
@@ -30,11 +34,11 @@ async function arrange(compare = false, preference = mode, initial = false) {
   try {
     result = await api('arrange', request);
   } catch (e) {
-    if (ticket !== generation) return;
+    if (!current()) return;
     if (compare && dialog.classList.contains('plan-sheet')) dialog.close();
     throw e;
   }
-  if (ticket !== generation || !$('rack')) return;
+  if (!current() || !$('rack')) return;
   if (!compare) {
     if (before !== checks || gesture || dialog.open || (initial && manual)) return;
     if (initial) {

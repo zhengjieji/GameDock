@@ -58,6 +58,9 @@ async function main(folder) {
     const src=process.env[game+'_BIN'];
     const dest=path.join(folder,path.basename(src));
     fs.copyFileSync(src,dest);
+    if (game==='GUANDANLAB' && script==='guandan-history.cjs') {
+      execFileSync(dest,['--stage-ui',path.join(folder,'gd-clients'),'qa_history'],{windowsHide:true});
+    }
     const n=ports[game]=await port();
     const service=start(dest,['--bind',loopback+':'+n],folder,{...clean,[game+'_PLATFORM_KEY_FILE']:key});
     await ready(service,n);

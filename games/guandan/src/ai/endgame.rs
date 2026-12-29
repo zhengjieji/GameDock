@@ -12,19 +12,19 @@ use std::collections::HashMap;
 const MAX_DEALS: usize = 20;
 const NODE_LIMIT: usize = 45_000;
 type Hands = [u128; 4];
-const MATCH_BONUS: i32 = 5;
+const MATCH_WIN: i32 = 8;
 const SETBACK: i32 = 12;
-const LIMIT: i32 = 3 + MATCH_BONUS + SETBACK;
+const LIMIT: i32 = MATCH_WIN + SETBACK;
 
 // Ownership is fixed within a deal. Its unplayed union and current trick
 // determine the rest of the tree, including who receives a wind.
 #[derive(PartialEq, Eq, Hash)]
 struct Position {
     remaining: u128,
-    first: Option<usize>,
-    leader: usize,
-    seat: usize,
-    top: Option<(usize, u8, u8)>,
+    first: u8,
+    leader: u8,
+    seat: u8,
+    top: [u8; 3],
 }
 type Cache = HashMap<Position, i32>;
 
@@ -104,9 +104,19 @@ struct Action {
     used: u128,
 }
 
+// Keep the lowest physical IDs of each equivalent set. These masks are
+// private to the search. Root declarations keep their exact suit and copy.
+fn canonical(hand: u128, group: u128) -> u128 {
+    let mut higher = group;
+    for _ in 0..(hand & group).count_ones() {
+        higher &= higher - 1;
+    }
+    (hand | group) & !higher
+}
+
 struct Search {
     options: [Vec<Action>; 4],
-    duplicate: u128,
+    interchangeable: [Vec<u128>; 4],
     us: usize,
     ace_tries: [u8; 2],
 }
@@ -122,45 +132,66 @@ struct State<'a> {
 
 impl Search {
     fn new(hands: Hands, v: &View<'_>) -> Self {
-        let mut duplicate = 0;
-        let options = hands.map(|h| {
-            // moves() picks the lower id of two identical faces first.
-            duplicate |= (h >> 54) & h;
-            let mut options: Vec<_> = moves(&cards(h).collect::<Vec<_>>(), v.level)
+        let mut interchangeable = [const { Vec::new() }; 4];
+        let options = std::array::from_fn(|seat| {
+            let h = hands[seat];
+            let plays = moves(&cards(h).collect::<Vec<_>>(), v.level);
+            // No subset can acquire a straight flush that was impossible
+            // in the original hand. In that case suits are irrelevant, but
+            // wild hearts are still distinct from natural level cards.
+            let same = &mut interchangeable[seat];
+            if plays.iter().any(|p| p.kind == "flush") {
+                for id in cards(h & (h >> 54)) {
+                    same.push((1u128 << id) | (1u128 << (id + 54)));
+                }
+            } else {
+                let mut ranks = [0u128; 18];
+                for id in cards(h) {
+                    let r = if crate::cards::wild(id, v.level) {
+                        17
+                    } else {
+                        crate::cards::rank(id) as usize
+                    };
+                    ranks[r] |= 1u128 << id;
+                }
+                same.extend(ranks.into_iter().filter(|m| m.count_ones() > 1));
+            }
+            let mut options: Vec<_> = plays
                 .into_iter()
                 .map(|play| Action {
                     used: mask(&play.cards),
                     play,
                 })
+                .filter(|a| same.iter().all(|&m| canonical(a.used, m) == a.used))
                 .collect();
             options.sort_by_key(|a| std::cmp::Reverse((a.play.cards.len(), a.play.high)));
             options
         });
         Self {
             options,
-            duplicate,
+            interchangeable,
             us: v.seat % 2,
             ace_tries: v.ace_tries,
         }
     }
 
     fn value(&self, first: usize, gain: i32) -> i32 {
-        // Finishing first alone cannot pass A. Second or third with
-        // partner on A wins the match, irrespective of remaining levels.
+        // A one-three and a double both win the match. Rewarding a double
+        // here would risk a certain win to chase a meaningless extra level.
         let team = first % 2;
-        let bonus = if gain >= 2 && self.ace_tries[team] > 0 {
-            MATCH_BONUS
+        let result = if gain >= 2 && self.ace_tries[team] > 0 {
+            MATCH_WIN
         } else if self.ace_tries[team] == 3 {
-            -SETBACK
+            gain - SETBACK
         } else if self.ace_tries[1 - team] == 3 {
-            SETBACK
+            gain + SETBACK
         } else {
-            0
+            gain
         };
-        if first % 2 == self.us {
-            gain + bonus
+        if team == self.us {
+            result
         } else {
-            -gain - bonus
+            -result
         }
     }
 
@@ -189,11 +220,7 @@ impl Search {
         let seat = state.seat;
         if let Some((play, used)) = action {
             let left = &mut state.hands[seat];
-            *left &= !used;
-            // Renumber a lone surviving upper copy to preserve the
-            // canonical enumeration of future plays from the same hand.
-            let shift = (*left >> 54) & !*left & self.duplicate;
-            *left ^= shift | (shift << 54);
+            self.remove(left, seat, used);
             state.top = Some(play);
             state.leader = seat;
             if *left == 0 {
@@ -246,17 +273,17 @@ impl Search {
         };
         let key = Position {
             remaining: state.hands.into_iter().fold(0, |a, b| a | b),
-            first: state.first,
-            leader: state.leader,
-            seat: state.seat,
-            top: state.top.map(|p| {
+            first: state.first.unwrap_or(4) as u8,
+            leader: state.leader as u8,
+            seat: state.seat as u8,
+            top: state.top.map_or([0; 3], |p| {
                 let kind = match p.kind.as_str() {
                     "bomb" => 7,
                     "flush" => 8,
                     "kings" => 9,
                     _ => super::table::kind(p).expect("legal declaration"),
                 };
-                (kind, p.high, p.cards.len() as u8)
+                [kind as u8, p.high, p.cards.len() as u8]
             }),
         };
         if let Some(&score) = cache.get(&key) {
@@ -306,11 +333,136 @@ impl Search {
             }
         }
         debug_assert!(best.abs() <= LIMIT);
-        // Do not reuse a cut-off bound as an exact score.
-        if initial.0 < best && best < initial.1 {
+        // A cut-off is exact when it also hits the proven outcome bound.
+        // In a race for third place these are the only two possible scores.
+        if (initial.0 < best || best == lo) && (best < initial.1 || best == hi) {
             cache.insert(key, best);
         }
         Some(best)
+    }
+}
+
+// With only two players remaining the unseen cards belong to the other
+// player. Each legal non-pass action has the same continuation whether it
+// opens or raises a trick. Remember which actions win for this hand pair.
+struct RaceMoves {
+    unknown: u64,
+    winning: u64,
+}
+struct Race<'a> {
+    search: &'a Search,
+    seats: [usize; 2],
+    replies: [Vec<u64>; 2],
+    cache: HashMap<u128, RaceMoves>,
+}
+
+fn replies(actions: &[Action], top: &Play) -> u64 {
+    actions.iter().enumerate().fold(0, |bits, (i, a)| {
+        bits | (u64::from(beats(&a.play, top)) << i)
+    })
+}
+
+impl Race<'_> {
+    fn wins(
+        &mut self,
+        hands: Hands,
+        turn: usize,
+        allowed: u64,
+        can_pass: bool,
+        budget: &mut usize,
+    ) -> Option<bool> {
+        *budget = budget.checked_sub(1)?;
+        if allowed == 0 && can_pass {
+            return self
+                .wins(hands, 1 - turn, u64::MAX, false, budget)
+                .map(|win| !win);
+        }
+        let seat = self.seats[turn];
+        let other = self.seats[1 - turn];
+        // No transfer during play. The union fixes each hand, and the
+        // first bit above the 108-card deck identifies the acting seat.
+        let key = hands[seat] | hands[other] | ((turn as u128) << 108);
+        let options = &self.search.options[seat];
+        let outcomes = self.cache.entry(key).or_insert_with(|| {
+            let unknown = options.iter().enumerate().fold(0, |bits, (i, a)| {
+                bits | (u64::from(a.used & hands[seat] == a.used) << i)
+            });
+            RaceMoves {
+                unknown,
+                winning: 0,
+            }
+        });
+        if outcomes.winning & allowed != 0 {
+            return Some(true);
+        }
+        let mut pending = outcomes.unknown & allowed;
+        while pending != 0 {
+            let index = pending.trailing_zeros() as usize;
+            pending &= pending - 1;
+            let mut next = hands;
+            self.search
+                .remove(&mut next[seat], seat, options[index].used);
+            let win = next[seat] == 0
+                || !self.wins(next, 1 - turn, self.replies[turn][index], true, budget)?;
+            let outcomes = self.cache.get_mut(&key).unwrap();
+            outcomes.unknown &= !(1 << index);
+            if win {
+                outcomes.winning |= 1 << index;
+                return Some(true);
+            }
+        }
+        if can_pass {
+            Some(!self.wins(hands, 1 - turn, u64::MAX, false, budget)?)
+        } else {
+            Some(false)
+        }
+    }
+}
+
+impl Search {
+    fn remove(&self, left: &mut u128, seat: usize, used: u128) {
+        *left &= !used;
+        for &group in &self.interchangeable[seat] {
+            if used & group != 0 {
+                *left = canonical(*left, group);
+            }
+        }
+    }
+    fn race(
+        &self,
+        state: State<'_>,
+        choices: &[Choice],
+        totals: &mut [i32],
+        budget: &mut usize,
+    ) -> Option<()> {
+        let us = state.seat;
+        let them = (0..4).find(|&s| s != us && state.hands[s] != 0)?;
+        let seats = [us, them];
+        let mut race = Race {
+            search: self,
+            seats,
+            cache: HashMap::new(),
+            replies: std::array::from_fn(|i| {
+                self.options[seats[i]]
+                    .iter()
+                    .map(|a| replies(&self.options[seats[1 - i]], &a.play))
+                    .collect()
+            }),
+        };
+        let first = state.first?;
+        for (c, total) in choices.iter().zip(totals) {
+            let mut hands = state.hands;
+            let win = if let Some(p) = &c.play {
+                self.remove(&mut hands[us], us, mask(&p.cards));
+                hands[us] == 0
+                    || !race.wins(hands, 1, replies(&self.options[them], p), true, budget)?
+            } else {
+                !race.wins(hands, 1, u64::MAX, false, budget)?
+            };
+            let gain = if win == (self.us == first % 2) { 2 } else { 1 };
+            *total = self.value(first, gain);
+        }
+        Some(())
     }
 }
 
@@ -359,6 +511,15 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
             top: v.top,
             seat: v.seat,
         };
+        // If a player just went out, passing can still give the wind
+        // to their partner. Leave that transition to the full rules tree.
+        if two_left
+            && (state.top.is_none() || hands[state.leader] != 0)
+            && search.options.iter().all(|options| options.len() <= 64)
+        {
+            search.race(state, choices, &mut totals, &mut budget)?;
+            continue;
+        }
         for (c, total) in choices.iter().zip(&mut totals) {
             let action = c.play.as_ref().map(|p| (p, mask(&p.cards)));
             *total += weight
@@ -412,12 +573,11 @@ mod tests {
         if let Some(winner) = g.winner {
             let mate = (g.finish[0] + 2) % 4;
             let rank = g.finish.iter().position(|&s| s == mate).unwrap();
-            let points = 4 - rank as i32
-                + if g.phase == "match_end" {
-                    MATCH_BONUS
-                } else {
-                    0
-                };
+            let points = if g.phase == "match_end" {
+                MATCH_WIN
+            } else {
+                4 - rank as i32
+            };
             let setback = |s: usize| {
                 if g.mountain[s] == 3 && g.levels[s] == 2 {
                     SETBACK
@@ -511,6 +671,120 @@ mod tests {
     }
 
     #[test]
+    fn third_place_matches_the_rules_for_leads_replies_and_unclaimed_winds() {
+        let mut cases = 0;
+        for hands in [
+            [vec![5, 59, 44], vec![8, 14, 24], vec![], vec![]],
+            [vec![50, 6, 7], vec![9, 10, 49], vec![], vec![]],
+            [vec![4, 8, 12, 16, 20], vec![5, 53], vec![], vec![]],
+        ] {
+            for first in [2, 3] {
+                for seat in 0..2 {
+                    for owner in [None, Some(0), Some(1)] {
+                        // A living opponent's lead can be passed directly
+                        // back to them. A finished player's lead cannot.
+                        for leader in [seat, 1 - seat, 5 - first] {
+                            let mut g = Game::new((0..108).collect(), 14, seat);
+                            g.hands.clone_from(&hands);
+                            g.finish = vec![first, 5 - first];
+                            g.level_team = owner;
+                            if let Some(team) = owner {
+                                g.mountain[team] = 3;
+                            }
+                            g.leader = leader;
+                            if leader != seat {
+                                g.top = Some(resolve(&[0], g.level).remove(0));
+                            }
+                            let played: Vec<_> = (0..108)
+                                .filter(|id| !hands.iter().any(|h| h.contains(id)))
+                                .collect();
+                            let history = [first, 5 - first].map(|s| Event {
+                                seat: s,
+                                action: "play".into(),
+                                play: Some(
+                                    resolve(&[if s == first { 25 } else { 0 }], g.level).remove(0),
+                                ),
+                                to: None,
+                                report: None,
+                                jokers: None,
+                                timeout: false,
+                                autoplay: false,
+                            });
+                            let v = View {
+                                hand: &hands[seat],
+                                counts: hands.each_ref().map(|h| h.len()),
+                                seat,
+                                level: g.level,
+                                levels: g.levels,
+                                ace_tries: g.active_attempts(),
+                                played: &played,
+                                history: &history,
+                                top: g.top.as_ref(),
+                                leader,
+                            };
+                            let choices = super::super::evaluate(&v, None);
+                            assert!(choices.len() > 1 && choices.iter().all(|c| c.endgame));
+                            let mut prior = LIMIT;
+                            for c in choices {
+                                let mut next = g.clone();
+                                if let Some(p) = c.play {
+                                    next.apply(seat, "play", &p.cards, &p.kind, p.high).unwrap();
+                                } else {
+                                    next.apply(seat, "pass", &[], "", 0).unwrap();
+                                }
+                                let score = oracle(&next, seat % 2);
+                                assert!(
+                                    score <= prior,
+                                    "hands={hands:?} seat={seat} leader={leader} owner={owner:?}"
+                                );
+                                prior = score;
+                                cases += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cases > 300);
+    }
+
+    #[test]
+    fn a_low_opening_can_throw_away_third_place() {
+        // Partner first, seat 3 second. Previously the search ran out of
+        // nodes and opened the losing five instead of a seven through ten.
+        let hand = [13, 57, 89, 35, 82, 74, 78];
+        let remaining = [96, 95, 34, 64, 60, 70, 30];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !remaining.contains(id))
+            .collect();
+        let history = [2, 3].map(|s| Event {
+            seat: s,
+            action: "play".into(),
+            play: Some(resolve(&[s as u8 + 2], 2).remove(0)),
+            to: None,
+            report: None,
+            jokers: None,
+            timeout: false,
+            autoplay: false,
+        });
+        let v = View {
+            hand: &hand,
+            counts: [7, 7, 0, 0],
+            seat: 0,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+            played: &played,
+            history: &history,
+            top: None,
+            leader: 0,
+        };
+        let choice = &super::super::suggest(&v)[0];
+        assert!(choice.plan.endgame);
+        assert!((7..=10).contains(&choice.play.as_ref().unwrap().high));
+    }
+
+    #[test]
     fn two_live_hands_can_resolve_beyond_the_sampled_table_limit() {
         // Partner first, opponent second. Their partner led an ace.
         // Passing concedes third place to the remaining full house.
@@ -599,6 +873,10 @@ mod tests {
             ace_tries: [0; 2],
         };
         let pool = Pool::new(&v);
+        // The joker only fits seat 3. That leaves one spot for the
+        // wild in seat 1, even before the search starts.
+        assert_eq!(pool.held[3], mask(&[53]));
+        assert_eq!(pool.possible[1], mask(&[16, 2]));
         let deals = assignments(&v, &pool);
         assert_eq!(
             deals,

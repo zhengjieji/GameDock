@@ -778,7 +778,8 @@ main.at-table {
 .actions {
   gap: 0.75rem;
 }
-.actions button {
+.actions button,
+.controlbar [data-do='exchange'] {
   width: 8rem;
   font-size: 1.3125rem;
 }

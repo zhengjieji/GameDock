@@ -35,6 +35,8 @@ let step = 'start';
     await page.click('[data-do=solo]');
     await page.waitForSelector('#rack');
     assert.equal(new URL(page.url()).origin, gd);
+    assert.equal(await page.getAttribute('meta[name=gd-build]', 'content'), 'qa_history');
+    assert.equal(await page.locator('script[src="/ui/qa_history/updates.js"]').count(), 1);
     step = 'recover the same solo table in a new authenticated browser';
     const initial = await page.evaluate(() => ({ code: room.code, hand: room.hand }));
     await page.click('[data-do=settings]');

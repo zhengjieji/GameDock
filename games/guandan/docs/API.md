@@ -50,7 +50,7 @@ These commands work without a room. For `arrange`, choose `balanced` (default) t
 {"level":7,"cards":[0,54],"locked":[[1,2]],"played":[7,8],"mode":"balanced"}
 ```
 
-- Send at least one unlocked card. `locked` is an array of piles, each with 1–10 IDs. Keep these piles on the client. Together with `cards` they can contain at most 27 cards.
+- Send at least one unlocked card. `locked` is an array of piles, each with 1–10 IDs. Keep these piles on the client. For `arrange`, `cards` and all locked piles together can contain up to 28 cards, including a tribute you just received. The hand limit for `resolve`, `pick` and `remaining` stays at 27.
 - `played` is a flat array of IDs from earlier `play` events in this deal. Exclude exchanges. Both optional arrays default to `[]`. IDs must be unique across all three fields.
 
 To pin a specific declaration for a wild card, supply `declarations` in `locked` order. Each item is `[kind, high]` or `null` for automatic interpretation. For example, at level 2 the pile `[4,8,12,16,2]` can be declared `["straight",6]` or `["flush",6]`.
@@ -82,6 +82,7 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `state` | Read the current seat's state. |
 | `start` | The host starts the game. Bots fill empty seats. Returns state. |
 | `next` | At `round_end`, send `round` to mark your seat ready. The next deal starts when all required players are ready. Solo advances immediately. |
+| `upgrade` | At `round_end` or `match_end`, send `round`, the offered `version` and `action` set to `confirm` or `later`. Returns the updated state. |
 | `autoplay` | Send `round` and boolean `enabled` to delegate or reclaim your seat during `tribute`, `return`, `play` or `round_end`. Returns state. |
 | `pace` | Host sets `pace`, the delay in milliseconds for subsequent bot turns. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
 | `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
@@ -95,6 +96,24 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `extend` | Any player can renew the lobby when `lobby_expiring` is true. |
 
 For `next` and `autoplay`, use `round` and `seq` from the same snapshot. Multiple players can ready from the same `round_end` revision. Repeating a ready request while waiting leaves `seq` unchanged. If everyone still seated is ready after a departure, the next deal starts immediately. `autoplay` accepts intervening moves within the deal. A stale toggle cannot undo a newer toggle for your seat.
+
+You can call `arrange` during `tribute` and `return` without changing the room or resetting the clock. Only `act` submits your choice. Use the current seat’s `options` even if the card belongs to a locked pile.
+
+## Web client updates
+
+Set `GUANDANLAB_UPDATES` on the server to the directory it should watch. GameDock defaults to `gd-clients` beside the server executable. Standalone servers have updates off by default. To publish the web client embedded in a new executable, run that executable against the same directory.
+
+```sh
+guandanlab --stage-ui DIRECTORY unique_id
+```
+
+Use a fresh ID of 1–48 ASCII letters, digits, hyphens or underscores. `bundled` is reserved. The running server only activates compatible web clients. Schedule backend upgrades separately, after live games finish.
+
+New rooms use the latest client. Existing rooms keep `room.build` until the table agrees to switch. At settlement, `room.update` may contain a proposed `version` and four `confirmed` flags indexed by seat. Send `upgrade` with your `code` and `token`, the snapshot’s `seq` and `round`, the offered `version` and your chosen `action`. On HTTP 409, fetch a fresh snapshot.
+
+- One `later` defers the update for the whole table. If anyone readies for the next deal, the offer also waits until a later settlement.
+- At least one human must confirm. The table waits for all other humans, including those who briefly disconnect. Bots and players marked `away` after a minute offline are exempt.
+- When `room.build` changes, reload `/?build=<id>` with the same seat credentials. Reconnecting clients follow the room’s build. Keep an open review visible until the player returns to the table. Updating preserves the settled deal and does not ready the player.
 
 ## Seat state and review
 

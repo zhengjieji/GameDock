@@ -189,11 +189,11 @@ function replaceLayout(back) {
   paintRack();
   choose([]).catch(fail);
 }
-function inDealOrder() {
-  const initial = natural(state().hand, level());
+function inDealOrder(layout = groups, hand = state().hand) {
+  const initial = natural(hand, level());
   return (
-    groups.length === initial.length &&
-    groups.every(
+    layout.length === initial.length &&
+    layout.every(
       (g, i) =>
         g.kind === 'rank' &&
         !g.locked &&
@@ -202,6 +202,27 @@ function inDealOrder() {
         g.cards.every((id, j) => id === initial[i].cards[j])
     )
   );
+}
+// Replay the physical transfer on the current layout and every undo/redo
+// snapshot. A removed card must never come back through an undo.
+function exchangeLayout(layout, hand) {
+  const before = layout.flatMap((g) => g.cards);
+  if (inDealOrder(layout, before) || new Set(before).size !== before.length)
+    return natural(hand, level());
+  const incoming = hand.filter((id) => !before.includes(id));
+  const next = [];
+  for (const g of layout) {
+    const cards = g.cards.filter((id) => hand.includes(id));
+    if (cards.length === g.cards.length) next.push(g);
+    // A shorter group has no valid declaration or wild-card assignment yet.
+    else if (cards.length) next.push({ ...freeGroup(cards), locked: !!g.locked });
+  }
+  for (const id of incoming) {
+    const i = next.findIndex((g) => !g.locked && g.kind === 'rank' && rank(g.cards[0]) === rank(id));
+    if (i < 0) next.push({ cards: [id], kind: 'rank' });
+    else next[i] = { ...next[i], cards: [...next[i].cards, id] };
+  }
+  return next;
 }
 function resetHand() {
   if (inDealOrder()) return;
@@ -267,6 +288,7 @@ function reflectSelection(ids) {
   // A plan preview has its own piles. A late resolve or a live room update
   // must not apply the current hand's selection to those different columns.
   if (!a || preview?.candidate || a.classList.contains('residue')) return;
+  const options = pickingGift() && own() ? room.options : [];
   for (const el of a.querySelectorAll('[data-card]')) {
     const c = Number(el.dataset.card);
     el.setAttribute('aria-pressed', String(ids.includes(c)));
@@ -377,15 +399,15 @@ async function commitSwipe(d) {
   await choose(cards);
 }
 function selectGroup(i) {
-  if (options.length) return;
+  if (pickingGift()) return;
   const ids = groups[i].cards;
   const remove = ids.every((c) => selected.includes(c));
   selectCards(remove ? selected.filter((c) => !ids.includes(c)) : [...new Set([...selected, ...ids])]);
 }
 function toggleCard(c) {
-  if (options.length && !options.includes(c)) return;
+  if (pickingGift() && (!own() || !room.options.includes(c))) return;
   selectCards(
-    selected.includes(c) ? selected.filter((x) => x !== c) : options.length ? [c] : [...selected, c]
+    selected.includes(c) ? selected.filter((x) => x !== c) : pickingGift() ? [c] : [...selected, c]
   );
 }
 // Hit-test only the visible part of each card. Freeze the geometry until release.
@@ -539,7 +561,7 @@ function track(e) {
     dropPreview(d, x, y);
     return;
   }
-  if (options.length) return;
+  if (pickingGift()) return;
   const ids = d.box ? area(d, x, y) : trace(d, x, y);
   d.preview = d.remove ? d.initial.filter((c) => !ids.includes(c)) : [...new Set([...d.initial, ...ids])];
   if (!d.box && !inside(d.bounds, x, y, 14)) d.preview = d.initial;
@@ -579,7 +601,7 @@ document.addEventListener('pointerdown', (e) => {
     !a ||
     dialog.open ||
     e.button !== 0 ||
-    (tab === 'table' && room.paused) ||
+    (tab === 'table' && (room.paused || entrusted(room))) ||
     target.closest('[data-do]')
   )
     return;
@@ -591,7 +613,7 @@ document.addEventListener('pointerdown', (e) => {
     label = target.closest('[data-group-btn]');
   if (label && !manual) return;
   const id = card ? +card.dataset.card : null;
-  if (options.length && id !== null && !options.includes(id)) return;
+  if (pickingGift() && (!own() || (id !== null && !room.options.includes(id)))) return;
   const x = e.clientX,
     y = e.clientY,
     map = hitMap(a);
@@ -620,7 +642,7 @@ document.addEventListener('pointerdown', (e) => {
     remove: e.altKey || selected.includes(id),
   };
   a.setPointerCapture(e.pointerId);
-  if (!box && !edit && !options.length) {
+  if (!box && !edit && !pickingGift()) {
     reflectSelection(gesture.remove ? selected.filter((c) => c !== id) : [...selected, id]);
   }
 });
@@ -632,7 +654,7 @@ window.addEventListener('pointerup', (e) => {
   cancelGesture();
   if (d.active) {
     if (d.edit) commitDrop(d.moving, d.target);
-    else if (!options.length) commitSwipe(d).catch(fail);
+    else if (!pickingGift()) commitSwipe(d).catch(fail);
     return;
   }
   if (d.card !== null) toggleCard(d.card);
@@ -657,6 +679,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (dialog.open || e.altKey || e.target.closest('input,select,textarea')) return;
+  if (tab === 'table' && (room?.paused || entrusted(room))) return;
   swipe = null;
   finishMotion?.();
   if (e.key === 'Escape') {
@@ -690,7 +713,7 @@ function tools() {
       rest.length +
       ' 手</span>'
     );
-  if (tab === 'table' && room.phase !== 'play') return '';
+  if (tab === 'table' && room.phase !== 'play' && !exchanging(room)) return '';
   const any = selected.length > 0;
   const undo = ib('undo', 'undo', '撤销理牌', !snapshots.length);
   const reset = btn(
@@ -718,7 +741,7 @@ function tools() {
     (canRestoreSelection()
       ? btn('restore-selection', '还原滑选', 'quiet mini', false, 'title="恢复滑过的全部手牌"')
       : '') +
-    (any || manual ? clear + lock : '') +
+    (any || manual ? clear + (pickingGift() ? '' : lock) : '') +
     undo +
     ib('redo', 'redo', '重做理牌', !redoStack.length) +
     reset +

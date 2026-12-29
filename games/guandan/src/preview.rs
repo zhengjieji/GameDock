@@ -247,6 +247,7 @@ mod tests {
     fn observing_a_lobby_cannot_take_a_seat_or_extend_its_lifetime() {
         let server = Server {
             rooms: Default::default(),
+            clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),
             platform: Some("local".into()),
             outbox: None,

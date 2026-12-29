@@ -232,7 +232,6 @@ let tab = 'table',
   ws = null,
   watching = null;
 let busy = false,
-  options = [],
   choices = [],
   selected = [],
   groups = [],
@@ -263,7 +262,8 @@ let tableLayout;
 let beat, lastMessage, retries = 0;
 function storeHandLayout() {
   if (tab === 'table' && room?.hand && lastHand === handKey()) {
-    save('layout', { code: room.code, round: room.round, lastHand, groups, delegated: entrusted(room) }, sessionStorage);
+    save('layout', { code: room.code, round: room.round, phase: room.phase, lastHand, groups,
+      delegated: entrusted(room) }, sessionStorage);
   }
 }
 function preserve() {
@@ -284,6 +284,10 @@ const level = () => state().level;
 const entrusted = (r) => Boolean(r?.autoplay?.[r.me]);
 const canDelegate = (r) => ['tribute', 'return', 'play', 'round_end'].includes(r?.phase);
 const own = () => room && room.turn === room.me && !entrusted(room);
+const exchanging = (r) => r?.phase === 'tribute' || r?.phase === 'return';
+const pickingGift = () => tab === 'table' && exchanging(room) && !manual;
+const canExchange = () => pickingGift() && own() && !room.paused &&
+  selected.length === 1 && room.options.includes(selected[0]);
 const isEnd = (r) => r?.phase?.endsWith('_end');
 const instant = () =>
   get('motion', true) === false || matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -451,7 +455,7 @@ async function enter(route, req) {
     if (route === 'create') save('friend-seconds', req.seconds);
     if (!hub) save('name', req.name);
   }
-  window.history.replaceState(null, '', location.pathname);
+  clearJoinLink();
   tab = 'table';
   room = null;
   resetCards();
@@ -482,6 +486,7 @@ async function command(route, fields = {}) {
 }
 function receive(data) {
   if (!auth || auth.code !== data.code || room?.seq > data.seq) return;
+  if (tableUpdates.follow(data)) return;
   syncClock(data);
   if (room?.seq === data.seq) {
     // Preview activity must not invalidate a host action or reset the clock selector.
@@ -583,7 +588,8 @@ function receive(data) {
   if (
     old?.turn === old?.me &&
     old &&
-    (room.phase !== old.phase || room.events?.length !== old.events?.length)
+    (room.phase !== old.phase || room.events?.length !== old.events?.length ||
+      (exchanging(old) && room.turn !== old.turn))
   ) {
     selected = [];
     choices = [];
@@ -604,10 +610,12 @@ function receive(data) {
     get('layout', null, sessionStorage)?.round === room.round;
   render(returning ? undefined : old);
   refreshPlan();
+  // Deal once, before the exchange. A return or the first lead must not
+  // overwrite an arrangement made while the other players were choosing.
   const firstHand =
-    room.phase === 'play' &&
-    old?.phase !== 'play' &&
-    room.hand.length === 27 &&
+    (room.phase === 'play' || exchanging(room)) &&
+    (old?.round !== room.round || old?.phase === 'lobby') &&
+    room.hand.length >= 26 &&
     !room.events.some((e) => e.action === 'play');
   const initial = get('deal-mode', 'rank');
   if (
@@ -716,7 +724,6 @@ function resetCards() {
   coach = [];
   hintIndex = 0;
   choices = [];
-  options = [];
   generation++;
   checks++;
 }
@@ -740,21 +747,35 @@ function positionedGroups(plan, previous) {
   });
   return kept.map(g => g ?? available.shift()).filter(Boolean).concat(available);
 }
-function syncHand() {
+function syncHand(previous) {
   const h = state().hand,
     k = handKey();
   if (k === lastHand) return;
-  tidyInput();
   const saved = tab === 'table' ? get('layout', null, sessionStorage) : null;
   const sameDeal = saved && saved.code === room.code && saved.round === room.round;
+  let fromExchange;
+  if (tab === 'table' && !entrusted(room) && h.length >= 26 &&
+      !room.events.some((e) => e.action === 'play' && e.seat === room.me)) {
+    if (exchanging(previous) && previous.round === room.round && coversHand(groups, previous.hand))
+      fromExchange = groups;
+    else if (sameDeal && exchanging(saved) && !saved.delegated && validPiles(saved.groups))
+      fromExchange = saved.groups;
+  }
+  const wasEditing = manual;
+  const redo = redoStack;
+  tidyInput();
   const old = groups.flatMap((g) => g.cards);
   if (tab === 'table' && entrusted(room) && coversHand(room.autoplay_groups, h)) {
     // A few plays may have completed during a reconnect. A saved pile
     // contributes only its position if it is still in the current plan.
-    const previous = !old.length && sameDeal && saved.delegated && validPiles(saved.groups)
+    const prior = !old.length && sameDeal && saved.delegated && validPiles(saved.groups)
       ? saved.groups
       : groups;
-    groups = positionedGroups(room.autoplay_groups, previous);
+    groups = positionedGroups(room.autoplay_groups, prior);
+  } else if (fromExchange) {
+    groups = exchangeLayout(fromExchange, h);
+    redoStack = redo.map((layout) => exchangeLayout(layout, h));
+    manual = wasEditing && exchanging(room);
   } else if (old.length > h.length && h.every((c) => old.includes(c))) {
     groups = groups
       .flatMap((g) => {
@@ -775,7 +796,7 @@ function syncHand() {
   generation++;
   storeHandLayout();
   checks++;
-  snapshots = [];
+  snapshots = fromExchange ? snapshots.map((layout) => exchangeLayout(layout, h)) : [];
   choices = [];
   selected = [];
   coach = [];
@@ -1501,12 +1522,14 @@ function settled(r) {
     '</div><div class="controlbar">' +
     btn('thisReview', '本副复盘') +
     (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
+    tableUpdates.entry(r) +
     (final ? btn('final', '全场成绩', 'primary')
       : btn('next', r.solo ? '下一副' : ready ? '等待 ' + waiting + ' 人' : '准备', 'primary', ready)) +
     '</div></section>'
   );
 }
 function render(old) {
+  if (tableUpdates.follow(room)) return;
   if (seatPreview && !seatPreview.form.closest('dialog')) stopSeatPreview();
   const oldRack = $('rack');
   const previousField = main.querySelector('.felt');
@@ -1519,9 +1542,7 @@ function render(old) {
     !room.paused &&
     !old.paused &&
     room.hand &&
-    lastHand === handKey() &&
-    !options.length &&
-    !room.options?.length;
+    lastHand === handKey();
   if (!keepRack) cancelGesture();
   const studying = tab === 'review' && !!replay;
   main.classList.toggle(
@@ -1547,10 +1568,10 @@ function render(old) {
   if (tab === 'table' && (!room || room.phase === 'lobby' || isEnd(room))) {
     main.innerHTML = content;
     if (!room && main.querySelector('#seat')) drawMap();
+    tableUpdates.present();
     return;
   }
-  syncHand();
-  options = tab === 'table' && own() ? room.options : [];
+  syncHand(old);
   if (tab === 'table') content += stage(room, old);
   content +=
     '<section class="desk"><div class="decision">' +
@@ -1765,9 +1786,9 @@ function controls() {
   const live = tab === 'table',
     s = state();
   if (!live && s.revealed) return reviewActions(s);
-  if (live && s.phase !== 'play') {
+  if (live && exchanging(s)) {
     const a = s.phase === 'tribute' ? '进贡' : '还贡';
-    return own() ? btn('exchange', a, 'primary', !s.options.includes(selected[0])) : '';
+    return own() ? btn('exchange', a, 'primary', !canExchange()) : '';
   }
   if (live && !own()) return '';
   const legal = choices.filter((p) => beats(p, s.top));
@@ -1795,10 +1816,10 @@ async function choose(cards, keepCoach = false) {
     hintIndex = 0;
   }
   selected = cards;
-  resolving = cards.length && cards.length <= 10 && !options.length ? ticket : 0;
+  resolving = cards.length && cards.length <= 10 && !pickingGift() ? ticket : 0;
   choices = [];
   mark();
-  if (!cards.length || cards.length > 10 || options.length) return;
+  if (!resolving) return;
   const data = await api('resolve', { cards, level: level() });
   if (ticket === checks) {
     choices = data;
@@ -2087,6 +2108,18 @@ function fail(e) {
 }
 async function run(op, b) {
   switch (op) {
+    case 'open-update':
+      return tableUpdates.present(true);
+    case 'confirm-update':
+      return tableUpdates.vote('confirm');
+    case 'defer-update':
+      return tableUpdates.vote('later');
+    case 'update-cards':
+      dialog.close();
+      viewedFinal = room.code + '-' + room.round;
+      return render();
+    case 'retry-build':
+      return location.reload();
     case 'fullscreen':
       return showTable();
     case 'autoplay':
@@ -2106,10 +2139,8 @@ async function run(op, b) {
       break;
     case 'manual':
       manual = !manual;
-      if (!manual) {
-        clearSelection();
-        queuePass();
-      }
+      if (!manual || (tab === 'table' && exchanging(room))) clearSelection();
+      if (!manual) queuePass();
       paintRack();
       break;
     case 'left':
@@ -2142,7 +2173,7 @@ async function run(op, b) {
     case 'logout':
       return hub.logout();
     case 'resume-seat':
-      window.history.replaceState(null, '', location.pathname);
+      clearJoinLink();
       auth = resumable;
       resumable = null;
       save('seat', auth, sessionStorage);
@@ -2347,7 +2378,7 @@ async function run(op, b) {
         await command('next', { round: room.round });
       break;
     case 'exchange':
-      await command('act', { action: room.phase, cards: selected });
+      if (canExchange()) await command('act', { action: room.phase, cards: selected });
       break;
     case 'lock':
       if (choices.length) return declare(choices, lock);
@@ -2498,6 +2529,9 @@ async function platformReplay(id) {
 function requestedRoom() {
   return hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1]?.toUpperCase();
 }
+function clearJoinLink() {
+  if (location.hash.startsWith('#join=')) window.history.replaceState(null, '', location.pathname + location.search);
+}
 async function boot() {
   if (hub && location.hash.startsWith('#replay=')) return platformReplay(location.hash.slice(8));
   const invite = requestedRoom();
@@ -2524,6 +2558,7 @@ async function boot() {
     }
   }
   if (auth) await sync();
+  if (tableUpdates.replacing) return;
   if (room) listen();
   else if (auth) {
     main.innerHTML = '<div class="blank">正在恢复座位…' + btn('reconnect', '重试') + '</div>';
@@ -2539,7 +2574,7 @@ async function boot() {
     return;
   }
   if (invite && room?.code === invite) {
-    window.history.replaceState(null, '', location.pathname);
+    clearJoinLink();
   } else if (invite) {
     if (room.solo) friends(invite);
     else toast('请先离开当前好友房');

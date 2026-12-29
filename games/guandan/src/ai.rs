@@ -3,6 +3,8 @@
 use crate::cards::{beats, moves, wild, Play};
 use serde::Serialize;
 mod endgame;
+mod exchange;
+pub use exchange::{exchange, exchange_at};
 mod plan;
 mod table;
 use plan::{Plan, Planner, Rack};
@@ -501,43 +503,6 @@ impl Plan {
             endgame,
         }
     }
-}
-
-/// Pick from the current seat's legal tribute or return choices. A return
-/// starts from 28 cards. Remove the candidate before generating any moves.
-pub fn exchange(hand: &[u8], level: u8, options: &[u8]) -> u8 {
-    if let [only] = options {
-        return *only;
-    }
-    *options
-        .iter()
-        .min_by_key(|&&id| {
-            let rest: Vec<_> = hand.iter().copied().filter(|&c| c != id).collect();
-            let view = View {
-                seat: 0,
-                level,
-                levels: [level; 2],
-                ace_tries: [u8::from(level == 14); 2],
-                hand: &rest,
-                counts: [27; 4],
-                top: None,
-                leader: 0,
-                played: &[],
-                history: &[],
-            };
-            let t = Table::new(&view);
-            let actions = moves(&rest, level);
-            let mut planner = Planner::new(&rest, level, &actions, &t);
-            let plan = planner.solve(planner.all);
-            let cost = plan.debt + 5 * i32::from(plan.turns) - 30 * i32::from(plan.bombs);
-            (
-                cost,
-                std::cmp::Reverse(planner.flush_high(planner.all)),
-                crate::cards::strength(id, level),
-                id,
-            )
-        })
-        .expect("a pending exchange must have legal options")
 }
 
 /// Recount a supplied legal cover of the residual hand. Opposing resources

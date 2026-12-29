@@ -48,6 +48,7 @@ jobs:
           node tests/alignment.cjs "$BIN"
           node tests/browser.cjs "$BIN"
           node tests/rooms.cjs "$BIN"
+          node tests/update.cjs "$BIN"
       - name: Package and verify the executable
         run: node scripts/package.mjs "$BIN" "${{ runner.os }}-${{ runner.arch }}"
       - uses: actions/upload-artifact@v6

@@ -1,0 +1,331 @@
+'use strict';
+
+// Real seats in separate browser contexts. Observe requests without rewriting
+// the table state, the price or the order in which players act.
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const {chromium} = require('playwright');
+
+const pre = key => 'button[data-preaction="' + key + '"]';
+const cmd = key => 'button[data-cmd="' + key + '"]';
+const act = (page, key) => page.click(cmd(key) + ':enabled');
+const turn = (page, key) => page.waitForSelector(cmd(key) + ':enabled');
+const street = (page, name) => page.locator('#table-head').getByText(name, {exact:true}).waitFor();
+const pressed = page => page.locator('[data-preaction][aria-pressed=true]').evaluateAll(
+  buttons => buttons.map(b => b.dataset.preaction));
+
+async function select(page, key, expected = key) {
+  const sent = page.actions.length;
+  await page.click(pre(key) + ':enabled');
+  assert.deepEqual(await pressed(page), expected ? [expected] : []);
+  assert.equal(page.actions.length, sent, 'an intent must stay local until the player acts');
+}
+
+async function options(page, keys, selected = null) {
+  await page.waitForSelector(pre(keys[0]) + ':enabled');
+  const buttons = await page.locator('button[data-preaction]').evaluateAll(nodes => nodes.map(node => {
+    const {x, y, width, height} = node.getBoundingClientRect();
+    return {
+      key:node.dataset.preaction, pressed:node.getAttribute('aria-pressed'), x, y, width, height,
+      fits:x >= 0 && x + width <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1
+    };
+  }));
+  assert.deepEqual(buttons.map(b => b.key), keys);
+  for (const b of buttons) {
+    assert.equal(b.pressed, String(b.key === selected));
+    assert.ok(b.fits && b.height >= 44, JSON.stringify(b));
+    assert.equal(b.y, buttons[0].y);
+    assert.equal(b.height, buttons[0].height);
+  }
+  if (buttons.length === 2) assert.ok(buttons[0].x + buttons[0].width < buttons[1].x);
+}
+
+async function raise(page, amount) {
+  await page.fill('#raise', String(amount));
+  await act(page, 'raise_to');
+}
+
+async function deal(pages, base, blinds) {
+  const [host, ...others] = pages;
+  await host.goto(base);
+  await host.waitForSelector('#quick-seat:enabled');
+  await host.click('[data-mode=host]');
+  await host.selectOption('#capacity', String(pages.length));
+  await host.click('[aria-controls=blind-presets]');
+  await host.click('[data-blinds="' + blinds + '"]');
+  await host.click('#enter');
+  await host.click('[data-ui=invite]');
+  const link = await host.inputValue('#invite-url');
+  await host.click('#dismiss');
+  for (const [i, guest] of others.entries()) {
+    await guest.goto(link);
+    await guest.waitForSelector('#enter:enabled');
+    await guest.fill('#nickname', 'Player' + (i + 2));
+    await guest.click('#enter');
+    await host.waitForSelector('.roster-item:nth-child(' + (i + 2) + ')');
+  }
+  await act(host, 'start');
+  await Promise.all(pages.map(p => street(p, '翻牌前')));
+  for (const p of pages) assert.equal(await p.innerText('.hand-info small'), blinds.replace('/', ' / '));
+}
+
+async function headsUp([button, big]) {
+  // The BB can wait for a limp. Canceling must leave a live decision.
+  await options(big, ['check', 'check-fold']);
+  await select(big, 'check');
+  await select(big, 'check', null);
+  await act(button, 'call');
+  await turn(big, 'check');
+  await options(button, ['fold']);
+  assert.equal(await button.innerText(pre('fold')), '遇加注弃牌');
+  assert.deepEqual(big.actions, []);
+  await act(big, 'check');
+  await street(button, '翻牌');
+
+  // The button now acts last. Only one of the two choices can be armed.
+  await options(button, ['check', 'check-fold']);
+  await select(button, 'check-fold');
+  await select(button, 'check');
+  await act(big, 'check');
+  await street(button, '转牌');
+  assert.deepEqual(button.actions, ['call', 'check']);
+  await options(button, ['check', 'check-fold']);
+  await select(button, 'check-fold');
+  await act(big, 'check');
+  await street(button, '河牌');
+  assert.deepEqual(button.actions, ['call', 'check', 'check']);
+  await select(button, 'check-fold');
+  await raise(big, 10);
+  await street(big, '本手结束');
+  assert.deepEqual(button.actions, ['call', 'check', 'check', 'fold']);
+  assert.equal(await button.locator('[data-preaction]').count(), 0);
+
+  // The button rotates. A check cannot fold or call a new raise.
+  await act(button, 'start');
+  await options(button, ['check', 'check-fold']);
+  await select(button, 'check');
+  await raise(big, 20);
+  await turn(button, 'call');
+  assert.deepEqual(button.actions, ['call', 'check', 'check', 'fold']);
+  await act(button, 'fold');
+  await street(big, '本手结束');
+
+  // A reconnected player should not unexpectedly act on an old selection.
+  await act(button, 'start');
+  await select(big, 'check-fold');
+  await big.context().setOffline(true);
+  await big.locator('#table-head').getByText('重连中', {exact:true}).waitFor({timeout:15000});
+  assert.equal(await big.locator('[data-preaction]').count(), 0);
+  await big.context().setOffline(false);
+  await options(big, ['check', 'check-fold']);
+  await act(button, 'call');
+  await turn(big, 'check');
+  assert.deepEqual(big.actions, ['check', 'check', 'check', 'raise_to', 'raise_to']);
+}
+
+async function threeHanded([button, small, big]) {
+  // 2/5 blinds: match the additional three chips, not the full five.
+  await options(small, ['fold', 'call']);
+  assert.equal(await small.innerText(pre('call')), '跟注 3');
+  await select(small, 'call');
+  await options(big, ['check', 'check-fold']);
+  await select(big, 'check');
+  await act(button, 'call');
+  await street(small, '翻牌');
+  await turn(small, 'check');
+  assert.deepEqual(small.actions, ['call']);
+  assert.deepEqual(big.actions, ['check']);
+
+  // A conditional fold should remain visible and cancellable while
+  // another player is still deciding whether to match the bet.
+  await street(button, '翻牌');
+  await select(button, 'check-fold');
+  await raise(small, 15);
+  await options(button, ['fold', 'call'], 'fold');
+  await select(button, 'call');
+  await select(button, 'call', null);
+  await act(big, 'call');
+  await turn(button, 'call');
+  assert.deepEqual(button.actions, ['call']);
+  await act(button, 'fold');
+  await street(small, '转牌');
+  assert.equal(await button.locator('[data-preaction]').count(), 0);
+}
+
+async function fourHanded([button, small, big, first]) {
+  // A change in price invalidates both a fixed call and a bare check,
+  // including the case where another player is still ahead in line.
+  await select(button, 'call');
+  await select(small, 'call');
+  await select(big, 'check');
+  await raise(first, 30);
+  await turn(button, 'call');
+  await options(big, ['fold', 'call']);
+  await small.getByRole('button', {name:'跟注 25', exact:true}).waitFor();
+  await options(small, ['fold', 'call']);
+  assert.deepEqual(button.actions, []);
+  await select(small, 'fold');
+  await select(big, 'call');
+  await act(button, 'all_in');
+  await button.click('#confirm-all-in');
+  await turn(big, 'call');
+  assert.deepEqual(small.actions, ['fold']);
+  assert.deepEqual(big.actions, []);
+  assert.equal(await big.getAttribute(cmd('call'), 'aria-haspopup'), 'dialog');
+  await options(first, ['fold']);
+  await act(big, 'call');
+  await big.click('#cancel-all-in');
+  assert.deepEqual(big.actions, []);
+  await act(big, 'fold');
+  await act(first, 'fold');
+  await street(button, '本手结束');
+  assert.deepEqual(button.actions, ['all_in']);
+  assert.deepEqual(small.actions, ['fold']);
+  assert.deepEqual(big.actions, ['fold']);
+  assert.deepEqual(first.actions, ['raise_to', 'fold']);
+}
+
+const topInput = '#confirm-action input[name=buy_in]';
+const topSubmit = '#confirm-action [type=submit]';
+const pending = (page, target) => page.waitForFunction(n => state?.top_up?.pending === n, target);
+const balances = page => page.evaluate(() => state.players.map(p => p.stack));
+const handState = page => page.evaluate(() => ({
+  seq:state.seq, actor:state.hand.actor, deadline:state.hand.turn_deadline_ms,
+  pot:state.hand.pot, seats:state.hand.seats.map(s => [s.bet, s.stack, s.paid]),
+  stacks:state.players.map(p => p.stack)
+}));
+
+async function reserve(page, target) {
+  await page.click('[data-ui=reserve_rebuy]');
+  if (target === null) {
+    await page.click('#top-cancel');
+  } else {
+    await page.fill(topInput, String(target));
+    await page.click(topSubmit);
+  }
+  await page.locator(topInput).waitFor({state:'hidden'});
+  await pending(page, target);
+}
+
+async function topUps([button, big]) {
+  // The live 2/5 hand starts with both players buying in for 500.
+  await turn(button, 'call');
+  const initial = await handState(button);
+  assert.deepEqual(initial.stacks, [498, 495]);
+  assert.ok(initial.deadline > 0);
+  assert.deepEqual(await button.evaluate(() => state.top_up),
+    {min:499, max:1250, pending:null, after_hand:true});
+  await button.fill('#raise', '20');
+  await select(big, 'check');
+  await reserve(button, 1000);
+  assert.equal(await button.inputValue('#raise'), '20');
+  assert.deepEqual(await handState(button), initial, 'a top-up must not restart the decision');
+  assert.deepEqual(await pressed(big), ['check']);
+  await pending(big, null);
+  await reserve(big, 500);
+  assert.deepEqual(await pressed(big), ['check']);
+  await big.reload();
+  await options(big, ['check', 'check-fold']);
+  await pending(big, 500);
+  assert.match(await big.innerText('[data-ui=reserve_rebuy]'), /500/);
+  await reserve(big, 650);
+  assert.match(await big.innerText('[data-ui=reserve_rebuy]'), /650/);
+  await reserve(big, null);
+  await big.reload();
+  await options(big, ['check', 'check-fold']);
+  await pending(big, null);
+  await reserve(big, 500);
+  await pending(button, 1000);
+  assert.deepEqual(await handState(big), initial, 'both seats still see the original live wagers');
+  assert.equal(await button.inputValue('#raise'), '20');
+
+  // Give the BB the pot deterministically. Its balance exceeds its target.
+  await act(button, 'fold');
+  for (const [page, net] of [[button, '-2'], [big, '2']]) {
+    await street(page, '本手结束');
+    await pending(page, null);
+    assert.deepEqual(await balances(page), [1000, 502]);
+    assert.deepEqual(await page.evaluate(() => state.hand.seats.map(s => s.stack)), [498, 502]);
+    assert.equal(await page.getAttribute('.hand-net', 'data-net'), net);
+    assert.equal(await page.locator('[data-ui=reserve_rebuy]').count(), 0);
+  }
+
+  // A normal rebuy at settlement can also raise a nonzero stack.
+  await button.click('#room-panel [data-ui=rebuy]');
+  assert.equal(await button.getAttribute(topInput, 'min'), '1001');
+  assert.equal(await button.getAttribute(topInput, 'max'), '1250');
+  await button.fill(topInput, '1000');
+  assert.equal(await button.locator(topInput).evaluate(i => i.checkValidity()), false);
+  await button.fill(topInput, '1100');
+  assert.match(await button.innerText('#top-delta'), /\b100\b/);
+  await button.click('#top-max');
+  assert.equal(await button.inputValue(topInput), '1250');
+  assert.match(await button.innerText('#top-delta'), /\b250\b/);
+  await button.click(topSubmit);
+  await big.waitForFunction(() => state.players[0].stack === 1250);
+  await button.waitForFunction(() => state.top_up.min === null && !state.top_up.after_hand);
+  assert.equal(await button.locator('#room-panel [data-ui=rebuy]').count(), 0);
+  assert.equal(await button.getAttribute('.hand-net', 'data-net'), '-2');
+  assert.deepEqual(await balances(big), [1250, 502]);
+
+  // New money belongs only to the next hand. An explicitly canceled
+  // reservation must never fire even if the seat subsequently loses.
+  await act(button, 'start');
+  await turn(big, 'call');
+  assert.deepEqual(await balances(big), [1245, 500]);
+  await reserve(big, 750);
+  await reserve(big, null);
+  // An unsent draft on the other browser expires with the hand.
+  await button.click('[data-ui=reserve_rebuy]');
+  await button.locator(topInput).waitFor();
+  await act(big, 'fold');
+  await street(button, '本手结束');
+  await button.locator(topInput).waitFor({state:'hidden'});
+  assert.deepEqual(await balances(button), [1252, 500]);
+  assert.equal(await button.getAttribute('.hand-net', 'data-net'), '2');
+}
+
+(async () => {
+  const bin = process.env.POKERLAB_BIN || 'target/release/pokerlab' + (process.platform === 'win32' ? '.exe' : '');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('POKERLAB_')));
+  const server = spawn(bin, ['--bind', '127.0.0.1:0'], {env, windowsHide:true, stdio:['ignore','pipe','inherit']});
+  let browser;
+  try {
+    await once(server, 'spawn');
+    const [banner] = await once(server.stdout, 'data', {signal:AbortSignal.timeout(10000)});
+    const base = String(banner).trim().split(/\s+/)[1];
+    assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+    browser = await chromium.launch({executablePath:process.env.CHROME_BIN || undefined});
+    const errors = [];
+    for (const [count, blinds, play] of [
+      [2, '2/5', topUps], [2, '5/10', headsUp], [3, '2/5', threeHanded], [4, '5/10', fourHanded]
+    ]) {
+      const pages = [];
+      for (let seat = 0; seat < count; seat++) {
+        const viewport = seat === 1 ? {width:320, height:640} : {width:1366, height:768};
+        const p = await browser.newPage({viewport, reducedMotion:count === 3 ? 'no-preference' : 'reduce'});
+        p.setDefaultTimeout(10000);
+        p.actions = [];
+        p.on('pageerror', error => errors.push(error.message));
+        p.on('request', req => {
+          if (new URL(req.url()).pathname !== '/api/command') return;
+          const {action} = req.postDataJSON();
+          if (action !== 'start') p.actions.push(action);
+        });
+        p.on('response', res => {
+          if (new URL(res.url()).pathname === '/api/command' && !res.ok()) errors.push('Command failed: ' + res.status());
+        });
+        pages.push(p);
+      }
+      await deal(pages, base, blinds);
+      await play(pages);
+      await Promise.all(pages.map(p => p.close()));
+    }
+    assert.deepEqual(errors, []);
+    console.log('PASS multiplayer pre-actions, price changes, all-in safeguards, cash top-ups and hand results');
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+})().catch(error => {console.error(error); process.exitCode = 1;});

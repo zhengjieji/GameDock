@@ -343,6 +343,17 @@ impl Hand {
         self.seats.get(seat).map(|s| s.stack)
     }
 
+    /// Quote a waiting seat's current call and whether it has a check
+    /// coming if nobody increases the price. A blind is not a prior action.
+    pub fn waiting_price(&self, seat: usize) -> Option<(u64, bool)> {
+        let s = self.seats.get(seat)?;
+        if self.next? == seat || !s.active() {
+            return None;
+        }
+        let add = self.price.saturating_sub(s.bet).min(s.stack);
+        Some((add, add == 0 && s.acted_at.is_none()))
+    }
+
     /// Public dealer position, used for clockwise odd-chip allocation.
     pub fn button(&self) -> usize {
         self.button
