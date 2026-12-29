@@ -1,0 +1,278 @@
+"""Exercise a packaged server over loopback. Run python tests/session.py <binary>."""
+
+import http.client
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+
+class Table:
+    def __init__(self, server):
+        self.http = http.client.HTTPConnection(server.hostname, server.port, timeout=10)
+        self.code = None
+        self.tokens = {}
+
+    def post(self, path, actor=None, *, status=200, origin=None, **data):
+        if self.code:
+            data.setdefault("code", self.code)
+        if actor is not None:
+            data["token"] = self.tokens[actor]
+        headers = {"Content-Type": "application/json"}
+        if origin:
+            headers["Origin"] = origin
+        self.http.request("POST", "/api/" + path, json.dumps(data).encode(), headers)
+        response = self.http.getresponse()
+        payload = response.read()
+        assert response.status == status, (path, actor, response.status, status)
+        assert response.getheader("Cache-Control") == "no-store"
+        if status == 422:
+            return  # axum rejects out-of-range integers before the JSON handler.
+        value = json.loads(payload)
+        if status != 200:
+            assert set(value) == {"error"} and value["error"], path
+        if path in ("create", "join") and status == 200:
+            token = value["token"]
+            assert token and token not in self.tokens.values()
+            value = value["state"]
+            self.code = value["code"]
+            self.tokens[value["me"]] = token
+        serialized = json.dumps(value)
+        assert not any(t in serialized for t in self.tokens.values()), path
+        if isinstance(value, dict) and "me" in value:
+            assert not {"hands", "deck", "token", "players", "decisions"} & value.keys()
+            ended = value["phase"].endswith("_end")
+            assert ("review" in value) == ended and ("advice" in value) == ended
+            if actor is not None:
+                assert value["me"] == actor
+        return value
+
+    def views(self):
+        result = [self.post("state", seat) for seat in range(4)]
+        first = result[0]
+        for seat, view in enumerate(result):
+            for key in ("events", "seq", "turn", "finish", "phase", "counts", "level", "trick"):
+                assert first[key] == view[key], (seat, key)
+            assert len(view["hand"]) == first["counts"][seat]
+            if seat != first["turn"]:
+                assert view["options"] == []
+        return result
+
+
+def hand_limits(table):
+    hand = table.post("deal")
+    assert len(set(hand)) == len(hand) == 27 and min(hand) >= 0 and max(hand) < 108
+    # A double deck has two physical copies of every face.
+    cards = list(range(0, 52, 4)) + list(range(54, 106, 4)) + [107]
+    for endpoint in ("resolve", "arrange"):
+        for invalid in ([], [13, 13], [108], [255], cards + [53], list(range(108))):
+            table.post(endpoint, cards=invalid, level=7, status=400)
+        for invalid in ([-1], [256]):
+            table.post(endpoint, cards=invalid, level=7, status=422)
+        for invalid in (0, 1, 15):
+            table.post(endpoint, cards=[0], level=invalid, status=400)
+    for count in range(1, 28):
+        chosen = cards[:count]
+        arranged = table.post("arrange", cards=chosen, level=14, mode="balanced")
+        assert sorted(c for group in arranged["groups"] for c in group["cards"]) == chosen
+        if count > 10:
+            assert table.post("resolve", cards=chosen, level=14) == []
+    for mode in ("fewest", "control"):
+        plan = table.post("arrange", cards=cards, level=2, mode=mode)
+        assert sorted(c for group in plan["groups"] for c in group["cards"]) == cards
+    copies = table.post("resolve", cards=[13, 67], level=7)
+    assert len(copies) == 1 and copies[0]["kind"] == "pair"
+    assert sorted(copies[0]["cards"]) == [13, 67]
+    bomb = [4, 5, 6, 7, 58, 59, 60, 61, 2, 56]
+    ten = table.post("resolve", cards=bomb, level=2)
+    assert len(ten) == 1 and ten[0]["kind"] == "bomb" and sorted(ten[0]["cards"]) == sorted(bomb)
+    straight = table.post("resolve", cards=[12, 17, 20, 27, 22], level=7)
+    assert {p["high"] for p in straight if p["kind"] == "straight"} == {8, 9}
+
+
+def host_change(table):
+    table.post("create", level=2, name="Host")
+    for offset in (0, 4, 5):
+        table.post("join", offset=offset, status=400)
+    for seat in (1, 2, 3):
+        assert table.post("join", seat=seat)["me"] == seat
+    old_token = table.tokens[0]
+    table.post("leave", 0)
+    assert table.post("state", 1)["owner"] == 1
+    # Seat zero must be reachable both automatically and by a relative seat.
+    assert table.post("join")["me"] == 0
+    table.post("state", token=old_token, status=400)
+    table.post("leave", 0)
+    assert table.post("join", offset=3)["me"] == 0
+    for seat in (2, 3):
+        table.post("leave", seat)
+    assert table.post("join", offset=2)["me"] == 3
+    table.post("join", offset=2, status=400)
+    assert table.post("join", offset=1)["me"] == 2
+    lobby = table.post("state", 1)
+    assert lobby["owner"] == 1 and all(lobby["humans"])
+    table.post("start", 0, seq=lobby["seq"], status=400)
+    assert table.post("start", 1, seq=lobby["seq"])["phase"] == "play"
+    for seat in (0, 2, 3, 1):
+        table.post("leave", seat)
+
+
+def friends(table):
+    host = table.post("create", level=7, solo=False, pace=120, name="Host")
+    assert host["phase"] == "lobby" and host["me"] == host["owner"] == 0
+    table.post("join", seat=0, status=400)
+    assert table.post("join", name="Partner")["me"] == 2
+    first_token = table.tokens[2]
+    table.post("leave", 2)
+    table.post("state", token=first_token, status=400)
+    for i in (1, 2, 3):
+        assert table.post("join", seat=i, name="Player" + str(i))["me"] == i
+    table.post("join", status=400)
+    table.post("state", token=first_token, status=400)
+    table.post("state", 0, status=400, origin="http://other.invalid")
+    lobby = table.post("state", 0)
+    table.post("start", 0, seq=host["seq"], status=409)
+    table.post("start", 3, seq=lobby["seq"], status=400)
+    start = table.post("start", 0, seq=lobby["seq"])
+    assert start["humans"] == [True] * 4
+    table.post("join", status=400)
+    hands = [view["hand"] for view in table.views()]
+    assert all(len(h) == 27 for h in hands)
+    assert sorted(sum(hands, [])) == list(range(108))
+    first, seq = start["turn"], start["seq"]
+    other = (first + 1) % 4
+    own, foreign = hands[first][0], hands[other][0]
+    for path in ("hint", "review", "next"):
+        table.post(path, first, seq=seq, status=400)
+    table.post("act", other, action="play", cards=[foreign], seq=seq, status=400)
+    table.post("act", first, action="pass", seq=seq, status=400)
+    for cards in ([], [own, own], [foreign], [108], hands[first][:11]):
+        table.post("act", first, action="play", cards=cards, seq=seq, status=400)
+    table.post("act", first, action="play", cards=[-1], seq=seq, status=422)
+    assert table.post("state", 0) == start
+
+    # Four independent seats play a deterministic double win. After the first
+    # exit, the partner gets the wind and leads without a new deal.
+    state = start
+    remaining = [h.copy() for h in hands]
+    expected = [[] for _ in range(4)]
+    played = []
+    for _ in range(200):
+        actor, revision = state["turn"], state["seq"]
+        event_index = len(state["events"])
+        expected[actor].append((event_index, remaining[actor].copy(), played.copy()))
+        if state["top"] is None:
+            action, cards = "play", [remaining[actor].pop()]
+            trick_start = event_index
+            played.extend(cards)
+        else:
+            action, cards = "pass", []
+        state = table.post("act", actor, seq=revision, action=action, cards=cards)
+        assert state["seq"] == revision + 1
+        assert state["trick"] == trick_start
+        assert state["hand"] == remaining[actor]
+        if revision == seq:
+            table.post("act", actor, seq=seq, action=action, cards=cards, status=409)
+            table.post("act", other, seq=seq, action="pass", status=409)
+        if state["phase"] == "round_end":
+            break
+    assert state["phase"] == "round_end"
+    assert state["finish"] == [first, (first + 2) % 4]
+    assert state["levels"][first % 2] == 10 and state["winner"] == first % 2
+    assert sum(x["action"] == "wind" for x in state["events"]) == 1
+    for i, view in enumerate(table.views()):
+        assert view["review"] and len(view["review"]) == len(view["advice"]) == len(expected[i])
+        assert table.post("review", i, seq=view["seq"]) == view["advice"]
+        for step, choices, (index, held, public) in zip(view["review"], view["advice"], expected[i]):
+            assert step["seat"] == i and step["index"] == index
+            assert step["hand"] == held and step["played"] == public
+            event = view["events"][step["index"]]
+            assert event["seat"] == i and event["play"] == step["actual"]
+            assert choices
+            for choice in choices:
+                assert choice["reason"]
+                if choice["play"]:
+                    ids = choice["play"]["cards"]
+                    assert ids and len(ids) == len(set(ids)) and set(ids) <= set(held)
+                else:
+                    assert step["top"] is not None
+
+    table.post("next", 1, seq=state["seq"], status=400)
+    state = table.post("next", 0, seq=state["seq"])
+    assert state["round"] == 2 and state["level"] == 10
+    assert state["trick"] == 0
+    table.post("review", first, seq=state["seq"], status=400)
+    # A split pair of big jokers can cancel the entire exchange.
+    while state["phase"] in ("tribute", "return"):
+        actor = state["turn"]
+        chosen = table.views()[actor]["options"][0]
+        phase, events, counts = state["phase"], state["events"], state["counts"]
+        state = table.post("act", actor, seq=state["seq"], action=phase, cards=[chosen])
+        if state["phase"] == phase:
+            assert state["events"] == events and state["counts"] == counts
+        else:
+            assert [e["action"] for e in state["events"][len(events):]] == [phase, phase]
+    assert state["phase"] == "play" and state["counts"] == [27] * 4
+    assert sorted(c for v in table.views() for c in v["hand"]) == list(range(108))
+
+    # A player leaving on their turn is replaced by a bot.
+    leaver = state["turn"]
+    table.post("leave", leaver)
+    table.post("state", leaver, status=400)
+    active = [i for i in range(4) if i != leaver]
+    end = time.monotonic() + 6
+    while time.monotonic() < end:
+        current = table.post("state", active[0])
+        if current["turn"] != leaver:
+            break
+        time.sleep(0.04)
+    assert not current["humans"][leaver] and current["owner"] in active
+    assert current["turn"] != leaver and current["events"][-1]["seat"] == leaver
+    for i in active:
+        table.post("leave", i)
+    table.post("state", active[-1], status=400)
+
+
+def solo(table):
+    state = table.post("create", solo=True, level=2)
+    assert state["me"] == state["turn"] == 0 and state["solo"]
+    table.post("join", status=400)
+    table.post("review", 0, seq=state["seq"], status=400)
+    hints = table.post("hint", 0, seq=state["seq"])
+    assert hints and hints[0]["reason"]
+    assert table.post("state", 0) == state
+    play = hints[0]["play"]
+    assert set(play["cards"]) <= set(state["hand"])
+    result = table.post("act", 0, seq=state["seq"], action="play", **play)
+    assert result["top"]["kind"] == play["kind"]
+    assert sorted(result["top"]["cards"]) == sorted(play["cards"])
+    table.post("leave", 0)
+
+
+def main(binary):
+    with subprocess.Popen(
+        [str(Path(binary).resolve()), "--bind", "127.0.0.1:0"],
+        stdout=subprocess.PIPE, encoding="utf-8",
+    ) as server:
+        try:
+            url = urlsplit(server.stdout.readline().split()[1])
+            assert url.hostname == "127.0.0.1" and url.port
+            for check in (hand_limits, host_change, friends, solo):
+                table = Table(url)
+                try:
+                    check(table)
+                finally:
+                    table.http.close()
+            print("PASS hand limits, host changes, private advice, trick history, exchanges, AI takeover and solo hints")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
