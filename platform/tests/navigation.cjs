@@ -100,6 +100,7 @@ async function measure(p,label){
     await p.waitForSelector('a.game.gd');
     await measure(p,'lobby');
     await open(p,'account');
+    await p.click('[data-action=edit-name]');
     await p.fill('#field-name','春江潮水连海平明月升');
     await p.click(form('profile'));
     await p.waitForSelector('.notice:not(:empty)');
@@ -120,7 +121,7 @@ async function measure(p,label){
     }
     step='return to exact game screen';
     await open(p,'account');
-    await p.waitForSelector('#field-name');
+    await p.waitForSelector('[data-action=edit-name]');
     await p.click('#return-link');
     await p.waitForURL(poker+'/tools');
     await p.click('#hub-home');
@@ -152,6 +153,7 @@ async function measure(p,label){
     await b.goto(poker);
     for(const tab of [a,b])await tab.waitForSelector(profile);
     await open(p,'account');
+    await p.click('[data-action=edit-name]');
     await p.fill('#field-name','新昵称');
     await p.click(form('profile'));
     await p.waitForSelector('.notice:not(:empty)');

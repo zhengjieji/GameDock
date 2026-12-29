@@ -195,6 +195,28 @@ async function run() {
           };
         });
         const label = `${name}-${width}x${height}`;
+        if (name==='account') {
+          const spacing=await page.evaluate(()=>{
+            const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+            const card=rect('.preferences'),title=rect('.account-heading'),avatar=rect('.personal .avatar');
+            const lock=rect('.account-row .icon'),logout=rect('.account-row.danger .icon');
+            const center=e=>e.x+e.width/2;
+            return {
+              gutter:card.left, top:card.top-title.bottom,
+              inset:Math.min(avatar.left-card.left,avatar.top-card.top),
+              row:rect('.account-row').height,
+              delta:Math.max(Math.abs(center(avatar)-center(lock)), Math.abs(center(avatar)-center(logout)),
+                Math.abs(rect('.personal h2').left-rect('.account-row span').left),
+                Math.abs(card.left-title.left), Math.abs(card.right-title.right))
+            };
+          });
+          if(spacing.gutter<16||spacing.top<12||spacing.inset<16||spacing.row<48||spacing.delta>1)
+            problems.push({label,spacing});
+        }
+        if (name==='nickname'||name==='password') {
+          const fits=await page.locator('dialog').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
+          if (!fits) problems.push({label,issue:'The save action needs scrolling'});
+        }
         if (name==='login' || name==='register') {
           const boxes=await page.evaluate(()=>['.panel','.cover','.sheet','.tabs','form [type=submit]'].map(sel=>{
             const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
@@ -270,14 +292,23 @@ async function run() {
     await press('close');
     await press('account');
     await get('#dock-menu [data-destination=account]').click();
-    await wait('form[data-action=profile]');
+    await wait('.preferences');
     await check('account');
+    assert.equal(await get('.preferences input').count(),0);
+    await press('edit-name');
+    await check('nickname');
+    assert.equal(await get('form[data-action=profile] [type=submit]').isDisabled(),true);
+    await fill('name','不要保存');
+    await page.keyboard.press('Escape');
+    await get('dialog').waitFor({state:'hidden'});
+    await press('edit-name');
+    assert.equal(await get('input[name=name]').inputValue(),fixture.user.name);
     await fill('name','秋水');
     await submit();
     await wait('[role=status]');
     assert.equal(fixture.user.name,'秋水');
     await press('password');
-    await check('password',true);
+    await check('password');
     await fill('current','demo-old-password');
     await fill('password',secret);
     await fill('confirm','not-the-same');
@@ -378,7 +409,8 @@ async function run() {
     await wait('.games');
     assert.equal(await get('[data-action=account] .user-name').textContent(),owner.name);
 
-    await open(host('')+'/account','form[data-action=profile]');
+    await open(host('')+'/account','.preferences');
+    await press('edit-name');
     await fill('name','旧标签');
     switchSession(regular);
     await submit();
@@ -386,8 +418,8 @@ async function run() {
     assert.deepEqual(fixture.blocked.pop(),{api:'profile',sent:active});
     assert.equal(fixture.user.name,regular.name);
     await press('reload');
-    await wait('form[data-action=profile]');
-    assert.equal(await get('input[name=name]').inputValue(),regular.name);
+    await wait('.preferences');
+    assert.equal(await get('.personal h2').textContent(),regular.name);
     const before = fixture.revision;
     switchSession(owner);
     await press('logout');
@@ -592,7 +624,7 @@ async function run() {
     await open(host('')+'/admin','[data-action=return]');
     assert.equal(await get('#admin-body').count(),0);
     assert.deepEqual(problems,[]);
-    console.log('Auth UI passed, 17 views × 6 layouts. Screenshots in '+out);
+    console.log('Auth UI passed, 18 views × 6 layouts. Screenshots in '+out);
   } finally {
     await browser.close();
   }

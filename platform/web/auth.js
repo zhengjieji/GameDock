@@ -95,7 +95,7 @@ function go(key) {
   if (paths[key]) return location.assign(paths[key]);
   if (location.pathname === '/account') {
     if (key==='password') password();
-    else main.querySelector('#field-name')?.focus();
+    else main.querySelector('[data-action=edit-name]')?.focus();
     return;
   }
   location.assign('/account'+(key==='password'?'#password':''));
@@ -247,34 +247,45 @@ function account(saved='') {
   }
   const initial = Array.from(user.name)[0].toUpperCase();
   const back = gameReturn();
-  main.innerHTML = `<div class="page-title"><h1>账号设置</h1>
-    <a class="link" id="return-link" href="${html(back || home)}">${back?'返回游戏':'返回大厅'}${symbol('next')}</a></div>
+  main.innerHTML = `<div class="account-heading"><h1>账号设置</h1>${notice}
+    <a class="link" id="return-link" href="${html(back || home)}">${symbol('previous')}${back?'返回游戏':'返回大厅'}</a></div>
     <div class="preferences">
-      <div class="personal"><span class="avatar">${html(initial)}</span>
-        <div><h2>${html(user.name)}</h2><p>@${html(user.username)}</p></div>
+      <div class="personal">
+        <span class="avatar" aria-hidden="true">${html(initial)}</span>
+        <div class="identity"><h2>${html(user.name)}</h2><p>@${html(user.username)}</p></div>
+        <button data-action="edit-name" aria-haspopup="dialog">修改昵称</button>
       </div>
-      <form method="post" data-action="profile">
-        ${nickname(user.name)}${message}
-        <button class="primary compact" type="submit" disabled>保存昵称</button>
-      </form>
-      <div class="security-row"><strong>登录密码</strong>
-        <button data-action="password">修改密码${symbol('next')}</button>
-      </div>
+      <button class="account-row" data-action="password" aria-haspopup="dialog">${icon('M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM8 10V7a4 4 0 0 1 8 0v3m-4 4v3')}<span>修改密码</span>${symbol('next')}</button>
+      <button class="account-row danger" data-action="logout">${icon('M10 4H5Q3 4 3 6v12q0 2 2 2h5m-1-8h12m-5-5 5 5-5 5')}<span>退出登录</span></button>
     </div>
-    <div class="account-foot">
-      <p class="notice" role="status">${html(saved)}</p>
-      <button class="danger" data-action="logout">退出登录</button>
-    </div>`;
-  const input=main.querySelector('#field-name');
-  const save=main.querySelector('[type=submit]');
-  input.addEventListener('input',()=>{
-    save.disabled = input.value.trim().normalize('NFKC')===user.name;
-    main.querySelector('.notice').textContent='';
-  });
+    ${message}`;
+  if (saved) {
+    const status=main.querySelector('.notice');
+    status.textContent=saved;
+    setTimeout(()=>{status.textContent='';},4500);
+  }
   if(entry.action==='password') {
     entry.action=null;
     password();
   }
+}
+
+function editName() {
+  dialog('修改昵称',`<form method="post" data-action="profile">
+    <input id="field-name" required name="name" autocomplete="nickname" aria-label="昵称"
+      spellcheck="false" value="${html(user.name)}" placeholder="1–10 个字符">
+    ${submit('保存昵称')}
+  </form>`);
+  const input=modal.querySelector('#field-name');
+  const save=modal.querySelector('[type=submit]');
+  const update=()=>{
+    const value=input.value.normalize('NFKC').trim();
+    save.disabled = !value || value===user.name;
+  };
+  input.addEventListener('input',update);
+  update();
+  input.focus();
+  input.select();
 }
 
 function password() {
@@ -447,12 +458,16 @@ async function submitForm(form) {
   if (!form.isConnected) return location.reload();
   if (action === 'profile') {
     user = result.user;
-    return account('昵称已保存，下次入座时生效。');
+    modal.close();
+    account('昵称已保存');
+    main.querySelector('[data-action=edit-name]').focus({preventScroll:true});
+    return;
   }
   setSession(result);
   if (action === 'password') {
     modal.close();
-    account('密码已修改。');
+    account('密码已修改');
+    main.querySelector('[data-action=password]').focus({preventScroll:true});
     return;
   }
   form.reset();
@@ -509,6 +524,7 @@ document.addEventListener('click', event => {
       if (await verifySession() && button.isConnected) enter(target);
     }); break;
     case 'keep': clearEntry(); renderPage(); break;
+    case 'edit-name': editName(); break;
     case 'password': password(); break;
     case 'close': modal.close(); break;
     case 'replace': modal.close('replace'); break;
@@ -599,16 +615,13 @@ async function verifySession() {
     return false;
   }
   if (user && state.user && user.name!==state.user.name) {
-    const original=user.name;
     setSession(state);
     if(document.documentElement.dataset.page==='account' && !user.guest) {
-      const input=main.querySelector('#field-name');
-      if(input?.value===original && !modal.open) account();
-      else {
-        main.querySelector('.personal h2').textContent=user.name;
-        main.querySelector('.avatar').textContent=Array.from(user.name)[0].toUpperCase();
-        setHeader('账号设置','account');
-      }
+      main.querySelector('.personal h2').textContent=user.name;
+      main.querySelector('.avatar').textContent=Array.from(user.name)[0].toUpperCase();
+      main.querySelector('.notice').textContent='';
+      setHeader('账号设置','account');
+      modal.querySelector('#field-name')?.dispatchEvent(new Event('input'));
     } else if (document.documentElement.dataset.page!=='auth') {
       setHeader(document.title.split(' · ')[0],document.documentElement.dataset.page);
     }
