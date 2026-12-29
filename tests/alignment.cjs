@@ -8,6 +8,90 @@ const fs = require('node:fs/promises');
 const { chromium } = require('playwright');
 const { deal } = require('./deal.cjs');
 
+const phones = [
+  [844, 390],
+  [667, 375],
+];
+const sizes = [[1366, 900], [1024, 768], [880, 1029], ...phones];
+
+// Check both mixed-height piles and equal runs in the table's actual coordinate system.
+async function checkRack(p) {
+  const violations = await p.locator('#rack').evaluate(async (rack) => {
+    await Promise.all(rack.getAnimations({ subtree: true }).map((a) => a.finished));
+    const game = rack.closest('#game');
+    const frame = game.getBoundingClientRect();
+    const table = rack.getBoundingClientRect();
+    const errors = [];
+    const expected = Math.min(innerWidth, (innerHeight * 16) / 9);
+    if (
+      Math.abs(frame.width - expected) > 1 ||
+      Math.abs(frame.height - (frame.width * 9) / 16) > 0.5 ||
+      Math.abs(frame.left + frame.right - innerWidth) > 1 ||
+      Math.abs(frame.top + frame.bottom - innerHeight) > 1
+    )
+      errors.push('16:9 frame is not centered or fitted: ' + JSON.stringify(frame));
+    if (getComputedStyle(game).transform !== 'none' || getComputedStyle(game).rotate !== 'none')
+      errors.push('table is transformed');
+    if (
+      table.left < frame.left - 1 ||
+      table.right > frame.right + 1 ||
+      table.top < frame.top - 1 ||
+      table.bottom > frame.bottom + 1 ||
+      rack.scrollHeight > rack.clientHeight + 1 ||
+      rack.scrollWidth > rack.clientWidth + 1
+    )
+      errors.push('rack does not fit the table');
+    const groups = [...rack.querySelectorAll('.group')];
+    let baseline, faceBottom;
+    let previous = -Infinity;
+    for (const group of groups) {
+      const rect = group.getBoundingClientRect();
+      const nodes = [...group.querySelectorAll('[data-card]')];
+      const cards = nodes.map((el) => el.getBoundingClientRect());
+      baseline ??= rect.bottom;
+      faceBottom ??= cards.at(-1).bottom;
+      if (
+        Math.abs(rect.bottom - baseline) > 0.25 ||
+        Math.abs(cards.at(-1).bottom - faceBottom) > 0.25 ||
+        cards[0].left <= previous
+      )
+        errors.push('piles wrap, reverse order or have different baselines');
+      previous = cards[0].left;
+      for (const [i, card] of cards.entries()) {
+        if (Math.abs(card.left - cards[0].left) > 0.25 || (i && card.top <= cards[i - 1].top))
+          errors.push('pile is not vertical');
+        if (
+          card.top < table.top - 1 ||
+          card.bottom > table.bottom + 1 ||
+          card.left < table.left - 1 ||
+          card.right > table.right + 1
+        )
+          errors.push('card outside rack');
+        // A pile on the right may cover blank paper, never the rank or suit.
+        const node = nodes[i];
+        const rank = node.querySelector(':scope > span > b');
+        const suit = node.querySelector(':scope > span > i');
+        const exposedBottom = cards[i + 1]?.top ?? card.bottom;
+        const text = document.createRange();
+        text.selectNodeContents(rank);
+        for (const element of [rank, text, suit.querySelector('svg path') || suit]) {
+          const box = element.getBoundingClientRect();
+          const y = box.top + box.height / 2;
+          if (element !== text && (box.top < card.top - 0.25 || box.bottom > exposedBottom + 0.25))
+            errors.push(node.getAttribute('aria-label') + ' index clipped by next card');
+          for (const x of [box.left + 0.5, box.left + box.width / 2, box.right - 0.5]) {
+            if (!node.contains(document.elementFromPoint(x, y)))
+              errors.push(node.getAttribute('aria-label') + ' rank or suit is obscured');
+          }
+        }
+      }
+    }
+    return [...new Set(errors)];
+  });
+  assert.deepEqual(violations, [], JSON.stringify(p.viewportSize()) + ' ' + violations.join(', '));
+}
+module.exports = { checkRack, sizes, phones };
+
 const runs = [
   ['10♦', 'J♦', 'Q♦', 'K♦', 'A♦'],
   ['9♠', '10♠', 'J♠', 'Q♣', 'K♠'],
@@ -131,12 +215,8 @@ function check(groups, view) {
       cards.map((c) => c[part].cy - c.card.y)
     );
   }
-  const rows = [];
   for (const group of groups) {
     const first = group.cards[0].card;
-    const row = rows.find((row) => Math.abs(row[0].cards[0].card.y - first.y) < first.h / 2);
-    if (row) row.push(group);
-    else rows.push([group]);
     aligned(
       'card column',
       group.cards.map((c) => c.card.x)
@@ -178,39 +258,34 @@ function check(groups, view) {
       }
     }
   }
-  assert.ok(
-    rows.some((row) => row.length > 1),
-    view + ' has no horizontally comparable piles'
-  );
-  for (const row of rows) {
-    for (let i = 0; i < runs[0].length; i++) {
-      for (const part of ['card', 'rank', 'suit']) {
-        aligned(
-          part + ' row ' + (i + 1),
-          row.map((g) => g.cards[i][part].cy)
-        );
-      }
+  assert.equal(groups.length, runs.length);
+  for (let i = 0; i < runs[0].length; i++) {
+    for (const part of ['card', 'rank', 'suit']) {
+      aligned(
+        part + ' row ' + (i + 1),
+        groups.map((g) => g.cards[i][part].cy)
+      );
     }
-    aligned(
-      'large suit row',
-      row.map((g) => g.pip.cy)
-    );
-    aligned(
-      'label row',
-      row.map((g) => g.label.cy)
-    );
-    aligned(
-      'label bottom',
-      row.map((g) => g.label.y + g.label.h)
-    );
-    aligned(
-      'label text row',
-      row.map((g) => g.caption.cy)
-    );
   }
+  aligned(
+    'large suit row',
+    groups.map((g) => g.pip.cy)
+  );
+  aligned(
+    'label row',
+    groups.map((g) => g.label.cy)
+  );
+  aligned(
+    'label bottom',
+    groups.map((g) => g.label.y + g.label.h)
+  );
+  aligned(
+    'label text row',
+    groups.map((g) => g.caption.cy)
+  );
 }
 
-(async () => {
+async function run() {
   const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], { windowsHide: true });
   let browser;
   const errors = [];
@@ -234,13 +309,7 @@ function check(groups, view) {
       await deal(p, origin, runs.flat().map(id));
       await lockRuns(p);
       await p.mouse.move(0, 0);
-      for (const [width, height] of [
-        [1366, 900],
-        [1024, 768],
-        [768, 1024],
-        [390, 844],
-        [320, 724],
-      ]) {
+      for (const [width, height] of sizes) {
         const view = width + 'x' + height + '@' + scale;
         await p.setViewportSize({ width, height });
         const groups = await measure(p);
@@ -249,6 +318,7 @@ function check(groups, view) {
             .locator('#rack')
             .screenshot({ path: process.env.SHOTS + '/alignment-' + view + '.png' });
         try {
+          await checkRack(p);
           check(groups, view);
         } catch (error) {
           errors.push(error.message);
@@ -267,7 +337,9 @@ function check(groups, view) {
     await browser?.close();
     service.kill();
   }
-})().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+}
+if (require.main === module)
+  run().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });

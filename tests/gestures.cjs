@@ -4,15 +4,10 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs/promises');
 const { deal } = require('./deal.cjs');
+const { checkRack, sizes, phones } = require('./alignment.cjs');
 
-const sizes = [
-  [1366, 850],
-  [1024, 768],
-  [768, 1024],
-  [390, 844],
-  [320, 724],
-];
 const deck = [
   53, 52, 2, 48, 47, 43, 42, 40, 39, 38, 35, 34, 33, 31, 27, 23, 22, 21, 20, 19, 18, 15, 14, 13, 11, 10,
   9,
@@ -97,19 +92,20 @@ async function dimensions(p, ids) {
       const title = c.querySelector('span');
       const value = title.getBoundingClientRect();
       const suit = title.querySelector('i');
+      const rank = title.querySelector('b');
       const range = document.createRange();
-      range.selectNodeContents(title.firstChild);
+      range.selectNodeContents(rank);
       const glyph = range.getBoundingClientRect();
-      // Animated DOMRects contain floating-point transform noise below a layout pixel.
-      // Keep comparisons to 0.001 CSS pixels, including during the deal.
+      // Keep Chromium's 1/64 CSS pixel layout units. Translated rects carry
+      // extra floating-point noise (e.g. 83.187499 and 83.187501).
       metrics[id] = [
         r.width,
         r.height,
-        getComputedStyle(title).fontSize,
+        getComputedStyle(rank).fontSize,
         glyph.height,
         getComputedStyle(suit).fontSize,
         suit.getBoundingClientRect().height,
-      ].map((v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v));
+      ].map((v) => (typeof v === 'number' ? Math.round(v * 64) / 64 : v));
       const limit = c.nextElementSibling?.getBoundingClientRect().top ?? r.bottom;
       if (
         r.left < bounds.left - 1 ||
@@ -125,6 +121,7 @@ async function dimensions(p, ids) {
     return { errors, metrics };
   });
   assert.deepEqual(state.errors, []);
+  await checkRack(p);
   assert.deepEqual(sorted(Object.keys(state.metrics).map(Number)), sorted(ids));
   const first = state.metrics[ids[0]];
   for (const [id, m] of Object.entries(state.metrics)) {
@@ -187,10 +184,54 @@ async function playLiveDeal(p) {
   console.log('PASS live 27-card deal, arrange, select and play through the server');
 }
 
-async function sizing(p) {
+async function fanOut(p, original, before, phone) {
+  async function capture(stage) {
+    if (!process.env.SHOTS) return;
+    const { width, height } = p.viewportSize();
+    await p.screenshot({ path: process.env.SHOTS + '/' + stage + '-' + width + 'x' + height + '.png' });
+  }
+  for (const pile of original) await label(p, pile[0]).click();
+  const ids = original.flat();
+  const singles = ids.map((id) => [id]);
+  await selected(p, ids, 'all 27 cards selected before splitting');
+  await click(p, 'split');
+  await expectLayout(p, singles, 'each card gets its own column');
+  await capture('spread');
+  assert.deepEqual(await dimensions(p, ids), before, 'spreading all 27 preserves card and glyph sizes');
+  const positions = await p.locator('#rack [data-card] > span > b').evaluateAll((ranks) =>
+    ranks.map((rank) => {
+      const r = rank.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    })
+  );
+  assert.equal(positions.length, ids.length);
+  // Use screen coordinates so Playwright can never scroll a hidden card into view.
+  for (const [i, point] of positions.entries()) {
+    if (phone) await p.touchscreen.tap(...point);
+    else await p.mouse.click(...point);
+    await selected(p, ids.slice(0, i + 1), 'rank hit at column ' + (i + 1));
+  }
+  await click(p, 'clear');
+  // The tallest manual pile must still share the other piles' baseline.
+  for (const point of positions.slice(0, 10)) await p.mouse.click(...point);
+  await click(p, 'lock');
+  await expectLayout(
+    p,
+    [ids.slice(0, 10), ...singles.slice(10)],
+    'a ten-card pile and seventeen single cards fit together'
+  );
+  await capture('tall');
+  assert.deepEqual(await dimensions(p, ids), before, 'maximum pile depth preserves card and glyph sizes');
+  await click(p, 'undo');
+  await expectLayout(p, singles, 'undo the ten-card pile');
+  await click(p, 'undo');
+  await expectLayout(p, original, 'undo all 27 columns in one step');
+}
+
+async function sizing(p, viewports, touch) {
   const original = await layout(p);
   assert.deepEqual(sorted(original.flat()), sorted(deck));
-  for (const [width, height] of sizes) {
+  for (const [width, height] of viewports) {
     await p.setViewportSize({ width, height });
     const before = await dimensions(p, deck);
     await checkArt(p);
@@ -201,10 +242,13 @@ async function sizing(p) {
     await expectLayout(p, original, 'undo must restore the original order');
     await click(p, 'manual');
     assert.deepEqual(await dimensions(p, deck), before, 'manual arrangement at ' + width);
+    await fanOut(p, original, before, touch);
     await click(p, 'manual');
   }
   console.log(
-    'PASS card boxes, rank and suit sizes, both joker designs and undo at ' + sizes.length + ' viewports'
+    'PASS one-row 16:9 table, full 27-column hit test, both jokers and undo at ' +
+      viewports.length +
+      ' viewports'
   );
 }
 
@@ -436,6 +480,7 @@ async function touch(p, steps) {
       executablePath: process.env.CHROME_BIN || undefined,
       headless: true,
     });
+    if (process.env.SHOTS) await fs.mkdir(process.env.SHOTS, { recursive: true });
     async function visit(width, height, hand, hasTouch = false) {
       const p = await browser.newPage({
         viewport: { width, height },
@@ -450,18 +495,20 @@ async function touch(p, steps) {
     const live = await visit(1366, 850);
     await playLiveDeal(live);
     await live.close();
-    const full = await visit(1366, 850, deck);
-    await sizing(full);
-    await full.close();
+    // A tall desktop window remains playable. On a touch device portrait mode asks for rotation.
+    for (const mobile of [false, true]) {
+      const viewports = sizes.filter((size) => phones.includes(size) === mobile);
+      const [width, height] = viewports[0];
+      const full = await visit(width, height, deck, mobile);
+      await sizing(full, viewports, mobile);
+      await full.close();
+    }
     const p = await visit(1366, 900, sample.flat());
     await mouseSelection(p);
     await manual(p);
     await p.close();
     // A fling must not swallow the very next tap on Clear or Undo.
-    for (const [width, height] of [
-      [390, 844],
-      [320, 724],
-    ]) {
+    for (const [width, height] of phones) {
       for (const steps of [1, 12]) {
         const phone = await visit(width, height, sample.flat(), true);
         await touch(phone, steps);

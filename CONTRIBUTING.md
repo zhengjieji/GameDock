@@ -17,7 +17,9 @@ node tests/gestures.cjs target/release/guandanlab
 node tests/alignment.cjs target/release/guandanlab
 ```
 
-For a new rule, add a small hand or a fixed deal that exercises it. For UI work, check both a narrow phone and a desktop with a full hand.
+For a new rule, add a small hand or a fixed deal that exercises it.
+
+For UI changes, check a full hand on desktop and in landscape on a phone. Try the full-screen button where supported. The 16:9 table should fit the window, with all stacks aligned in one row. Split the hand into many groups and check that every rank and suit stays visible where stacks overlap.
 
 ## 参与开发
 
@@ -25,4 +27,6 @@ For a new rule, add a small hand or a fixed deal that exercises it. For UI work,
 
 提交前运行上面的检查。浏览器测试使用 Node 22 或更新版本，打包使用 Python 3.11 或更新版本。Windows 的程序路径需加上 `.exe`。
 
-修改规则时，请补充可复现的手牌或固定对局。调整界面时，请在小屏手机和桌面上检查 27 张手牌的操作。
+修改规则时，请补充可复现的手牌或固定对局。
+
+调整界面时，请在桌面和横屏手机上检查 27 张手牌的操作，浏览器支持时也请点「全屏」检查。确认 16:9 牌桌完整显示，所有牌组对齐在同一行。手动拆成多组，检查相邻牌组搭叠时每张牌的点数和花色是否仍然可见。

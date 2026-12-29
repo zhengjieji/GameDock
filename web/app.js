@@ -8,6 +8,8 @@ const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
 const ico = {
+  expand: '<path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/>',
+  shrink: '<path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>',
   box: '<path d="M8 3H4a1 1 0 0 0-1 1v4m0 8v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4m0-8V4a1 1 0 0 0-1-1h-4"/><rect x="8" y="8" width="8" height="8" rx="1.5" stroke-dasharray="2 3"/>',
   grip: '<path stroke-width="3" d="M9 5h0m0 7h0m0 7h0m6-14h0m0 7h0m0 7h0"/>',
   redo: '<path d="m15 4 6 6-6 6m6-6H10a7 6 0 0 0 0 12"/>',
@@ -599,6 +601,32 @@ function scoreboard(r) {
     ' 配</span></div>'
   );
 }
+function fullscreenButton() {
+  if (!document.fullscreenEnabled) return '';
+  return document.fullscreenElement
+    ? ib('fullscreen', 'shrink', '退出全屏')
+    : ib('fullscreen', 'expand', '全屏');
+}
+async function showTable() {
+  try {
+    if (document.fullscreenElement) {
+      if (matchMedia('(orientation:landscape)').matches) await document.exitFullscreen();
+      else await screen.orientation.lock('landscape');
+      return;
+    }
+    await document.documentElement.requestFullscreen();
+    if (matchMedia('(pointer:coarse)').matches && screen.orientation?.lock)
+      await screen.orientation.lock('landscape');
+  } catch {
+    if (matchMedia('(orientation:portrait)').matches) toast('请将设备横过来');
+    else if (!document.fullscreenElement) toast('此浏览器暂不支持全屏');
+  }
+}
+$('rotate').querySelector('button').hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => {
+  const el = $('live-bar').querySelector('[data-do=fullscreen]');
+  if (el) el.outerHTML = fullscreenButton();
+});
 function table() {
   const r = room;
   if (!r)
@@ -632,6 +660,7 @@ function table() {
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
     ib('actions', 'list', '出牌记录') +
+    (!isEnd(r) ? fullscreenButton() : '') +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
   if (isEnd(r)) return h + settled(r);
@@ -788,7 +817,7 @@ function render(old) {
       const i = el.dataset.out,
         a = main.querySelector('.p' + ((Number(i) + 4 - room.me) % 4));
       const box = el.getBoundingClientRect(),
-        from = a.getBoundingClientRect();
+        from = (Number(i) === room.me ? $('rack') : a).getBoundingClientRect();
       el.animate(
         [
           {
@@ -1201,6 +1230,8 @@ function fail(e) {
 }
 async function run(op, b) {
   switch (op) {
+    case 'fullscreen':
+      return showTable();
     case 'pause':
       if (room.solo) {
         await command('pause', { paused: !room.paused });
@@ -1428,7 +1459,11 @@ document.addEventListener('change', (e) => {
   }
   if (e.target.id === 'jump') openStep(replay.entry, Number(e.target.value));
 });
-window.addEventListener('resize', () => sizes());
+window.addEventListener('resize', () => {
+  cancelGesture();
+  sizes();
+});
+new ResizeObserver(() => sizes()).observe($('game'));
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) sync();
 });

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f7f8" />
+    <meta name="theme-color" content="#0b2026" />
     <title>掼蛋 · GuanDanLab</title>
     <link
       rel="icon"
@@ -16,25 +16,45 @@
     <script defer src="/clock.js"></script>
   </head>
   <body>
-    <header>
-      <div class="wrap head">
-        <button data-do="table" class="brand" aria-label="GuanDanLab 牌桌">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 .6C9 5 1.5 8.8 1.5 14a5.4 5.4 0 0 0 9.3 3.5c-.55 2.5-1.85 4.3-3.5 5.9h9.4c-1.65-1.6-2.95-3.4-3.5-5.9a5.4 5.4 0 0 0 9.3-3.5C22.5 8.8 15 5 12 .6Z"
-            /></svg
-          ><span>GuanDanLab</span>
-        </button>
-        <div id="live-bar"></div>
-        <nav><button data-do="table">牌桌</button><button data-do="review">复盘</button></nav>
-        <div class="tools">
-          <button data-do="friends" id="friends">好友房</button
-          ><button class="ic" data-do="help" aria-label="规则与操作">?</button>
+    <div id="game">
+      <header>
+        <div class="wrap head">
+          <button data-do="table" class="brand" aria-label="GuanDanLab 牌桌">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 .6C9 5 1.5 8.8 1.5 14a5.4 5.4 0 0 0 9.3 3.5c-.55 2.5-1.85 4.3-3.5 5.9h9.4c-1.65-1.6-2.95-3.4-3.5-5.9a5.4 5.4 0 0 0 9.3-3.5C22.5 8.8 15 5 12 .6Z"
+              /></svg
+            ><span>GuanDanLab</span>
+          </button>
+          <div id="live-bar"></div>
+          <nav><button data-do="table">牌桌</button><button data-do="review">复盘</button></nav>
+          <div class="tools">
+            <button data-do="friends" id="friends">好友房</button
+            ><button class="ic" data-do="help" aria-label="规则与操作">?</button>
+          </div>
         </div>
-      </div>
-    </header>
-    <main class="wrap" id="main" aria-busy="true"><div class="blank">正在入座…</div></main>
+      </header>
+      <main class="wrap" id="main" aria-busy="true"><div class="blank">正在入座…</div></main>
+    </div>
+    <aside id="rotate">
+      <svg
+        width="76"
+        height="60"
+        viewBox="0 0 76 60"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="6" y="21" width="64" height="34" rx="6" />
+        <path d="M62 35v6M56 15A26 26 0 0 0 17 11M17 3v9h9" />
+      </svg>
+      <strong>请横屏游戏</strong>
+      <button data-do="fullscreen" class="primary">横屏全屏</button>
+    </aside>
     <dialog id="dialog" aria-labelledby="title"></dialog>
     <div id="toast" role="status" hidden></div>
   </body>

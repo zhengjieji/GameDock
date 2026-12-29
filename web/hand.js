@@ -31,7 +31,7 @@ function groupMarkup(g, i) {
     title +
     '">' +
     (manual ? icon('grip') : '') +
-    (!manual && !g.locked && g.cards.length === 1 ? '' : title) +
+    (g.cards.length === 1 ? '' : title) +
     '</button>' +
     (g.locked
       ? btn(
@@ -52,62 +52,32 @@ function rack() {
     '</div>'
   );
 }
+// Fifteen ranks fit side by side. Splitting more piles changes the
+// horizontal advance only. The indices stay inside the exposed strips.
 function sizes() {
   const a = $('rack');
-  if (!a || !a.clientWidth) return;
-  const width = a.clientWidth;
-  const small = width < 666;
-  const landscape = innerHeight <= 510 && innerWidth > innerHeight;
-  const portrait = innerHeight > 900 && innerHeight > width && width >= 666;
-  const gap = width >= 1000 ? 4 : 3;
-  // A given window always has one card size, independent of the current grouping.
-  const slots = landscape ? 15 : small ? (width < 355 ? 7 : width < 450 ? 8 : 10) : portrait ? 10 : 15;
-  const w = Math.min(landscape ? 56 : small ? 60 : 88, Math.floor((width + gap) / slots) - gap);
-  const step = landscape
-    ? Math.max(15, Math.min(20, Math.round(innerHeight * 0.041)))
-    : Math.max(20, Math.min(33, Math.round(w * 0.435)));
-  const h = Math.round(w * (landscape ? 1.24 : 1.37));
-  const foot = landscape ? 18 : small ? (innerHeight <= 790 ? 22 : 25) : 30;
-  // Stack from a common baseline. Only reserve space a row actually needs.
-  const props = { cw: w, oh: h, step, gap, foot };
-  for (const [name, value] of Object.entries(props)) a.style.setProperty('--' + name, value + 'px');
-  // Balance row heights without resizing a card when the partition changes.
-  const n = groups.length,
-    cols = Math.max(slots, Math.floor((width + gap) / (w + gap)));
-  const rows = Math.max(1, Math.ceil(n / cols));
-  // Keep rows within one column of each other. Of those partitions, prefer
-  // the one that uses the least vertical room, including lock targets.
-  const short = Math.floor(n / rows);
-  const depth = (g) => g.cards.length + (g.locked ? 1 : 0);
-  const rowDepth = (from, to) => Math.max(1, ...groups.slice(from, to).map(depth));
-  function balance(from, left) {
-    if (left === 1) return { cost: rowDepth(from, n), ends: [n] };
-    let best;
-    for (const count of [short + 1, short]) {
-      const end = from + count;
-      const after = n - end;
-      if (after < short * (left - 1) || after > (short + 1) * (left - 1)) continue;
-      const next = balance(end, left - 1);
-      const cost = rowDepth(from, end) + next.cost;
-      if (!best || cost < best.cost) best = { cost, ends: [end, ...next.ends] };
-    }
-    return best;
-  }
-  const cuts = [0, ...balance(0, rows).ends];
-  const children = Array.from(a.children);
-  let height = 0;
-  // CSS grid uses half-column units so both odd and even rows sit on the same axis.
-  a.style.gridTemplateColumns = 'repeat(' + 2 * cols + ', ' + (w + gap) / 2 + 'px)';
-  for (let row = 0; row < rows; row++) {
-    const first = cuts[row],
-      count = cuts[row + 1] - first;
-    for (let i = first; i < first + count; i++) {
-      children[i].style.gridColumn = 1 + cols - count + (i - first) * 2 + ' / span 2';
-      children[i].style.gridRow = String(row + 1);
-    }
-    height += h + foot + step * (rowDepth(first, first + count) - 1);
-  }
-  a.style.setProperty('--need', height + 6 * (rows - 1) + 'px');
+  if (!a) return;
+  const width = a.getBoundingClientRect().width;
+  if (!width) return;
+  const unit = width / 1228;
+  const w = 78 * unit,
+    h = 104 * unit,
+    foot = 28 * unit;
+  const advance = Math.min(82 * unit, (width - w) / Math.max(1, groups.length - 1));
+  const depth = Math.max(1, ...groups.map((g) => g.cards.length + Number(!!g.locked)));
+  const step = (depth > 8 ? 26 : 30) * unit;
+  const need = h + foot + step * (Math.max(tab === 'table' ? 5 : 1, depth) - 1);
+  for (const [name, value] of Object.entries({
+    cw: w,
+    oh: h,
+    step,
+    foot,
+    need,
+    gap: advance - w,
+    exposed: Math.min(advance, w),
+  }))
+    a.style.setProperty('--' + name, value + 'px');
+  a.classList.toggle('overlap', advance < w);
 }
 function paintRack() {
   const a = $('rack');
@@ -266,17 +236,37 @@ function toggleCard(c) {
   );
 }
 // Hit-test only the visible part of each card. Freeze the geometry until release.
+function visiblePile(g) {
+  const b = g.getBoundingClientRect(),
+    next = g.nextElementSibling;
+  if (!next) return b;
+  const right = Math.min(b.right, next.getBoundingClientRect().left);
+  return new DOMRect(b.x, b.y, right - b.left, b.height);
+}
 function hitMap(a) {
   return Array.from(a.querySelectorAll('.group'), (g) => {
     const cards = Array.from(g.querySelectorAll('[data-card]'));
     const bounds = cards.map((el) => el.getBoundingClientRect());
+    const pile = visiblePile(g);
+    const nextTop = g.nextElementSibling?.querySelector('.pile').getBoundingClientRect().top ?? Infinity;
     return {
       g,
-      b: g.getBoundingClientRect(),
+      b: pile,
       group: +g.dataset.group,
       items: cards.map((el, i) => {
         const { left, top, right, bottom } = bounds[i];
-        return { id: +el.dataset.card, el, left, top, right, bottom: bounds[i + 1]?.top ?? bottom };
+        // The next pile covers only the lower right corner when it is shorter.
+        const end = bounds[i + 1]?.top ?? bottom;
+        return {
+          id: +el.dataset.card,
+          el,
+          left,
+          top,
+          right,
+          bottom: end,
+          exposedRight: pile.right,
+          nextTop,
+        };
       }),
     };
   });
@@ -353,7 +343,7 @@ function trace(d, x, y) {
   for (let i = 1; i <= steps; i++) {
     const cx = d.x + ((x - d.x) * i) / steps,
       cy = d.y + ((y - d.y) * i) / steps;
-    const card = d.items.find((it) => inside(it, cx, cy));
+    const card = d.items.find((it) => inside(it, cx, cy) && (cx < it.exposedRight || cy < it.nextTop));
     if (!card || d.path.at(-1) === card.id) continue;
     const at = d.path.indexOf(card.id);
     if (at >= 0) d.path.length = at + 1;
@@ -374,7 +364,14 @@ function area(d, x, y) {
     height: b - t + 'px',
   });
   return d.items
-    .filter((it) => it.left < r && it.right > l && it.top < b && it.bottom > t)
+    .filter(
+      (it) =>
+        it.left < r &&
+        it.right > l &&
+        it.top < b &&
+        it.bottom > t &&
+        (l < it.exposedRight || Math.max(t, it.top) < it.nextTop)
+    )
     .map((it) => it.id);
 }
 function track(e) {

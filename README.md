@@ -16,6 +16,8 @@ To build from source, install Rust 1.87 or later and run this command from the r
 cargo run --release --locked
 ```
 
+The table keeps a 16:9 aspect ratio. Turn your phone sideways to play. Tap 全屏 for full screen where supported. Your hand stays in one row. If you split it into many groups, neighboring stacks overlap slightly so you can still see each rank and suit.
+
 - **Select cards.** Tap a card, swipe across several, or tap a group label. Start a swipe on a selected card to deselect. Trace back before releasing to correct it. Drag from a gap or use the box tool to draw a rectangle. Tap the table or press Esc to clear.
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. You can also split, group, undo or redo. Choose 完成 to return to play.
 - **Arrange (一键理牌).** Choose a balanced hand, fewer plays or stronger bomb retention. Select cards and press 组牌 to keep them together. Tap the lock to release them. You can still play any legal combination.
