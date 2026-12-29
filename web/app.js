@@ -1437,37 +1437,38 @@ async function run(op, b) {
       );
   }
 }
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-do]');
-  if (b) {
-    run(b.dataset.do, b).catch(fail);
-    return;
-  }
-  const label = e.target.closest('[data-group-btn]');
-  if (label) {
-    if (!manual || e.detail === 0) selectGroup(+label.dataset.groupBtn);
-    return;
-  }
-  const c = e.target.closest('[data-card]');
-  if (c && e.detail === 0) toggleCard(+c.dataset.card);
-  else if (e.target.closest('.felt,.desk') && !e.target.closest('#rack')) clearSelection();
-});
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'pace') {
-    save('pace', Number(e.target.value));
-    command('pace', { pace: Number(e.target.value) }).catch(fail);
-  }
-  if (e.target.id === 'jump') openStep(replay.entry, Number(e.target.value));
-});
-window.addEventListener('resize', () => {
-  cancelGesture();
-  sizes();
-});
-new ResizeObserver(() => sizes()).observe($('game'));
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) sync();
-});
 async function boot() {
+  // Register input and layout callbacks only once all deferred scripts are ready.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-do]');
+    if (b) {
+      run(b.dataset.do, b).catch(fail);
+      return;
+    }
+    const label = e.target.closest('[data-group-btn]');
+    if (label) {
+      if (!manual || e.detail === 0) selectGroup(+label.dataset.groupBtn);
+      return;
+    }
+    const c = e.target.closest('[data-card]');
+    if (c && e.detail === 0) toggleCard(+c.dataset.card);
+    else if (e.target.closest('.felt,.desk') && !e.target.closest('#rack')) clearSelection();
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'pace') {
+      save('pace', Number(e.target.value));
+      command('pace', { pace: Number(e.target.value) }).catch(fail);
+    }
+    if (e.target.id === 'jump') openStep(replay.entry, Number(e.target.value));
+  });
+  window.addEventListener('resize', () => {
+    cancelGesture();
+    sizes();
+  });
+  new ResizeObserver(() => sizes()).observe($('game'));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sync();
+  });
   const invite = location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1];
   if (auth) await sync();
   if (room) listen();

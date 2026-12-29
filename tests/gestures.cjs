@@ -481,6 +481,32 @@ async function touch(p, steps) {
       headless: true,
     });
     if (process.env.SHOTS) await fs.mkdir(process.env.SHOTS, { recursive: true });
+    async function checkStartup() {
+      const p = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+      const startupErrors = [];
+      p.on('pageerror', (error) => startupErrors.push(error.message));
+      // Hold the hand script across a real resize and the first layout callback.
+      let release;
+      const pending = new Promise((resolve) => {
+        release = resolve;
+      });
+      await p.route('**/hand.js', async (route) => {
+        await pending;
+        await route.continue();
+      });
+      await p.goto(origin, { waitUntil: 'commit' });
+      await p.waitForFunction(() => typeof window.boot === 'function', null, { timeout: 7000 });
+      await p.setViewportSize({ width: 844, height: 390 });
+      await settle(p);
+      release();
+      await p.waitForSelector('#rack [data-card]', { timeout: 7000 });
+      await settle(p);
+      assert.deepEqual(startupErrors, [], 'resizing while the hand script is loading');
+      await checkRack(p);
+      await p.close();
+      console.log('PASS resize while hand script is loading');
+    }
+    await checkStartup();
     async function visit(width, height, hand, hasTouch = false) {
       const p = await browser.newPage({
         viewport: { width, height },
