@@ -74,9 +74,24 @@ const path=require('node:path');
         }
       }
     }
-    async function answer(spot,i){
+    async function answer(spot,i,reviewSteps=0){
       await p.click('[data-answer="'+i+'"]');
       const loss=Math.max(...spot.row.action_ev)-spot.row.action_ev[i];
+      if(reviewSteps){
+        const steps=p.locator('#pr-hand-review [data-hand-step]');
+        const summary=steps.last().locator('summary');
+        await summary.waitFor({state:'visible'});
+        assert.equal(await steps.count(),reviewSteps);
+        assert.equal(await p.isVisible('.pr-results'),false);
+        assert.match(await summary.innerText(),/弃牌[\s\S]*跟注 70/);
+        const shown=Number((await summary.locator('strong').innerText()).match(/^损失 ([\d.]+)$/)?.[1]);
+        assert.ok(Math.abs(shown-loss)<.000051);
+        assert.equal(await summary.locator('[data-your-ev]').innerText(),'0');
+        assert.ok(Math.abs(+await summary.locator('[data-peak-ev]').innerText()-loss)<.000051);
+        await p.click('.pr-last > summary');
+      }
+      await p.waitForSelector('[data-result].is-choice');
+      assert.equal(+await p.getAttribute('[data-result].is-choice','data-result'),i);
       assert.ok(Math.abs(+await p.innerText('[data-loss]')-loss)<.000051);
       const displayed=await p.locator('[data-result]').evaluateAll(rows=>rows.map(row=>({
         index:+row.dataset.result,frequency:+row.children[1].innerText.replace(/[<>%]/g,''),ev:+row.children[2].innerText
@@ -161,7 +176,7 @@ const path=require('node:path');
     const worst=turnBet.row.action_ev.indexOf(Math.min(...turnBet.row.action_ev));
     assert.equal(turnBet.node.actions[worst].label,'Fold');
     assert.ok(Math.max(...turnBet.row.action_ev)-turnBet.row.action_ev[worst] > .005*turnBet.node.pot);
-    await answer(turnBet,worst);
+    await answer(turnBet,worst,3);
     const turnHistory=await records();
     assert.ok(turnHistory.missed[0]?.endsWith('/'+turnBet.node.source_id+'/'+turnBet.row.combo+'/'+turnBet.node.board.at(-1)),
       JSON.stringify([turnBet.row,turnHistory,turnBet.node.board,await p.innerText('.pr-reason')]));
