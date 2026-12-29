@@ -56,9 +56,15 @@ const env={URLSearchParams,el,document,crypto:webcrypto,location:{hash:''},histo
         }}};
       return tab;
     }},
-  showTable(){},translateLog(){},street:{flop:'翻牌',finished:'结束'},typeName:{human:'玩家'},fmt:String};
-// Use the same sizing rules as the live table. Keep DOM rendering isolated.
-env.canSizeRaise=vm.runInNewContext(source('table')+'\ncanSizeRaise',{matchMedia:()=>({matches:false})});
+  showTable(seats,hand,hero,root,animate,speed){
+    const stage={};
+    root.querySelector=selector=>selector==='.stage'?stage:null;
+    env.tableFrames.set(stage,{speed,animate,moving:false,
+      setSpeed(next){this.speed=next;},cancel(){this.cancelled=true;}});
+  },
+  translateLog(){},street:{flop:'翻牌',finished:'结束'},typeName:{human:'玩家'},fmt:String};
+// Use the browser's sizing rules and frame registry. Only rendering is isolated.
+Object.assign(env,vm.runInNewContext(source('table')+'\n({canSizeRaise,tableFrames})',{matchMedia:()=>({matches:false})}));
 assert.equal(env.canSizeRaise({min_raise_to:100,max_raise_to:100,all_in:true}),false);
 assert.equal(env.canSizeRaise({min_raise_to:100,max_raise_to:110,all_in:true}),true);
 assert.equal(env.canSizeRaise({min_raise_to:100}),true);
@@ -79,7 +85,16 @@ const hand={replay:[frame,next],me:0,token:'secret_token'};
 load(hand,0,false,true);
 assert.equal(el('replay-drill').classList.contains('primary'),false);
 assert.equal(el('replay-drill').textContent,'用求解器重练');
+const displayed=()=>env.tableFrames.get(el('history-body').querySelector('.stage'));
+const previous=displayed();
+assert.equal(previous.speed,1);
+el('replay-speed').onchange({target:{value:'1.5'}});
+assert.equal(previous.speed,1.5);
 load(hand);
+assert.ok(previous.cancelled);
+assert.notEqual(displayed(),previous);
+assert.equal(displayed().speed,1.5);
+assert.equal(displayed().animate,false);
 assert.equal(el('replay-drill').classList.contains('primary'),true);
 assert.equal(el('replay-drill').textContent,'重练这一手');
 const Base=Channel;
