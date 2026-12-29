@@ -112,6 +112,7 @@ impl Server {
         let id = field("x-platform-user");
         if field("x-platform-key") != key
             || id.is_empty()
+            || id == dock::SERVICE
             || id.len() > 64
             || !id
                 .bytes()
@@ -504,6 +505,7 @@ mod tests {
             rooms: Default::default(),
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
+            outbox: None,
         };
         let room = Arc::new(Mutex::new(r));
         s.rooms.lock().await.insert(req.code.clone(), room.clone());

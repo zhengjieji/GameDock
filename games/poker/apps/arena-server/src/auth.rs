@@ -333,7 +333,12 @@ pub async fn logout(State(rooms): State<Directory>, headers: HeaderMap) -> Reply
 pub(super) fn platform_routes(access: &Access) -> Router<Directory> {
     let router = Router::new();
     if access.platform() {
-        router.route("/api/platform/resume", get(super::resume))
+        router
+            .route("/api/platform/resume", get(super::resume))
+            .route("/api/platform/rooms", get(platform::rooms))
+            .route("/api/platform/close", post(platform::close))
+            .route("/api/platform/results", get(platform::results))
+            .route("/api/platform/ack", post(platform::ack))
     } else {
         router
     }
@@ -367,6 +372,16 @@ fn gateway(req: &mut Request, a: &Access, expected: &[u8; 32]) -> Result<(), Fai
     }
     let identity = format!("hub:{role}:{who}:{scope}");
     let user = a.identify(&identity).ok_or_else(reject)?;
+    let control = matches!(
+        req.uri().path(),
+        "/api/platform/rooms"
+            | "/api/platform/close"
+            | "/api/platform/results"
+            | "/api/platform/ack"
+    );
+    if control != (who == "dock_service") || (control && (role != "member" || !scope.is_empty())) {
+        return Err(err(StatusCode::FORBIDDEN, "仅限平台服务"));
+    }
     if user.room.is_some()
         && !matches!(
             req.uri().path(),

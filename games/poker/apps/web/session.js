@@ -115,6 +115,13 @@
       catch {label.textContent='未能撤销会话，请检查网络并重试'; out.disabled=false;}
     };
     bar.append(label,out);
+    if(hub?.home){
+      const home=document.createElement('button');
+      home.type='button';home.className='plain';home.id='hub-home';
+      home.textContent='大厅';home.title='返回游戏大厅';
+      home.onclick=()=>hub.home();
+      bar.prepend(home);
+    }
     const header=hub&&location.pathname==='/'&&document.querySelector('header .bar');
     if(header){
       header.classList.add('hub-table-bar');

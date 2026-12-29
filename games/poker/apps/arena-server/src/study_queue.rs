@@ -51,11 +51,20 @@ pub(super) async fn checked_work(
     let session = auth::session(&headers);
     service.auth.recheck(session)?;
     let permit = permit.ok_or_else(|| err(StatusCode::TOO_MANY_REQUESTS, busy))?;
+    let compute = if service.auth.platform() {
+        Some(
+            super::jobs::WORKERS
+                .try_acquire()
+                .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, busy))?,
+        )
+    } else {
+        None
+    };
     let worker = service.clone();
     let token = session.to_owned();
     let result = tokio::task::spawn_blocking(move || {
         // A disconnected client must not release a slot still in use.
-        let _permit = permit;
+        let _permit = (permit, compute);
         worker.auth.recheck(&token)?;
         work()
             .map(Json)

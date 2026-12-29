@@ -198,8 +198,17 @@ async fn read_upload(
     .await
     .map_err(|_| err(StatusCode::REQUEST_TIMEOUT, "检查点上传超时"))??;
     svc.auth.recheck(&session)?;
+    let compute = if svc.auth.platform() {
+        Some(
+            WORKERS
+                .try_acquire()
+                .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, "求解任务繁忙，请稍后重试"))?,
+        )
+    } else {
+        None
+    };
     let verified = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
+        let _permit = (permit, compute);
         let info =
             inspect(&data, profile()).map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, &e))?;
         let mut expected = info.request.clone();

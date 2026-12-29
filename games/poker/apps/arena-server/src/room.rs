@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 use subtle::ConstantTimeEq;
+mod archive;
 
 pub const ROOM_TTL: Duration = Duration::from_secs(3 * 3600);
 const PLATFORM_TTL: Duration = Duration::from_secs(300);
@@ -228,6 +229,10 @@ mod private_hand {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Room {
     code: String,
+    #[serde(default = "archive::new_id")]
+    instance: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending: Vec<archive::Settlement>,
     rules: Create,
     players: Vec<Player>,
     #[serde(default)]
@@ -303,6 +308,8 @@ impl Room {
         let now = SystemTime::now();
         let mut room = Self {
             code,
+            instance: archive::new_id(),
+            pending: Vec::new(),
             rules,
             players: vec![],
             platform: false,
@@ -386,7 +393,7 @@ impl Room {
         let seat = &self.players[i];
         let presence = seat.presence.as_ref()?;
         Some(json!({
-            "active":true,"name":seat.name,"room":self.code,"token":presence.ticket,
+            "active":true,"name":seat.name,"room":self.code,"id":self.instance,"token":presence.ticket,
             "seq":self.seq,"host":self.owner==i,"buy_in":self.rules.buy_in,
             "can_join": !self.running() && !self.tournament_started() && self.players.len()<self.rules.capacity,
             "running":self.running(),"lobby":self.number==0
@@ -705,6 +712,9 @@ impl Room {
         self.players.iter().all(|p| p.token.is_none())
     }
     fn start(&mut self) -> Result<()> {
+        if self.backlog_full() {
+            return Err("战绩尚未同步，暂时无法发下一手，请稍后重试".into());
+        }
         if self.rules.mode == Mode::Tournament
             && !self.tournament_started()
             && self.players.iter().any(|p| !p.online())
@@ -765,6 +775,9 @@ impl Room {
         }
         self.seq += 1;
         self.turn_started = SystemTime::now();
+        if self.platform && !self.running() {
+            self.archive_settlement();
+        }
     }
     fn timeout_ready(&self) -> bool {
         !self.review_paused
@@ -1176,6 +1189,25 @@ mod tests {
         r.enable_platform(&token).unwrap();
         r.join_as("Guest 1", 200, Some("guest".into())).unwrap();
         r
+    }
+
+    #[test]
+    fn full_gateway_backlog_halts_new_deals_and_keeps_unacked_results() {
+        let mut r = hosted(table().rules);
+        for _ in 0..32 {
+            play(&mut r, 0, "start").unwrap();
+            let seat = r.dealt[r.hand.as_ref().unwrap().actor().unwrap()];
+            play(&mut r, seat, "fold").unwrap();
+        }
+        let ids: Vec<_> = r.results().map(|(_, _, id)| id).collect();
+        assert_eq!(ids.len(), 32);
+        let stacks = r.hand.as_ref().unwrap().stacks();
+        assert!(play(&mut r, 0, "start").is_err());
+        assert_eq!(r.hand.as_ref().unwrap().stacks(), stacks);
+        assert_eq!(r.acknowledge(&[ids[0].clone()].into_iter().collect()), 1);
+        play(&mut r, 0, "start").unwrap();
+        assert!(r.result(&ids[0]).is_none());
+        assert!(r.result(&ids[1]).is_some());
     }
 
     #[test]

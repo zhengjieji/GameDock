@@ -10,6 +10,7 @@ const { chromium } = require('playwright');
 
 const errors = [];
 const key = crypto.randomBytes(32).toString('hex');
+let stored;
 const people = {
   owner: { name: '房主小陈' },
   player1: { name: '同桌' },
@@ -30,6 +31,17 @@ async function relay(port) {
     });
   };
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith('/_hub/replay/')) {
+      const uid = req.headers.cookie.split('=')[1];
+      const actor = stored?.players.find((p) => p.uid === uid && !p.bot);
+      if (!actor || req.url !== '/_hub/replay/' + stored.id) {
+        res.writeHead(403);
+        return res.end();
+      }
+      const { views, ...shared } = stored.replay;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ replay: { ...shared, me: actor.seat, ...views[actor.seat] } }));
+    }
     const link = upstream(req);
     link.on('response', (response) => {
       res.writeHead(response.statusCode, response.headers);
@@ -92,6 +104,15 @@ async function fits(page) {
   let browser, server;
   try {
     const addr = new URL(String((await once(service.stdout, 'data'))[0]).trim().split(/\s+/)[1]);
+    async function dock(route, req) {
+      const response = await fetch(addr.origin + '/api/platform/' + route, {
+        method: req ? 'POST' : 'GET',
+        headers: { 'x-platform-user': 'dock_service', 'x-platform-key': key, 'content-type': 'application/json' },
+        body: req && JSON.stringify(req),
+      });
+      assert.ok(response.ok, 'service route ' + route);
+      return response.json();
+    }
     server = await relay(Number(addr.port));
     const url = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, headless: true });
@@ -106,6 +127,7 @@ async function fits(page) {
           invite: async (code) => location.origin + '/invite#invite=fixture' + code,
           logout() { document.body.dataset.loggedOut = 'true'; },
           account() { document.body.dataset.profileOpen = 'true'; },
+          home() { document.body.dataset.atHome = 'true'; },
         };
       }, { id, room: '', ...people[id] });
       await p.goto(url + invite);
@@ -113,6 +135,8 @@ async function fits(page) {
     }
     const click = (page, op) => page.locator('[data-do="' + op + '"]:visible').last().click();
     const host = await user('owner');
+    await click(host, 'home');
+    assert.equal(await host.getAttribute('body', 'data-at-home'), 'true');
     await host.click('[data-entry=create]');
     await click(host, 'profile');
     assert.equal(await host.getAttribute('body', 'data-profile-open'), 'true');
@@ -186,8 +210,39 @@ async function fits(page) {
     await member.waitForSelector('[data-entry=create]');
     await host.waitForFunction(() => room.owner === room.me && room.humans.filter(Boolean).length === 1);
     assert.deepEqual(await host.evaluate(() => room.names.slice(1)), ['Bot 3','Bot 1','Bot 2']);
+    await host.selectOption('#pace', '150');
+    await host.waitForFunction(() => room.pace === 150);
+    await click(host, 'autoplay');
+    await host.waitForFunction(() => room.autoplay[room.me]);
+    const [live] = (await dock('rooms')).rooms;
+    assert.equal(live.players.filter((p) => p.bot).length, 3);
+    assert.ok(live.players[0].autoplay && !live.players[0].bot && live.players[0].uid === 'owner');
+    await host.waitForSelector('.round-showdown', { timeout: 50000 });
+    [stored] = (await dock('results')).results;
+    assert.equal(stored.players[1].uid, 'player1');
+    assert.equal(stored.players[1].left, true);
+    assert.equal(stored.players.filter((p) => p.bot).length, 2);
+    assert.equal(stored.room_id, live.id);
+    await dock('close', { id: live.id, code });
+    await host.getByText('管理员已关闭房间').waitFor();
+    await dock('ack', { ids: [stored.id] });
+    const review = await user('owner', '/#replay=' + stored.id);
+    await review.waitForSelector('.four-hands');
+    assert.equal(await review.locator('.replay-seat').count(), 4);
+    assert.equal(await review.evaluate(() => replay.entry.me), 0);
+    assert.equal(await review.evaluate(() => replay.entry.views), undefined);
+    assert.equal(await review.evaluate(() => sessionStorage.getItem('gd1.owner.friend-reviews')), null);
+    await shot(review, 'remote-replay');
+    await click(review, 'analyze');
+    await review.waitForSelector('#jump');
+    await click(review, 'home');
+    assert.equal(await review.getAttribute('body', 'data-at-home'), 'true');
+    const denied = await user('g123', '/#replay=' + stored.id);
+    await denied.getByText('暂时无法查看这副牌').waitFor();
+    assert.equal(await denied.locator('.replay-seat').count(), 0);
     assert.deepEqual(errors, []);
     console.log('PASS invites, guest scope, real connection loss, seat recovery, transfer, kick, lobby and play');
+    console.log('PASS live AI count, original participants, administrative close and private replay after receipt');
   } finally {
     await browser?.close();
     server?.close();

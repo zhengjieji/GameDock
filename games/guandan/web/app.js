@@ -325,6 +325,10 @@ function listen() {
   conn.onclose = (event) => {
     if (conn !== ws || !auth) return;
     if (event.code === 4410) return idleRoom();
+    if (event.code === 4411) {
+      forget();
+      return modal('管理员已关闭房间', hub ? btn('home', '回到游戏大厅', 'primary') : btn('close', '返回大厅', 'primary'));
+    }
     clearInterval(beat);
     interrupted(true);
     watching = setTimeout(async () => {
@@ -566,7 +570,7 @@ function archive(data) {
 }
 function nav() {
   const tableTab = document.querySelector('nav [data-do=table]');
-  tableTab.textContent = !room ? '大厅' : room.phase === 'lobby' ? '好友房' : '牌桌';
+  tableTab.textContent = !room ? (hub ? '掼蛋' : '大厅') : room.phase === 'lobby' ? '好友房' : '牌桌';
   document.body.classList.toggle('in-lobby', tab === 'table' && (!room || room.phase === 'lobby'));
   for (const el of document.querySelectorAll('nav button'))
     el.classList.toggle('active', el.dataset.do === tab);
@@ -1650,7 +1654,7 @@ function settings() {
       '</label>' +
       btn('new', '重新开局', 'primary') +
       '</div>' : '') + '<hr>' +
-      (hub ? btn('profile', '账号设置', 'quiet') : '') +
+      (hub ? '<div class="inline">' + btn('home', '游戏大厅', 'quiet') + btn('profile', '账号设置', 'quiet') + '</div>' : '') +
       btn('leave', '离开牌桌', 'danger')
   );
   $('next-mode').onchange = () => save('deal-mode', $('next-mode').value);
@@ -1757,6 +1761,16 @@ async function run(op, b) {
       break;
     case 'reconnect':
       return boot();
+    case 'home':
+      if (room && !isEnd(room) && room.phase !== 'lobby') {
+        if (room.solo && !room.paused) await command('pause', { paused: true });
+        if (!room.solo) return modal('回到游戏大厅？',
+          '<p>座位保留 5 分钟。离线 1 分钟后由 AI 托管。</p><div class="inline end">' +
+          btn('close', '取消') + btn('confirm-home', '回到大厅', 'primary') + '</div>');
+      }
+      return hub.home();
+    case 'confirm-home':
+      return hub.home();
     case 'profile':
       dialog.close();
       return hub.account();
@@ -1793,6 +1807,7 @@ async function run(op, b) {
       break;
     }
     case 'table':
+      if (replay?.entry?.remote) return window.location.replace(location.pathname);
       if (tab !== 'table') {
         preserve();
         tab = 'table';
@@ -1801,6 +1816,7 @@ async function run(op, b) {
       }
       break;
     case 'review':
+      if (replay?.entry?.remote) return hub.home();
       if (tab === 'table' && room && !isEnd(room) && room.phase !== 'lobby') {
         if (room.solo && !room.paused) await command('pause', { paused: true });
         if (!room.solo && own()) return toast('请先完成当前出牌');
@@ -2067,7 +2083,26 @@ function bindTable() {
     }
   });
 }
+async function platformReplay(id) {
+  // Do not replace a live tab's saved seat or write a downloaded replay to storage.
+  auth = null;
+  try {
+    if (!/^[a-zA-Z0-9_-]{1,96}$/.test(id)) throw Error();
+    const response = await fetch('/_hub/replay/' + id, { cache: 'no-store', signal: AbortSignal.timeout?.(12000) });
+    if (!response.ok) throw Error();
+    const { replay: entry } = await response.json();
+    if (!entry || entry.views || !Number.isInteger(entry.me) || entry.me < 0 || entry.me > 3 ||
+        !Array.isArray(entry.review) || !Array.isArray(entry.advice) || entry.review.length !== entry.advice.length ||
+        entry.review.some((step) => step.seat !== entry.me) || !replayFrames(entry)) throw Error();
+    openReplay({ ...entry, key: id, remote: true });
+  } catch {
+    main.removeAttribute('aria-busy');
+    main.innerHTML = '<div class="blank">暂时无法查看这副牌' + btn('reconnect', '重试') +
+      btn('home', '回到游戏大厅', 'quiet') + '</div>';
+  }
+}
 async function boot() {
+  if (hub && location.hash.startsWith('#replay=')) return platformReplay(location.hash.slice(8));
   const invite = hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1];
   if (hub && !auth) {
     let response;
@@ -2107,6 +2142,12 @@ async function boot() {
   }
 }
 window.addEventListener('DOMContentLoaded', () => {
+  if (hub) {
+    const brand = document.querySelector('button.brand');
+    brand.dataset.do = 'home';
+    brand.setAttribute('aria-label', '回到游戏大厅');
+    brand.innerHTML = icon('prev') + '游戏大厅';
+  }
   bindTable();
   boot().catch((e) => {
     if (!auth) forget();

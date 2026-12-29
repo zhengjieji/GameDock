@@ -202,6 +202,16 @@ button.brand {
   width: 22px;
   height: 23px;
 }
+button.brand[data-do='home'] {
+  letter-spacing: 0;
+  font-size: 15px;
+  font-weight: 550;
+  gap: 1px;
+}
+button.brand[data-do='home'] svg {
+  width: 18px;
+  height: 18px;
+}
 nav {
   display: flex;
   padding: 3px;

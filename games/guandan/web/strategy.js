@@ -353,12 +353,15 @@ function reviewModes(d) {
     '</div>'
   );
 }
+function replayBack(entry) {
+  return entry.remote ? btn('home', icon('prev') + '大厅', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
+}
 function fourSeatView(d) {
   const r = d.entry;
   const n = r.events.length;
   $('live-bar').innerHTML =
     '<div class="reviewbar"><div>' +
-    btn('review', icon('prev') + '复盘', 'quiet') +
+    replayBack(r) +
     reviewModes(d) +
     '<strong>打 ' +
     levels[r.level] +
@@ -366,7 +369,7 @@ function fourSeatView(d) {
     '<div>第 ' +
     r.round +
     ' 副</div><div>' +
-    btn('table', room ? '回到牌桌' : '回到大厅', 'quiet') +
+    btn('table', room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅', 'quiet') +
     '</div></div>';
   const step = (key, title, content, disabled) =>
     '<button data-frame="' +
@@ -552,7 +555,7 @@ function reviewTop() {
   $('live-bar').innerHTML =
     '<div class="reviewbar">' +
     '<div>' +
-    btn('review', icon('prev') + '复盘', 'quiet') +
+    replayBack(r) +
     reviewModes(d) +
     '<strong>打 ' +
     levels[d.level] +
@@ -568,7 +571,7 @@ function reviewTop() {
     '<div>' +
     (d.revealed && diff.some((i) => i !== d.index) ? btn('difference', '下一处分歧', 'quiet') : '') +
     ib('actions', 'list', '此前出牌') +
-    btn('table', room ? '回到牌桌' : '回到大厅', 'quiet') +
+    btn('table', room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅', 'quiet') +
     '</div></div>';
   if (!field) return stage(reviewScene(d));
   const best = r.advice?.[d.index]?.[0];

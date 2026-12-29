@@ -222,7 +222,7 @@ impl Store {
             let (room, promote) = self.recover(&code, &files)?;
             let mut remove = files.retiring;
             if let Some(room) = room {
-                remove |= room.expired();
+                remove |= room.expired() && !room.unacked();
                 if !remove {
                     rooms.push(room);
                 }
@@ -277,7 +277,7 @@ impl Store {
     }
     fn write(&self, room: &Room) -> io::Result<()> {
         let path = self.file(room.code());
-        if room.expired() {
+        if room.expired() && !room.unacked() {
             return self.retire(&path);
         }
         let data = serde_json::to_vec(room)?;

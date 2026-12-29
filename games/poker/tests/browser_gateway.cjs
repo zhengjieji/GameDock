@@ -27,10 +27,18 @@ const {chromium}=require('playwright');
     assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
     browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true});
     const errors=[];
-    async function open({id,name,room='',width=1280,fragment='',delayResume}){
+    async function open({id,name,room='',width=1280,fragment='',delayResume,replay}){
       const page=await browser.newPage({viewport:{width,height:800},reducedMotion:'reduce'});
       page.setDefaultTimeout(8000);
       page.on('pageerror',e=>errors.push(e.message));
+      if(replay){
+        await page.route('**/_hub/replay/*',async route=>{
+          assert.equal(new URL(route.request().url()).pathname,'/_hub/replay/'+replay.id);
+          assert.equal(route.request().headers()['x-page-session'],'revision');
+          const personal=replay.replays[id];
+          await route.fulfill({status:personal?200:404,json:{replay:personal}});
+        });
+      }
       // Supply test-only trusted headers at the local request boundary.
       await page.route('**/api/**',async route=>{
         const request=route.request();
@@ -49,7 +57,8 @@ const {chromium}=require('playwright');
         // The gateway WebSocket handshake is covered in gateway_rooms.py.
         // This test exercises the HTTP fallback and a fresh device.
         window.WebSocket=undefined;
-        window.GameHub={...profile,
+        window.GameHub={...profile,revision:'revision',
+          home(){window.openedHome=true;},
           invite:async(code,buyin)=>location.origin+'/invite#invite='+code+'-'+buyin,
           account(){window.openedAccount=true;},
           async logout(){window.loggedOut=true;}
@@ -69,6 +78,8 @@ const {chromium}=require('playwright');
     await Promise.race([started, new Promise((_,reject)=>setTimeout(()=>reject(Error('Missing resume request')),4000).unref())]);
     await host.click('#accountBar button[title=个人资料]');
     assert.ok(await host.evaluate(()=>window.openedAccount));
+    await host.click('#hub-home');
+    assert.ok(await host.evaluate(()=>window.openedHome));
     await host.click('[data-mode=host]');
     assert.equal(await host.getAttribute('[data-mode=host]','aria-pressed'),'true');
     assert.equal(await host.inputValue('#nickname'),owner.name);
@@ -136,8 +147,35 @@ const {chromium}=require('playwright');
     await host.click('.at-table [data-ui=leave]');
     await host.click('#confirm-action button[type=submit]');
     await host.waitForSelector('#entry');
+    // Use a completed hand from the Rust server. The profile route exposes
+    // only this user's export, exactly as the production gateway does.
+    async function api(path,user,body,seat){
+      const response=await fetch(base+'/api/'+path,{method:body?'POST':'GET',headers:{
+          'X-Platform-User':user,'X-Platform-Role':'member','X-Platform-Key':key,
+          'Content-Type':'application/json',...(seat?{'X-Room':seat.room,'X-Token':seat.token}:{})
+        },body:body?JSON.stringify(body):undefined});
+      assert.equal(response.status,200,path);
+      return response.json();
+    }
+    const solo=await api('create',owner.id,{name:owner.name,capacity:2,bots:1,
+      sb:1,bb:2,buy_in:200,min_buy_in:20,max_buy_in:400});
+    const info=await api('platform/resume',owner.id);
+    const deal=await api('command',owner.id,{action:'start',seq:info.seq},solo);
+    const finish=await api('command',owner.id,{action:'fold',seq:deal.seq},solo);
+    await api('command',owner.id,{action:'leave',seq:finish.seq},solo);
+    const {results}=await api('platform/results','dock_service');
+    const replay=results.find(row=>row.room===solo.room);
+    assert.ok(replay);
+    const fragment='#replay='+replay.id;
+    const archive=await open({...owner,fragment,replay});
+    await archive.waitForSelector('#history[open] #seek');
+    assert.match(await archive.innerText('#history-title'),/第 1 手/);
+    const blocked=await open({id:'player1',name:'Other',fragment,replay});
+    await blocked.waitForSelector('#history[open] [role=alert]');
+    assert.match(await blocked.innerText('#history [role=alert]'),/未能载入/);
+    assert.equal(await blocked.locator('#seek').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS seat recovery, guest join, host transfer, room ban and solo leave');
+    console.log('PASS seat recovery, guest join, host transfer, room ban, solo leave and private replay');
   }finally{
     await browser?.close();
     server?.kill();

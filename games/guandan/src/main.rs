@@ -1,3 +1,4 @@
+mod dock;
 mod presence;
 mod review;
 use axum::{
@@ -41,6 +42,7 @@ struct Server {
     rooms: Rooms,
     workers: Arc<Semaphore>,
     platform: Option<Arc<str>>,
+    outbox: Option<dock::Outbox>,
 }
 
 #[derive(Clone)]
@@ -252,6 +254,9 @@ fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
 }
 struct Room {
     code: String,
+    instance: String,
+    closed_by_admin: bool,
+    report: dock::Reporter,
     owner: usize,
     players: [Option<Player>; 4],
     bots: [&'static str; 4],
@@ -290,6 +295,9 @@ impl Room {
     fn new(code: String, req: &Command, seconds: u64) -> Self {
         let mut r = Self {
             code,
+            instance: secret(),
+            closed_by_admin: false,
+            report: Default::default(),
             owner: 0,
             players: Default::default(),
             bots: [""; 4],
@@ -323,6 +331,7 @@ impl Room {
     }
     fn start(&mut self) {
         self.fill_bots();
+        self.remember_entrants();
         self.control_revision = [self.seq + u64::from(!self.solo); 4];
         self.game = Some(Game::new(
             deck(),
@@ -448,6 +457,7 @@ impl Room {
         if self.ready[me] {
             return Ok(false);
         }
+        self.reserve_result()?;
         self.ready[me] = true;
         self.deal_if_ready().map_err(err)?;
         Ok(true)
@@ -464,6 +474,7 @@ impl Room {
             return Ok(());
         };
         g.next_round(deck())?;
+        self.remember_entrants();
         self.ready = [false; 4];
         self.ready_since = 0;
         self.autoplay = [false; 4];
@@ -549,6 +560,7 @@ impl Room {
             (g.phase == "play" && self.players[me].is_some()).then(|| Decision::current(g));
         let lead = g.phase == "play" && g.top.is_none();
         let start = g.events.len();
+        let levels_before = g.levels;
         g.apply(me, &r.action, &r.cards, &r.kind, r.high)?;
         if g.phase == "round_end" {
             self.ready_since = self.seq + 1;
@@ -593,6 +605,7 @@ impl Room {
                     arrange_with_context(hand, g.level, "balanced", &played, &[]).groups
                 }
             });
+            self.finish_deal(levels_before);
         }
         self.begin_turn();
         Ok(())
@@ -926,6 +939,11 @@ async fn api(
         }
         let mut r = Room::new(key.clone(), &req, seconds);
         r.players[0] = Some(peer.player(&req, &[]).map_err(err)?);
+        r.report.queue = s.outbox.clone();
+        if r.solo {
+            r.reserve_result()?;
+            r.remember_entrants();
+        }
         let res = r.joined(0);
         let changes = r.changed.subscribe();
         let room = Arc::new(Mutex::new(r));
@@ -1051,7 +1069,10 @@ async fn api(
                     r.reconcile(now);
                 }
             }
-            "start" if r.owner == me && r.game.is_none() => r.start(),
+            "start" if r.owner == me && r.game.is_none() => {
+                r.reserve_result()?;
+                r.start();
+            }
             "pace" if r.owner == me => r.pace = delay(req.pace),
             "clock" if r.owner == me && (r.solo || r.game.is_none()) => {
                 let seconds = req.seconds.ok_or_else(|| err("请选择出牌时限"))?;
@@ -1144,12 +1165,17 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
         if publish {
             let data = {
                 let r = room.lock().await;
-                if r.idle_expired(Instant::now()) {
+                if r.closed_by_admin || r.idle_expired(Instant::now()) {
+                    let (code, reason) = if r.closed_by_admin {
+                        (4411, "closed")
+                    } else {
+                        (4410, "idle")
+                    };
                     drop(r);
                     let _ = sock
                         .send(Message::Close(Some(CloseFrame {
-                            code: 4410,
-                            reason: "idle".into(),
+                            code,
+                            reason: reason.into(),
                         })))
                         .await;
                     return;
@@ -1189,11 +1215,12 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
     }
 }
 
-fn routes(platform: Option<Arc<str>>) -> Router {
+fn routes(platform: Option<Arc<str>>, outbox: Option<dock::Outbox>) -> Router {
     let state = Server {
         rooms: Default::default(),
         workers: Arc::new(Semaphore::new(4)),
         platform,
+        outbox,
     };
     state.sweep();
     Router::new()
@@ -1207,6 +1234,10 @@ fn routes(platform: Option<Arc<str>>) -> Router {
         .route("/replay.css",get(||async {([("content-type","text/css; charset=utf-8")],include_str!("../web/replay.css"))}))
         .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
         .route("/api/platform/resume",get(presence::resume))
+        .route("/api/platform/rooms",get(dock::rooms))
+        .route("/api/platform/close",post(dock::close))
+        .route("/api/platform/results",get(dock::results))
+        .route("/api/platform/ack",post(dock::ack))
         .route("/api/{route}",post(api))
         .route("/ws",get(socket))
         .layer(DefaultBodyLimit::max(16384))
@@ -1238,6 +1269,13 @@ async fn main() -> std::io::Result<()> {
         }
     }
     let platform = presence::platform_key()?;
+    let outbox = if platform.is_some() {
+        Some(dock::Outbox::load(
+            std::env::var_os("GUANDANLAB_RESULTS_DIR").map(Into::into),
+        )?)
+    } else {
+        None
+    };
     let listener = tokio::net::TcpListener::bind(addr).await?;
     if platform.is_some() && !listener.local_addr()?.ip().is_loopback() {
         return Err(std::io::Error::new(
@@ -1246,7 +1284,7 @@ async fn main() -> std::io::Result<()> {
         ));
     }
     println!("GuanDanLab http://{}/", listener.local_addr()?);
-    axum::serve(listener, routes(platform)).await
+    axum::serve(listener, routes(platform, outbox)).await
 }
 
 #[cfg(test)]

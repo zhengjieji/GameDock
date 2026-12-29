@@ -93,7 +93,17 @@ impl Record {
 static REGISTRY: LazyLock<Mutex<VecDeque<(String, Job)>>> = LazyLock::new(Default::default);
 type Cache = VecDeque<(String, Arc<Value>)>;
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
-static WORKERS: Semaphore = Semaphore::const_new(2);
+// The shared games host has a single compute lane across solvers. A queued
+// or paused job does not hold it. The standalone desktop keeps two workers.
+pub(super) static WORKERS: LazyLock<Semaphore> = LazyLock::new(|| {
+    Semaphore::new(
+        if std::env::var_os("POKERLAB_PLATFORM_KEY_FILE").is_some() {
+            1
+        } else {
+            2
+        },
+    )
+});
 // Pausing returns the computation permit, but the tree and GPU buffers are
 // still alive. Hold a separate permit until the blocking worker really exits.
 static RESIDENT: Semaphore = Semaphore::const_new(4);
@@ -443,7 +453,12 @@ pub async fn estimate(
     static PLANS: Semaphore = Semaphore::const_new(2);
     svc.auth.recheck(auth::session(&headers))?;
     options(&mut input)?;
-    let permit = PLANS.try_acquire().map_err(|_| {
+    let pool = if svc.auth.platform() {
+        &*WORKERS
+    } else {
+        &PLANS
+    };
+    let permit = pool.try_acquire().map_err(|_| {
         err(
             StatusCode::TOO_MANY_REQUESTS,
             "正在检查其他下注树，请稍后重试",

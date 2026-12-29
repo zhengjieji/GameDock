@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 
-def exercise(url, key):
+def exercise(url, key, previous):
     def call(user, command, *, scope="", status=200, trusted=True, **fields):
         headers = {"Content-Type": "application/json", "X-Platform-User": user,
                    "X-Platform-Name": quote("昵称" if user == "owner" else user)}
@@ -24,6 +24,8 @@ def exercise(url, key):
         try:
             if command == "resume":
                 http.request("GET", "/api/platform/resume", headers=headers)
+            elif command in ("platform/rooms", "platform/results"):
+                http.request("GET", "/api/" + command, headers=headers)
             else:
                 http.request("POST", "/api/" + command, json.dumps(fields).encode(), headers)
             response = http.getresponse()
@@ -36,6 +38,25 @@ def exercise(url, key):
         finally:
             http.close()
 
+    def dock(command, **kwargs):
+        return call("dock_service", "platform/" + command, **kwargs)
+
+    if previous:
+        data = dock("results")
+        assert data["pending"] == 1 and data["results"][0]["id"] == previous
+        assert dock("rooms") == {"rooms": []}
+        assert dock("ack", ids=[previous]) == {"acked": 1}
+        assert dock("ack", ids=[previous]) == {"acked": 0}
+        assert dock("results") == {"results": [], "more": False, "pending": 0}
+        print("PASS restart preserves unacknowledged replays and acknowledgement is idempotent")
+        return None
+
+    for op, fields in (("rooms", {}), ("results", {}), ("close", dict(code="AAAAAA", id="x")), ("ack", dict(ids=[]))):
+        call("owner", "platform/" + op, status=403, **fields)
+        call("g123", "platform/" + op, scope="AAAAAA", status=403, **fields)
+        dock(op, status=403, trusted=False, **fields)
+        dock(op, status=403, scope="AAAAAA", **fields)
+    call("dock_service", "create", status=401, level=2)
     call("owner", "create", trusted=False, status=401, level=2)
     for name in ("Bot 1", "b O t 2", "ＢＯＴ３", "Bot-4", "Bo\u200bt 1"):
         call("owner", "create", status=400, level=2, name=name)
@@ -45,6 +66,11 @@ def exercise(url, key):
     host = call("owner", "create", level=2, seconds=0)
     code = host["state"]["code"]
     auth = dict(code=code, token=host["token"])
+    lobby, = dock("rooms")["rooms"]
+    assert lobby["phase"] == "waiting" and lobby["capacity"] == 4 and lobby["can_join"]
+    assert lobby["players"][0]["uid"] == "owner" and lobby["players"][0]["host"]
+    assert len(lobby["players"]) == 1 and host["token"] not in json.dumps(lobby)
+    dock("close", code=code, id="stale", status=409)
     call("owner", "extend", status=400, seq=host["state"]["seq"], **auth)
     call("player1", "join", code=code, name="昵 称", status=400)
     assert host["state"]["names"][0] == "昵称"
@@ -102,7 +128,70 @@ def exercise(url, key):
     call("owner", "leave", **auth)
     assert call("u1", "resume")["host"]
     assert not call("owner", "resume")["active"]
+    current, = dock("rooms")["rooms"]
+    assert current["id"] == lobby["id"] and current["phase"] == "playing" and not current["can_join"]
+    assert current["players"][0]["uid"] == "" and current["players"][0]["bot"]
+    assert current["players"][1]["host"] and not current["players"][1]["bot"]
+    assert dock("close", code=code, id=current["id"])["closed"]
+    assert not call("u1", "resume")["active"] and not dock("rooms")["rooms"]
+    assert not dock("results")["results"]
     print("PASS platform scope, private seats, atomic joins, recovery, moderation and room closure")
+
+    # Run two real deals with all four private seat tokens. The leaders play one
+    # card each time, forcing a double win, then tribute or resistance.
+    users = ["owner", "u1", "u2", "u3"]
+    seats = []
+    for i, user in enumerate(users):
+        entry = call(user, "join", code=code, seat=i) if i else call(user, "create", level=2, seconds=0)
+        state = entry["state"]
+        code = state["code"]
+        seats.append(dict(code=code, token=entry["token"]))
+    state = call(users[0], "start", seq=state["seq"], **seats[0])
+    for sequence in (1, 2):
+        for _ in range(240):
+            i = state["turn"]
+            current = call(users[i], "state", **seats[i])
+            if current["phase"] in ("tribute", "return"):
+                action = dict(action=current["phase"], cards=current["options"][:1])
+            elif current["top"] is not None:
+                action = dict(action="pass")
+            else:
+                action = dict(action="play", cards=current["hand"][:1])
+            state = call(users[i], "act", **action, seq=current["seq"], **seats[i])
+            if state["phase"] == "round_end":
+                break
+        assert state["phase"] == "round_end"
+        between, = dock("rooms")["rooms"]
+        assert between["phase"] == "between"
+        data = dock("results")
+        assert data["pending"] == sequence and not data["more"]
+        result = data["results"][-1]
+        assert result["room"] == code and result["room_id"] == between["id"]
+        assert result["round"] == sequence and result["ended"] > 0
+        assert all(p["uid"] == users[p["seat"]] and not p["bot"] for p in result["players"])
+        assert all(p["win"] == (p["team"] == state["winner"]) for p in result["players"])
+        assert sorted(p["delta"] for p in result["players"]) == [0, 0, 3, 3]
+        assert sorted(p["rank"] for p in result["players"]) == [1, 2, 4, 4]
+        assert all(s["token"] not in json.dumps(result) for s in seats)
+        replay = result["replay"]
+        assert replay["events"] == state["events"] and replay["end_hands"] == state["end_hands"]
+        for i, user in enumerate(users):
+            final = call(user, "state", **seats[i])
+            assert replay["views"][i] == {k: final[k] for k in ("review", "advice")}
+        if sequence == 1:
+            for i, user in enumerate(users):
+                state = call(user, "next", round=1, seq=state["seq"], **seats[i])
+    for i, user in enumerate(users):
+        call(user, "leave", **seats[i])
+    assert not dock("rooms")["rooms"] and data == dock("results")
+    first, second = [r["id"] for r in data["results"]]
+    assert first != second
+    call("owner", "platform/ack", ids=[first], status=403)
+    dock("ack", ids=["../invalid"], status=400)
+    assert dock("ack", ids=[first, first]) == {"acked": 1}
+    assert dock("results")["pending"] == 1
+    print("PASS private service, stable room IDs, two settled deals, four views, retained results")
+    return second
 
 
 def main(binary):
@@ -110,15 +199,20 @@ def main(binary):
         file = Path(scratch, "platform-key")
         key = secrets.token_hex(32)
         file.write_text(key + "\n", encoding="ascii")
-        with subprocess.Popen(
-            [str(Path(binary).resolve()), "--bind", "127.0.0.1:0"],
-            env={**os.environ, "GUANDANLAB_PLATFORM_KEY_FILE": str(file.resolve())},
-            stdout=subprocess.PIPE, encoding="utf-8",
-        ) as server:
-            try:
-                exercise(urlsplit(server.stdout.readline().split()[1]), key)
-            finally:
-                server.terminate()
+        pending = Path(scratch, "pending")
+        previous = None
+        for _ in range(2):
+            with subprocess.Popen(
+                [str(Path(binary).resolve()), "--bind", "127.0.0.1:0"],
+                env={**os.environ, "GUANDANLAB_PLATFORM_KEY_FILE": str(file.resolve()),
+                     "GUANDANLAB_RESULTS_DIR": str(pending.resolve())},
+                stdout=subprocess.PIPE, encoding="utf-8",
+            ) as server:
+                try:
+                    previous = exercise(urlsplit(server.stdout.readline().split()[1]), key, previous)
+                finally:
+                    server.terminate()
+        assert not list(pending.iterdir())
 
 
 if __name__ == "__main__":

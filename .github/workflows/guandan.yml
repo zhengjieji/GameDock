@@ -20,6 +20,7 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: games/guandan
     env:
       BIN: target/release/guandanlab${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:

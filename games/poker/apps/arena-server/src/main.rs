@@ -1,6 +1,7 @@
 mod auth;
 mod decisions;
 mod jobs;
+mod platform;
 mod review;
 mod room;
 mod store;
@@ -77,7 +78,7 @@ impl Service {
     fn cleanup(&self, tables: &mut HashMap<String, Shared>) {
         tables.retain(|_, table| {
             if let Ok(room) = table.data.try_lock() {
-                if room.expired() {
+                if room.expired() && !room.unacked() {
                     return self.save(&room).is_err();
                 }
             }

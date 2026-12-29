@@ -784,7 +784,29 @@
     }
     if(e.target.closest('[data-ui="replay"]')&&state?.replay?.length)load(state);
   });
-  if(location.hash==='#multiway'){menu();example();}
+  async function platformReplay(id){
+    if(!await window.riverAccount.ready)return;
+    cancelRead();
+    const req=exampleRequest=new AbortController();
+    const owner=window.riverAccount.username;
+    el('history-title').textContent='牌谱回放';
+    content.textContent='正在加载牌谱…';
+    open();
+    const timer=setTimeout(()=>req.abort(),15000);
+    try{
+      const response=await fetch('/_hub/replay/'+id,{cache:'no-store',redirect:'error',
+        credentials:'same-origin',signal:req.signal,headers:{'X-Page-Session':window.GameHub.revision}});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(exampleRequest!==req||!dialog.open||window.riverAccount.username!==owner)return;
+      load(data.replay);
+    }catch{
+      if(exampleRequest===req&&dialog.open)menu('未能载入这手牌，请回到大厅重新打开。');
+    }finally{clearTimeout(timer);}
+  }
+  const archive=location.hash.match(/^#replay=([A-Za-z0-9_-]{1,96})$/);
+  if(window.GameHub&&archive)platformReplay(archive[1]);
+  else if(location.hash==='#multiway'){menu();example();}
   else if(location.hash==='#hand-review'){menu();example(false,'multi');}
   else if(location.hash==='#solve-review'){menu();example(false,'solve');}
   else if(location.hash==='#river-response'){menu();example(true);}
