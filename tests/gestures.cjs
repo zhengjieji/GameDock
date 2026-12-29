@@ -88,6 +88,8 @@ async function dimensions(p, ids) {
       const range = document.createRange();
       range.selectNodeContents(title.firstChild);
       const glyph = range.getBoundingClientRect();
+      // Animated DOMRects contain floating-point transform noise below a layout pixel.
+      // Keep comparisons to 0.001 CSS pixels, including during the deal.
       metrics[id] = [
         r.width,
         r.height,
@@ -95,7 +97,7 @@ async function dimensions(p, ids) {
         glyph.height,
         getComputedStyle(suit).fontSize,
         suit.getBoundingClientRect().height,
-      ];
+      ].map((v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v));
       const limit = c.nextElementSibling?.getBoundingClientRect().top ?? r.bottom;
       if (
         r.left < bounds.left - 1 ||
@@ -401,7 +403,11 @@ async function touch(p, steps) {
       headless: true,
     });
     async function visit(width, height, hasTouch = false) {
-      const p = await browser.newPage({ viewport: { width, height }, hasTouch, reducedMotion: 'reduce' });
+      const p = await browser.newPage({
+        viewport: { width, height },
+        hasTouch,
+        reducedMotion: 'no-preference',
+      });
       p.setDefaultTimeout(7000);
       p.on('pageerror', (e) => errors.push(e.message));
       await p.goto(origin);

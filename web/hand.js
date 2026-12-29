@@ -126,36 +126,42 @@ function fitTable() {
   const floor = mobile ? (compact ? 168 : 188) : 210;
   felt.style.height = Math.max(floor, Math.min(innerHeight * 0.48, 510, available)) + 'px';
 }
-function positionMap() {
-  return new Map(
-    Array.from(document.querySelectorAll('#rack [data-card]'), (el) => [
-      el.dataset.card,
-      el.getBoundingClientRect(),
-    ])
-  );
-}
 function paintRack() {
   const a = $('rack');
   if (!a) return;
   storeHandLayout();
-  const before = positionMap();
+  const previous = Array.from(a.querySelectorAll('.pile'), (pile) =>
+    Array.from(pile.querySelectorAll('[data-card]'), (c) => c.dataset.card).join(',')
+  );
   a.outerHTML = rack();
   sizes();
   mark();
-  if (!instant()) {
-    for (const el of document.querySelectorAll('#rack [data-card]')) {
-      const old = before.get(el.dataset.card);
-      if (!old) continue;
-      const to = el.getBoundingClientRect(),
-        dx = old.x - to.x,
-        dy = old.y - to.y;
-      if (dx || dy)
-        el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], {
-          duration: 200,
+  if (instant()) return;
+  // During editing the next drag can start on the same frame as a drop.
+  // Only animate the highlight. Cards in different piles never cross hit targets.
+  const piles = $('rack').querySelectorAll('.pile');
+  piles.forEach((pile, i) => {
+    if (previous[i] === groups[i].cards.join(',')) return;
+    if (manual) {
+      pile.animate([{ filter: 'brightness(.93) saturate(1.35)' }, { filter: 'none' }], {
+        duration: 130,
+        easing: 'ease-out',
+      });
+    } else {
+      pile.animate(
+        [
+          { translate: '0 4px', opacity: 0.66 },
+          { translate: '0 0', opacity: 1 },
+        ],
+        {
+          duration: 145,
+          delay: Math.min(72, i * 6),
+          fill: 'backwards',
           easing: 'cubic-bezier(.2,.75,.25,1)',
-        });
+        }
+      );
     }
-  }
+  });
 }
 function setLayout(next, keep = [], sound = 'arrange') {
   if (next.some((g) => g.cards.length > 10)) return toast('每组最多 10 张');
