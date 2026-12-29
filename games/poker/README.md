@@ -26,7 +26,7 @@ Open the keyboard menu to enable or change shortcuts. **F** selects fold, **C** 
 
 If you prefer Docker, run `docker compose up --build` from the repository root. Both options listen on localhost by default. To invite friends, follow the [private table guide](deploy/README.md).
 
-The optional [game hub](platform/README.md) shares sign-in with GuanDanLab and supports invitation codes, guest links and seat recovery across devices.
+The optional [game hub](https://github.com/zhengjieji/GameDock/blob/main/platform/README.md) shares sign-in with GuanDanLab and supports invitation codes, guest links and seat recovery across devices.
 
 ## Explore
 

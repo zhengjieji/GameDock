@@ -26,7 +26,7 @@ cargo run --release --locked -p pokerlab
 
 也可以在项目根目录运行 `docker compose up --build`。两种方式默认都只监听本机地址。想邀请朋友一起玩，请看[私桌部署指南](deploy/README.zh-CN.md)。
 
-如需与掼蛋共用账号，可部署[游戏大厅](platform/README.zh-CN.md)，支持邀请码注册、访客链接和换设备回座。
+如需与掼蛋共用账号，可部署[游戏大厅](https://github.com/zhengjieji/GameDock/blob/main/platform/README.zh-CN.md)，支持邀请码注册、访客链接和换设备回座。
 
 ## 试试这些功能
 

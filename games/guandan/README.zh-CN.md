@@ -53,7 +53,7 @@ AI 根据自己的手牌、公开的进还贡与出牌记录、双方级数，�
 
 ## 开发
 
-[牌桌规则](docs/RULES.zh-CN.md) · [HTTP 与 WebSocket 接口](docs/API.zh-CN.md) · [参与开发](https://github.com/zhengjieji/GuanDanLab/blob/main/CONTRIBUTING.md)
+[牌桌规则](docs/RULES.zh-CN.md) · [HTTP 与 WebSocket 接口](docs/API.zh-CN.md) · [参与开发](https://github.com/zhengjieji/GameDock/blob/main/games/guandan/CONTRIBUTING.md)
 
 Rust 库负责规则、出牌生成、理牌搜索和 AI。网页资源从 `web/` 编译进程序，修改界面后需要重新构建。
 

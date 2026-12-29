@@ -62,7 +62,7 @@ def binary_guide(data):
     data = data.replace(b"(../apps/arena-server/openapi.json)", b"(openapi.json)")
     return re.sub(
         rb"\[([^\]\n]+)\]\((?:\.\./)?((?:apps/|tests/|scripts/|packaging/|platform/|crates/|\.github/|Cargo\.toml)[^)]*)\)",
-        lambda m: b"[" + m[1] + b"](https://github.com/zhengjieji/PokerLab/blob/main/" + m[2] + b")", data)
+        lambda m: b"[" + m[1] + b"](https://github.com/zhengjieji/GameDock/blob/main/games/poker/" + m[2] + b")", data)
 
 
 def package(triple):
@@ -87,14 +87,6 @@ def package(triple):
             shutil.copyfile(ROOT / "deploy" / filename, base / "deploy" / filename)
         shutil.copyfile(ROOT / "apps/arena-server/openapi.json", base / "docs/openapi.json")
         if triple == "source":
-            # The hub's account database and keys must never enter a release.
-            for item in ("README.md", "README.zh-CN.md", "requirements.txt", "auth_store.py",
-                         "init_owner.py", "server.py", "web/index.html", "web/auth.css",
-                         "web/auth.js", "web/client.js", "tests/test_auth.py", "tests/stack.py",
-                         "tests/auth-ui.cjs", "tests/journey.cjs"):
-                dest = base / "platform" / item
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ROOT / "platform" / item, dest)
             for filename in (".dockerignore", ".gitattributes", ".gitignore", "Cargo.lock", "Cargo.toml",
                              "Dockerfile", "compose.yaml"):
                 shutil.copyfile(ROOT / filename, base / filename)

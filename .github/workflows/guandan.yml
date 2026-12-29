@@ -1,10 +1,14 @@
-name: Test and package
+name: GuanDanLab
 on: [push, pull_request]
 permissions:
   contents: read
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: games/guandan
 
 jobs:
   native:
@@ -52,5 +56,5 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: GuanDanLab-${{ runner.os }}-${{ runner.arch }}
-          path: dist/*
+          path: games/guandan/dist/*
           if-no-files-found: error

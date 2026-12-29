@@ -53,7 +53,7 @@ Standalone games use HTTP on a trusted network. An optional [account gateway](do
 
 ## Development
 
-[House rules](docs/RULES.md) · [HTTP and WebSocket API](docs/API.md) · [Contributing](https://github.com/zhengjieji/GuanDanLab/blob/main/CONTRIBUTING.md)
+[House rules](docs/RULES.md) · [HTTP and WebSocket API](docs/API.md) · [Contributing](https://github.com/zhengjieji/GameDock/blob/main/games/guandan/CONTRIBUTING.md)
 
 The Rust library contains the rules, move generator, grouping search and bots. The server embeds the files in `web/` at compile time. Rebuild after changing the interface.
 
