@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 use subtle::ConstantTimeEq;
 mod archive;
+mod next_hand;
 
 pub const ROOM_TTL: Duration = Duration::from_secs(3 * 3600);
 const PLATFORM_TTL: Duration = Duration::from_secs(300);
@@ -189,6 +190,11 @@ struct Player {
     account: Option<String>,
     #[serde(default)]
     presence: Option<Presence>,
+    // A recovered seat is not proof that anyone is watching the table.
+    #[serde(skip)]
+    observed: Option<SystemTime>,
+    #[serde(skip)]
+    streams: Vec<std::sync::Weak<()>>,
 }
 
 /// A recovery ticket is stored only in memory or in the encrypted snapshot.
@@ -262,6 +268,10 @@ pub struct Room {
     // The pause belongs to the only human seat and survives a server restart.
     #[serde(default)]
     review_paused: bool,
+    #[serde(default)]
+    next_paused: bool,
+    #[serde(skip)]
+    next_deadline: Option<SystemTime>,
     pub last_seen: SystemTime,
     #[serde(skip, default = "SystemTime::now")]
     pub saved_at: SystemTime,
@@ -331,6 +341,8 @@ impl Room {
             seq: 0,
             turn_started: now,
             review_paused: false,
+            next_paused: false,
+            next_deadline: None,
             last_seen: now,
             saved_at: now,
             advice: Default::default(),
@@ -438,6 +450,7 @@ impl Room {
     }
     pub fn seen(&mut self, me: usize) {
         let now = SystemTime::now();
+        self.players[me].observe(now);
         if let Some(p) = self.players[me].presence.as_mut() {
             p.last = now;
             if !p.online {
@@ -459,6 +472,7 @@ impl Room {
     pub fn heartbeat(&mut self, me: usize) -> bool {
         let now = SystemTime::now();
         if !self.players[me].online()
+            || (self.between_hands() && !self.players[me].watching(now))
             || now.duration_since(self.saved_at).unwrap_or_default() >= Duration::from_secs(15)
             || (me != self.owner
                 && now.duration_since(self.owner_seen).unwrap_or_default() >= HUMAN_TIMEOUT)
@@ -467,6 +481,7 @@ impl Room {
             return false;
         }
         self.last_seen = now;
+        self.players[me].observe(now);
         if let Some(p) = self.players[me].presence.as_mut() {
             p.last = now;
         }
@@ -525,6 +540,7 @@ impl Room {
                 self.seq += 1;
             }
         }
+        self.plan_next_hand();
     }
     fn running(&self) -> bool {
         self.hand.as_ref().and_then(Hand::actor).is_some()
@@ -612,11 +628,14 @@ impl Room {
             token: Some(digest(&token)),
             account,
             presence: None,
+            observed: Some(SystemTime::now()),
+            streams: Vec::new(),
         })?;
         if self.platform {
             self.players.last_mut().unwrap().attach(&token);
             self.lobby_action();
         }
+        self.plan_next_hand();
         Ok(token)
     }
     fn add_bot(&mut self, kind: &str, amount: u64) -> Result<()> {
@@ -637,6 +656,8 @@ impl Room {
             token: None,
             account: None,
             presence: None,
+            observed: None,
+            streams: Vec::new(),
         })
     }
     // The caller holds the room lock and has checked seq, ownership and
@@ -724,7 +745,7 @@ impl Room {
     pub fn empty(&self) -> bool {
         self.players.iter().all(|p| p.token.is_none())
     }
-    fn start(&mut self) -> Result<()> {
+    fn start(&mut self, automatic_at: Option<SystemTime>) -> Result<()> {
         if self.backlog_full() {
             return Err("战绩尚未同步，暂时无法发下一手，请稍后重试".into());
         }
@@ -738,9 +759,7 @@ impl Room {
             return Err("锦标赛已经结束".into());
         }
         let dealt: Vec<_> = (0..self.players.len())
-            .filter(|&i| {
-                self.players[i].stack > 0 && (self.players[i].online() || self.tournament_started())
-            })
+            .filter(|&i| self.deal_seat(&self.players[i], automatic_at))
             .collect();
         if dealt.len() < 2
             || (!self.tournament_started()
@@ -774,6 +793,8 @@ impl Room {
         self.dealt = dealt;
         self.hand = Some(hand);
         self.number += 1;
+        self.next_deadline = None;
+        self.next_paused = false;
         self.refresh();
         Ok(())
     }
@@ -798,6 +819,7 @@ impl Room {
                 }
             }
         }
+        self.plan_next_hand();
     }
     fn timeout_ready(&self) -> bool {
         !self.review_paused
@@ -914,6 +936,7 @@ impl Room {
     // Solo practice follows its viewer. Multiplayer bots are driven only
     // by the room clock, independent of polling rate or connected clients.
     pub fn tick(&mut self) -> Result<()> {
+        self.resume_clock_if_ready();
         if !self.multiplayer() {
             if let Some(turn) = self.bot_turn() {
                 self.apply_bot(turn.choose())?;
@@ -950,6 +973,7 @@ impl Room {
     }
     pub fn command(&mut self, me: usize, cmd: Command) -> Result<()> {
         self.execute(me, cmd)?;
+        self.plan_next_hand();
         self.lobby_action();
         Ok(())
     }
@@ -1036,7 +1060,11 @@ impl Room {
             h.act(actor, action, cmd.to.unwrap_or(0))?;
             self.refresh();
             self.review_paused = cmd.review && self.running();
+            self.next_paused = cmd.review && self.between_hands();
             return Ok(());
+        }
+        if matches!(action, "pause_next" | "resume_next") {
+            return self.set_next_paused(me, action == "pause_next");
         }
         if self.platform && action == "transfer" {
             let i = cmd.seat.ok_or("缺少座位")?;
@@ -1081,7 +1109,7 @@ impl Room {
                 cmd.buy_in.unwrap_or(self.rules.buy_in),
             )?,
             "replace_bots" => self.replace_bots(&cmd)?,
-            "start" => self.start()?,
+            "start" => self.start(None)?,
             "remove_bot" | "kick" => {
                 let i = cmd.seat.ok_or("缺少座位")?;
                 if i == me
@@ -1191,6 +1219,9 @@ impl Room {
         }
         // Move the timeline instead of serializing every snapshot twice.
         state["hand"] = hand.unwrap_or(Value::Null);
+        if self.between_hands() {
+            state["next_hand"] = self.next_view();
+        }
         state["replay"] = Value::Array(replay);
         state
     }
@@ -1865,7 +1896,7 @@ mod tests {
         assert!(r.timeout_ready());
     }
     #[test]
-    fn review_never_pauses_multiplayer_or_finished_hands() {
+    fn review_never_pauses_multiplayer_and_only_holds_the_clock_after_settlement() {
         let mut r = table();
         play(&mut r, 0, "start").unwrap();
         let before = r.view(0);
@@ -1883,7 +1914,12 @@ mod tests {
         r.command(0, review(r.seq, "fold")).unwrap();
         assert!(!r.review_paused && !r.running());
         assert!(r.view(0)["hand"].get("review_paused").is_none());
+        assert_eq!(
+            r.view(0)["next_hand"],
+            json!({"deadline_ms":null,"paused":true,"can_pause":true})
+        );
         r.join("Carol", 200).unwrap();
+        assert!(!r.next_paused && r.next_deadline.is_some());
     }
     #[test]
     fn search_bot_is_private_and_advances_one_legal_action() {
@@ -2034,6 +2070,200 @@ mod tests {
             store: None,
         };
         (service, table)
+    }
+
+    #[test]
+    fn first_deal_is_manual_and_lobby_changes_keep_the_next_deadline() {
+        let mut r = table();
+        assert!(r.view(0).get("next_hand").is_none());
+        assert!(r.advance_next_hand().is_err());
+        assert!(play(&mut r, 0, "pause_next").is_err());
+        play(&mut r, 0, "start").unwrap();
+        assert!(r.view(0).get("next_hand").is_none());
+        let before = SystemTime::now();
+        play(&mut r, 0, "fold").unwrap();
+        let at = r.next_deadline.unwrap();
+        assert!(at >= before + Duration::from_secs(10));
+        assert!(at <= SystemTime::now() + Duration::from_secs(10));
+        let view = r.view(1);
+        assert_eq!(view["next_hand"]["can_pause"], false);
+        assert_eq!(
+            view["next_hand"]["deadline_ms"],
+            json!(at
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_millis())
+        );
+        assert!(play(&mut r, 0, "pause_next").is_err());
+        let rebuy = serde_json::from_value(json!({
+            "action":"rebuy","seq":r.seq,"buy_in":250
+        }))
+        .unwrap();
+        r.command(0, rebuy).unwrap();
+        assert_eq!(r.next_deadline, Some(at));
+        r.join("Cara", 200).unwrap();
+        assert_eq!(r.next_deadline, Some(at));
+        play(&mut r, 2, "leave").unwrap();
+        assert!(r.hand.is_none());
+        assert_eq!(r.next_deadline, Some(at));
+        assert!(r.advance_next_hand().is_err());
+        play(&mut r, 0, "start").unwrap();
+        assert_eq!(r.number, 2);
+        assert!(r.next_deadline.is_none());
+        assert!(r.advance_next_hand().is_err());
+    }
+
+    #[test]
+    fn clock_deals_once_without_host_and_does_not_count_a_disconnected_cash_seat() {
+        let mut r = table();
+        r.add_bot("steady", 200).unwrap();
+        play(&mut r, 0, "start").unwrap();
+        play(&mut r, 0, "fold").unwrap();
+        play(&mut r, 1, "fold").unwrap();
+        assert!(!r.running());
+        let old = SystemTime::now() - Duration::from_secs(10);
+        r.players[0].observed = Some(old);
+        r.next_deadline = Some(SystemTime::now());
+        let (seq, seen, owner_seen) = (r.seq, r.last_seen, r.owner_seen);
+        let (service, table) = service_with(r);
+        {
+            let busy = table.data.lock().unwrap();
+            service.maintain_tables(false);
+            assert_eq!(busy.number, 1);
+        }
+        service.maintain_tables(false);
+        service.maintain_tables(false);
+        let mut r = table.data.lock().unwrap();
+        assert_eq!(r.number, 2);
+        assert_eq!(r.seq, seq + 1);
+        assert_eq!(r.dealt, [1, 2]);
+        assert_eq!(r.players[0].stack, 200);
+        assert_eq!((r.last_seen, r.owner_seen), (seen, owner_seen));
+        assert!(r.running() && r.next_deadline.is_none());
+        let stale = serde_json::from_value(json!({"seq":seq,"action":"start"})).unwrap();
+        assert!(r.command(0, stale).is_err());
+    }
+
+    #[test]
+    fn solo_pause_is_durable_but_a_saved_room_cannot_deal_itself() {
+        let mut r = table();
+        r.remove(1);
+        r.add_bot("steady", 200).unwrap();
+        play(&mut r, 0, "start").unwrap();
+        play(&mut r, 0, "fold").unwrap();
+        assert!(r.next_deadline.is_some());
+        let mut old = serde_json::to_value(&r).unwrap();
+        old.as_object_mut().unwrap().remove("next_paused");
+        assert!(old.get("next_deadline").is_none());
+        assert!(old["players"][0].get("observed").is_none());
+        let (svc, table) = service_with(serde_json::from_value(old).unwrap());
+        svc.maintain_tables(false);
+        let mut stored = table.data.lock().unwrap();
+        assert_eq!(stored.number, 1);
+        assert!(stored.next_deadline.is_none());
+        table.poll(&svc, &mut stored, 0).unwrap();
+        assert!(stored.next_deadline.is_some());
+        play(&mut stored, 0, "pause_next").unwrap();
+        assert!(stored.next_paused && stored.next_deadline.is_none());
+        let mut restored: Room =
+            serde_json::from_slice(&serde_json::to_vec(&*stored).unwrap()).unwrap();
+        table.poll(&svc, &mut restored, 0).unwrap();
+        assert!(restored.next_paused && restored.next_deadline.is_none());
+        assert!(restored.advance_next_hand().is_err());
+        let now = SystemTime::now();
+        play(&mut restored, 0, "resume_next").unwrap();
+        assert!(restored.next_deadline.unwrap() >= now + Duration::from_secs(10));
+        assert!(play(&mut restored, 0, "resume_next").is_err());
+        restored.next_deadline = Some(SystemTime::now());
+        restored.advance_next_hand().unwrap();
+        assert_eq!(restored.number, 2);
+    }
+
+    #[test]
+    fn closing_the_last_socket_disarms_a_recently_observed_seat() {
+        use std::sync::Arc;
+
+        let mut r = table();
+        let first = Arc::new(());
+        let second = Arc::new(());
+        r.attach_stream(1, &first);
+        r.attach_stream(1, &second);
+        play(&mut r, 0, "start").unwrap();
+        play(&mut r, 0, "fold").unwrap();
+        let mut committed = r.clone();
+        drop(first);
+        assert!(committed.players[1].watching(SystemTime::now()));
+        drop(second);
+        assert!(!committed.players[1].watching(SystemTime::now()));
+        committed.next_deadline = Some(SystemTime::now());
+        committed.advance_next_hand().unwrap();
+        assert_eq!(committed.number, 1);
+        assert!(committed.next_deadline.is_none());
+        // A client can reconnect immediately or fall back to HTTP polling.
+        for socket in [None, Some(Arc::new(()))] {
+            let mut resumed = committed.clone();
+            if let Some(stream) = &socket {
+                resumed.attach_stream(1, stream);
+            }
+            assert!(!resumed.heartbeat(1));
+            resumed.seen(1);
+            resumed.tick().unwrap();
+            assert!(resumed.next_deadline.is_some());
+        }
+    }
+
+    #[test]
+    fn idle_or_busted_humans_do_not_start_a_bot_only_cash_game() {
+        let mut r = table();
+        r.remove(1);
+        r.add_bot("steady", 200).unwrap();
+        r.add_bot("tight", 200).unwrap();
+        play(&mut r, 0, "start").unwrap();
+        play(&mut r, 0, "fold").unwrap();
+        play(&mut r, 1, "fold").unwrap();
+        assert!(r.next_deadline.is_some());
+        r.players[0].observed = Some(SystemTime::now() - Duration::from_secs(10));
+        r.next_deadline = Some(SystemTime::now());
+        r.advance_next_hand().unwrap();
+        assert_eq!(r.number, 1);
+        assert!(r.next_deadline.is_none());
+        r.players[0].stack = 0;
+        r.seen(0);
+        r.tick().unwrap();
+        assert!(r.next_deadline.is_none());
+        let add = serde_json::from_value(json!({
+            "action":"rebuy","seq":r.seq,"buy_in":200
+        }))
+        .unwrap();
+        r.command(0, add).unwrap();
+        assert!(r.next_deadline.is_some());
+        r.players[1].stack = 0;
+        r.players[2].stack = 0;
+        r.next_deadline = Some(SystemTime::now());
+        r.advance_next_hand().unwrap();
+        assert!(r.next_deadline.is_none());
+        assert_eq!(r.number, 1);
+    }
+
+    #[test]
+    fn tournament_clock_keeps_live_contenders_and_stops_at_a_winner() {
+        let mut r = Room::new("T".into(), tournament()).unwrap().0;
+        r.join("Bob", 200).unwrap();
+        play(&mut r, 0, "start").unwrap();
+        play(&mut r, 0, "fold").unwrap();
+        r.players[0].observed = None;
+        r.next_deadline = Some(SystemTime::now());
+        r.advance_next_hand().unwrap();
+        assert_eq!(r.number, 2);
+        assert_eq!(r.dealt, [0, 1]);
+        play(&mut r, 1, "fold").unwrap();
+        r.players[0].eliminated = true;
+        r.players[0].stack = 0;
+        r.plan_next_hand();
+        assert!(r.winner().is_some());
+        assert!(r.next_deadline.is_none());
+        assert!(r.view(1).get("next_hand").is_none());
+        assert!(r.advance_next_hand().is_err());
     }
 
     #[test]

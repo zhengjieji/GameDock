@@ -60,15 +60,27 @@ async function reconnectAfterUpdate(host, guest) {
   const identities = await Promise.all([host,guest].map(seat));
   await guest.context().setOffline(true);
   await notice(host);
-  // During the grace period a temporary disconnect cannot erase a vote.
-  await host.waitForFunction(() => !room.online[1] && !room.away[1],null,{timeout:25000});
+  // During the grace period the absent player is still entitled to a vote.
   assert.equal(await host.locator('#update-seats b').last().innerText(),'待确认');
-  await host.waitForFunction(() => room.away[1],null,{timeout:65000});
-  assert.equal(await host.locator('#update-seats b').last().innerText(),'免确认');
+  assert.match(await host.innerText('#dialog-clock'), /^下一副 \d+ 秒$/);
   await tap(host,'confirm-update');
-  await switched(host,'client_3',identities[0],'.round-showdown');
+  await host.waitForFunction(() => room.update?.confirmed[0]);
+  await host.waitForFunction(() => room.round === 4, null, {timeout:15000});
+  assert.equal(await build(host),'client_2');
+  await closed(host);
+  await host.waitForFunction(() => !room.online[1] && !room.away[1],null,{timeout:25000});
+  await notice(host);
+  assert.ok(await host.evaluate(() => !room.update.confirmed.some(Boolean)));
+  // Keep playing while the guest is away. The next full vote window after
+  // the one-minute grace period allows the host to accept the update alone.
+  await host.waitForFunction(() => room.away[1] && room.update?.version === 'client_3' &&
+    (room.phase === 'match_end' || nextDealSeconds(room) >= 5),null,{timeout:105000});
+  assert.equal(await host.locator('#update-seats b').last().innerText(),'免确认');
+  const round = await host.evaluate(() => room.round);
+  await tap(host,'confirm-update');
+  await switched(host,'client_3',identities[0].replace(/\d+$/,round),'.round-showdown,.results');
   await guest.context().setOffline(false);
-  await switched(guest,'client_3',identities[1],'.round-showdown');
+  await switched(guest,'client_3',identities[1].replace(/\d+$/,round),'.round-showdown,.results');
 }
 
 async function run(browser, origin, dir) {
@@ -98,6 +110,22 @@ async function run(browser, origin, dir) {
   await guest.waitForSelector('.waiting');
   assert.ok(await guest.evaluate(() => room.me === 1 && !room.update));
   await host.waitForFunction(() => room.humans[1]);
+  // Reach the final scoreboard first. The friends' table now continues
+  // automatically, so it cannot wait at settlement for the solo match.
+  const solo = await visit('/',667,375);
+  await solo.selectOption('#level','14');
+  await solo.selectOption('#solo-pace','150');
+  await tap(solo,'solo');
+  await tap(solo,'autoplay');
+  for (;;) {
+    await solo.waitForSelector('.results,.round-showdown',{timeout:60000});
+    if (await solo.locator('.results').count()) break;
+    await tap(solo,'next');
+    await solo.waitForSelector('#rack');
+  }
+  const saved = await seat(solo);
+  await tap(solo,'thisReview');
+  await solo.waitForSelector('.four-hands');
   await tap(host,'start');
   await host.selectOption('#pace','150');
   await host.waitForFunction(() => room.pace === 150);
@@ -153,20 +181,6 @@ async function run(browser, origin, dir) {
 
   // Publishing during a replay must leave it open. A table where somebody
   // already readied also waits until a later settlement.
-  const solo = await visit('/',667,375);
-  await solo.selectOption('#level','14');
-  await solo.selectOption('#solo-pace','150');
-  await tap(solo,'solo');
-  await tap(solo,'autoplay');
-  for (;;) {
-    await solo.waitForSelector('.results,.round-showdown',{timeout:60000});
-    if (await solo.locator('.results').count()) break;
-    await tap(solo,'next');
-    await solo.waitForSelector('#rack');
-  }
-  const saved = await seat(solo);
-  await tap(solo,'thisReview');
-  await solo.waitForSelector('.four-hands');
   await stage(dir,origin,'client_3');
   await solo.waitForFunction(() => room.update?.version === 'client_3');
   assert.ok(await solo.locator('.four-hands').isVisible());

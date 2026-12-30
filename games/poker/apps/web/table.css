@@ -168,6 +168,10 @@ main.at-table #stage { height:clamp(428px,calc(100dvh - 268px),min(63cqw,785px))
 }
 .at-table #room-panel { border-radius:14px;padding:10px 17px;display:block }
 .next-hand .primary { width:auto;min-width:175px }
+[data-deal-clock] { font-variant-numeric:tabular-nums; white-space:nowrap }
+.next-hand .seat-notice [data-deal-clock],dialog [data-deal-clock] { color:var(--mint);font-weight:600 }
+dialog [data-deal-clock] { font-size:13px }
+.next-hand [data-cmd=start]:has([data-deal-clock]) { white-space:nowrap;padding-inline:14px }
 .manage { padding-top:10px }
 .manage[open] { display:grid;gap:15px }
 .manage summary { color:var(--muted);font-size:13px }

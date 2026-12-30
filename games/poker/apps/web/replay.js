@@ -442,7 +442,10 @@
       (enabled?'<div id="recent-list">'+(recent.map(row).join('')||'<small>等你参与的第一手结束。</small>')+'</div>':'');
   }
   function open(){
-    if(!dialog.open)dialog.showModal();
+    if(!dialog.open){
+      dialog.showModal();
+      reviewIntermission(dialog);
+    }
     dialog.scrollTop=0;
   }
   const currentFrame=()=>tableFrames.get(content.querySelector('.stage'));

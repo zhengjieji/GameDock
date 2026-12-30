@@ -117,9 +117,11 @@ impl Service {
                     Ok(())
                 });
             }
-            // No seat impersonation or new deal. Commit and notify exactly
-            // as for a player action.
-            if room.automatic_timeout_due() {
+            // Clock transitions use the same commit and notification path as
+            // player commands, without touching any seat's last activity.
+            if room.next_hand_due() {
+                let _ = table.update(self, &mut room, |r| r.advance_next_hand().map_err(invalid));
+            } else if room.automatic_timeout_due() {
                 let _ = table.update(self, &mut room, |r| r.advance_timeout().map_err(invalid));
             } else if room.automatic_bot_due() {
                 bots.push(table.clone());

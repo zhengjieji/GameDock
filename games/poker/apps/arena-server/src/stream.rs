@@ -49,6 +49,7 @@ async fn serve(mut ws: WebSocket, rooms: Directory, header_session: String) {
         return;
     };
     let mut version = None;
+    let connection = Arc::new(());
     let mut last_pong = Instant::now();
     let mut received = true;
     let mut heartbeat = tokio::time::interval(Duration::from_secs(5));
@@ -66,10 +67,15 @@ async fn serve(mut ws: WebSocket, rooms: Directory, header_session: String) {
             let Some(me) = room.identify(token, user.username.as_deref()) else {
                 return;
             };
+            if version.is_none() {
+                room.attach_stream(me, &connection);
+            }
             if last_pong.elapsed() > Duration::from_secs(28) {
                 return;
             }
-            if !rooms.auth.platform() || received {
+            // A server-side loop alone cannot establish that a viewer is
+            // still present. Renew the seat on login or a real client frame.
+            if received {
                 if table.poll(&rooms, &mut room, me).is_err() {
                     return;
                 }

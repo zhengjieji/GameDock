@@ -259,6 +259,7 @@ function storeReviews() {
   );
 }
 let tableLayout;
+let reviewPause = null;
 let beat, lastMessage, retries = 0;
 function storeHandLayout() {
   if (tab === 'table' && room?.hand && lastHand === handKey()) {
@@ -382,6 +383,7 @@ function forget() {
   resumable = null;
   switchingSeat = null;
   auth = null;
+  reviewPause = null;
   room = null;
   save('seat', null, sessionStorage);
   save('layout', null, sessionStorage);
@@ -450,6 +452,7 @@ async function enter(route, req) {
   closeFeed();
   if (old && old.token !== res.token) api('leave', old).catch(() => {});
   auth = { token: res.token, code: res.state.code };
+  reviewPause = null;
   save('seat', auth, sessionStorage);
   if (!req.solo) {
     if (route === 'create') save('friend-seconds', req.seconds);
@@ -543,11 +546,13 @@ function receive(data) {
   const returning = tab !== 'table';
   if (returning) {
     const nextDeal = isEnd(old) && old.round !== data.round;
-    if (!data.solo && !isEnd(data) && data.phase !== 'lobby' &&
-        (nextDeal || (own() && (old?.turn !== data.me || entrusted(old))))) {
+    if (!isEnd(data) && data.phase !== 'lobby' &&
+        (nextDeal || (!data.solo && own() && (old?.turn !== data.me || entrusted(old))))) {
       dialog.close();
       leavePreview();
       tab = 'table';
+      reviewPause = null;
+      replay = null;
       restore(tableLayout);
       if (!nextDeal) toast('轮到你了');
     } else {
@@ -653,11 +658,11 @@ const tabs = [...liveTools.querySelectorAll('nav button')];
 async function beforeNavigate(destination) {
   if (busy) return false;
   if (!room) return true;
-  const live = room.phase !== 'lobby' && !isEnd(room);
+  const live = room.phase !== 'lobby' && room.phase !== 'match_end';
   const guestExit = hub.guest && destination === 'logout';
   if (!live && !guestExit) return true;
   if (room.solo) {
-    if (!room.paused) await command('pause', { paused: true });
+    if (!room.paused) await command('pause', { paused: true, round: room.round });
     return !room || room.paused || isEnd(room);
   }
   const seat = auth;
@@ -955,7 +960,9 @@ function teamName(r, team) {
   return team === r.me % 2 ? '我方' : '对方';
 }
 function levelSide(r) {
-  return r.level_team === null ? '双方' : teamName(r, r.level_team);
+  if (r.level_team === null) return '双方';
+  // Older recordings did not store the side on lead.
+  return r.level_team === 0 || r.level_team === 1 ? teamName(r, r.level_team) : '';
 }
 function mountainCount(r, team) {
   const count = r.mountain?.[team];
@@ -970,10 +977,10 @@ function activeMountain(r) {
 }
 function reviewGrade(r, stacked = false) {
   const attempt = activeMountain(r);
-  const grade = '打 ' + levels[r.level];
+  const grade = levelSide(r) + '打 ' + levels[r.level];
   if (!attempt) return grade;
   const sub = '翻山 ' + attempt + '/3';
-  return levelSide(r) + grade + (stacked ? '<small>' + sub + '</small>' : ' · ' + sub);
+  return grade + (stacked ? '<small>' + sub + '</small>' : ' · ' + sub);
 }
 function mountainResult(r) {
   const attempt = activeMountain(r);
@@ -998,7 +1005,7 @@ function scoreboard(r) {
     '<div class="score"><span class="level" title="红心 ' +
     levels[r.level] +
     ' 为逢人配">' +
-    (attempt ? levelSide(r) : '') + '打 <b>' +
+    levelSide(r) + '打 <b>' +
     levels[r.level] +
     '</b>' +
     (attempt ? '<small>翻山 ' + attempt + '/3</small>' : '') +
@@ -1048,7 +1055,7 @@ function table() {
           'aria-pressed="' + entrusted(r) + '"')
       : '') +
     (r.owner === r.me && !isEnd(r) ? paceSelect('pace', r.pace) : '') +
-    (r.solo && !isEnd(r)
+    (r.solo && r.phase !== 'match_end'
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
     ib('actions', 'list', '出牌记录') +
@@ -1506,11 +1513,17 @@ function matchBoard(r) {
   );
 }
 let viewedFinal = '';
+function nextDealButton(r) {
+  const timer = nextDealClock(r);
+  if (r.solo && r.paused) return btn('pause', '继续' + timer, 'primary');
+  const ready = r.ready?.[r.me];
+  const label = r.paused ? '已暂停' : ready ? '已准备' : '下一副';
+  return btn('next', label + timer, 'primary', ready || r.paused,
+    !r.solo && !ready ? 'title="全员准备后可提前发牌"' : '');
+}
 function settled(r) {
   const final = r.phase === 'match_end';
   if (final && viewedFinal !== r.code + '-' + r.round) return matchBoard(r);
-  const ready = r.ready?.[r.me];
-  const waiting = r.humans.filter((human, i) => human && !r.away?.[i] && !r.ready?.[i]).length;
   const diff = differences(r).length;
   const result = mountainResult(r);
   return (
@@ -1523,8 +1536,7 @@ function settled(r) {
     btn('thisReview', '本副复盘') +
     (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
     tableUpdates.entry(r) +
-    (final ? btn('final', '全场成绩', 'primary')
-      : btn('next', r.solo ? '下一副' : ready ? '等待 ' + waiting + ' 人' : '准备', 'primary', ready)) +
+    (final ? btn('final', '全场成绩', 'primary') : nextDealButton(r)) +
     '</div></section>'
   );
 }
@@ -1917,6 +1929,7 @@ async function hint() {
 function library() {
   return (
     '<div class="bar"><h2>我的复盘</h2>' +
+    (room?.phase === 'round_end' && !room.solo ? replayReturn() : '') +
     (reviewLibrary.length ? btn('clear-history', '清空', 'quiet') : '') +
     '</div>' +
     (!reviewLibrary.length
@@ -2061,7 +2074,7 @@ function rules() {
       '<h3>翻山</h3><p>升到 A 后，轮到本方打 A 才算一次翻山。拿到头游且对家不是末游，就赢得全场。三次未成功，退回 2。</p>' +
       '<p>对方打级时，本方次数保留，不能翻山。直接从 A 开局，双方都算第一次。</p>' +
       '<h3>十张报牌</h3><p>剩 10 张及以下时，每次出牌都会更新张数。走完显示名次。</p>' +
-      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。单人局可暂停。「AI 托管」同桌跨副生效，准备下一副仍由你确认。随时点「取消托管」接手。</p>' +
+      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。每副结束 10 秒后自动发牌。全员点「下一副」可提前发牌。单人复盘会暂停计时，好友房到点自动回桌。「AI 托管」同桌跨副生效，随时点「取消托管」接手。</p>' +
       '<h3>复盘</h3><p>点选你的出牌或建议牌，在手牌里查看位置。余牌手数来自一套可行分组，控牌数是其中有希望拿回牌权的组数。分歧表示走法不同。</p>' +
       '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
@@ -2106,6 +2119,17 @@ function fail(e) {
     dialog.append(p);
   }
 }
+// Pause only the live solo countdown. A player who explicitly paused the
+// table before opening a replay remains paused on return.
+async function pauseForReview() {
+  if (tab !== 'table' || room?.phase !== 'round_end' || !room.solo || room.paused) return true;
+  if (busy) return false;
+  const seat = auth, round = room.round;
+  await command('pause', { paused: true, round });
+  if (auth !== seat || room?.round !== round || !room.paused) return false;
+  reviewPause = { seat, round };
+  return true;
+}
 async function run(op, b) {
   switch (op) {
     case 'open-update':
@@ -2128,7 +2152,7 @@ async function run(op, b) {
       break;
     case 'pause':
       if (room.solo) {
-        await command('pause', { paused: !room.paused });
+        await command('pause', { paused: !room.paused, round: room.round });
       }
       break;
     case 'clear':
@@ -2206,6 +2230,13 @@ async function run(op, b) {
     case 'table':
       if (hub && location.hash.startsWith('#replay=')) return window.location.replace(location.pathname);
       if (tab !== 'table') {
+        if (reviewPause?.seat === auth && room?.phase === 'round_end' &&
+            room.round === reviewPause.round && room.paused) {
+          if (busy) return;
+          await command('pause', { paused: false, round: room.round });
+          if (tab === 'table') return;
+        }
+        reviewPause = null;
         preserve();
         tab = 'table';
         restore(tableLayout);
@@ -2214,8 +2245,9 @@ async function run(op, b) {
       break;
     case 'review':
       if (replay?.entry?.remote) return hub.history();
+      if (!await pauseForReview()) return;
       if (tab === 'table' && room && !isEnd(room) && room.phase !== 'lobby') {
-        if (room.solo && !room.paused) await command('pause', { paused: true });
+        if (room.solo && !room.paused) await command('pause', { paused: true, round: room.round });
         if (!room.solo && own()) return toast('请先完成当前出牌');
       }
       dialog.close();
@@ -2238,7 +2270,7 @@ async function run(op, b) {
       render();
       break;
     case 'thisReview':
-      openReplay(currentReview());
+      if (await pauseForReview()) openReplay(currentReview());
       break;
     case 'reveal-end':
     case 'final':
@@ -2430,7 +2462,7 @@ async function run(op, b) {
       openDifference(replay.entry, replay.index);
       break;
     case 'focus-review':
-      openDifference(currentReview());
+      if (await pauseForReview()) openDifference(currentReview());
       break;
     case 'alternatives':
       alternatives();

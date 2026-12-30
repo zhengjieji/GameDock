@@ -364,6 +364,10 @@ function reviewModes(d) {
 function replayBack(entry) {
   return entry.remote ? btn('back-history', icon('prev') + '战绩', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
 }
+function replayReturn() {
+  const label = room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅';
+  return btn('table', label + (room?.solo ? '' : nextDealClock(room)), 'quiet');
+}
 function replayLevel(r) {
   return '<strong class="replay-level">' + reviewGrade(r, true) + '</strong>';
 }
@@ -378,7 +382,7 @@ function fourSeatView(d) {
     '<div>第 ' +
     r.round +
     ' 副</div><div>' +
-    btn('table', room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅', 'quiet') +
+    replayReturn() +
     '</div></div>';
   const step = (key, title, content, disabled) =>
     '<button data-frame="' +
@@ -579,7 +583,7 @@ function reviewTop() {
     '<div>' +
     (d.revealed && diff.some((i) => i !== d.index) ? btn('difference', '下一处分歧', 'quiet') : '') +
     ib('actions', 'list', '此前出牌') +
-    btn('table', room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅', 'quiet') +
+    replayReturn() +
     '</div></div>';
   if (!field) return stage(reviewScene(d));
   const best = r.advice?.[d.index]?.[0];

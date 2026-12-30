@@ -314,6 +314,11 @@ impl Room {
             c.build = c.target.clone();
             c.vote = None;
             self.ready_since = self.seq;
+            // Only a committed switch grants a fresh window for the reload.
+            // A pending offer never delays the next deal.
+            if game.phase == "round_end" {
+                self.countdown(Instant::now(), BETWEEN_DEALS);
+            }
         }
     }
     pub(super) fn vote(
@@ -363,6 +368,58 @@ mod tests {
         );
         assert!(clients.file("v1", "../CURRENT").is_none());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_unanswered_update_expires_with_the_deal_and_is_offered_again() {
+        let mut r = crate::tests::settled(false);
+        let end = r.deadline().unwrap();
+        r.client.target = "v1".into();
+        r.broadcast();
+        let req = Command {
+            round: Some(1),
+            seq: r.seq,
+            action: "confirm".into(),
+            version: "v1".into(),
+            ..Default::default()
+        };
+        r.vote(0, &req).unwrap();
+        r.broadcast();
+        assert_eq!(r.deadline(), Some(end));
+        r.advance_due(end).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+        assert_eq!(r.client.build, BASE);
+        assert!(r.client.vote.is_none());
+        r.game.as_mut().unwrap().phase = "round_end".into();
+        r.broadcast();
+        assert_eq!(r.client.vote.as_ref().unwrap().confirmed, [false; 4]);
+        assert!(r.vote(1, &req).is_err());
+    }
+
+    #[test]
+    fn only_a_committed_update_grants_one_fresh_reload_window() {
+        let mut r = crate::tests::settled(false);
+        r.next_deal.as_mut().unwrap().spent = Duration::from_secs(9);
+        let original = r.deadline();
+        r.client.target = "v1".into();
+        r.broadcast();
+        let req = Command {
+            round: Some(1),
+            seq: r.seq,
+            action: "confirm".into(),
+            version: "v1".into(),
+            ..Default::default()
+        };
+        for i in 0..4 {
+            assert_eq!(r.deadline(), original);
+            r.vote(i, &req).unwrap();
+            r.broadcast();
+        }
+        assert_eq!(r.client.build, "v1");
+        let reload = r.next_deal.as_ref().unwrap().since.unwrap();
+        r.broadcast();
+        assert_eq!(r.deadline(), Some(reload + BETWEEN_DEALS));
+        assert!(r.prepare(0, &req).is_err());
     }
 
     #[test]

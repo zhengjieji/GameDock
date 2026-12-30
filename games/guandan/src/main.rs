@@ -38,6 +38,7 @@ type Rooms = Arc<Mutex<HashMap<String, Arc<Mutex<Room>>>>>;
 type Reply = Result<Json<Value>, (StatusCode, Json<Value>)>;
 const BOTS: [&str; 4] = ["Bot 1", "Bot 2", "Bot 3", "Bot 4"];
 const TTL: Duration = Duration::from_secs(6 * 3600);
+const BETWEEN_DEALS: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 struct Server {
@@ -55,6 +56,9 @@ struct Player {
     id: Option<String>,
     seen: Instant,
     status: Status,
+    // HTTP-only seats use the heartbeat timeout. Once subscribed we also
+    // know when the last tab closes, even before that timeout elapses.
+    feeds: Option<usize>,
 }
 
 #[derive(Serialize, Clone)]
@@ -285,6 +289,9 @@ struct Room {
     pace: u64,
     seconds: u64,
     clock: Option<TurnClock>,
+    next_deal: Option<TurnClock>,
+    // Reconnecting must not undo an explicit pause during solo review.
+    review_paused: bool,
     ready: [bool; 4],
     // First revision at which this deal's remaining cards were revealed.
     ready_since: u64,
@@ -329,6 +336,8 @@ impl Room {
             pace: delay(req.pace),
             seconds,
             clock: None,
+            next_deal: None,
+            review_paused: false,
             ready: [false; 4],
             ready_since: 0,
             client: updates::Client::new("bundled".into()),
@@ -397,7 +406,38 @@ impl Room {
             });
     }
     fn paused(&self) -> bool {
-        self.clock.as_ref().is_some_and(|c| c.since.is_none())
+        self.clock
+            .as_ref()
+            .or(self.next_deal.as_ref())
+            .is_some_and(|c| c.since.is_none())
+    }
+    fn countdown(&mut self, now: Instant, delay: Duration) {
+        self.next_deal = Some(TurnClock {
+            since: Some(now),
+            spent: Duration::ZERO,
+            limit: Some(delay),
+            delegated: None,
+        });
+        self.sync_countdown(now);
+    }
+    fn pause_solo(&mut self, req: &Command, now: Instant) -> Result<(), (StatusCode, Json<Value>)> {
+        let paused = req.paused.ok_or_else(|| err("请选择暂停或继续"))?;
+        if req
+            .round
+            .is_some_and(|n| self.game.as_ref().is_none_or(|g| g.round != n))
+        {
+            return Err(conflict());
+        }
+        if self.next_deal.is_some() {
+            self.review_paused = paused;
+            self.sync_countdown(now);
+        } else {
+            self.clock
+                .as_mut()
+                .ok_or_else(|| err("当前没有进行中的牌局"))?
+                .pause(paused, now);
+        }
+        Ok(())
     }
     fn set_seconds(&mut self, seconds: u64, now: Instant) -> Result<(), &'static str> {
         let seconds = valid_limit(seconds)?;
@@ -531,6 +571,9 @@ impl Room {
         if game.phase != "round_end" {
             return Err(err("本副尚未结束或比赛已完成"));
         }
+        if self.paused() {
+            return Err(err("请先继续游戏"));
+        }
         // Players can ready independently from the same final snapshot.
         // A request sent before the last play must never count as consent.
         if req.round.is_none() && !self.solo {
@@ -554,17 +597,23 @@ impl Room {
         Ok(true)
     }
     fn deal_if_ready(&mut self) -> Result<(), String> {
-        if !self.has_online()
+        if self.paused()
+            || !self.has_online()
             || self.players.iter().enumerate().any(|(i, p)| {
                 p.as_ref().is_some_and(|p| p.status != Status::Away) && !self.ready[i]
             })
         {
             return Ok(());
         }
+        self.deal_next()
+    }
+    fn deal_next(&mut self) -> Result<(), String> {
         let Some(g) = self.game.as_mut().filter(|g| g.phase == "round_end") else {
             return Ok(());
         };
         g.next_round(deck())?;
+        self.next_deal = None;
+        self.review_paused = false;
         self.remember_entrants();
         self.ready = [false; 4];
         self.ready_since = 0;
@@ -595,12 +644,14 @@ impl Room {
             .each_ref()
             .map(|p| p.as_ref().is_some_and(|p| p.status == Status::Away));
         let autoplay = std::array::from_fn::<_, 4, _>(|i| self.automatic(i));
-        let (elapsed_ms, turn_ms) = self
-            .clock
+        let now = Instant::now();
+        let next_in_ms = self
+            .next_deal
             .as_ref()
-            .map_or((0, None), |c| c.reading(Instant::now()));
+            .and_then(|c| Some(c.limit?.saturating_sub(c.elapsed(now)).as_millis()));
+        let (elapsed_ms, turn_ms) = self.clock.as_ref().map_or((0, None), |c| c.reading(now));
         let mut v = json!({"code":self.code,"seq":self.seq,"owner":self.owner,"me":me,"names":names,"lobby_expiring":self.lobby_expiring,
-            "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,
+            "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,"next_in_ms":next_in_ms,
             "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"online":online,"away":away,"autoplay":autoplay,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
         self.client.describe(&mut v);
@@ -710,6 +761,9 @@ impl Room {
             });
             self.finish_deal(levels_before);
             self.regroup_delegated();
+            if self.game.as_ref().is_some_and(|g| g.phase == "round_end") {
+                self.countdown(Instant::now(), BETWEEN_DEALS);
+            }
         } else if exchanging {
             // A transfer may change both seats, including a pair of
             // simultaneous tributes made public by the second selection.
@@ -719,12 +773,26 @@ impl Room {
         Ok(())
     }
     fn deadline(&self) -> Option<Instant> {
-        self.clock.as_ref()?.deadline()
+        self.clock.as_ref().or(self.next_deal.as_ref())?.deadline()
     }
     // Called under the same room lock for the timer and all incoming commands.
     // An HTTP request arriving late cannot sneak in ahead of a delayed wake-up.
     fn advance_due(&mut self, now: Instant) -> Result<(), String> {
         if self.deadline().is_none_or(|deadline| now < deadline) {
+            return Ok(());
+        }
+        if self.next_deal.is_some() {
+            if self.sync_countdown(now) {
+                self.broadcast();
+            } else if self.reserve_result().is_err() {
+                // The result outbox is full. Keep this settlement and retry
+                // without spinning or losing the sole room timer.
+                self.countdown(now, Duration::from_secs(1));
+                self.broadcast();
+            } else {
+                self.deal_next()?;
+                self.update();
+            }
             return Ok(());
         }
         let g = self
@@ -839,10 +907,11 @@ fn run_clock(room: &Arc<Mutex<Room>>, mut changes: watch::Receiver<u64>) {
             let deadline = {
                 let Some(room) = room.upgrade() else { return };
                 let mut r = room.lock().await;
-                if r.players.iter().all(Option::is_none) {
+                let now = Instant::now();
+                if !r.maintain(now) {
                     return;
                 }
-                if let Err(e) = r.advance_due(Instant::now()) {
+                if let Err(e) = r.advance_due(now) {
                     eprintln!("Invalid automatic action {e}");
                     return;
                 }
@@ -1214,13 +1283,7 @@ async fn api(
                 let seconds = req.seconds.ok_or_else(|| err("请选择出牌时限"))?;
                 r.set_seconds(seconds, now).map_err(err)?;
             }
-            "pause" if r.solo => {
-                let paused = req.paused.ok_or_else(|| err("请选择暂停或继续"))?;
-                r.clock
-                    .as_mut()
-                    .ok_or_else(|| err("当前没有进行中的牌局"))?
-                    .pause(paused, now);
-            }
+            "pause" if r.solo => r.pause_solo(&req, now)?,
             "act" => {
                 if r.autoplay[me] {
                     return Err(err("请先取消托管"));
@@ -1291,7 +1354,7 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
     let Some(room) = s.rooms.lock().await.get(&auth.code).cloned() else {
         return;
     };
-    let mut changes = {
+    let changes = {
         let mut r = room.lock().await;
         let now = Instant::now();
         if !r.maintain(now) {
@@ -1300,9 +1363,23 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
         let Some(i) = r.authenticate(&auth.token, &peer) else {
             return;
         };
-        r.seen(i, now);
+        r.connected(i, now);
         r.changed.subscribe()
     };
+    stream_table(sock, &room, &peer, &auth.token, changes).await;
+    let mut r = room.lock().await;
+    if let Some(i) = r.authenticate(&auth.token, &peer) {
+        r.disconnected(i, Instant::now());
+    }
+}
+
+async fn stream_table(
+    mut sock: WebSocket,
+    room: &Mutex<Room>,
+    peer: &Peer,
+    token: &str,
+    mut changes: watch::Receiver<u64>,
+) {
     let mut ping = tokio::time::interval(Duration::from_secs(5));
     let mut pong = Instant::now();
     let mut publish = true;
@@ -1325,7 +1402,7 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
                         .await;
                     return;
                 }
-                let Some(i) = r.authenticate(&auth.token, &peer) else {
+                let Some(i) = r.authenticate(token, peer) else {
                     return;
                 };
                 changes.borrow_and_update();
@@ -1349,7 +1426,7 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
                 let mut r=room.lock().await;
                 pong=Instant::now();
                 if !r.maintain(pong){publish=true;continue}
-                let Some(i)=r.authenticate(&auth.token,&peer) else {return};
+                let Some(i)=r.authenticate(token,peer) else {return};
                 r.seen(i,pong);
             },
             _=ping.tick()=>{
@@ -1548,6 +1625,127 @@ mod tests {
         r
     }
 
+    pub(super) fn settled(solo: bool) -> Room {
+        let mut r = table();
+        if solo {
+            r.solo = true;
+            r.players[1..].fill(None);
+            r.fill_bots();
+        }
+        let g = r.game.as_mut().unwrap();
+        g.hands = [vec![53], vec![25, 2, 9, 13, 21], vec![], vec![19, 73]];
+        g.finish = vec![2];
+        r.act(
+            0,
+            &Command {
+                action: "play".into(),
+                cards: vec![53],
+                ..Command::default()
+            },
+            false,
+        )
+        .unwrap();
+        r.update();
+        r
+    }
+
+    #[test]
+    fn ten_seconds_between_deals_do_not_depend_on_the_host_or_turn_limit() {
+        let mut lobby = Room::new(
+            "TEST".into(),
+            &Command {
+                level: 2,
+                ..Default::default()
+            },
+            0,
+        );
+        assert!(lobby.deadline().is_none());
+        lobby.advance_due(Instant::now() + BETWEEN_DEALS).unwrap();
+        assert!(lobby.game.is_none());
+        for solo in [true, false] {
+            let mut r = settled(solo);
+            let start = r.next_deal.as_ref().unwrap().since.unwrap();
+            let end = start + Duration::from_secs(10);
+            let req = Command {
+                round: Some(1),
+                seq: r.seq,
+                ..Default::default()
+            };
+            r.set_seconds(0, start).unwrap();
+            if !solo {
+                r.connected(0, start);
+                r.disconnected(0, start);
+                assert!(r.prepare(1, &req).unwrap());
+                r.update();
+            }
+            assert_eq!(r.deadline(), Some(end));
+            let v = r.view(0);
+            assert_eq!(v["phase"], "round_end");
+            assert!(v["next_in_ms"].as_u64().is_some_and(|n| n <= 10_000));
+            assert!(v["turn_ms"].is_null() && v["remaining_ms"].is_null());
+            r.advance_due(end - Duration::from_nanos(1)).unwrap();
+            assert_eq!(r.game.as_ref().unwrap().round, 1);
+            let rev = r.seq;
+            r.advance_due(end).unwrap();
+            assert_eq!(r.seq, rev + 1);
+            assert!(r.prepare(0, &req).is_err());
+            let v = r.view(0);
+            assert_eq!(v["round"], 2);
+            assert!(matches!(v["phase"].as_str(), Some("tribute" | "play")));
+            assert!(v["next_in_ms"].is_null() && v.get("ready").is_none());
+            assert!(v.get("review").is_none() && v.get("end_hands").is_none());
+            assert_eq!(r.ready, [false; 4]);
+        }
+    }
+
+    #[test]
+    fn solo_review_survives_disconnect_until_explicit_resume_or_early_deal() {
+        let mut r = settled(true);
+        let t = r.next_deal.as_ref().unwrap().since.unwrap();
+        let mut req = Command {
+            round: Some(1),
+            paused: Some(true),
+            ..Default::default()
+        };
+        r.connected(0, t);
+        r.pause_solo(&req, t + Duration::from_secs(3)).unwrap();
+        r.update();
+        r.disconnected(0, t + Duration::from_secs(4));
+        let resume = t + Duration::from_secs(90);
+        r.maintain(resume);
+        r.connected(0, resume);
+        assert_eq!(r.view(0)["next_in_ms"], 7000);
+        assert!(r.paused());
+        assert_eq!(r.deadline(), None);
+        r.advance_due(resume).unwrap();
+        req.seq = r.seq;
+        assert!(r.prepare(0, &req).is_err());
+        req.paused = Some(false);
+        r.pause_solo(&req, resume).unwrap();
+        assert_eq!(r.deadline(), Some(resume + Duration::from_secs(7)));
+        assert!(r.prepare(0, &req).unwrap());
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+        assert!(r.pause_solo(&req, resume).is_err());
+    }
+
+    #[tokio::test]
+    async fn next_deal_is_broadcast_once_without_a_state_request() {
+        let mut r = settled(false);
+        let seq = r.seq;
+        let mut observed = r.changed.subscribe();
+        r.next_deal.as_mut().unwrap().since = Some(Instant::now() - BETWEEN_DEALS);
+        let room = Arc::new(Mutex::new(r));
+        run_clock(&room, observed.clone());
+        tokio::time::timeout(Duration::from_secs(3), observed.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut r = room.lock().await;
+        r.advance_due(Instant::now()).unwrap();
+        assert_eq!(r.seq, seq + 1);
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+    }
+
     fn expire(r: &mut Room) {
         let clock = r.clock.as_mut().unwrap();
         clock.since = Some(Instant::now() - clock.effective_limit().unwrap());
@@ -1651,7 +1849,8 @@ mod tests {
                 assert_eq!(v.get("ready").is_some(), phase == "round_end");
             }
             assert_eq!(r.view(1)["review"][0]["autoplay"], true);
-            assert!(r.deadline().is_none());
+            assert_eq!(r.deadline().is_some(), phase == "round_end");
+            assert_eq!(r.view(1)["next_in_ms"].is_null(), phase == "match_end");
         }
     }
 

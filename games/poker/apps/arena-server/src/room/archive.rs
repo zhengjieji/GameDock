@@ -162,6 +162,9 @@ impl Room {
     pub fn acknowledge(&mut self, ids: &std::collections::HashSet<String>) -> usize {
         let old = self.pending.len();
         self.pending.retain(|item| !ids.contains(&item.id));
+        if self.pending.len() != old {
+            self.resume_clock_if_ready();
+        }
         old - self.pending.len()
     }
 }

@@ -81,12 +81,12 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `join` | Lobby `code`, optional `name` and either absolute `seat` (0–3) or `offset` (1–3 from the host, 2 for partner). Include `preview_owner` with an offset to reject a stale host. Automatic seating prefers an open seat with the fewest people considering it, breaking ties in favor of the host’s partner. |
 | `state` | Read the current seat's state. |
 | `start` | The host starts the game. Bots fill empty seats. Returns state. |
-| `next` | At `round_end`, send `round` to mark your seat ready. The next deal starts when all required players are ready. Solo advances immediately. |
+| `next` | At `round_end`, send `round` to request an early deal. Solo advances immediately. In a friend room, the last required vote starts the deal. |
 | `upgrade` | At `round_end` or `match_end`, send `round`, the offered `version` and `action` set to `confirm` or `later`. Returns the updated state. |
 | `autoplay` | Send `round` and boolean `enabled` to delegate or reclaim your seat during `tribute`, `return`, `play` or `round_end`. Returns state. |
 | `pace` | Host sets `pace`, the delay in milliseconds for subsequent bot turns. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
 | `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
-| `pause` | Solo only. Send `paused: true` to freeze play or `paused: false` to resume. Returns state. |
+| `pause` | Solo only. Send `round` and `paused: true` to freeze play or the next-deal countdown. Use `paused: false` to resume. |
 | `act` | On your turn send `action` set to `play` with `cards`, `kind`, `high`, or `pass` with no cards. For `tribute` or `return`, send that action and one ID from `options` in the `cards` array. Returns state. |
 | `hint` | On your turn during `play` at either table type, returns ranked objects containing only `play`. A pass is `{"play":null}`. Reasons are available in review after the deal. |
 | `review` | After settlement, returns one list of suggestions per decision in your `state.review`, also available as `state.advice`. |
@@ -111,9 +111,9 @@ Use a fresh ID of 1–48 ASCII letters, digits, hyphens or underscores. `bundled
 
 New rooms use the latest client. Existing rooms keep `room.build` until the table agrees to switch. At settlement, `room.update` may contain a proposed `version` and four `confirmed` flags indexed by seat. Send `upgrade` with your `code` and `token`, the snapshot’s `seq` and `round`, the offered `version` and your chosen `action`. On HTTP 409, fetch a fresh snapshot.
 
-- One `later` defers the update for the whole table. If anyone readies for the next deal, the offer also waits until a later settlement.
+- One `later` or `next` defers the update for everyone. If time expires before all required votes arrive, the server deals on the current build and offers the update again at the next settlement.
 - At least one human must confirm. The table waits for all other humans, including those who briefly disconnect. Bots and players marked `away` after a minute offline are exempt.
-- When `room.build` changes, reload `/?build=<id>` with the same seat credentials. Reconnecting clients follow the room’s build. Keep an open review visible until the player returns to the table. Updating preserves the settled deal and does not ready the player.
+- When `room.build` changes, reload `/?build=<id>` with the same seat credentials. Reconnecting clients follow the room’s build. Keep an open review visible until the player returns to the table. Updating preserves the settled deal and restarts the 10-second countdown unless the match has ended.
 
 ## Seat state and review
 
@@ -130,7 +130,8 @@ State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo
 | `autoplay_groups` | Private to the delegated seat during play and exchanges. Declared plays cover each held card exactly once. A pass preserves the layout. |
 | `end_hands` | Remaining physical card IDs by seat, including `[]` for a player who went out. Present only at `round_end` and `match_end`. |
 | `end_groups` | Display order for `end_hands` at both deal endings. Each seat has an array of plays, or `[]` for an empty hand. Render groups and `cards` in order, applying `wild_as` to wild hearts in sequence. |
-| `ready` | Four booleans at `round_end` only. A seat is `true` once the human in it has requested `next`. |
+| `ready` | Four booleans at `round_end` only. A seat is `true` once its player requests an early deal with `next`. |
+| `next_in_ms` | Milliseconds until the next deal at `round_end`, otherwise `null`. The server deals after 10 seconds without a client command, even on untimed tables. Pausing solo play or losing all connections freezes the timer. |
 | `finish` | Seat IDs in finishing order. Show place instead of the report once a seat appears here. If partners take both top spots, only those two seats are listed. Otherwise settlement includes fourth place. |
 | `winner` | Winning team ID, or `null` before settlement. |
 

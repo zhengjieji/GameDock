@@ -86,12 +86,41 @@ class Upgrade extends Server {
   }
   expected(previous) {
     // Rake configuration was added in 0.13. Derive the fields from original
-    // settings. All other data, including deadlines and fee amounts, must match.
+    // settings. Live decision deadlines and fee amounts must match exactly.
     if(!this.frameRake) return previous;
     return previous.map(s=>{
       const frame=f=>({rake_bps:s.rake_bps,rake_cap:s.rake_cap,...f});
       return {...s,hand:frame(s.hand),replay:s.replay.map(frame)};
     });
+  }
+  async restoreIntermission(table) {
+    const expected=this.expected(table.views);
+    if(expected[0].hand.street!=='finished')return;
+    // These tables have two human seats. The first authenticated read must
+    // show the saved result with no live countdown, even if one ran before
+    // restart. The other seat's return arms a single fresh ten-second timer.
+    const first=await this.seat(table.tickets,0);
+    if(!('next_hand' in first)) {
+      same(first,expected[0],'Settled replay changed on a legacy server');
+      return;
+    }
+    const idle={deadline_ms:null,paused:false,can_pause:false};
+    same(first,{...expected[0],next_hand:idle},'A restored table started before both seats returned');
+    const funded=expected[0].players.every(p=>p.stack>0);
+    const before=Date.now();
+    const second=await this.seat(table.tickets,1);
+    const deadline=second.next_hand?.deadline_ms;
+    if(funded) {
+      // Both clocks are local. Allow for coarse OS clock granularity.
+      assert.ok(Number.isSafeInteger(deadline)&&deadline>=before+9950&&deadline<=Date.now()+10050,
+        'A restored table needs a fresh ten-second deadline');
+    } else {
+      assert.equal(deadline,null);
+    }
+    const resumed=expected.map(s=>({...s,seq:s.seq+Number(funded),next_hand:{...idle,deadline_ms:deadline}}));
+    same(second,resumed[1],'Second seat changed more than the intermission and sequence');
+    same(await this.pair(table.tickets),resumed,'Restored seats did not converge on the same intermission');
+    table.views=resumed;
   }
   async deal({street,buy_ins,...config},actions) {
     const settings={...TABLE,...config,capacity:2,buy_in:buy_ins[0],
@@ -210,10 +239,12 @@ class Upgrade extends Server {
       await this.verifyLogout();
       await this.signIn();
       same(await this.waiting(),roster,'Waiting room changed');
+      await this.restoreIntermission(this.finished);
       stages.push({...await this.stage(),invalidated_sessions:2});
     }
     for(const table of this.open) await this.applyOnce(table);
     const finished=await this.pair(this.finished.tickets);
+    assert.ok(finished.every(s=>s.next_hand?.deadline_ms),'Current server omitted the intermission');
     same(finished,this.expected(this.finished.views),'Other room changed after apply');
     const joined=await this.api('command',{seq:roster.seq,action:'add_bot',kind:'hybrid'},this.sessions[0],this.lobby);
     assert.equal(joined.seq,roster.seq+1);
@@ -225,8 +256,14 @@ class Upgrade extends Server {
     await this.verifyLogout();
     for(const username of users) await this.api('auth/session',{username,key:old[username]},null,null,401);
     await this.signIn();
-    for(const table of this.open) await this.rejectReplay(table);
-    same(await this.pair(this.finished.tickets),finished,'Settled replay changed after rotation');
+    for(const table of this.open) {
+      await this.restoreIntermission(table);
+      await this.rejectReplay(table);
+    }
+    await this.restoreIntermission(this.finished);
+    same(await this.pair(this.finished.tickets),this.finished.views,'Settled replay changed after rotation');
+    const views=[this.finished,...this.open].flatMap(t=>t.views);
+    const rearmed=views.filter(s=>s.next_hand?.deadline_ms!=null).length;
     same(await this.waiting(true),joined,'Hybrid roster changed');
     assert.equal(this.version,stages.at(-1).version);
     return {
@@ -234,7 +271,8 @@ class Upgrade extends Server {
       rooms:6,seat_isolation:true,tables,settlement:{pot:162,rake:9,awarded:153},
       after_upgrade:{applied_once:4,rejected_immediate_replays:4,waiting_book_bots:7,waiting_hybrid_bots:1},
       after_rotation:{invalidated_sessions:2,rejected_old_login_keys:2,accepted_new_login_keys:2,
-        rejected_replays:4,unchanged_seat_views:10,preserved_bot_roster:true},
+        rejected_replays:4,unchanged_seat_views:views.length-rearmed,
+        rearmed_seat_views:rearmed,preserved_bot_roster:true},
     };
   }
 }

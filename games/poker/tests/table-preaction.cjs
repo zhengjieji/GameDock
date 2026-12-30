@@ -371,6 +371,69 @@ async function topUps([button, big]) {
   assert.equal(await button.getAttribute('.hand-net', 'data-net'), '2');
 }
 
+async function nextHand([host,guest]) {
+  const clock='.next-hand [data-deal-clock]';
+  const at=page=>page.evaluate(()=>state.next_hand?.deadline_ms);
+  await act(host,'fold');
+  await Promise.all([host,guest].map(p=>p.waitForSelector(clock)));
+  const deadline=await at(host);
+  assert.ok(Number.isSafeInteger(deadline) && deadline>Date.now());
+  assert.equal(await at(guest),deadline);
+  for (const p of [host,guest]) {
+    assert.match(await p.innerText(clock),/秒后发牌/);
+    assert.doesNotMatch(await p.innerText('#room-panel'),/等待房主/);
+    assert.equal(await p.locator('[data-cmd=pause_next]').count(),0);
+    if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/next-'+p.viewportSize().width+'.png',fullPage:true});
+  }
+  const sent=[];
+  for(const p of [host,guest])p.on('request',r=>{
+    if(r.url().endsWith('/api/command'))sent.push(r.postDataJSON().action);
+  });
+  await host.reload();
+  await host.waitForSelector(clock);
+  assert.equal(await at(host),deadline);
+  await guest.click('[data-ui=replay]');
+  await guest.waitForSelector('#history[open] [data-deal-clock]');
+  await Promise.all([host,guest].map(p=>p.waitForFunction(()=>state?.hand_no===2,null,{timeout:15000})));
+  assert.ok(Date.now()>=deadline);
+  assert.deepEqual(sent,[], 'no client issues a start command');
+  await guest.waitForSelector('#history[open]',{state:'detached'});
+  assert.equal(await at(guest),undefined);
+  await turn(guest,'fold');
+}
+
+async function soloReview(browser,base,errors) {
+  const p=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+  p.on('pageerror',error=>errors.push(error.message));
+  try {
+    await p.goto(base);
+    await p.waitForSelector('#quick-seat:enabled');
+    await p.selectOption('#capacity','2');
+    await p.click('#quick-seat');
+    await act(p,'fold');
+    await turn(p,'pause_next');
+    if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/next-solo.png',fullPage:true});
+    await act(p,'pause_next');
+    await turn(p,'resume_next');
+    await p.click('[data-ui=replay]');
+    await p.click('#close-history');
+    await turn(p,'resume_next');
+    await act(p,'resume_next');
+    await turn(p,'pause_next');
+    const deadline=await p.evaluate(()=>state.next_hand.deadline_ms);
+    await p.click('[data-ui=replay]');
+    await p.waitForFunction(()=>state.next_hand?.paused);
+    await p.waitForTimeout(Math.max(0,deadline-Date.now()+350));
+    assert.equal(await p.evaluate(()=>state.hand_no),1);
+    await p.click('#close-history');
+    await turn(p,'pause_next');
+    const restarted=await p.evaluate(()=>state.next_hand.deadline_ms);
+    assert.ok(restarted>deadline);
+    await p.waitForFunction(()=>state.hand_no===2,null,{timeout:15000});
+    assert.ok(Date.now()>=restarted);
+  } finally {await p.close();}
+}
+
 (async () => {
   const bin = process.env.POKERLAB_BIN || 'target/release/pokerlab' + (process.platform === 'win32' ? '.exe' : '');
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith('POKERLAB_')));
@@ -383,7 +446,9 @@ async function topUps([button, big]) {
     assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
     browser = await chromium.launch({executablePath:process.env.CHROME_BIN || undefined});
     const errors = [];
+    await soloReview(browser,base,errors);
     for (const [count, blinds, play] of [
+      [2, '10/20', nextHand],
       [2, '2/5', topUps], [2, '5/10', headsUp], [3, '2/5', threeHanded], [4, '5/10', fourHanded]
     ]) {
       const pages = [];
@@ -408,7 +473,7 @@ async function topUps([button, big]) {
       await Promise.all(pages.map(p => p.close()));
     }
     assert.deepEqual(errors, []);
-    console.log('PASS multiplayer pre-actions, price changes, all-in safeguards, cash top-ups and hand results');
+    console.log('PASS automatic deals, replay pauses, pre-actions, price changes, all-in safeguards, cash top-ups and hand results');
   } finally {
     await browser?.close();
     server.kill();

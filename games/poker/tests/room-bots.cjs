@@ -143,6 +143,25 @@ async function concurrent(s) {
   assert.deepEqual(next.hand.seats.filter(p=>p.cards.length).map(p=>p.roster_index),[3]);
 }
 
+async function restoredSettlement(s,guest,seq) {
+  // Only the guest returns. The host's persisted seat cannot start the
+  // countdown. The bot can still participate if it survived the all-in.
+  const before=Date.now();
+  const view=await s.http.state(guest);
+  assert.equal(view.players[1].stack,1490);
+  const ready=view.players[2].stack>0;
+  assert.equal(view.seq,seq+Number(ready));
+  const deadline=view.next_hand.deadline_ms;
+  if(ready) {
+    assert.ok(Number.isSafeInteger(deadline)&&deadline>=before+9950&&deadline<=Date.now()+10050);
+  } else {
+    assert.equal(deadline,null);
+  }
+  assert.deepEqual(view.next_hand,{deadline_ms:deadline,paused:false,can_pause:false});
+  assert.deepEqual(await s.http.state(guest),view,'A repeated poll changed the restored result');
+  return view;
+}
+
 async function recovery(s) {
   const {host,guest}=await s.shared('book');
   await s.http.send(host,'start');
@@ -162,14 +181,14 @@ async function recovery(s) {
   await s.restart();
   await s.until(()=>(s.stamp(host)??stamp)!==stamp,'Bot stalled after restart');
   assert.notDeepEqual(s.receipt(host),before);
-  const final=await s.http.state(guest);
-  assert.equal(final.seq,pending.seq+1);
+  const final=await restoredSettlement(s,guest,pending.seq+1);
   assert.equal(final.hand_no,1);
   assert.equal(final.hand.street,'finished');
   assert.equal(stacks(final),3250);
   assert.equal(final.hand.events.filter(e=>e.seat===2 && ['call','fold'].includes(e.kind)).length,1);
   await s.restart();
-  assert.deepEqual(await s.http.state(guest),final);
+  const restored=await restoredSettlement(s,guest,final.seq);
+  assert.deepEqual(restored,{...final,seq:restored.seq,next_hand:restored.next_hand});
 }
 
 (async()=>{

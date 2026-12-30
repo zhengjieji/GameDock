@@ -326,6 +326,7 @@ pub(super) async fn close(Service(s): Service, Json(req): Json<Close>) -> Reply 
     r.closed_by_admin = true;
     r.players = Default::default();
     r.clock = None;
+    r.next_deal = None;
     r.broadcast();
     rooms.remove(&key);
     Ok(Json(json!({"closed":true,"id":req.id,"code":key})))
@@ -362,6 +363,27 @@ pub(super) async fn ack(Service(s): Service, Json(req): Json<Receipt>) -> Reply 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_deals_retry_when_result_storage_is_full() {
+        let mut r = crate::tests::settled(true);
+        let queue = Outbox::load(None).unwrap();
+        let full = queue
+            .slots
+            .clone()
+            .try_acquire_many_owned(CAPACITY as u32)
+            .unwrap();
+        r.report.queue = Some(queue.clone());
+        let end = r.deadline().unwrap();
+        r.advance_due(end).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 1);
+        assert_eq!(r.deadline(), Some(end + Duration::from_secs(1)));
+        drop(full);
+        r.advance_due(r.deadline().unwrap()).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+        assert!(r.report.entrants.is_some());
+        assert_eq!(queue.slots.available_permits(), CAPACITY - 1);
+    }
 
     #[test]
     fn no_delivery_slot_is_lost_or_evicted_before_ack() {

@@ -43,6 +43,8 @@ class Table {
       }
       for(const field of ['review','advice','end_hands','end_groups']) eq(field in value,ended);
       eq('ready' in value,value.phase==='round_end');
+      if(value.phase==='round_end') assert(Number.isInteger(value.next_in_ms) && value.next_in_ms>=0 && value.next_in_ms<=10000);
+      else eq(value.next_in_ms,null);
       if(ended){
         if(value.phase==='match_end') assert(!value.autoplay.some(Boolean));
         eq(value.end_hands.length,4);
@@ -74,7 +76,8 @@ class Table {
       eq(now.remaining_ms,Math.max(0,now.turn_ms-now.elapsed_ms));
       assert(now.remaining_ms<=previous.remaining_ms);
     }
-    eq({...now,elapsed_ms:previous.elapsed_ms,remaining_ms:previous.remaining_ms},previous);
+    if(previous.next_in_ms!==null) assert(now.next_in_ms<=previous.next_in_ms);
+    eq({...now,elapsed_ms:previous.elapsed_ms,remaining_ms:previous.remaining_ms,next_in_ms:previous.next_in_ms},previous);
   }
 }
 
@@ -297,7 +300,9 @@ async function friends(t){
   const ready=await t.post('next',0,{seq,round:1});
   eq(ready.seq,seq+1);
   eq(ready.ready,[true,false,false,false]);
-  eq(await t.post('next',0,{seq,round:1}),ready);
+  const repeated=await t.post('next',0,{seq,round:1});
+  assert(repeated.next_in_ms<=ready.next_in_ms);
+  eq({...repeated,next_in_ms:ready.next_in_ms},ready);
   for(const v of await t.views()){
     eq(v.ready,ready.ready);
     eq(v.end_hands,hands);

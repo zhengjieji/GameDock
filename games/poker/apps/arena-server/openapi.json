@@ -151,6 +151,8 @@
               "raise_to",
               "all_in",
               "start",
+              "pause_next",
+              "resume_next",
               "advance",
               "resume_review",
               "rebuy",
@@ -233,6 +235,7 @@
           "tournament_over": {"type": "boolean"},
           "winner": {"type": ["string", "null"]},
           "top_up": {"$ref": "#/components/schemas/TopUp"},
+          "next_hand": {"$ref": "#/components/schemas/NextHand"},
           "buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
           "min_buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
           "max_buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
@@ -270,6 +273,19 @@
         "if": {"properties": {"mode": {"const": "cash"}}},
         "then": {"required": ["top_up"]},
         "else": {"properties": {"top_up": false}}
+      },
+      "NextHand": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "仅两手之间返回。牌桌可继续时，服务器在 10 秒后自动发牌。单人可用 pause_next 暂停，用 resume_next 重新计时。多人无需房主操作。",
+        "required": ["deadline_ms", "paused", "can_pause"],
+        "properties": {
+          "deadline_ms": {"type": ["integer", "null"], "minimum": 0, "description": "Unix 毫秒时间戳。暂停或尚不满足续局条件时为 null。"},
+          "paused": {"type": "boolean"},
+          "can_pause": {"type": "boolean"}
+        },
+        "if": {"properties": {"paused": {"const": true}}},
+        "then": {"properties": {"can_pause": {"const": true}, "deadline_ms": {"type": "null"}}}
       },
       "TopUp": {
         "type": "object",

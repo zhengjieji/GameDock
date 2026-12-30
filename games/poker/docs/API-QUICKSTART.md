@@ -51,6 +51,10 @@ While another player acts, `hand.pre_action.call_add` gives the chips needed to 
 
 Keep the selection in the client. When `hand.legal` arrives, verify the hand, street and price before sending a regular command with the latest `seq`. Clear the selection on a disconnect or street change. Cancel a fixed call if the price changes and ask for confirmation before calling all in.
 
+## Deal the next hand
+
+Use `start` to deal the first hand. Between hands the server publishes `next_hand.deadline_ms` as a Unix timestamp in milliseconds. Display the countdown and wait for the new state. The server deals after ten seconds, even if the host takes no action. A null deadline means the clock is paused or the table needs more eligible players. When `next_hand.can_pause` is true, send `pause_next` or `resume_next` with the current `seq`. Resuming starts a fresh ten seconds.
+
 ## Top up a cash stack
 
 Choose a target stack between `top_up.min` and `top_up.max`. A null minimum means the stack has reached the limit. Between hands, send `rebuy` with the target as `buy_in`. During a hand, reserve a one-time top-up for settlement. For example, on a live cash table with 800 chips in range, run the following in the connected client.

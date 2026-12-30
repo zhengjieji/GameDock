@@ -37,6 +37,7 @@ impl Player {
             id,
             seen: Instant::now(),
             status: Status::Online,
+            feeds: None,
         }
     }
 }
@@ -242,10 +243,58 @@ impl Room {
         let Some(player) = self.players[i].as_mut() else {
             return;
         };
+        if player.feeds == Some(0) {
+            // An authenticated HTTP request is also a valid way to resume.
+            player.feeds = None;
+        }
         player.seen = now;
         if player.status != Status::Online {
             self.maintain(now);
+        } else if self.sync_countdown(now) {
+            self.broadcast();
         }
+    }
+    pub(super) fn connected(&mut self, i: usize, now: Instant) {
+        let p = self.players[i].as_mut().expect("authenticated seat");
+        *p.feeds.get_or_insert(0) += 1;
+        self.seen(i, now);
+    }
+    pub(super) fn disconnected(&mut self, i: usize, now: Instant) {
+        let p = self.players[i].as_mut().expect("authenticated seat");
+        if let Some(n) = &mut p.feeds {
+            *n = n.saturating_sub(1);
+        }
+        if self.sync_countdown(now) {
+            self.broadcast();
+        }
+    }
+    // An empty table must not deal or accrue results unattended. Keep the
+    // usual grace period for seats and ownership separate from this clock.
+    pub(super) fn sync_countdown(&mut self, now: Instant) -> bool {
+        let Some(clock) = self.next_deal.as_mut() else {
+            return false;
+        };
+        let online = self.players.iter().flatten().any(|p| {
+            p.status == Status::Online
+                && p.feeds != Some(0)
+                && now.saturating_duration_since(p.seen) < OFFLINE
+        });
+        let pause = self.review_paused || !online;
+        if pause == clock.since.is_none() {
+            return false;
+        }
+        // After a long sleep or a lost heartbeat we may have missed the
+        // instant the last player disappeared. Preserve their review time.
+        let cutoff = self
+            .players
+            .iter()
+            .flatten()
+            .map(|p| p.seen)
+            .max()
+            .filter(|seen| now.saturating_duration_since(*seen) >= OFFLINE)
+            .unwrap_or(now);
+        clock.pause(pause, cutoff);
+        true
     }
 
     pub(super) fn remove(&mut self, i: usize) {
@@ -291,6 +340,9 @@ impl Room {
                 .flatten()
                 .any(|p| now.saturating_duration_since(p.seen) < TTL)
             {
+                if self.sync_countdown(now) {
+                    self.broadcast();
+                }
                 return true;
             }
             self.players = Default::default();
@@ -351,6 +403,7 @@ impl Room {
         if let Some(clock) = &mut self.clock {
             clock.pause(suspended, now);
         }
+        self.sync_countdown(now);
         if let Err(e) = self.deal_if_ready() {
             eprintln!("Could not start the next deal: {e}");
         }
@@ -456,6 +509,91 @@ mod tests {
         r.maintain(t + HANDOVER);
         assert_eq!(r.game.as_ref().unwrap().round, 2);
         assert!(r.automatic(0));
+    }
+
+    #[test]
+    fn only_the_last_feed_suspends_the_countdown_and_rejoining_preserves_the_balance() {
+        let mut r = crate::tests::settled(false);
+        let t = r.next_deal.as_ref().unwrap().since.unwrap();
+        for i in 0..4 {
+            r.connected(i, t);
+        }
+        // A replacement socket may authenticate before the old one closes.
+        r.connected(1, t);
+        for i in 0..4 {
+            r.disconnected(i, t + Duration::from_secs(2));
+        }
+        assert_eq!(r.deadline(), Some(t + BETWEEN_DEALS));
+        r.disconnected(1, t + Duration::from_secs(4));
+        assert!(r.paused());
+        assert_eq!(r.view(1)["next_in_ms"], 6000);
+        let resume = t + HANDOVER;
+        r.maintain(resume);
+        r.advance_due(resume).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 1);
+        r.connected(1, resume);
+        assert_eq!(r.deadline(), Some(resume + Duration::from_secs(6)));
+        r.advance_due(r.deadline().unwrap()).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
+        assert!(r.automatic(0));
+    }
+
+    #[test]
+    fn missed_heartbeats_never_deal_while_everyone_is_offline() {
+        for solo in [true, false] {
+            let mut r = crate::tests::settled(solo);
+            let t = r.next_deal.as_ref().unwrap().since.unwrap();
+            r.seen(0, t + Duration::from_secs(2));
+            let wake = t + HANDOVER;
+            assert!(r.maintain(wake));
+            assert_eq!(r.deadline(), None);
+            r.advance_due(wake).unwrap();
+            assert_eq!(r.game.as_ref().unwrap().round, 1);
+            r.seen(0, wake);
+            assert_eq!(r.deadline(), Some(wake + Duration::from_secs(8)));
+        }
+    }
+
+    #[tokio::test]
+    async fn only_an_authenticated_state_read_resumes_a_disconnected_table() {
+        let mut r = crate::tests::settled(true);
+        let token = r.players[0].as_ref().unwrap().token.clone();
+        let key = r.code.clone();
+        let start = r.next_deal.as_ref().unwrap().since.unwrap();
+        r.connected(0, start);
+        r.disconnected(0, start + Duration::from_secs(3));
+        let room = Arc::new(Mutex::new(r));
+        let s = Server {
+            rooms: Default::default(),
+            clients: Default::default(),
+            workers: Arc::new(Semaphore::new(1)),
+            platform: None,
+            outbox: None,
+        };
+        s.rooms.lock().await.insert(key.clone(), room.clone());
+        let state = |token| {
+            api(
+                State(s.clone()),
+                Path("state".into()),
+                HeaderMap::new(),
+                Json(Command {
+                    code: key.clone(),
+                    token,
+                    ..Default::default()
+                }),
+            )
+        };
+        assert!(state("wrong".into()).await.is_err());
+        assert!(room.lock().await.paused());
+        let view = state(token).await.unwrap();
+        assert_eq!(view["paused"], false);
+        assert!(view["next_in_ms"]
+            .as_u64()
+            .is_some_and(|n| (1..=7000).contains(&n)));
+        let mut r = room.lock().await;
+        let end = r.deadline().unwrap();
+        r.advance_due(end).unwrap();
+        assert_eq!(r.game.as_ref().unwrap().round, 2);
     }
 
     #[test]

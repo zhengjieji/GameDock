@@ -370,6 +370,7 @@ function showChoice(review) {
   if(el('fit-next'))el('fit-next').onchange=()=>toggleTableSetting('conditioned');
   if(!paused)el('continue-play').onclick=()=>{
     panel.remove();
+    if(state.next_hand?.paused && state.next_hand.can_pause)command('resume_next');
     el('stage').scrollIntoView({block:'nearest'});
   };
   const title=el('choice-title');

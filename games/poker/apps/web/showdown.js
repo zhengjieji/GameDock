@@ -274,6 +274,7 @@
     consent();
     document.body.append(dialog);
     dialog.showModal();
+    if(!document.getElementById('history')?.open)reviewIntermission(dialog);
   }
 
   window.riverShowdown={mount,reset};

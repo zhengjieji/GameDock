@@ -7,7 +7,8 @@ function syncClock(data) {
   if (
     clockState?.code === data.code &&
     clockState.seq === data.seq &&
-    clockState.elapsed_ms > data.elapsed_ms
+    (clockState.elapsed_ms > data.elapsed_ms ||
+      (clockState.next_in_ms != null && data.next_in_ms > clockState.next_in_ms))
   )
     return;
   clockStart = performance.now();
@@ -23,7 +24,7 @@ function expiredDialog(old, next) {
   if (old.turn === old.me && old.turn !== next.turn) return true;
   return next.events.slice(old.events.length).some((e) => e.seat === next.me && e.timeout);
 }
-function dialogCountdown(seconds) {
+function dialogCountdown(seconds, label = '剩余') {
   if (!dialog.open) return;
   let timer = $('dialog-clock');
   if (seconds == null) return timer?.remove();
@@ -34,9 +35,21 @@ function dialogCountdown(seconds) {
     timer.setAttribute('aria-live', 'off');
     $('title').after(timer);
   }
-  const text = '剩余 ' + seconds + ' 秒';
+  const text = label + ' ' + seconds + ' 秒';
   if (timer.textContent !== text) timer.textContent = text;
   timer.classList.toggle('urgent', seconds <= 5);
+}
+function nextDealSeconds(r) {
+  if (r?.phase !== 'round_end' || r.next_in_ms == null) return null;
+  const live = r.code === clockState?.code && r.seq === clockState?.seq;
+  const reading = live ? clockState : r;
+  const elapsed = !live || reading.paused ? 0 : performance.now() - clockStart;
+  return Math.max(0, Math.ceil((reading.next_in_ms - elapsed) / 1000));
+}
+function nextDealClock(r) {
+  const seconds = nextDealSeconds(r);
+  return seconds == null ? '' :
+    '<span class="deal-clock" role="timer" aria-live="off">' + seconds + 's</span>';
 }
 function clockFace(r) {
   return (
@@ -50,6 +63,14 @@ function clockFace(r) {
 function refreshClock() {
   const r = clockState,
     el = $('turn-clock');
+  const next = nextDealSeconds(r);
+  if (next != null) {
+    const timer = document.querySelector('.deal-clock');
+    const caption = next + 's';
+    if (timer && timer.textContent !== caption) timer.textContent = caption;
+    dialogCountdown(r.paused ? null : next, '下一副');
+    return;
+  }
   if (!r || tab !== 'table' || !el || isEnd(r) || r.phase === 'lobby' || r.turn == null) {
     dialogCountdown(null);
     return;

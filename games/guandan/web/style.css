@@ -260,14 +260,20 @@ button.brand {
   align-items: center;
 }
 .score {
-  gap: 1.25em;
+  gap: 0.95rem;
+  min-height: 2.75rem;
+  padding-inline: 0.95rem;
+  border: 1px solid #d5eff64d;
+  border-radius: 0.75rem;
+  background: #09232c55;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
   white-space: nowrap;
   font-weight: 500;
 }
 .score .teams {
-  gap: 1.25em;
-  padding-inline: 1.25em;
+  gap: 1.05rem;
+  padding-inline: 0.95rem;
   border-inline: 1px solid #82959755;
 }
 .score .teams span,
@@ -275,33 +281,33 @@ button.brand {
   gap: 0.4em;
 }
 .score b {
-  font-size: 1.12em;
   font-weight: 650;
 }
 .score .level {
   font-weight: 650;
-  font-size: 1.18em;
-  gap: 0.28em;
+  gap: 0.4em;
 }
-.score .level b {
-  min-width: 1.2em;
+.score :is(span, b, small) {
+  font-size: inherit;
+  line-height: inherit;
 }
 .score small,
 .replay-level small {
-  font-size: 1rem;
   font-weight: 600;
   color: inherit;
+}
+.replay-level small {
+  font-size: inherit;
 }
 .score .teams small {
   color: var(--muted);
   font-weight: 500;
 }
 .score .deal-no {
-  font-size: 0.95em;
   opacity: 0.83;
 }
 .score .level + .deal-no {
-  padding-left: 1.25em;
+  padding-left: 0.95rem;
   border-left: 1px solid var(--rule);
 }
 .gamebar .inline {
@@ -2634,6 +2640,22 @@ dialog.entry-dialog:has(#seat) {
   font-weight: 600;
 }
 .round-showdown .controlbar { grid-area: actions; }
+.deal-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: inherit;
+  line-height: inherit;
+  min-width: 3ch;
+  text-align: center;
+}
+.round-showdown [data-do='next'] {
+  gap: .375rem;
+}
+.round-showdown .controlbar [data-do='next']:disabled {
+  color: #a3ebc9;
+  border-color: var(--rule);
+  background: var(--glass);
+}
+.reviewbar .deal-clock { color: var(--gold); }
 :is(.round-showdown, .results) .controlbar {
   display: flex;
   align-items: center;

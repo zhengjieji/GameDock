@@ -46,6 +46,16 @@ async function checkBounds(page, name) {
     }
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     if (document.querySelector('.score')) {
+      const frame = getComputedStyle(document.querySelector('.score'));
+      if (!(parseFloat(frame.borderTopWidth) && parseFloat(frame.borderRadius))) errors.push('missing score frame');
+      const center = (el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+      for (const el of document.querySelectorAll('.score *')) {
+        const style = getComputedStyle(el);
+        if (style.fontSize !== frame.fontSize || style.lineHeight !== frame.lineHeight)
+          errors.push('different score typography: ' + el.textContent);
+        if (Math.abs(center(el) - center(document.querySelector('.score'))) > 0.5)
+          errors.push('score text not centered: ' + el.textContent);
+      }
       if (rect('.gamebar > .inline').left - rect('.score').right < rem / 2)
         errors.push('score crowds controls');
       const count = document.querySelector('.level small');
@@ -88,12 +98,23 @@ async function checkMountains(page, origin) {
   assert.equal(await page.locator('.score small').count(), 0, 'reaching ace does not count as an attempt');
   assert.doesNotMatch(await text('.round-note'), /翻山/);
   await show({ ...starts[0], level: 10, level_team: 1, levels: [14, 10], mountain: [2, 0] });
-  assert.equal(await text('.level'), '打10');
+  assert.equal(await text('.level'), '对方打10');
   assert.equal(await text('.teams'), '我方A翻山暂停2/3对方10');
 
   const sizes = [[1366, 768], [844, 390], [568, 320]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
+    for (const [me, team, label] of [[0, null, '双方'], [0, 0, '我方'], [0, 1, '对方'], [1, 1, '我方'], [3, 0, '对方']]) {
+      const round = team === null ? 1 : 9;
+      await show({ ...starts[0], me, round, level: 2, levels: [2, 2], level_team: team, mountain: [0, 0] });
+      assert.equal(await text('.level'), label + '打2');
+      assert.equal(await text('.teams'), '我方2对方2');
+      assert.equal(await page.evaluate(() => reviewGrade(room)), label + '打 2');
+      await checkBounds(page, 'same-grade-' + me + '-' + team);
+    }
+    await show({ ...starts[0], round: 9, level: 11, levels: [10, 11], level_team: 1, mountain: [0, 0] });
+    assert.equal(await text('.level'), '对方打J');
+    await checkBounds(page, 'grade-j');
     await show({ ...starts[1], solo: true, owner: 0 });
     assert.equal(await text('.level'), side + '打A翻山2/3');
     assert.equal(await text('.teams'), other + 'A暂停1/3');

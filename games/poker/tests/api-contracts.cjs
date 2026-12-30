@@ -285,6 +285,9 @@ function tableContracts() {
   eq(resolve(response('/state',200,'get')),schemas.State);
   eq(resolve(paths['/ws'].get['x-server-message']),schemas.State);
   eq(resolve(props('State').top_up),schemas.TopUp);
+  eq(resolve(props('State').next_hand),schemas.NextHand);
+  same(schemas.NextHand.required,['deadline_ms','paused','can_pause']);
+  contains(props('Command').action.enum,'pause_next resume_next');
   eq(schemas.State.if.properties.mode.const,'cash');
   eq(schemas.State.then.required,['top_up']);
   eq(schemas.State.else.properties.top_up,false);
@@ -431,6 +434,9 @@ async function liveTable({api,state,send}) {
   await send(big,'fold');
   const end=await send(dealer,'fold');
   eq(end.hand.street,'finished');
+  eq(end.next_hand.paused,false);
+  eq(end.next_hand.can_pause,false);
+  assert(Number.isSafeInteger(end.next_hand.deadline_ms));
   assert(!('pre_action' in end.hand));
   eq(end.hand.seats.map(s=>s.stack),[495,510,495]);
   eq(end.players.map(s=>s.stack),[800,510,495]);
@@ -438,6 +444,7 @@ async function liveTable({api,state,send}) {
   await example(dealer,'reserve',end.seq,409,{rebuy_revision:4,buy_in:900});
   const funded=await example(dealer,'rebuy',end.seq);
   eq(funded.hand,end.hand);
+  eq(funded.next_hand,end.next_hand);
   eq([funded.seq,funded.players[0].stack,funded.top_up.min],[end.seq+1,1000,1001]);
   await send(dealer,'start');
   await send(small,'call');

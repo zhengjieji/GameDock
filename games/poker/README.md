@@ -22,6 +22,8 @@ Open [localhost:8787](http://127.0.0.1:8787/). The web interface is in Simplifie
 
 Select **BB** at the table to enter bets in big blinds. PokerLab rounds to whole chips and shows the amount before you act. At blinds of 7/13, a raise to 2.25 BB commits a total of 29 chips. Switching units keeps that total.
 
+After the first deal, the server starts the next hand automatically after a ten-second break. The host can deal early. Solo players can pause the countdown, and reviewing a hand pauses it automatically. At a multiplayer table, the next deal brings everyone back from review.
+
 While another player acts, you can preselect a check, check/fold, fold or a call at the displayed price. Tap again to cancel. A new bet cancels a check, and a raise cancels a fixed call. Preselections expire at the end of the street. All-in calls always require confirmation.
 
 At a cash table, choose **补充筹码** between hands or **预约补码** during play. Enter the stack you want, up to the table maximum. A reservation adds only the difference after settlement and expires after one hand. It never reduces your winnings. Tournaments use fixed starting stacks.

@@ -32,6 +32,8 @@ async function checkFinish(visit, screenshot) {
       assert.equal(await page.locator('[data-do=autoplay]').count(), 0);
       assert.ok(await page.evaluate(() => !room.autoplay.some(Boolean)));
       assert.equal(await page.locator('[data-do=next]').count(), 0);
+      assert.equal(end.next_in_ms, null);
+      assert.equal(await page.locator('.deal-clock').count(),0);
       assert.ok((await page.innerText('.results')).includes('翻山成功'));
       await screenshot(page, 'match-finish');
       await press('reveal-end');

@@ -29,6 +29,40 @@ window.addEventListener('pokerlab-account-reset',()=>{
   entryControls();
 });
 let serverOffset=0,turnClock;
+let dealClock;
+function dealTime() {
+  const end=state?.next_hand?.deadline_ms;
+  if(!connected||!end)return '';
+  const seconds=Math.min(10,Math.ceil((end-Date.now()-serverOffset)/1000));
+  return seconds>0?seconds+' 秒后发牌':'发牌中…';
+}
+function updateDealClock() {
+  clearTimeout(dealClock);
+  const label=dealTime();
+  for(const node of document.querySelectorAll('[data-deal-clock]')){
+    if(node.textContent!==label)node.textContent=label;
+    node.hidden=!label;
+  }
+  if(label)dealClock=setTimeout(updateDealClock,250);
+}
+// The server deals. A single-player review owns a pause only if it
+// actually requested one. A manually paused table stays paused on close.
+async function reviewIntermission(dialog) {
+  if(!ticket || !state?.next_hand || !dialog.open)return;
+  const seat=ticket, hand=state.hand_no;
+  const same=()=>seat===ticket && hand===state?.hand_no && state?.next_hand?.can_pause;
+  const clock=document.createElement('span');
+  clock.dataset.dealClock='';
+  dialog.querySelector('h2')?.after(clock);
+  updateDealClock();
+  const paused=same() && !state.next_hand.paused && state.next_hand.deadline_ms ?
+    command('pause_next') : null;
+  dialog.addEventListener('close',async()=>{
+    clock.remove();
+    if(await paused && same() && state.next_hand.paused && !dialog.open)
+      await command('resume_next');
+  },{once:true});
+}
 function updateTurnClock(){
   clearTimeout(turnClock);
   const node=el('turn-clock');
@@ -81,6 +115,7 @@ function saveSeat() {
 }
 function reset() {
   preAction=null;
+  clearTimeout(dealClock);
   window.riverShowdown?.reset();
   window.riverAccount?.clearStudies?.();
   if(el('dialog').open&&el('suggest-form'))el('dialog').close();
@@ -211,6 +246,8 @@ function accept(next) {
     saveSeat();
   }
   const redraw = !state || state.seq !== next.seq || !connected ||
+    state.next_hand?.deadline_ms!==next.next_hand?.deadline_ms ||
+    state.next_hand?.paused!==next.next_hand?.paused ||
     state.top_up?.pending!==next.top_up?.pending ||
     state.hand?.timeout_ready !== next.hand?.timeout_ready;
   if(el('dialog').open&&el('top-delta')&&
@@ -219,6 +256,10 @@ function accept(next) {
        (!next.top_up?.after_hand&&state?.seq!==next.seq)||
        (next.hand?.legal&&!state?.hand?.legal)))el('dialog').close();
   const sameHand=state?.hand_no===next.hand_no;
+  if(state?.room===next.room && !sameHand && state?.hand_no>0){
+    if(el('history')?.open)el('history').close();
+    if(el('dialog').open)el('dialog').close();
+  }
   if(!sameHand||state?.room!==next.room||(state?.hand&&!next.hand)||(next.hand&&next.hand.street!=='finished'))
     window.riverShowdown?.reset();
   if(!sameDecision(state,next)){
@@ -309,6 +350,7 @@ async function sendTableCommand(action,data,expected) {
       await tableMotion?.done;
       if(forSeat===ticket&&state?.seq===next.seq)showChoice(review);
     }
+    return true;
   } catch(e) {
     if (forSeat === ticket) message(e.message);
   } finally {
@@ -630,6 +672,8 @@ function roomButtons() {
   const bots=emptyBots().length;
   const others=cash && state.players.some(p=>p!==me && p.kind==='human' && !p.stack);
   const tools=[];
+  const next=state.next_hand, timed=!!next?.deadline_ms;
+  const clock='<span data-deal-clock>'+dealTime()+'</span>';
   let main='',notice='';
   function control(ui,label,primary=false) {
     const html=`<button data-ui="${ui}"${primary?' class="primary"':''}>${label}</button>`;
@@ -641,7 +685,7 @@ function roomButtons() {
   } else {
     if(broke)notice='你已用完筹码，补码后可入局。';
     else if(waitForSeats)notice='等待离线玩家回到牌桌。';
-    else if(!canDeal && !state.host)notice='等待房主安排下一手。';
+    else if(!canDeal && !state.host)notice=open?'等待更多玩家入座。':'等待其他玩家补码或重新连接。';
     else if(!canDeal && state.players.some(p=>p.online===false))notice='等待玩家重新连接。';
     else if(!canDeal && bots)notice=`${bots} 位 AI 筹码归零，可更换对手。`;
     else if(!canDeal && !open)notice='已满座，等待其他玩家自行补码。';
@@ -654,10 +698,17 @@ function roomButtons() {
     if(state.host && !canDeal && !open && !bots && others && state.hand_no)control('manage','管理座位');
     tools.push('<button class="plain" data-ui="leave">离桌</button>');
   }
+  if(next?.can_pause && (timed || next.paused)){
+    tools.push(next.paused?'<button data-cmd="resume_next">继续计时</button>':
+      '<button data-cmd="pause_next">暂停发牌</button>');
+  }
+  if(timed && (!state.host || broke))notice=clock;
   if(state.host && canDeal) {
     if(broke)tools.push('<button data-cmd="start">发牌并旁观</button>');
-    else main=`<button class="primary" data-cmd="start">${state.hand_no?'开始下一手':'开始发牌'} ${icon('arrow')}</button>`;
-  } else if(!state.host && canDeal && !broke)notice+=' 等待房主发牌。';
+    else main=timed?
+      `<button class="primary" data-cmd="start" aria-label="立即开始下一手" title="立即开始下一手">下一手 · ${clock}</button>`:
+      `<button class="primary" data-cmd="start">${state.hand_no?'开始下一手':'开始发牌'} ${icon('arrow')}</button>`;
+  } else if(!state.host && canDeal && !broke && !state.hand_no)notice+=' 等待开局。';
   return (notice?`<p class="seat-notice" role="status">${notice}</p>`:'')+
     (tools.length?`<div class="room-tools">${tools.join('')}</div>`:'')+main;
 }
@@ -1147,6 +1198,7 @@ function render() {
   el('room-panel').innerHTML=inPlay||settling?'':(atTable?
     `${waitingSeats(h)}<div class="next-hand">${roomButtons()}</div><details class="manage"><summary>房间与座位</summary>${room}${roster()}</details>`:
     room+roster()+'<div class="room-actions">'+roomButtons()+'</div>');
+  updateDealClock();
   if(!connected&&!inPlay)el('room-panel').insertAdjacentHTML('beforeend',reconnectExit());
   if(el('continue-play'))el('continue-play').disabled=!connected&&!!h?.review_paused;
   if(!connected)document.querySelectorAll('[data-cmd],[data-ui]:not([data-ui=reset])').forEach(b=>b.disabled=true);

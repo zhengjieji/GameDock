@@ -48,7 +48,7 @@ Your first deal playing your own A counts as attempt 1. Take first place with yo
 
 Each team counts its own attempts. When the other team sets the level, your count pauses. Even if both teams are at A, only the team setting the level can win the match that deal. If the room starts at A, the opening deal counts as attempt 1 for both teams. Only a match win brings up the final scoreboard.
 
-After each deal, the table arranges the remaining cards using the Balanced strategy, with wild hearts shown in their groups. In solo play, choose 下一副 to continue. In a friend room, the next deal starts when all remaining human players choose 准备.
+After each deal, the table arranges the remaining cards using the Balanced strategy, with wild hearts shown in their groups. Unless the match is over, the next deal starts after 10 seconds. Choose 下一副 to start early in solo play. In a friend room, everyone must agree to start early.
 
 ## Before the next deal
 
@@ -63,6 +63,6 @@ During double tribute, each pair of choices is revealed together. This also appl
 
 Bots, hints and review suggestions use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal plays with passing, plans the remaining hand and looks for chances to help a partner or block an opponent.
 
-AI 托管 lets the AI play your seat, including exchanges, until you take over, leave the seat or finish the match. You still confirm each new deal. Only you see the AI’s grouping of your remaining cards. Taking over keeps the original deadline. A timeout covers just one move and always passes when possible.
+AI 托管 lets the AI play your seat, including exchanges, until you take over, leave the seat or finish the match. Only you see the AI’s grouping of your remaining cards. Taking over keeps the original deadline. A timeout covers just one move and always passes when possible.
 
 After the deal, replay every action with all four hands visible, or focus on your own plays and passes. The coach ranks alternatives without estimating win probabilities.

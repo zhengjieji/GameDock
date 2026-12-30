@@ -469,9 +469,12 @@ async function clockAndTimeout(phone, visit) {
     );
     await click('focus-review');
     assert.equal(await p.inputValue('#jump'), '0');
+    assert.ok(await p.evaluate(() => room.paused && room.next_in_ms > 0));
     await p.locator('.reviewbar [data-do=table]').click();
     await click('thisReview');
     await see('.four-hands');
+    const paused = await p.evaluate(() => room.paused && room.next_in_ms);
+    assert.ok(paused && paused <= 10000);
     await require('./replay.cjs').checkReplay(p, screenshot);
     await click('analyze');
     await see('#jump');
@@ -571,10 +574,13 @@ async function clockAndTimeout(phone, visit) {
     await see('.resultrow');
     assert.match(await p.innerText('.compare'), /重练/);
     await checkTable(p, false);
+    assert.equal(await p.evaluate(async () => (await api('state',auth)).next_in_ms),paused);
     await p.locator('.reviewbar [data-do=table]').click();
+    await see('.round-showdown [data-do=next] .deal-clock');
+    assert.ok(await p.evaluate(() => !room.paused && room.next_in_ms > 0));
     await p.setViewportSize({ width: 1366, height: 850 });
-    await click('next');
-    await p.waitForFunction(() => document.querySelector('.score')?.textContent.includes('第 2 副'));
+    await shot('solo-next');
+    await p.waitForFunction(() => document.querySelector('.score')?.textContent.includes('第 2 副'), null, {timeout:15000});
     for (let i = 0; i < 5; i++) {
       await see('.eligible, [data-do="play"]');
       await checkTable(p);

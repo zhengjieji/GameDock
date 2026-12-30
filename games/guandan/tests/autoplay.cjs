@@ -180,7 +180,31 @@ async function checkAutoplay(visit, screenshot) {
       assert.deepEqual(await p.evaluate(() => room.autoplay), [true,true,false,false]);
       assert.ok(await p.evaluate(() => room.round === 2 && !room.ready.some(Boolean)));
     }
-    console.log('PASS delegated hands, late edits, reload, two deals, independent readiness and cancellation');
+    const readyRequests = [];
+    for (const p of [host, guest]) {
+      p.on('request', req => {
+        if (new URL(req.url()).pathname === '/api/next') readyRequests.push(req.method());
+      });
+      assert.ok(await p.evaluate(() => room.next_in_ms > 0 && room.next_in_ms <= 10000));
+    }
+    const start = await op(host, 'next').boundingBox();
+    assert.match(await op(host, 'next').innerText(), /^下一副\s*\d+s$/);
+    await op(guest, 'thisReview').tap();
+    await guest.waitForSelector('.four-hands');
+    await guest.waitForSelector('.reviewbar .deal-clock');
+    assert.equal(await guest.evaluate(() => room.paused),false);
+    await host.waitForFunction(() => parseInt(document.querySelector('.deal-clock').textContent) <= 8);
+    assert.deepEqual(await op(host, 'next').boundingBox(),start, 'timer changes must not move the controls');
+    await screenshot(host,'next-countdown');
+    await screenshot(guest,'review-countdown');
+    await host.reload();
+    await host.waitForFunction(() => room?.round === 2 && room.next_in_ms < 9000);
+    await Promise.all([host, guest].map(p => p.waitForFunction(() =>
+      room.round === 3 && tab === 'table' && room.next_in_ms === null &&
+      !!document.querySelector('#rack') && !document.querySelector('.deal-clock,.four-hands'),
+    null,{timeout:14000})));
+    assert.deepEqual(readyRequests,[], 'only the server advances an unattended countdown');
+    console.log('PASS delegated hands, late edits, reload, early readiness and timed deal during review');
   } finally {
     await Promise.all([host.close(), guest.close()]);
   }
