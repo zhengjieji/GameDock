@@ -240,12 +240,22 @@ const pips=[
   'M16 1a7.5 7.5 0 0 1 5.5 12.5A7.5 7.5 0 1 1 18 25q0 3 4 6H10q4-3 4-6a7.5 7.5 0 1 1-3.5-11.5A7.5 7.5 0 0 1 16 1Z',
   'M16 0 28 16 16 32 4 16Z'
 ];
+// A vertical text run can measure zero on systems without vertical font
+// metrics. Draw the two rank marks on the same grid as the suit symbols.
+function rankMark(c){
+  if(c<52)return `<b>${rank(c)}</b>`;
+  const first=c===53?'M2 7H18M10 2C10 11 8 15 2 18M10 7Q12 15 18 18':
+    'M10 2V16.5Q10 18 8.5 18H7M5 7Q4 12 2 14M15 7Q17 11 18 14';
+  return `<b><svg viewBox="0 0 20 42" role="img" aria-label="${rank(c)}">
+    <path fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="square"
+      d="${first}M3 25H17M4 32H16M2 39H18M10 25V39"/></svg></b>`;
+}
 function card(c,active=false){
   const joker=c>=52,red=joker?c===53:c%2;
   const face=joker?`<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M6 11Q17 10 22 24Q24 12 38 11L34 30H10Z"/><path d="M13 33H31" stroke-width="4" stroke-linecap="round" stroke="currentColor"/><circle cx="5" cy="9" r="3"/><circle cx="39" cy="9" r="3"/><path d="M22 4L29 13L22 20L15 13Z"/></svg>`
     :`<svg class="suit" viewBox="0 0 32 32" role="img" aria-label="${suit(c)}"><path d="${pips[c%4]}"/></svg>`;
   const tag=active?'button':'div';
-  return `<${tag} ${active?`data-card="${c}" aria-label="${rank(c)+suit(c)}" aria-pressed="${selected.has(c)}"`:''} class="card ${red?'red':''} ${joker?'joker':''}"><b>${rank(c)}</b>${face}</${tag}>`;
+  return `<${tag} ${active?`data-card="${c}" aria-label="${rank(c)+suit(c)}" aria-pressed="${selected.has(c)}"`:''} class="card ${red?'red':''} ${joker?'joker':''}">${rankMark(c)}${face}</${tag}>`;
 }
 function pile(cards,cls='',active=false){
   return `<div class="pile ${cls}">${cards.map(c=>card(c,active)).join('')}</div>`;

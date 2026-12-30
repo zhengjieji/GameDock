@@ -141,8 +141,8 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .card b {font-weight:700;letter-spacing:-.04em;text-indent:.04em}
 .card svg {display:block;width:1em;height:1em;fill:currentColor}
 .card.red {color:#ce2241}
-.card.joker b {writing-mode:vertical-rl;font-size:.68em;letter-spacing:0;text-indent:0}
-.card.joker svg {width:1.15em;height:1.15em}
+.card.joker b,.card.joker b svg {display:block;width:.68em;height:1.428em;flex:none}
+.card.joker>svg {width:1.15em;height:1.15em}
 [data-game=sss] .own {--size:6.6cqw;gap:.45cqw}
 /* Match Guan Dan's 61% reveal. The hand moves as a unit as cards leave. */
 [data-game=ddz] .own {--size:7.4cqw}

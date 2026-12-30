@@ -65,7 +65,9 @@ function checkHand(){
             lastOffset??=offset;
             if(Math.abs(offset-lastOffset)>.5)fail('rank moved on last card');
           }
-          for(const part of [el.querySelector('b'),el.querySelector('svg')]){
+          if(el.matches('.joker')&&el.querySelector('b svg')?.getAttribute('aria-label')!==el.getAttribute('aria-label'))
+            fail('missing joker rank');
+          for(const part of [el.querySelector('b'),...el.querySelectorAll('svg')]){
             const r=part.getBoundingClientRect();
             if(!r.width||!r.height||r.left<b.left-.5||r.right>edge+.5||r.top<b.top-.5||r.bottom>b.bottom+.5)
               fail('clipped rank or symbol on '+el.getAttribute('aria-label'));
