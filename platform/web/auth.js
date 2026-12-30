@@ -152,7 +152,7 @@ function renderPage() {
   refreshLobby = lobby(context);
 }
 
-function auth(register = false) {
+function keepDraft() {
   const previous=main.querySelector('form');
   if (previous) {
     for(const key of ['code','name','username']) {
@@ -160,25 +160,32 @@ function auth(register = false) {
       if(input) draft[key]=input.value;
     }
   }
+}
+
+function credentials(register = false) {
+  return `<div class="fields">
+    ${register ? field('code','邀请码','off',{value:draft.code ?? entry.code,placeholder:'16 位邀请码'}) + nickname(draft.name) : ''}
+    ${field('username','账号','username',{value:draft.username,placeholder:register ? '3–24 位，字母开头' : ''})}
+    ${register ? field('password','密码','new-password',{password:true,placeholder:'10–128 个字符'}) : field('password','密码','current-password',{password:true})}
+  </div>`;
+}
+
+function auth(register = false) {
+  keepDraft();
   setHeader(register ? '邀请码注册' : '登录');
   const reason = {
     replaced: '账号已在其他设备登录。', expired: '登录已过期，请重新登录。',
     removed: '你已被移出房间。'
   }[entry.reason];
-  panel(`${room ? roomHeading() : `<div class="tabs" role="group" aria-label="账号">
+  panel(`<div class="tabs" role="group" aria-label="账号">
       <button data-action="login" aria-pressed="${!register}">登录</button>
       <button data-action="register" aria-pressed="${register}">邀请码注册</button>
-    </div>`}
+    </div>
     ${reason ? `<p role="status">${html(reason)}</p>` : ''}
     <form data-action="${register ? 'register' : 'login'}" method="post">
-      <div class="fields">
-        ${register ? field('code','邀请码','off',{value:draft.code ?? entry.code,placeholder:'16 位邀请码'}) + nickname(draft.name) : ''}
-        ${field('username','账号','username',{value:draft.username,placeholder:register ? '3–24 位，字母开头' : ''})}
-        ${register ? field('password','密码','new-password',{password:true,placeholder:'10–128 个字符'}) : field('password','密码','current-password',{password:true})}
-      </div>
-      ${submit(register ? '注册并登录' : room ? '登录并进入房间' : '登录')}
-    </form>
-    ${room ? '<button class="center under" data-action="guest">以访客身份加入</button>' : ''}`,
+      ${credentials(register)}
+      ${submit(register ? '注册并登录' : '登录')}
+    </form>`,
     register ? 'register' : 'login');
 }
 
@@ -186,25 +193,56 @@ function roomHeading() {
   const buyin = room.buyin != null ? `<p>买入 ${Number(room.buyin).toLocaleString('zh-CN')}</p>` : '';
   return `<div class="room"><h1>房间 ${html(room.room)}</h1>${buyin}</div>`;
 }
-function invite() {
+function invite(guest = !user || user.guest) {
+  keepDraft();
   setHeader('房间邀请');
-  if (!user) {
-    panel(`${roomHeading()}
-      <form data-action="guest" method="post">${nickname(room.name)}${submit('以访客身份加入')}</form>
-      <button class="center under" data-action="login">登录已有账号</button>`);
-    return;
+  const current = user && guest === user.guest &&
+    (!guest || (user.game === room.game && user.room === room.room));
+  const tabs = `<div class="tabs" role="group" aria-label="加入方式">
+    <button data-action="guest" aria-pressed="${guest}">游客加入</button>
+    <button data-action="login" aria-pressed="${!guest}">${user && !user.guest?'我的账号':'账号登录'}</button>
+  </div>`;
+  const contents = current ? `<div class="identity">
+      <div class="fields"><div class="bar">
+        <strong>${html(user.name)}</strong><button data-action="logout">退出登录</button>
+      </div></div>${message}
+      <button class="primary" data-action="enter">${room.seated?'返回房间':'进入房间'}</button>
+    </div>` : `<form data-action="${guest?'guest':'login'}" method="post">
+      ${guest ? '<div class="fields">'+nickname(draft.name ?? room.name)+'</div>' : credentials()}
+      ${submit(guest ? '以游客身份加入' : '登录并加入')}
+    </form>`;
+  panel(roomHeading() + (room.seated ? '' : tabs) + contents, 'invitation');
+}
+
+function unavailable() {
+  room = null;
+  setHeader('房间邀请');
+  panel(`<h1>暂时无法加入</h1><p>房间已满、已开局或已关闭。</p>
+    ${user ? '<button class="primary" data-action="retry">重新检查</button>' :
+      `<form data-action="login" method="post">${credentials()}${submit('登录恢复座位')}</form>`}
+    <a class="center" href="${html(home)}">返回游戏大厅</a>`);
+}
+
+async function inspectInvitation(proceed = false) {
+  if (!entry.ticket) return invalidInvite();
+  try {
+    room = await request('inspect', {ticket:entry.ticket});
+  } catch (error) {
+    if (revision === null) return;
+    if (error.result?.code === 'room_unavailable') return unavailable();
+    return invalidInvite(!error.status || error.status >= 500 || error.status === 429);
   }
-  if (user.guest && (user.game !== room.game || user.room !== room.room)) {
-    panel(`${roomHeading()}<p>你已在另一间房，切换房间需要退出当前访客身份。</p>
-      ${message}<button class="primary" data-action="logout">退出并切换房间</button>`);
-    return;
-  }
-  panel(`${roomHeading()}<p>当前昵称　${html(user.name)}</p>${message}
-    <button class="primary" data-action="enter">进入房间</button>
-    <button class="center under" data-action="logout">切换账号</button>`);
+  if (room.game !== game || !room.room) return invalidInvite();
+  const remaining = room.expires * 1000 - Date.now();
+  if (remaining <= 0) return invalidInvite();
+  if (proceed) return enter(room);
+  clearTimeout(expiry);
+  expiry = setTimeout(() => invalidInvite(), Math.min(remaining, 2147483647));
+  invite();
 }
 
 function invalidInvite(retry = false) {
+  modal.close();
   if (!retry) {
     clearEntry();
     room = null;
@@ -419,11 +457,13 @@ function validate(form, values) {
   }
 }
 
-function confirmLogin() {
-  dialog('在此设备登录？', `<p>这个账号已在其他设备登录。继续后，原设备会退出登录。</p>
+function confirmLogin(switching = false) {
+  dialog(switching ? '切换身份？' : '在此设备登录？', `<p>${switching ?
+    '继续后，此浏览器将退出「'+html(user.name)+'」的登录状态，其他标签页也会退出。' :
+    '这个账号已在其他设备登录。继续后，原设备会退出登录。'}</p>
     <div class="takeover">
       <button data-action="close">取消</button>
-      <button class="primary" data-action="replace">继续登录</button>
+      <button class="primary" data-action="replace">${switching?'确认切换':'继续登录'}</button>
     </div>`);
   return new Promise(resolve => {
     modal.returnValue = '';
@@ -437,6 +477,10 @@ async function submitForm(form) {
   const values = Object.fromEntries(new FormData(form));
   for (const key of ['username', 'name', 'code']) if (key in values) values[key] = values[key].trim();
   validate(form, values);
+  if (entry.invite && user && ['guest','login'].includes(action)) {
+    if (!await confirmLogin(true) || !form.isConnected) return;
+    if (action === 'guest') values.switch_session = true;
+  }
   if (action === 'guest') values.ticket = entry.ticket;
   let result;
   try {
@@ -451,6 +495,7 @@ async function submitForm(form) {
         input.value = error.result.name;
         input.select();
       }
+      if (action === 'guest' && error.result?.code === 'room_unavailable') return unavailable();
       if (action === 'guest' && (error.status === 410 || error.status === 404)) return invalidInvite();
       throw error;
     }
@@ -471,7 +516,7 @@ async function submitForm(form) {
     return;
   }
   form.reset();
-  if (room) return enter(room);
+  if (entry.invite) return action === 'guest' ? enter(room) : inspectInvitation(true);
   clearEntry();
   renderPage();
 }
@@ -513,15 +558,19 @@ document.addEventListener('click', event => {
   }
   const row = button.closest('.item');
   switch (button.dataset.action) {
+    case 'guest':
     case 'login':
     case 'register':
-      if (button.getAttribute('aria-pressed') !== 'true') auth(button.dataset.action === 'register');
+      if (button.getAttribute('aria-pressed') === 'true') break;
+      if (room) invite(button.dataset.action === 'guest');
+      else auth(button.dataset.action === 'register');
+      main.querySelector('.tabs [aria-pressed=true]')?.focus({preventScroll:true});
       break;
-    case 'guest': invite(); break;
     case 'enter':
     case 'return': run(main, async () => {
-      const target = button.dataset.action === 'enter' ? room : user;
-      if (await verifySession() && button.isConnected) enter(target);
+      if (!await verifySession() || !button.isConnected) return;
+      if (button.dataset.action === 'enter') return inspectInvitation(true);
+      enter(user);
     }); break;
     case 'keep': clearEntry(); renderPage(); break;
     case 'edit-name': editName(); break;
@@ -569,21 +618,7 @@ async function start() {
     state.games.forEach(item=>catalog.set(item.id,item));
     setSession(state);
     if (!entry.reason) entry.reason = state.reason;
-    if (entry.invite) {
-      if (!entry.ticket) return invalidInvite();
-      try {
-        room = await request('inspect', {ticket: entry.ticket});
-      } catch (error) {
-        if (revision === null) return;
-        return invalidInvite(!error.status || error.status >= 500 || error.status === 429);
-      }
-      if (room.game !== game || !room.room) return invalidInvite();
-      const remaining = room.expires * 1000 - Date.now();
-      if (remaining <= 0) return invalidInvite();
-      clearTimeout(expiry);
-      expiry = setTimeout(() => invalidInvite(), Math.min(remaining, 2147483647));
-      return invite();
-    }
+    if (entry.invite) return await inspectInvitation();
     if (!user) return auth(Boolean(entry.code));
     if(entry.code) return registerInvitation();
     clearEntry();
@@ -606,7 +641,7 @@ async function verifySession() {
     setSession(state);
     modal.close();
     entry.reason = state.reason && state.reason !== 'login' ? state.reason : 'expired';
-    if (room && entry.ticket) invite();
+    if (entry.invite && entry.ticket) await inspectInvitation();
     else auth();
     return false;
   }

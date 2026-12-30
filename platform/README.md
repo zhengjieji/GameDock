@@ -13,7 +13,7 @@ Select **GameDock** to return to the lobby. **Continue** reopens an occupied sea
 ## Invite a friend
 
 - **Account** — The site owner selects **邀请码** in the lobby. Each registration code works once, expires after 24 hours and can be revoked before use.
-- **One room** — Choose **复制邀请** in GuanDanLab or **邀请好友** in PokerLab. A link works for two hours while the issuing player is seated and the room accepts new players. Guests can edit their suggested name, such as Guest 1. Bot names are reserved.
+- **Room invitation** — Select **复制邀请** in GuanDanLab or **邀请好友** in PokerLab. Friends can sign in or choose **游客加入** and edit their guest name. Guests need no account or registration code. Choose a seat in GuanDanLab or confirm the buy-in in PokerLab. Links work for two hours while the sender is seated and the room is open to new players.
 - **Return** — Reopen the game in the same browser. A registered player can also sign in elsewhere and confirm takeover. The old session loses both HTTP and WebSocket access. Tabs in one browser profile share a session. Member sessions last 24 hours and guest sessions last six hours.
 
 ## Room rules

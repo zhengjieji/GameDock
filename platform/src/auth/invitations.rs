@@ -88,9 +88,14 @@ impl Store {
         self.transaction(|tx| {
             let link=lookup(tx,ticket,game)?;
             let room=&link.room;
-            if tx.prepare("SELECT 1 FROM sessions WHERE token=? AND expires>? AND (game<>? OR room<>? OR uid<>?)")?
+            if body["switch_session"] == true {
+                if !tx.prepare("SELECT 1 FROM sessions WHERE token=? AND expires>?")?
+                    .exists(params![digest(current),now()])? {
+                    return Err(Error::expired().code("replaced"));
+                }
+            } else if tx.prepare("SELECT 1 FROM sessions WHERE token=? AND expires>? AND (game<>? OR room<>? OR uid<>?)")?
                 .exists(params![digest(current),now(),game,room,uid])? {
-                return Err(Error::new(403,"请先退出当前账号"));
+                return Err(Error::new(403,"请先确认切换身份"));
             }
             if tx.prepare("SELECT 1 FROM banned WHERE game=? AND room=? AND uid=? AND expires>?")?
                 .exists(params![game,room,uid,now()])? {

@@ -31,6 +31,9 @@ async function client(ctx, mobile=false){
 }
 async function sign(p,url,user,pw,replace=false) {
   await p.goto(url);
+  await submitLogin(p,user,pw,replace);
+}
+async function submitLogin(p,user,pw,replace) {
   await p.fill(form+'username',user);
   await p.fill(form+'password',pw);
   await p.click(submit('login'));
@@ -100,6 +103,56 @@ async function joinGuest(origin,link,gd,name) {
   assert.ok((await resume(g)).active);
   return g;
 }
+async function joinMember(h,link,gd,hostSeat){
+  const member=await client();
+  await member.goto(link);
+  await member.waitForSelector('form[data-action=guest]');
+  await member.click('button[data-action=login]');
+  // The first sign-in takes over the session that issued the registration code.
+  await submitLogin(member,'owner',process.env.QA_OWNER,gd || process.argv[2]==='poker');
+  await member.waitForSelector('#code');
+  const code=gd?hostSeat.code:hostSeat.room;
+  assert.equal(await member.inputValue('#code'),code);
+  assert.deepEqual(await member.evaluate(()=>[GameHub.guest,GameHub.name]),[false,'owner']);
+  if(gd)await member.click('[data-position="2"]');
+  else {
+    assert.equal(await member.inputValue('#nickname'),'owner');
+    assert.equal(await member.inputValue('#buyin'),String(hostSeat.buy_in));
+  }
+  await member.click(gd?'[data-do=join]':'#enter');
+  await member.waitForSelector(gd?'.waiting [data-do=leave]':'.roster-item');
+  const player=gd?'.seat-map .chair.c2 strong':'.roster-item .person-name';
+  await h.locator(player).filter({hasText:'owner'}).waitFor();
+  const seat=await resume(member);
+  assert.ok(seat.active && !seat.host);
+  assert.equal(gd?seat.code:seat.room,code);
+  await quit(member,gd,false);
+  assert.ok(!(await resume(member)).active);
+  // Viewing the guest form, cancelling and submitting an invalid name must
+  // all leave the signed-in session intact. Only confirmation can replace it.
+  await member.goto(link);
+  await member.click('button[data-action=guest]');
+  await member.fill(form+'name','雨桐');
+  await member.click(submit('guest'));
+  await member.click('dialog .takeover [data-action=close]');
+  await member.click('button[data-action=login]');
+  assert.ok(await member.isVisible('button[data-action=enter]'));
+  await member.click('button[data-action=guest]');
+  assert.equal(await member.inputValue(form+'name'),'雨桐');
+  await member.fill(form+'name','Bot 3');
+  await member.click(submit('guest'));
+  await member.click('dialog [data-action=replace]');
+  await member.waitForSelector('[role=alert]:visible');
+  assert.equal(await member.evaluate(async()=>(await (await fetch('/_hub/me')).json()).user.owner),true);
+  await member.fill(form+'name','雨桐');
+  await member.click(submit('guest'));
+  await member.click('dialog [data-action=replace]');
+  await member.waitForSelector('#code');
+  assert.deepEqual(await member.evaluate(()=>[GameHub.guest,GameHub.name,GameHub.room]),[true,'雨桐',code]);
+  await member.evaluate(()=>window.GameHub.logout()).catch(()=>{});
+  await member.waitForSelector(form+'username');
+  await member.context().close();
+}
 async function manage(h,gd,kick) {
   if(gd){
     await h.click('.room-line [data-do=friends]');
@@ -111,8 +164,11 @@ async function manage(h,gd,kick) {
   }
 }
 async function quit(p,gd,guest){
-  await p.click(gd?'[data-do=settings]':'[data-ui=leave]');
-  if(gd)await p.click('dialog [data-do=leave]');
+  if(gd && await p.isVisible('.waiting [data-do=leave]'))await p.click('.waiting [data-do=leave]');
+  else {
+    await p.click(gd?'[data-do=settings]':'[data-ui=leave]');
+    if(gd)await p.click('dialog [data-do=leave]');
+  }
   await p.click(gd?'dialog [data-do=quit]':'#confirm-action button[type=submit]');
   await p.waitForSelector(guest?form+'username':gd?'[data-entry=create]':'#entry:visible');
 }
@@ -167,14 +223,19 @@ async function journey(game,account){
   else {
     await h.selectOption('#capacity','2');
     if(await h.isVisible('#bots'))await h.selectOption('#bots','0');
+    if(local)await h.fill('#buyin','2400');
   }
   await h.click(gd?'[data-do=create]':'#enter');
   const wait=gd?'.invite strong':'.roster-item';
   await h.waitForSelector(wait);
   const hostSeat=await resume(h);
   assert.ok(hostSeat.active && hostSeat.host);
-  step(game+' / guest from invitation');
   const link=await invite(h,gd);
+  if(local){
+    step(game+' / sign in from invitation and release the seat');
+    await joinMember(h,link,gd,hostSeat);
+  }
+  step(game+' / guest from invitation');
   let g=await joinGuest(origin,link,gd);
   await h.getByText(/Guest 1/).first().waitFor();
   if(local){

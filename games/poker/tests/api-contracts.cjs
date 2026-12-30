@@ -280,6 +280,39 @@ function dispatch() {
   eq(rules.add_bot.properties.kind.default,'steady');eq(rules.replace_bots.required,['buy_in']);
   eq(rules.replace_bots.properties.review.const,false);same(rules.replace_bots.properties.to.enum,[0,null]);
 }
+function tableContracts() {
+  eq(resolve(request('/command').schema),schemas.Command);
+  eq(resolve(response('/state',200,'get')),schemas.State);
+  eq(resolve(paths['/ws'].get['x-server-message']),schemas.State);
+  eq(resolve(props('State').top_up),schemas.TopUp);
+  eq(schemas.State.if.properties.mode.const,'cash');
+  eq(schemas.State.then.required,['top_up']);
+  eq(schemas.State.else.properties.top_up,false);
+  full(schemas.TopUp);
+  same(schemas.TopUp.required,['min','max','pending','after_hand','revision']);
+  const top=props('TopUp'),cmd=props('Command');
+  for(const k of ['min','pending'])same(top[k].type,['integer','null']);
+  for(const k of ['min','max','pending'])eq([top[k].minimum,top[k].maximum],[1,1000000000]);
+  eq(top.after_hand.type,'boolean');
+  eq(schemas.TopUp.then.properties.pending.type,'null');
+  for(const field of [cmd.rebuy_revision,top.revision])eq([field.type,field.minimum],['integer',0]);
+  contains(cmd.action.enum,'reserve_rebuy rebuy');
+  const rule=action=>schemas.Command.allOf.find(x=>x.if.properties.action.const===action);
+  eq(rule('rebuy').then.required,['buy_in']);
+  const reserve=rule('reserve_rebuy');
+  same(reserve.then.required,['buy_in','rebuy_revision']);
+  eq([cmd.buy_in.minimum,reserve.else.properties.buy_in.minimum],[0,1]);
+  eq(reserve.then.properties.review.const,false);
+  eq(resolve(props('Hand').pre_action),schemas.PreAction);
+  full(schemas.PreAction);
+  same(schemas.PreAction.required,['check','call_add']);
+  eq(props('PreAction').check.type,'boolean');
+  const price=props('PreAction').call_add;
+  eq([price.type,price.minimum],['integer',0]);
+  eq(schemas.PreAction.if.properties.check.const,true);
+  eq(schemas.PreAction.then.properties.call_add.const,0);
+  eq(schemas.Hand.dependentSchemas.pre_action.properties.legal.type,'null');
+}
 function solver() {
   const s=props('Solve'),lib='/study/practice-library';
   same(s.backend.enum,['cpu','cuda','auto']);eq(s.backend.default,'cpu');
@@ -347,12 +380,84 @@ function solver() {
   eq(resolve(props('SweepNode').combos),props('Node').combos);
 }
 function offline() {
-  references(spec);routes();serde();policy();dispatch();solver();
+  references(spec);routes();serde();policy();dispatch();tableContracts();solver();
   console.log('PASS serde inputs, preflop policies, review, bot menus, checkpoint transport and practice contracts');
 }
 module.exports={offline};
+async function liveTable({api,state,send}) {
+  const config={name:'Dealer',capacity:3,bots:0,sb:2,bb:5,min_buy_in:100,max_buy_in:1500,buy_in:500};
+  const dealer=await api('create',config);
+  const join=name=>api('join',{name,room:dealer.room,buy_in:500});
+  const small=await join('Small'),big=await join('Big');
+  const example=(seat,k,seq,status=200,args={})=>
+    api('command',{...request('/command').examples[k].value,seq,...args},seat,status);
+  const quote=(v,call_add,check)=>{
+    eq(v.hand.legal,null);
+    eq(v.hand.pre_action,{call_add,check});
+    assert(v.replay.every(frame=>!('pre_action' in frame)));
+  };
+  const start=await send(dealer,'start');
+  const {seq}=start;
+  assert(start.hand.legal&&!('pre_action' in start.hand));
+  eq(start.top_up,{min:501,max:1500,pending:null,after_hand:true,revision:0});
+  quote(await state(small),3,false);
+  quote(await state(big),0,true);
+  await send(dealer,'reserve_rebuy',409,{seq,buy_in:800});
+  await send(dealer,'reserve_rebuy',409,{seq,rebuy_revision:0});
+  for(const buy_in of [0,500,1501])await example(dealer,'reserve',seq,409,{buy_in});
+  await example(dealer,'rebuy',seq,409);
+  for(const [k,pending,revision] of [['reserve',800,1],['change_reservation',900,2],['cancel_reservation',null,3]]) {
+    const v=await example(dealer,k,seq);
+    eq(v,{...start,top_up:{...start.top_up,pending,revision}});
+    await example(dealer,k,seq,409);
+    eq(await state(dealer),v);
+  }
+  const called=await send(dealer,'call');
+  quote(called,0,false);
+  await example(dealer,'reserve',seq,409,{rebuy_revision:3});
+  const booked=await example(dealer,'reserve',called.seq,200,{rebuy_revision:3});
+  eq(booked.top_up.pending,800);
+  eq(booked.hand,called.hand);
+  const own=await state(small);
+  eq([own.top_up.pending,own.top_up.revision],[null,0]);
+  assert(own.players.every(p=>!('top_up' in p)&&!('pending_rebuy' in p)&&!('rebuy_revision' in p)));
+  await example(small,'reserve',called.seq,200,{buy_in:500});
+  await send(small,'call');
+  const flop=await send(big,'check');
+  eq(flop.hand.street,'flop');
+  quote(flop,0,true);
+  await send(small,'raise_to',200,{to:20});
+  quote(await state(dealer),20,false);
+  await send(big,'fold');
+  const end=await send(dealer,'fold');
+  eq(end.hand.street,'finished');
+  assert(!('pre_action' in end.hand));
+  eq(end.hand.seats.map(s=>s.stack),[495,510,495]);
+  eq(end.players.map(s=>s.stack),[800,510,495]);
+  eq(end.top_up,{min:801,max:1500,pending:null,after_hand:false,revision:4});
+  await example(dealer,'reserve',end.seq,409,{rebuy_revision:4,buy_in:900});
+  const funded=await example(dealer,'rebuy',end.seq);
+  eq(funded.hand,end.hand);
+  eq([funded.seq,funded.players[0].stack,funded.top_up.min],[end.seq+1,1000,1001]);
+  await send(dealer,'start');
+  await send(small,'call');
+  await send(big,'call');
+  await send(dealer,'all_in');
+  const short=await state(big);
+  quote(short,490,false);
+  eq(short.hand.pre_action.call_add,short.players[short.me].stack);
+  await send(small,'fold');
+  await send(big,'fold');
+  const tournament=await api('create',{...config,mode:'tournament',min_buy_in:500,max_buy_in:500});
+  await api('join',{name:'Opponent',room:tournament.room,buy_in:500});
+  const opened=await send(tournament,'start');
+  assert(!('top_up' in opened));
+  await example(tournament,'reserve',opened.seq,409,{buy_in:500});
+  console.log('PASS live per-seat action prices, cash reservations, cancellation, revisions and settlement');
+}
 async function live({api,state,send}) {
   eq(await api('openapi.json'),spec);
+  await liveTable({api,state,send});
   for(const [kind,binding] of Object.entries(study['x-study-schemas'])) {
     const r=await api('study/'+kind,examples[kind].value),schema=resolve(binding.response);
     assert(schema.required.every(k=>k in r)&&Object.keys(r).every(k=>k in schema.properties));

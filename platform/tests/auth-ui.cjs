@@ -111,7 +111,9 @@ async function mock(route) {
           return json(switchSession({...regular, name:data.name, username:data.username}));
         case 'inspect':
           if (data.ticket !== ticket) return json({error:'invalid ' + data.ticket},410);
-          return json({game,room:'ROOM42',buyin:game==='gd'?null:2400,name:'Guest 1',expires:code.expires});
+          if (fixture.full && !fixture.user) return json({code:'room_unavailable'},410);
+          return json({game,room:'ROOM42',buyin:game==='gd'?null:2400,name:'Guest 1',expires:code.expires,
+            seated:!!fixture.user && !!fixture.full});
         case 'guest':
           if (data.name==='Guest 1') return json({error:'昵称已被使用',code:'name_taken',name:'Guest 2'},409);
           return json(switchSession({...regular, game,room:'ROOM42',name:data.name,guest:true}));
@@ -169,7 +171,9 @@ async function run() {
       ]),[[],[]]);
     };
     const geometry = new Map();
+    let checked = 0;
     const check = async (name,scroll=false) => {
+      checked++;
       for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
         const bounds = await page.evaluate(() => {
@@ -217,12 +221,12 @@ async function run() {
           const fits=await page.locator('dialog').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
           if (!fits) problems.push({label,issue:'The save action needs scrolling'});
         }
-        if (name==='login' || name==='register') {
-          const boxes=await page.evaluate(()=>['.panel','.cover','.sheet','.tabs','form [type=submit]'].map(sel=>{
+        if (['login','register','guest','guest-login','poker','poker-login','member'].includes(name)) {
+          const boxes=await page.evaluate(()=>['.panel','.cover','.sheet','.tabs','.sheet button.primary'].map(sel=>{
             const {x,y,width,height}=document.querySelector(sel).getBoundingClientRect();
             return [x,y,width,height].map(value=>Math.round(value));
           }));
-          if(name==='login')geometry.set(width,boxes);
+          if(['login','guest','poker'].includes(name))geometry.set(width,boxes);
           else if (JSON.stringify(boxes)!==JSON.stringify(geometry.get(width)))problems.push({label,boxes,expected:geometry.get(width)});
         }
         await page.screenshot({path:path.join(out,label+'.png'),fullPage:true});
@@ -354,6 +358,9 @@ async function run() {
     await wait('form[data-action=guest]');
     await check('guest');
     assert.equal(await get('[name=name]').inputValue(),'Guest 1');
+    await press('login');
+    await check('guest-login');
+    await press('guest');
     await submit();
     await wait('[role=alert]');
     assert.equal(await get('[name=name]').inputValue(),'Guest 2');
@@ -366,14 +373,56 @@ async function run() {
     switchSession(null);
     await open(join('poker'),'form[data-action=guest]');
     await check('poker');
+    await fill('name','青禾');
     await press('login');
+    await check('poker-login');
+    await fill('username','foo');
+    await fill('password',secret);
+    await press('guest');
+    assert.equal(await get('[name=name]').inputValue(),'青禾');
+    await press('login');
+    assert.equal(await get('[name=username]').inputValue(),'foo');
+    assert.equal(await get('[name=password]').inputValue(),'');
     await fill('username','foo');
     await fill('password',secret);
     await submit();
     await page.waitForURL(host('poker')+'/#join=ROOM42&buyin=2400');
     await open(join('poker'),'[data-action=enter]');
+    await check('member');
+    await press('guest');
+    await fill('name','夜雨');
+    await submit();
+    await press('close');
+    assert.equal(fixture.user,owner);
+    await press('login');
     await press('enter');
     await page.waitForURL(host('poker')+'/#join=ROOM42&buyin=2400');
+    await open(join('gd'),'[data-action=enter]');
+    await press('guest');
+    await fill('name','夜雨');
+    await submit();
+    await press('replace');
+    await page.waitForURL(host('gd')+'/#join=ROOM42');
+    assert.equal(fixture.user.guest,true);
+    assert.equal(post.at(-1).data.switch_session,true);
+    switchSession(null);
+    fixture.full=true;
+    await open(join('poker'),'form[data-action=login]');
+    assert.match(await get('h1').textContent(),/暂时无法加入/);
+    assert.equal(await get('form[data-action=guest]').count(),0);
+    await fill('username','foo');
+    await fill('password',secret);
+    await submit();
+    await page.waitForURL(host('poker')+'/#join=ROOM42&buyin=2400');
+    assert.equal(post.at(-1).api,'inspect');
+    await open(join('poker'),'button[data-action=enter]');
+    assert.equal(await get('button[data-action=enter]').textContent(),'返回房间');
+    assert.equal(await get('button[data-action=guest]').count(),0);
+    fixture.full=false;
+    switchSession(null);
+    await press('enter');
+    await wait('form[data-action=guest]');
+    assert.equal(await get('button[data-action=login]').count(),1);
     switchSession(null);
     await open(host('gd')+'/','form');
     await fill('username','foo');
@@ -625,7 +674,7 @@ async function run() {
     await open(host('')+'/admin','[data-action=return]');
     assert.equal(await get('#admin-body').count(),0);
     assert.deepEqual(problems,[]);
-    console.log('Auth UI passed, 18 views × 6 layouts. Screenshots in '+out);
+    console.log(`Auth UI passed, ${checked} views × ${sizes.length} layouts. Screenshots in ${out}`);
   } finally {
     await browser.close();
   }

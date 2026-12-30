@@ -128,6 +128,7 @@ impl Hub {
             .map(|s| s.to_string())
             .unwrap_or_else(|| "loopback".to_string());
         let device = cookie(req.headers(), DEVICE).to_owned();
+        let page_bound = req.headers().contains_key("x-page-session");
         let ip = ip.as_str();
         self.rate("form", ip, 150)?;
         let bytes = to_bytes(req.into_body(), 8192)
@@ -185,11 +186,17 @@ impl Hub {
                     auth::new_ticket()
                 };
                 let uid = format!("g{}", &auth::digest(&device)[..20]);
-                let mut same = session.is_some_and(|s| s.game == game && &s.room == room);
-                if let Some(s) = session.filter(|s| s.game.is_empty() && route == "inspect") {
-                    same = same_room(&self.resume(game, &s.uid).await?, room);
+                let switching = session.is_some_and(|s| s.game != game || &s.room != room);
+                if route == "guest" && switching && (!page_bound || body["switch_session"] != true)
+                {
+                    return Err(Error::new(403, "请先确认切换身份"));
                 }
-                if !same {
+                // A room-scoped cookie may have been issued before the player chose a seat.
+                let seated = match session.filter(|s| s.game.is_empty() || !switching) {
+                    Some(s) => same_room(&self.resume(game, &s.uid).await?, room),
+                    None => false,
+                };
+                if !seated {
                     check_room(&self.resume(game, &invite.uid).await?, room)?;
                 }
                 self.store.lookup(ticket, game)?;
@@ -199,11 +206,11 @@ impl Hub {
                 if route == "inspect" {
                     let label = self.store.guest_name(game, room, &uid)?;
                     return json_response(
-                        json!({"game":game,"room":room,"buyin":invite.buyin,"name":label,"expires":invite.expires}),
+                        json!({"game":game,"room":room,"buyin":invite.buyin,"name":label,"expires":invite.expires,"seated":seated}),
                     );
                 }
-                if session.is_some() && !same {
-                    return Err(Error::new(403, "请先退出当前账号"));
+                if switching && seated {
+                    return Err(Error::new(403, "你已在本房间入座，请先离座"));
                 }
                 self.rate("guest", ip, 16)?;
                 let token = self.store.guest(ticket, game, &body, &uid, raw)?;

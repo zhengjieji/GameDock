@@ -154,6 +154,7 @@
               "advance",
               "resume_review",
               "rebuy",
+              "reserve_rebuy",
               "leave",
               "add_bot",
               "replace_bots",
@@ -170,13 +171,23 @@
             "enum": ["steady", "tight", "loose", "search", "book", "hybrid", null],
             "description": "省略或传 null 时，add_bot 使用 steady，replace_bots 保留各席原有策略。hybrid 按每手发牌人数选择翻前策略。"
           },
-          "buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000}
+          "buy_in": {"type": "integer", "minimum": 0, "maximum": 1000000000, "description": "补码时为目标总筹码。仅 reserve_rebuy 可以传 0 取消已有预约。"},
+          "rebuy_revision": {"type": "integer", "minimum": 0, "description": "提交 reserve_rebuy 时传本人最新的 top_up.revision。"}
         },
         "required": ["action", "seq"],
         "description": "raise_to 需指定本街总额 to，rebuy 需指定目标 buy_in，remove_bot 和 kick 需指定 players 下标 seat。add_bot 可选 kind 与 buy_in。replace_bots 由常规桌房主在手间提交，每个选中的零筹码 AI 按 buy_in 原位买入。成功后清空上一手和回放，seq 只增加一次。没有符合条件的席位时拒绝，失败不部分替换。",
         "allOf": [
           {"if": {"properties": {"action": {"enum": ["raise_to"]}}}, "then": {"required": ["to"], "properties": {"to": {"type": "integer"}}}},
-          {"if": {"properties": {"action": {"enum": ["rebuy"]}}}, "then": {"required": ["buy_in"]}},
+          {"if": {"properties": {"action": {"const": "rebuy"}}}, "then": {"required": ["buy_in"], "properties": {"review": {"const": false}}}},
+          {
+            "if": {"properties": {"action": {"const": "reserve_rebuy"}}},
+            "then": {
+              "required": ["buy_in", "rebuy_revision"],
+              "properties": {"review": {"const": false}},
+              "description": "常规桌手牌进行中可预约、修改或取消补码。按当前 seq 和本席 rebuy_revision 校验。成功后仅增加本席预约版本，行动顺序、时限和当前筹码不变。"
+            },
+            "else": {"properties": {"buy_in": {"minimum": 1}}}
+          },
           {"if": {"properties": {"action": {"const": "add_bot"}}}, "then": {"properties": {"kind": {"default": "steady"}}}},
           {
             "if": {"properties": {"action": {"const": "replace_bots"}}},
@@ -221,6 +232,7 @@
           "tournament_started": {"type": "boolean"},
           "tournament_over": {"type": "boolean"},
           "winner": {"type": ["string", "null"]},
+          "top_up": {"$ref": "#/components/schemas/TopUp"},
           "buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
           "min_buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
           "max_buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
@@ -254,7 +266,25 @@
           "hand_no",
           "hand",
           "replay"
-        ]
+        ],
+        "if": {"properties": {"mode": {"const": "cash"}}},
+        "then": {"required": ["top_up"]},
+        "else": {"properties": {"top_up": false}}
+      },
+      "TopUp": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "仅常规桌本人可见。目标总额须高于当前筹码且在买入范围内。手间用 rebuy 立即补至目标。手牌进行中用 reserve_rebuy 预约一次，结算后只补差额，赢到目标以上保留全部筹码。本手盈亏按 hand.seats 原始结算计算。",
+        "properties": {
+          "min": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000000000, "description": "当前最低目标总额。已达或超过上限时为 null。"},
+          "max": {"type": "integer", "minimum": 1, "maximum": 1000000000, "description": "本桌买入上限。"},
+          "pending": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000000000, "description": "本人本手的预约总额。无预约或结算后为 null。"},
+          "after_hand": {"type": "boolean", "description": "手牌进行中为 true。点评暂停或行动超时期间不能提交预约。"},
+          "revision": {"type": "integer", "minimum": 0, "description": "本席预约版本，初始为 0。每次成功预约、修改或取消增加 1。"}
+        },
+        "required": ["min", "max", "pending", "after_hand", "revision"],
+        "if": {"properties": {"after_hand": {"const": false}}},
+        "then": {"properties": {"pending": {"type": "null"}}}
       },
       "Player": {
         "type": "object",
@@ -281,6 +311,7 @@
             "maxItems": 9
           },
           "legal": {"oneOf": [{"$ref": "#/components/schemas/Legal"}, {"type": "null"}]},
+          "pre_action": {"$ref": "#/components/schemas/PreAction"},
           "replay_limited": {"type": "boolean"},
           "locked_board": {"type":"integer","enum":[0,3,4,5],"description":"摊牌终帧的下注结束时已知公共牌张数。全员被强制投入时为 0。未摊牌、行动中或无法还原时省略。"},
           "log": {"type": "array", "items": {"type": "string"}},
@@ -318,7 +349,10 @@
           "sb",
           "bb",
           "ante"
-        ]
+        ],
+        "dependentSchemas": {
+          "pre_action": {"properties": {"legal": {"type": "null"}, "actor": {"type": "integer"}, "timeout_ready": {"const": false}, "review_paused": {"const": false}, "street": {"not": {"const": "finished"}}}}
+        }
       },
       "ReviewMove": {
         "type":"object","additionalProperties":false,
@@ -631,6 +665,18 @@
           }
         },
         "required": ["name", "kind", "stack", "roster_index", "state", "bet", "paid", "cards"]
+      },
+      "PreAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "仅在本人仍有筹码、未弃牌且等待其他人行动时提供，回放、暂停和超时期间省略。预选保存在客户端，轮到本人后按最新 legal 和 seq 提交普通行动。换街或断线时清空，跟注金额变化时取消预选跟注。",
+        "properties": {
+          "check": {"type": "boolean", "description": "若无人加价，本街本人是否还可过牌。已行动且无需跟注时为 false，此时只能预选遇下注或加注弃牌。"},
+          "call_add": {"type": "integer", "minimum": 0, "description": "跟到当前价格还需投入的筹码，最多为本人剩余筹码。全压跟注需在轮到本人时确认。"}
+        },
+        "required": ["check", "call_add"],
+        "if": {"properties": {"check": {"const": true}}},
+        "then": {"properties": {"call_add": {"const": 0}}}
       },
       "Legal": {
         "type": "object",
@@ -3125,6 +3171,10 @@
           "content": {"application/json": {
             "schema": {"$ref": "#/components/schemas/Command"},
             "examples": {
+              "reserve": {"summary": "预约本手结算后补至 800", "value": {"action": "reserve_rebuy", "seq": 12, "rebuy_revision": 0, "buy_in": 800}},
+              "change_reservation": {"summary": "将目标改至 900", "value": {"action": "reserve_rebuy", "seq": 12, "rebuy_revision": 1, "buy_in": 900}},
+              "cancel_reservation": {"summary": "取消已有预约", "value": {"action": "reserve_rebuy", "seq": 12, "rebuy_revision": 2, "buy_in": 0}},
+              "rebuy": {"summary": "手间立即补至 1000", "value": {"action": "rebuy", "seq": 13, "buy_in": 1000}},
               "replace_all": {"summary": "全部零筹码 AI 原位买入，各自保留策略", "value": {"action": "replace_bots", "seq": 24, "buy_in": 200}},
               "replace_one": {"summary": "仅替换 players[2] 的零筹码 AI，并改用 hybrid", "value": {"action": "replace_bots", "seq": 24, "seat": 2, "kind": "hybrid", "buy_in": 150}}
             }
@@ -3162,7 +3212,7 @@
       "get": {
         "operationId": "subscribe",
         "summary": "订阅本人座位快照",
-        "description": "仅推送状态。账户模式可在握手提供 X-Session，或在首条文本帧提供 session。首帧必须含 room 和 token。不要在 URL 中传递凭据。",
+        "description": "仅推送状态。账户模式可在握手提供 X-Session，或在首条文本帧提供 session。首帧必须含 room 和 token。不要在 URL 中传递凭据。常规桌即使 seq 相同，本席预约变更也会推送快照。合并同席同 seq 的快照时保留较新的 top_up.revision。",
         "security": [{"Session": []}, {}],
         "x-first-message": {"$ref": "#/components/schemas/Subscription"},
         "x-server-message": {"$ref": "#/components/schemas/State"},

@@ -45,4 +45,27 @@ await client.command(view.seq, 'leave')
 
 如果服务器启用了账号，先向 `POST /api/auth/session` 提交登录请求。将返回的会话令牌放入 HTTP 请求头 `X-Session`，连接 WebSocket 时在首条消息中加入 `session` 字段。远程连接请使用 HTTPS 和 WSS，妥善保管会话令牌与座位令牌。
 
+## 预选行动
+
+等待他人行动时，`hand.pre_action.call_add` 表示跟注还需投入的筹码，最多为本人剩余筹码。金额为零时，只有 `hand.pre_action.check` 为真才可预选过牌。如果为假，说明本街已经行动过，此时只能预选遇下注或加注弃牌。
+
+预选保存在客户端。轮到自己时，先用 `hand.legal` 核对手牌、下注轮次和金额，再带上最新的 `seq` 提交普通行动。断线或换街时清空预选，金额变化时取消预选跟注，全压跟注时请本人确认。
+
+## 常规桌补码
+
+补码目标是补充后的总筹码，范围为 `top_up.min` 到 `top_up.max`。最低值为 `null` 表示已达上限。手间可用 `rebuy` 立即补码，`buy_in` 填目标总额。牌局进行中可以预约本手结算时补一次。假设已入座且目标 800 在允许范围内，可运行下面的代码。
+
+```js
+const live = await client.state()
+const reserved = await client.command(live.seq, 'reserve_rebuy', {
+  buy_in: 800,
+  rebuy_revision: live.top_up.revision
+})
+console.log(reserved.top_up.pending)
+```
+
+用最新状态重新提交即可修改目标，传 `buy_in: 0` 可取消已有预约。每次操作都会增加本人座位的 `top_up.revision`，牌桌的 `seq` 保持不变。收到同席且 `seq` 相同的快照时，忽略预约版本较旧的快照。
+
+结算时只补差额。补码后的余额见 `players[me].stack`。计算本手盈亏时，找到 `roster_index` 等于 `me` 的本手座位下标 `i`，再用 `hand.payouts[i] - hand.seats[i].paid`。
+
 [OpenAPI 规范](../apps/arena-server/openapi.json) · [本地接口定义](http://127.0.0.1:8787/api/openapi.json) · [Node.js SDK](../sdk/README.zh-CN.md)

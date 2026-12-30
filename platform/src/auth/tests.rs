@@ -116,6 +116,37 @@ async fn expired_tokens_stop_working_even_before_cleanup() -> Result<()> {
 }
 
 #[test]
+fn invitation_switch_preserves_old_session_until_success() -> Result<()> {
+    let store = Store::open(Path::new(":memory:"))?;
+    let first = store.invite("owner", "gd", "ROOM01", None)?.0;
+    let second = store.invite("owner", "poker", "ROOM02", Some(2400))?.0;
+    let before = store.guest(&first, "gd", &json!({}), "g1", "")?;
+    let taken = store.guest(&second, "poker", &json!({}), "g2", "")?;
+    let mut body = json!({"switch_session":true, "name":"Guest 1"});
+    assert_eq!(
+        store
+            .guest(&second, "poker", &body, "g1", &before)
+            .unwrap_err()
+            .data["code"],
+        "name_taken"
+    );
+    assert_eq!(store.session(&before)?.unwrap().room, "ROOM01");
+    body["name"] = json!("Guest 2");
+    let after = store.guest(&second, "poker", &body, "g1", &before)?;
+    assert!(store.session(&before)?.is_none());
+    assert_eq!(store.session(&after)?.unwrap().room, "ROOM02");
+    assert_eq!(
+        store
+            .guest(&first, "gd", &body, "g1", &before)
+            .unwrap_err()
+            .data["code"],
+        "replaced"
+    );
+    assert!(store.session(&after)?.is_some() && store.session(&taken)?.is_some());
+    Ok(())
+}
+
+#[test]
 fn guest_rename_and_removal_are_room_scoped() -> Result<()> {
     let store = Store::open(Path::new(":memory:"))?;
     let invite = store.invite("owner", "gd", "ROOM01", None)?.0;

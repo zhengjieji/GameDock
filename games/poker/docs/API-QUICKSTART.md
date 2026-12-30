@@ -45,4 +45,27 @@ For live updates, connect to `ws://127.0.0.1:8787/api/ws`. Send `room` and `toke
 
 On servers with accounts, sign in at `POST /api/auth/session`. Pass the returned session in the `X-Session` header and include `session` in the first WebSocket message. Use HTTPS and WSS for remote connections. Keep session and seat tokens private.
 
+## Preselect an action
+
+While another player acts, `hand.pre_action.call_add` gives the chips needed to call, capped at your stack. If the price is zero, check `hand.pre_action.check`. A value of `true` lets you preselect a check. A value of `false` means you have already acted and can preselect a fold against a new bet or raise.
+
+Keep the selection in the client. When `hand.legal` arrives, verify the hand, street and price before sending a regular command with the latest `seq`. Clear the selection on a disconnect or street change. Cancel a fixed call if the price changes and ask for confirmation before calling all in.
+
+## Top up a cash stack
+
+Choose a target stack between `top_up.min` and `top_up.max`. A null minimum means the stack has reached the limit. Between hands, send `rebuy` with the target as `buy_in`. During a hand, reserve a one-time top-up for settlement. For example, on a live cash table with 800 chips in range, run the following in the connected client.
+
+```js
+const live = await client.state()
+const reserved = await client.command(live.seq, 'reserve_rebuy', {
+  buy_in: 800,
+  rebuy_revision: live.top_up.revision
+})
+console.log(reserved.top_up.pending)
+```
+
+To change the target, repeat the command with the latest state. Use `buy_in: 0` to cancel an existing reservation. Each change advances your private `top_up.revision` while the table's `seq` stays the same. For the same seat and `seq`, ignore snapshots carrying an older revision.
+
+Settlement adds only the shortfall. Read the updated stack from `players[me].stack`. For the hand result, find the seat index `i` whose `roster_index` equals `me` and use `hand.payouts[i] - hand.seats[i].paid`.
+
 [OpenAPI specification](../apps/arena-server/openapi.json) · [Live schema](http://127.0.0.1:8787/api/openapi.json) · [Node.js SDK](../sdk/README.md)
