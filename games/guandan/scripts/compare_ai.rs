@@ -1,10 +1,10 @@
 //! Run with scripts/compare.mjs ai. Each deal starts fresh, without tribute.
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 mod ai;
 mod cards;
 #[allow(dead_code)]
 mod game;
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 mod old;
 
 use game::Game;
@@ -20,6 +20,11 @@ struct Stats {
     partner_replies: usize,
     partner_options: usize,
     partner_bombs: usize,
+    stops_available: usize,
+    passed: usize,
+    direct_exits: usize,
+    joker_leads: usize,
+    joker_opportunities: usize,
 }
 impl Stats {
     fn merge(&mut self, other: Self) {
@@ -32,6 +37,11 @@ impl Stats {
         self.partner_replies += other.partner_replies;
         self.partner_options += other.partner_options;
         self.partner_bombs += other.partner_bombs;
+        self.stops_available += other.stops_available;
+        self.passed += other.passed;
+        self.direct_exits += other.direct_exits;
+        self.joker_leads += other.joker_leads;
+        self.joker_opportunities += other.joker_opportunities;
     }
 
     fn report(&mut self, name: &str, games: usize) {
@@ -54,6 +64,12 @@ impl Stats {
             "  over partner: played={} legal_opportunities={} bombs_or_flushes={}",
             self.partner_replies, self.partner_options, self.partner_bombs
         );
+        println!("  opponent leads with 1-3 left: bombs available={} passed={} leader out on next play={}",
+            self.stops_available, self.passed, self.direct_exits);
+        println!(
+            "  lead holding 10+ cards and a red joker: single red joker={}/{}",
+            self.joker_leads, self.joker_opportunities
+        );
         if self.searches > 0 {
             println!(
                 "  decisions with completed endgame search={}",
@@ -75,6 +91,7 @@ fn round(
     let mut played = vec![];
     // Only count publicly played cards. No other seat's private hand is accessed.
     let mut counts = [27; 4];
+    let mut passed_to = Vec::new();
     while g.phase == "play" {
         assert!(g.events.len() < 432);
         let seat = g.turn;
@@ -109,6 +126,8 @@ fn round(
                 level,
                 #[cfg(feature = "old_levels")]
                 levels: g.levels,
+                #[cfg(feature = "old_attempts")]
+                ace_tries: g.active_attempts(),
                 counts,
                 top,
                 leader,
@@ -140,7 +159,36 @@ fn round(
                 seat_stats.partner_options += 1;
             }
         }
+        // Observe a missed stop only until the next non-pass. Two seats
+        // passing the same threat count as two separate decisions.
+        let policy = is_new as usize;
+        if let Some(top) = top {
+            if leader % 2 != seat % 2
+                && (1..=3).contains(&counts[leader])
+                && cards::moves(hand, level).iter().any(|p| {
+                    matches!(p.kind.as_str(), "bomb" | "flush" | "kings") && cards::beats(p, top)
+                })
+            {
+                stats[policy].stops_available += 1;
+                if chosen.is_none() {
+                    stats[policy].passed += 1;
+                    passed_to.push((policy, leader));
+                }
+            }
+        } else if hand.len() >= 10 && hand.iter().any(|id| id % 54 == 53) {
+            stats[policy].joker_opportunities += 1;
+            stats[policy].joker_leads += usize::from(
+                chosen
+                    .as_ref()
+                    .is_some_and(|p| p.kind == "single" && p.high == 17),
+            );
+        }
         if let Some(p) = chosen {
+            for (who, prior_leader) in passed_to.drain(..) {
+                if seat == prior_leader && hand.len() == p.cards.len() {
+                    stats[who].direct_exits += 1;
+                }
+            }
             g.apply(seat, "play", &p.cards, &p.kind, p.high).unwrap();
             counts[seat] -= p.cards.len();
             played.extend_from_slice(&p.cards);

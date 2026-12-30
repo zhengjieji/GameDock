@@ -2,15 +2,17 @@
 //! cover of the actual hand. Memoization is local to a single decision.
 use super::{power, table::Table, Play};
 use crate::cards::{rank, wild};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Plan {
     pub debt: i32,
     pub turns: u8,
     pub controls: u8,
     pub secure: u8,
     pub bombs: u8,
+    // Only a bomb of six or more or the four jokers beats every flush.
+    pub over_flush: u8,
     pub weak: u8,
     pub returns: [u8; 7],
 }
@@ -52,6 +54,7 @@ impl Plan {
             controls: control.into(),
             secure: secure.into(),
             bombs: bomb.into(),
+            over_flush: (p.kind == "kings" || (p.kind == "bomb" && p.cards.len() >= 6)).into(),
             weak: weak.into(),
             returns: [0; 7],
         };
@@ -67,6 +70,7 @@ impl Plan {
         self.controls += p.controls;
         self.secure += p.secure;
         self.bombs += p.bombs;
+        self.over_flush += p.over_flush;
         self.weak += p.weak;
         for (high, other) in self.returns.iter_mut().zip(p.returns) {
             *high = (*high).max(other);
@@ -87,15 +91,27 @@ struct Group {
     plan: Plan,
 }
 
+// A move may have been scored before a later search improves one of its
+// suffixes. Point at the exact chain we scored, not mutable cache entries.
+#[derive(Clone, Copy, Default)]
+struct Route {
+    plan: Plan,
+    group: usize,
+    tail: usize,
+    complete: bool,
+    evaluated: bool,
+}
+
 pub(super) struct Planner {
     pub all: u128,
     unit: [u128; 108],
     guards: u128,
-    rows: Vec<(u128, Vec<Group>)>,
+    groups: Vec<Group>,
+    rows: Vec<(u128, Vec<usize>)>,
     flushes: Vec<(u8, u128)>,
-    // Keep the winning declaration as well as its aggregate score. This
-    // lets an entrusted seat display the actual continuation we evaluated.
-    cache: HashMap<u128, (Plan, usize)>,
+    routes: Vec<Route>,
+    cache: HashMap<u128, usize>,
+    seeded: bool,
     budget: usize,
 }
 
@@ -125,7 +141,9 @@ impl Rack {
                 )
             })
             .collect();
-        let planner = Planner::new(&free, level, &crate::cards::moves(&free, level), table);
+        let actions = crate::cards::moves(&free, level);
+        let mut planner = Planner::new(&free, level, &actions, table);
+        planner.prepare_kickers(&actions);
         Self {
             free_mask: super::table::mask(&free),
             free,
@@ -192,9 +210,15 @@ impl Planner {
             all: 0,
             unit: std::array::from_fn(|id| offsets[bucket(id as u8)]),
             guards,
+            groups: vec![],
             rows: vec![],
             flushes: vec![],
-            cache: HashMap::new(),
+            routes: vec![Route {
+                complete: true,
+                ..Route::default()
+            }],
+            cache: HashMap::from([(0, 0)]),
+            seeded: false,
             budget: if hand.len() <= 12 { 300_000 } else { 9_000 },
         };
         planner.all = planner.key(hand);
@@ -226,11 +250,12 @@ impl Planner {
                 key,
                 groups
                     .iter()
-                    .copied()
-                    .filter(|g| g.need & key != 0)
+                    .enumerate()
+                    .filter_map(|(i, g)| (g.need & key != 0).then_some(i))
                     .collect(),
             ));
         }
+        planner.groups = groups;
         // Anchor natural bombs before enumerating all the ways to split
         // them into different straights and kickers. This also gives the
         // bounded search a cheap intact line when the hand has many wild
@@ -264,11 +289,124 @@ impl Planner {
     }
 
     pub fn solve(&mut self, cards: u128) -> Plan {
-        if cards == 0 {
-            return Plan::default();
+        if !self.seeded && cards != self.all {
+            if let Some(&root) = self.cache.get(&self.all) {
+                self.seed_remainders(root);
+                self.seeded = true;
+            }
         }
-        if let Some((plan, _)) = self.cache.get(&cards) {
-            return *plan;
+        let route = self.search(cards, true);
+        self.routes[route].plan
+    }
+
+    // Any group from the initial cover can go first. Removing one group
+    // leaves a legal continuation even when we have no search budget left.
+    // Reuse cheaper known suffixes, but do not claim these bounds are exact.
+    fn seed_remainders(&mut self, root: usize) {
+        let groups = self.chain(root);
+        for omitted in 0..groups.len() {
+            self.offer(
+                groups[..omitted]
+                    .iter()
+                    .chain(&groups[omitted + 1..])
+                    .rev()
+                    .copied(),
+            );
+        }
+    }
+
+    // If a full house spends a joker pair but leaves a loose pair on the
+    // rack, the same triple may carry that pair instead. Preserve the other
+    // groups, including their exact wild assignments, as a feasible bound.
+    // Never break a group to invent a kicker or forbid a finishing play.
+    pub fn prepare_kickers(&mut self, actions: &[Play]) {
+        let joker_side = |p: &Play| p.kind == "full" && p.cards[3] % 54 >= 52;
+        if !actions.iter().any(joker_side) {
+            return;
+        }
+        // Score the same states in the same order before comparing siblings.
+        self.solve(self.all);
+        let mut alternatives = HashSet::new();
+        for p in actions {
+            self.continuation(self.all - self.key(&p.cards), actions.len());
+            if p.kind == "full" && !joker_side(p) {
+                alternatives.insert((p.high, self.key(&p.cards[..3]), self.key(&p.cards[3..])));
+            }
+        }
+        let mut seen = HashSet::new();
+        for p in actions.iter().filter(|p| joker_side(p)) {
+            let rest = self.all - self.key(&p.cards);
+            if rest == 0 || !seen.insert((p.high, rest)) {
+                continue;
+            }
+            let triple = self.key(&p.cards[..3]);
+            let pair = self.key(&p.cards[3..]);
+            let joker = self.groups.iter().position(|g| g.need == pair).unwrap();
+            let groups = self.chain(self.cache[&rest]);
+            for (i, &index) in groups.iter().enumerate() {
+                let g = self.groups[index];
+                if g.size == 2 && alternatives.contains(&(p.high, triple, g.need)) {
+                    self.offer(groups.iter().enumerate().rev().map(|(j, &group)| {
+                        if i == j {
+                            joker
+                        } else {
+                            group
+                        }
+                    }));
+                }
+            }
+        }
+    }
+
+    fn chain(&self, mut root: usize) -> Vec<usize> {
+        let mut groups = Vec::new();
+        while root != 0 {
+            let route = self.routes[root];
+            groups.push(route.group);
+            root = route.tail;
+        }
+        groups
+    }
+
+    fn offer(&mut self, reversed: impl Iterator<Item = usize>) {
+        let (mut cards, mut tail) = (0, 0);
+        for group in reversed {
+            let g = self.groups[group];
+            cards += g.need;
+            let plan = self.routes[tail].plan.with(g.plan);
+            if let Some(&index) = self.cache.get(&cards) {
+                let old = self.routes[index].plan;
+                if (old.debt, old.turns) <= (plan.debt, plan.turns) {
+                    tail = index;
+                    continue;
+                }
+            }
+            self.routes.push(Route {
+                plan,
+                group,
+                tail,
+                ..Route::default()
+            });
+            tail = self.routes.len() - 1;
+            self.cache.insert(cards, tail);
+        }
+    }
+
+    fn search(&mut self, cards: u128, candidate: bool) -> usize {
+        let mut best = Route {
+            plan: Plan {
+                debt: i32::MAX,
+                ..Plan::default()
+            },
+            ..Route::default()
+        };
+        if let Some(&index) = self.cache.get(&cards) {
+            best = self.routes[index];
+            // Give a bounded suffix its own budget when it becomes a real
+            // candidate. Equivalent physical copies must get the same score.
+            if best.complete || best.evaluated || !candidate {
+                return index;
+            }
         }
         // Anchor on a scarce card. Once the work budget is spent, follow
         // the first fitting continuation to a complete, still legal cover.
@@ -277,32 +415,37 @@ impl Planner {
             .iter()
             .position(|(mask, _)| mask & cards != 0)
             .unwrap();
-        let mut best = Plan {
-            debt: i32::MAX,
-            ..Plan::default()
-        };
-        let mut declaration = 0;
+        let mut complete = true;
         for i in 0..self.rows[row].1.len() {
-            if self.budget == 0 && best.debt != i32::MAX {
+            if self.budget == 0 && best.plan.debt != i32::MAX {
+                complete = false;
                 break;
             }
-            let g = self.rows[row].1[i];
+            let group = self.rows[row].1[i];
+            let g = self.groups[group];
             if ((cards | self.guards) - g.need) & self.guards != self.guards
-                || g.plan.debt >= best.debt
+                || g.plan.debt > best.plan.debt
             {
                 continue;
             }
             // Charge legal branches only. A long row of overlapping
             // straights that no longer fit mustn't starve other branches.
             self.budget = self.budget.saturating_sub(1);
-            let candidate = self.solve(cards - g.need).with(g.plan);
-            if (candidate.debt, candidate.turns) < (best.debt, best.turns) {
-                best = candidate;
-                declaration = g.declaration;
+            let tail = self.search(cards - g.need, false);
+            complete &= self.routes[tail].complete;
+            let plan = self.routes[tail].plan.with(g.plan);
+            if (plan.debt, plan.turns) < (best.plan.debt, best.plan.turns) {
+                best.plan = plan;
+                best.group = group;
+                best.tail = tail;
             }
         }
-        self.cache.insert(cards, (best, declaration));
-        best
+        best.complete = complete;
+        best.evaluated = candidate;
+        let index = self.routes.len();
+        self.routes.push(best);
+        self.cache.insert(cards, index);
+        index
     }
 
     pub fn layout(&self, hand: &[u8], actions: &[Play], spent: &[u8]) -> Vec<Play> {
@@ -311,12 +454,12 @@ impl Planner {
             .copied()
             .filter(|id| !spent.contains(id))
             .collect();
-        let mut left = self.key(&free);
+        let mut left = self.cache[&self.key(&free)];
         let mut result = Vec::new();
         while left != 0 {
-            let (_, index) = self.cache[&left];
-            let mut group = actions[index].clone();
-            left -= self.key(&group.cards);
+            let route = self.routes[left];
+            let mut group = actions[self.groups[route.group].declaration].clone();
+            left = route.tail;
             // The table search coalesces interchangeable copies. Assign
             // distinct physical cards without losing a flush or wild rank.
             for id in &mut group.cards {
@@ -332,5 +475,153 @@ impl Planner {
         }
         result.sort_by_key(|p| (super::power(p), p.cards.len(), p.high));
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::View;
+    use crate::cards::{moves, resolve};
+
+    // Over a thousand legal declarations. In the first deal the old search
+    // valued a lone big joker over 334455 by inventing two extra turns in
+    // the latter's continuation. In the second it spent both jokers on 999.
+    const OPENINGS: [[u8; 27]; 2] = [
+        [
+            74, 88, 85, 84, 39, 40, 3, 54, 46, 42, 63, 47, 56, 32, 103, 53, 21, 67, 7, 34, 77, 2,
+            12, 11, 96, 58, 95,
+        ],
+        [
+            92, 48, 85, 5, 84, 31, 27, 4, 34, 53, 40, 42, 22, 55, 89, 107, 56, 11, 71, 18, 88, 78,
+            59, 30, 12, 82, 37,
+        ],
+    ];
+
+    fn opening(hand: &[u8]) -> View<'_> {
+        View {
+            hand,
+            seat: 0,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+            counts: [27; 4],
+            top: None,
+            leader: 0,
+            played: &[],
+            history: &[],
+        }
+    }
+
+    fn summarize(groups: &[Play], table: &Table) -> Plan {
+        groups
+            .iter()
+            .fold(Plan::default(), |plan, p| plan.with(Plan::group(p, table)))
+    }
+
+    #[test]
+    fn any_group_can_go_first_even_with_zero_budget() {
+        for hand in OPENINGS {
+            let table = Table::new(&opening(&hand));
+            let actions = moves(&hand, 2);
+            let mut planner = Planner::new(&hand, 2, &actions, &table);
+            let before = planner.solve(planner.all);
+            let groups = planner.layout(&hand, &actions, &[]);
+            planner.budget = 0;
+            for group in &groups {
+                let rest = planner.all - planner.key(&group.cards);
+                let after = planner.continuation(rest, 3001);
+                let restored = after.with(Plan::group(group, &table));
+                assert!(
+                    (restored.debt, restored.turns) <= (before.debt, before.turns),
+                    "{group:?}: {restored:?} vs {before:?}"
+                );
+                let layout = planner.layout(&hand, &actions, &group.cards);
+                assert_eq!(after, summarize(&layout, &table));
+                let mut ids = group.cards.clone();
+                for p in layout {
+                    assert!(resolve(&p.cards, 2)
+                        .iter()
+                        .any(|q| q.kind == p.kind && q.high == p.high && q.wild_as == p.wild_as));
+                    ids.extend(p.cards);
+                }
+                ids.sort_unstable();
+                let mut expected = hand;
+                expected.sort_unstable();
+                assert_eq!(ids, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn improved_suffixes_cannot_rewrite_previously_scored_layouts() {
+        for hand in OPENINGS {
+            let table = Table::new(&opening(&hand));
+            let actions = moves(&hand, 2);
+            let mut planner = Planner::new(&hand, 2, &actions, &table);
+            planner.solve(planner.all);
+            let initial = planner.layout(&hand, &actions, &[]);
+            let mut scored = Vec::new();
+            for action in &actions {
+                let rest = planner.all - planner.key(&action.cards);
+                let plan = planner.continuation(rest, actions.len());
+                scored.push((action, plan));
+            }
+            assert_eq!(initial, planner.layout(&hand, &actions, &[]));
+            for (action, plan) in scored {
+                let layout = planner.layout(&hand, &actions, &action.cards);
+                assert_eq!(plan, summarize(&layout, &table));
+            }
+        }
+    }
+
+    #[test]
+    fn loose_pair_can_replace_a_joker_kicker_without_breaking_a_bomb() {
+        for (hand, triple, side) in [
+            (
+                [
+                    101, 60, 107, 105, 29, 53, 47, 13, 71, 83, 94, 24, 21, 63, 66, 65, 8, 82, 84,
+                    12, 56, 2, 37, 25, 81, 62, 79,
+                ],
+                [8, 62, 63],
+                [66, 13],
+            ),
+            (
+                [
+                    73, 82, 23, 89, 53, 35, 62, 107, 79, 26, 55, 58, 24, 67, 92, 12, 2, 94, 4, 13,
+                    70, 22, 36, 83, 44, 29, 91,
+                ],
+                [12, 13, 67],
+                [70, 73],
+            ),
+        ] {
+            let v = opening(&hand);
+            let table = Table::new(&v);
+            let actions = moves(&hand, 2);
+            let mut planner = Planner::new(&hand, 2, &actions, &table);
+            planner.prepare_kickers(&actions);
+            let rem = planner.all - planner.key(&triple);
+            let spent = planner.continuation(rem - planner.key(&[53, 107]), actions.len());
+            let saved = planner.continuation(rem - planner.key(&side), actions.len());
+            let mut used = triple.to_vec();
+            used.extend(side);
+            let layout = planner.layout(&hand, &actions, &used);
+            assert_eq!(summarize(&layout, &table), saved);
+            assert!(saved.turns <= spent.turns && saved.bombs >= spent.bombs);
+            assert!(saved.controls > spent.controls && saved.debt < spent.debt);
+            assert!(layout.iter().any(|p| p.kind == "pair" && p.high == 17));
+            let (play, groups) = crate::ai::delegated_play(&v).unwrap();
+            assert!(!play.cards.iter().any(|id| id % 54 == 53));
+            assert_eq!(crate::ai::delegated_play(&v).unwrap(), (play, groups));
+        }
+    }
+
+    #[test]
+    fn a_winning_full_house_can_still_spend_the_joker_pair() {
+        let mut v = opening(&[8, 9, 10, 53, 107]);
+        v.counts[0] = v.hand.len();
+        let (play, groups) = crate::ai::delegated_play(&v).unwrap();
+        assert_eq!(play.kind, "full");
+        assert!(groups.is_empty());
     }
 }

@@ -8,8 +8,14 @@ use super::{
 use crate::cards::{beats, moves};
 use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
 use std::collections::HashMap;
+use std::rc::Rc;
 
+// Up to six unseen cards have at most 6! / (2! 2! 2!) = 90 allocations.
+// Larger pools retain the fixed sample. Only complete, preselected batches
+// may contribute to a recommendation, even if search runs out of nodes.
+const FIRST_BATCH: usize = 8;
 const MAX_DEALS: usize = 20;
+const EXACT_POOL: usize = 6;
 const NODE_LIMIT: usize = 45_000;
 type Hands = [u128; 4];
 const MATCH_WIN: i32 = 8;
@@ -26,7 +32,7 @@ struct Position {
     seat: u8,
     top: [u8; 3],
 }
-type Cache = HashMap<Position, i32>;
+type Cache = HashMap<Position, (i32, i32)>;
 
 fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
     // Enumerate small spaces exactly. In larger ones, draw without
@@ -73,15 +79,15 @@ fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
             next[s] |= 1u128 << id;
             let floor = if rest.first() == Some(&s) { id + 1 } else { 0 };
             visit(rest, floor, remaining ^ (1u128 << id), next, pool, deals);
-            if deals.len() > MAX_DEALS {
+            if pool.free.count_ones() as usize > EXACT_POOL && deals.len() > MAX_DEALS {
                 break;
             }
         }
     }
     visit(&seats, 0, pool.free, pool.held, pool, &mut deals);
-    if deals.len() > MAX_DEALS {
+    let mut rng = StdRng::seed_from_u64(pool.free as u64 ^ (pool.free >> 64) as u64);
+    if ids.len() > EXACT_POOL && deals.len() > MAX_DEALS {
         deals.clear();
-        let mut rng = StdRng::seed_from_u64(pool.free as u64 ^ (pool.free >> 64) as u64);
         for _ in 0..(MAX_DEALS * 8) {
             ids.shuffle(&mut rng);
             let mut h = pool.held;
@@ -95,6 +101,8 @@ fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
                 }
             }
         }
+    } else if deals.len() > FIRST_BATCH {
+        deals.shuffle(&mut rng);
     }
     deals
 }
@@ -114,9 +122,17 @@ fn canonical(hand: u128, group: u128) -> u128 {
     (hand | group) & !higher
 }
 
+struct Menu {
+    options: Vec<Action>,
+    interchangeable: Vec<u128>,
+}
+
+// A seat often has exactly the same hand across several public allocations.
+// Reuse its legal plays for this decision only.
+type Menus = HashMap<u128, Rc<Menu>>;
+
 struct Search {
-    options: [Vec<Action>; 4],
-    interchangeable: [Vec<u128>; 4],
+    menus: [Rc<Menu>; 4],
     us: usize,
     ace_tries: [u8; 2],
 }
@@ -130,46 +146,66 @@ struct State<'a> {
     top: Option<&'a Play>,
 }
 
-impl Search {
-    fn new(hands: Hands, v: &View<'_>) -> Self {
-        let mut interchangeable = [const { Vec::new() }; 4];
-        let options = std::array::from_fn(|seat| {
-            let h = hands[seat];
-            let plays = moves(&cards(h).collect::<Vec<_>>(), v.level);
-            // No subset can acquire a straight flush that was impossible
-            // in the original hand. In that case suits are irrelevant, but
-            // wild hearts are still distinct from natural level cards.
-            let same = &mut interchangeable[seat];
-            if plays.iter().any(|p| p.kind == "flush") {
-                for id in cards(h & (h >> 54)) {
-                    same.push((1u128 << id) | (1u128 << (id + 54)));
-                }
-            } else {
-                let mut ranks = [0u128; 18];
-                for id in cards(h) {
-                    let r = if crate::cards::wild(id, v.level) {
-                        17
-                    } else {
-                        crate::cards::rank(id) as usize
-                    };
-                    ranks[r] |= 1u128 << id;
-                }
-                same.extend(ranks.into_iter().filter(|m| m.count_ones() > 1));
+impl Menu {
+    fn new(h: u128, level: u8) -> Self {
+        let plays = moves(&cards(h).collect::<Vec<_>>(), level);
+        // No subset can acquire a straight flush that was impossible
+        // in the original hand. In that case suits are irrelevant, but
+        // wild hearts are still distinct from natural level cards.
+        let mut same = Vec::new();
+        if plays.iter().any(|p| p.kind == "flush") {
+            for id in cards(h & (h >> 54)) {
+                same.push((1u128 << id) | (1u128 << (id + 54)));
             }
-            let mut options: Vec<_> = plays
-                .into_iter()
-                .map(|play| Action {
-                    used: mask(&play.cards),
-                    play,
-                })
-                .filter(|a| same.iter().all(|&m| canonical(a.used, m) == a.used))
-                .collect();
-            options.sort_by_key(|a| std::cmp::Reverse((a.play.cards.len(), a.play.high)));
-            options
-        });
+        } else {
+            let mut ranks = [0u128; 18];
+            for id in cards(h) {
+                let r = if crate::cards::wild(id, level) {
+                    17
+                } else {
+                    crate::cards::rank(id) as usize
+                };
+                ranks[r] |= 1u128 << id;
+            }
+            same.extend(ranks.into_iter().filter(|m| m.count_ones() > 1));
+        }
+        let mut options: Vec<_> = plays
+            .into_iter()
+            .map(|play| Action {
+                used: mask(&play.cards),
+                play,
+            })
+            .filter(|a| same.iter().all(|&m| canonical(a.used, m) == a.used))
+            .collect();
+        options.sort_by_key(|a| std::cmp::Reverse((a.play.cards.len(), a.play.high)));
         Self {
             options,
-            interchangeable,
+            interchangeable: same,
+        }
+    }
+
+    fn normalize(&self, hand: u128) -> u128 {
+        self.interchangeable
+            .iter()
+            .fold(hand, |bits, &group| canonical(bits, group))
+    }
+}
+
+impl Search {
+    #[cfg(test)]
+    fn new(hands: Hands, v: &View<'_>) -> Self {
+        Self::cached(hands, v, &mut Menus::new())
+    }
+
+    fn cached(hands: Hands, v: &View<'_>, menus: &mut Menus) -> Self {
+        Self {
+            menus: hands.map(|h| {
+                Rc::clone(
+                    menus
+                        .entry(h)
+                        .or_insert_with(|| Rc::new(Menu::new(h, v.level))),
+                )
+            }),
             us: v.seat % 2,
             ace_tries: v.ace_tries,
         }
@@ -201,7 +237,8 @@ impl Search {
         let mut weight = 8;
         for (s, declined) in pool.declined.iter().enumerate() {
             if let Some(top) = declined {
-                if self.options[s]
+                if self.menus[s]
+                    .options
                     .iter()
                     .any(|a| a.used == hands[s] && beats(&a.play, top))
                 {
@@ -248,7 +285,16 @@ impl Search {
                 state.seat = state.leader;
                 break;
             }
-            if state.hands[next] != 0 {
+            // Skip only forced passes. A teammate who can legally answer
+            // still gets the choice to pass, and another raise reopens it.
+            if state.hands[next] != 0
+                && state.top.is_none_or(|top| {
+                    self.menus[next]
+                        .options
+                        .iter()
+                        .any(|a| a.used & state.hands[next] == a.used && beats(&a.play, top))
+                })
+            {
                 state.seat = next;
                 break;
             }
@@ -286,10 +332,9 @@ impl Search {
                 [kind as u8, p.high, p.cards.len() as u8]
             }),
         };
-        if let Some(&score) = cache.get(&key) {
-            return Some(score);
-        }
-        let (lo, hi) = if let Some(first) = state.first {
+        let (lo, hi) = if let Some(&bounds) = cache.get(&key) {
+            bounds
+        } else if let Some(first) = state.first {
             let max = if state.hands.iter().filter(|&&h| h == 0).count() == 2 {
                 2
             } else {
@@ -301,7 +346,7 @@ impl Search {
         } else {
             (self.value(1 - self.us, 3), self.value(self.us, 3))
         };
-        if lo >= beta {
+        if lo == hi || lo >= beta {
             return Some(lo);
         }
         if hi <= alpha {
@@ -309,10 +354,11 @@ impl Search {
         }
         let maximize = state.seat % 2 == self.us;
         let mut best = if maximize { -LIMIT - 1 } else { LIMIT + 1 };
-        let initial = (alpha, beta);
         alpha = alpha.max(lo);
         beta = beta.min(hi);
-        let legal = self.options[state.seat]
+        let initial = (alpha, beta);
+        let legal = self.menus[state.seat]
+            .options
             .iter()
             .filter(|a| {
                 a.used & state.hands[state.seat] == a.used
@@ -333,11 +379,17 @@ impl Search {
             }
         }
         debug_assert!(best.abs() <= LIMIT);
-        // A cut-off is exact when it also hits the proven outcome bound.
-        // In a race for third place these are the only two possible scores.
-        if (initial.0 < best || best == lo) && (best < initial.1 || best == hi) {
-            cache.insert(key, best);
-        }
+        // Repeated positions can reuse a cut-off as a bound, never as
+        // an exact result unless the two proven endpoints coincide.
+        let bounds = if best <= initial.0 {
+            (lo, best)
+        } else if best >= initial.1 {
+            (best, hi)
+        } else {
+            (best, best)
+        };
+        debug_assert!(bounds.0 <= bounds.1);
+        cache.insert(key, bounds);
         Some(best)
     }
 }
@@ -382,7 +434,7 @@ impl Race<'_> {
         // No transfer during play. The union fixes each hand, and the
         // first bit above the 108-card deck identifies the acting seat.
         let key = hands[seat] | hands[other] | ((turn as u128) << 108);
-        let options = &self.search.options[seat];
+        let options = &self.search.menus[seat].options;
         let outcomes = self.cache.entry(key).or_insert_with(|| {
             let unknown = options.iter().enumerate().fold(0, |bits, (i, a)| {
                 bits | (u64::from(a.used & hands[seat] == a.used) << i)
@@ -422,7 +474,7 @@ impl Race<'_> {
 impl Search {
     fn remove(&self, left: &mut u128, seat: usize, used: u128) {
         *left &= !used;
-        for &group in &self.interchangeable[seat] {
+        for &group in &self.menus[seat].interchangeable {
             if used & group != 0 {
                 *left = canonical(*left, group);
             }
@@ -431,7 +483,7 @@ impl Search {
     fn race(
         &self,
         state: State<'_>,
-        choices: &[Choice],
+        choices: &[&Choice],
         totals: &mut [i32],
         budget: &mut usize,
     ) -> Option<()> {
@@ -443,9 +495,10 @@ impl Search {
             seats,
             cache: HashMap::new(),
             replies: std::array::from_fn(|i| {
-                self.options[seats[i]]
+                self.menus[seats[i]]
+                    .options
                     .iter()
-                    .map(|a| replies(&self.options[seats[1 - i]], &a.play))
+                    .map(|a| replies(&self.menus[seats[1 - i]].options, &a.play))
                     .collect()
             }),
         };
@@ -455,7 +508,13 @@ impl Search {
             let win = if let Some(p) = &c.play {
                 self.remove(&mut hands[us], us, mask(&p.cards));
                 hands[us] == 0
-                    || !race.wins(hands, 1, replies(&self.options[them], p), true, budget)?
+                    || !race.wins(
+                        hands,
+                        1,
+                        replies(&self.menus[them].options, p),
+                        true,
+                        budget,
+                    )?
             } else {
                 !race.wins(hands, 1, u64::MAX, false, budget)?
             };
@@ -483,56 +542,170 @@ fn first_out(v: &View<'_>) -> Option<usize> {
     first
 }
 
+// Three ranks awarded at K still only advance a team by one level.
+// Keep the nominal result as a tie-break (double tribute is valuable),
+// but do not trade an extra chance of losing for levels above A.
+fn progress(v: &View<'_>, score: i32) -> i32 {
+    let team = (v.seat % 2) ^ usize::from(score < 0);
+    let cap = i32::from(14u8.saturating_sub(v.levels[team])).max(1);
+    let value = match score.abs() {
+        gain @ 1..=3 => gain.min(cap),
+        loss if loss == SETBACK - 1 => SETBACK,
+        gain if gain > SETBACK => SETBACK + (gain - SETBACK).min(cap),
+        other => other,
+    };
+    value * score.signum()
+}
+
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+struct ResultOrder {
+    progress: i32,
+    floor: i32,
+    nominal: i32,
+}
+
+// A hand shorter than a straight flush cannot care about suit. Keep the
+// distinction between the level heart and a natural level card. The key
+// is per seat, with a fixed card count, within one decision only.
+fn deal_key(hands: Hands, level: u8) -> Hands {
+    hands.map(|hand| {
+        if hand.count_ones() >= 5 {
+            return hand;
+        }
+        cards(hand).fold(0, |key, id| {
+            let face = if crate::cards::wild(id, level) {
+                17
+            } else {
+                crate::cards::rank(id)
+            };
+            key + (1u128 << (face * 3))
+        })
+    })
+}
+
+fn compare(
+    v: &View<'_>,
+    pool: &Pool,
+    choices: &[Choice],
+    first: Option<usize>,
+    two_left: bool,
+    budget: &mut usize,
+) -> Option<Vec<ResultOrder>> {
+    let mut menus = Menus::new();
+    let mine = mask(v.hand);
+    let menu = Menu::new(mine, v.level);
+    // The UI may have selected another physical copy of a card. Equivalent
+    // declarations share a search, but not the cards returned to the UI.
+    let mut roots = Vec::new();
+    let mut seen = HashMap::new();
+    let mut indices = Vec::with_capacity(choices.len());
+    for c in choices {
+        let key = c
+            .play
+            .as_ref()
+            .map(|p| (p.kind.as_str(), p.high, menu.normalize(mask(&p.cards))));
+        let i = *seen.entry(key).or_insert_with(|| {
+            roots.push(c);
+            roots.len() - 1
+        });
+        if roots.len() > 32 {
+            return None;
+        }
+        indices.push(i);
+    }
+    menus.insert(mine, Rc::new(menu));
+    let deals = assignments(v, pool);
+    let mut totals = vec![
+        ResultOrder {
+            progress: 0,
+            floor: LIMIT,
+            nominal: 0
+        };
+        roots.len()
+    ];
+    let mut complete = None;
+    let mut scores = HashMap::new();
+    for (i, &hands) in deals.iter().enumerate() {
+        let key = deal_key(hands, v.level);
+        // Reuse the continuation for equivalent allocations, but count
+        // each physical allocation exactly once in the totals.
+        if let std::collections::hash_map::Entry::Vacant(entry) = scores.entry(key) {
+            let search = Search::cached(hands, v, &mut menus);
+            let state = State {
+                hands,
+                first,
+                leader: v.leader,
+                top: v.top,
+                seat: v.seat,
+            };
+            let mut values = vec![0; roots.len()];
+            if search
+                .outcomes(state, &roots, &mut values, two_left, budget)
+                .is_none()
+            {
+                break;
+            }
+            entry.insert((search.weight(pool, hands), values));
+        }
+        let (weight, values) = &scores[&key];
+        for (total, &score) in totals.iter_mut().zip(values) {
+            let actual = progress(v, score);
+            total.progress += weight * actual;
+            total.floor = total.floor.min(actual);
+            total.nominal += weight * score;
+        }
+        // Never keep an easier subset chosen by the search cost of an
+        // action. Only finish at a preselected shuffled batch boundary.
+        if i + 1 == FIRST_BATCH || i + 1 == MAX_DEALS || i + 1 == deals.len() {
+            complete = Some(totals.clone());
+        }
+    }
+    let totals = complete?;
+    Some(indices.into_iter().map(|i| totals[i]).collect())
+}
+
+impl Search {
+    fn outcomes(
+        &self,
+        state: State<'_>,
+        choices: &[&Choice],
+        values: &mut [i32],
+        two_left: bool,
+        budget: &mut usize,
+    ) -> Option<()> {
+        // If a player just went out, passing can still give the wind
+        // to their partner. Leave that transition to the full rules tree.
+        if two_left
+            && (state.top.is_none() || state.hands[state.leader] != 0)
+            && self.menus.iter().all(|m| m.options.len() <= 64)
+        {
+            return self.race(state, choices, values, budget);
+        }
+        let mut cache = Cache::new();
+        for (c, value) in choices.iter().zip(values) {
+            let action = c.play.as_ref().map(|p| (p, mask(&p.cards)));
+            *value = self.solve(self.after(state, action), -LIMIT, LIMIT, budget, &mut cache)?;
+        }
+        Some(())
+    }
+}
+
 pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<()> {
     let n = v.counts.iter().sum::<usize>();
     let two_left = v.counts.iter().filter(|&&n| n > 0).count() == 2;
     let max_cards = if two_left { 18 } else { 12 };
-    if !pool.complete || n > max_cards || choices.len() < 2 || choices.len() > 32 {
+    if !pool.complete || n > max_cards || choices.len() < 2 {
         return None;
     }
     let first = first_out(v);
     if v.counts.contains(&0) && first.is_none() {
         return None;
     }
-    let deals = assignments(v, pool);
-    if deals.is_empty() {
-        return None;
-    }
     let mut budget = NODE_LIMIT;
-    let mut totals = vec![0; choices.len()];
-    for hands in deals {
-        let mut cache = Cache::new();
-        let search = Search::new(hands, v);
-        let weight = search.weight(pool, hands);
-        let state = State {
-            hands,
-            first,
-            leader: v.leader,
-            top: v.top,
-            seat: v.seat,
-        };
-        // If a player just went out, passing can still give the wind
-        // to their partner. Leave that transition to the full rules tree.
-        if two_left
-            && (state.top.is_none() || hands[state.leader] != 0)
-            && search.options.iter().all(|options| options.len() <= 64)
-        {
-            search.race(state, choices, &mut totals, &mut budget)?;
-            continue;
-        }
-        for (c, total) in choices.iter().zip(&mut totals) {
-            let action = c.play.as_ref().map(|p| (p, mask(&p.cards)));
-            *total += weight
-                * search.solve(
-                    search.after(state, action),
-                    -LIMIT,
-                    LIMIT,
-                    &mut budget,
-                    &mut cache,
-                )?;
-        }
-    }
-    // Apply only after completing every deal, never a biased partial result.
+    let totals = compare(v, pool, choices, first, two_left, &mut budget)?;
+    let mut order = totals.clone();
+    order.sort_unstable();
+    order.dedup();
     let best_prior = choices.iter().map(|c| c.score).max()?;
     let best_total = totals.iter().max().copied()?;
     for (choice, total) in choices.iter_mut().zip(totals) {
@@ -545,15 +718,41 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
                 Some(seat) if seat == partner && climbing => {
                     "对家已经拿了头游，你只要不垫底就能翻山。"
                 }
+                Some(seat) if seat == partner && two_left && v.levels[us] >= 13 => {
+                    "对家拿了头游。争取拿到三游，下一副就不用进贡。"
+                }
                 Some(seat) if seat == partner && two_left => {
                     "对家是头游。抢到三游，我方就能多升一级。"
                 }
+                Some(seat) if seat == partner && v.levels[us] >= 12 => {
+                    "对家拿了头游。再抢下二游，争取让对方双贡。"
+                }
                 Some(seat) if seat == partner => "对家是头游。你再拿二游，我方就能升三级。",
                 Some(_) if defending => "对方已拿头游。我方得拿二游和三游，才能挡住对方翻山。",
+                Some(_) if two_left && v.levels[1 - us] >= 13 => {
+                    "对家拿了二游。你再拿三游，下一副就不用进贡。"
+                }
                 Some(_) if two_left => "对家是二游。你抢到三游，对方就只能升一级。",
+                Some(_) if v.levels[1 - us] >= 12 => "对方拿了头游，得抢二游，避免下副双贡。",
                 Some(_) => "对方拿了头游，得抢二游，别让对方升三级。",
                 None if climbing => "我方正在翻山，得拿头游，另一人也不能垫底。",
                 None if defending => "对方正在翻山。我方拿到头游就能拦住对方。",
+                None if v.top.is_some()
+                    && v.leader != partner
+                    && v.counts[v.leader] == 3
+                    && choice.play.as_ref().is_some_and(super::power) =>
+                {
+                    "对手只剩三张。先炸，别让对手接着出。"
+                }
+                None if v.top.is_none()
+                    && v.hand.iter().any(|id| crate::cards::rank(*id) == 16)
+                    && choice
+                        .play
+                        .as_ref()
+                        .is_some_and(|p| p.kind == "single" && p.high < 17) =>
+                {
+                    "先出小一点的单张，把大王留着接回来。"
+                }
                 None if choice.play.is_none() && v.leader == partner => {
                     "这轮让对家先走，别急着抢出牌权。"
                 }
@@ -565,7 +764,7 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
             .into();
         }
         choice.endgame = true;
-        choice.score += total * 4096;
+        choice.score += order.binary_search(&total).unwrap() as i32 * 4096;
     }
     Some(())
 }
@@ -891,6 +1090,225 @@ mod tests {
             deals,
             [[mask(&hand), mask(&[16, 2]), mask(&[36]), mask(&[53])]]
         );
+    }
+
+    #[test]
+    fn defending_and_attacking_ace_match_the_rules_across_all_thirty_deals() {
+        // Independent of assignment sampling, transpositions and equivalent
+        // card reduction. Every allocation plays through Game::apply.
+        let unseen = [32, 87, 46, 34, 95];
+        let mut totals = [[0; 2]; 2];
+        let mut count = 0;
+        for a in 0u8..32 {
+            if a.count_ones() != 2 {
+                continue;
+            }
+            for b in 0u8..32 {
+                if b.count_ones() != 2 || a & b != 0 {
+                    continue;
+                }
+                count += 1;
+                let take = |bits: u8| {
+                    unseen
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, &id)| (bits & (1 << i) != 0).then_some(id))
+                        .collect()
+                };
+                let mut g = Game::new((0..108).collect(), 14, 0);
+                g.hands = [vec![76, 41, 104], take(a), take(b), take(!(a | b))];
+                for (team, row) in totals.iter_mut().enumerate() {
+                    g.level_team = Some(team);
+                    g.levels = [10; 2];
+                    g.levels[team] = 14;
+                    for (i, ids) in [[41].as_slice(), &[41, 104]].iter().enumerate() {
+                        let mut next = g.clone();
+                        next.apply(0, "play", ids, "", 0).unwrap();
+                        row[i] += oracle(&next, 0);
+                    }
+                }
+            }
+        }
+        assert_eq!(count, 30);
+        assert_eq!(totals, [[141, 114], [27, 54]]);
+    }
+
+    #[test]
+    fn bomb_the_joker_when_passing_lets_three_tens_walk() {
+        // The player on the right has just played a big joker and
+        // reported three. Their cards are unknown, as are the other
+        // two hands. Test all 6!/(1!2!3!) = 60 allocations, not one deal.
+        let hand = [12, 13, 14, 15, 21, 39];
+        let unknown = [32, 33, 34, 71, 23, 27];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unknown.contains(id))
+            .collect();
+        let top = resolve(&[107], 2).remove(0);
+        let v = View {
+            seat: 0,
+            hand: &hand,
+            leader: 3,
+            counts: [6, 1, 2, 3],
+            top: Some(&top),
+            history: &[],
+            played: &played,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+        };
+        let pool = Pool::new(&v);
+        let choices = super::super::evaluate(&v, None);
+        assert_eq!(choices.len(), 2);
+        assert!(choices[0].endgame);
+        assert_eq!(choices[0].play.as_ref().unwrap().kind, "bomb");
+        assert!(choices[1].play.is_none());
+        let mut budget = NODE_LIMIT;
+        let scores = compare(&v, &pool, &choices, None, false, &mut budget).unwrap();
+        assert_eq!(assignments(&v, &pool).len(), 60);
+        // Every allocation has the same weight of 8. Bombing guarantees
+        // first place, passing loses two grades in the worst allocation.
+        assert_eq!((scores[0].nominal, scores[0].floor), (130 * 8, 1));
+        assert_eq!((scores[1].nominal, scores[1].floor), (107 * 8, -2));
+        assert!(budget > 0);
+    }
+
+    #[test]
+    fn cover_a_partner_only_when_the_next_opponent_can_go_out() {
+        // Partner led, the player on the right passed. All three seats
+        // have one card left, and every unseen single is above a six.
+        // A safe joker gives our partner the last lead. Over a five,
+        // however, even our six would let the next opponent go out.
+        let hand = [8, 9, 10, 11, 16];
+        let unseen = [24, 28, 32];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unseen.contains(id))
+            .collect();
+        let joker = resolve(&[53], 2).remove(0);
+        let five = resolve(&[12], 2).remove(0);
+        let mut v = View {
+            seat: 0,
+            hand: &hand,
+            leader: 2,
+            counts: [5, 1, 1, 1],
+            top: Some(&joker),
+            history: &[],
+            played: &played,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+        };
+        let let_through = super::super::evaluate(&v, None);
+        assert!(let_through[0].endgame);
+        assert!(let_through[0].play.is_none());
+        v.top = Some(&five);
+        let block = super::super::evaluate(&v, None);
+        assert!(block[0].endgame);
+        assert_eq!(block[0].play.as_ref().unwrap().kind, "bomb");
+        let mut budget = NODE_LIMIT;
+        let totals = compare(&v, &Pool::new(&v), &block, None, false, &mut budget).unwrap();
+        assert!(totals[0].floor > 0);
+        assert!(totals[1..].iter().all(|score| score.floor < 0));
+    }
+
+    #[test]
+    fn a_big_joker_is_more_valuable_as_a_reply_than_as_an_opener() {
+        let hand = [9, 43, 28, 25, 15, 53];
+        let unknown = [100, 23, 68, 44, 93, 78];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unknown.contains(id))
+            .collect();
+        let v = View {
+            seat: 0,
+            hand: &hand,
+            leader: 0,
+            counts: [6, 3, 2, 1],
+            top: None,
+            history: &[],
+            played: &played,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+        };
+        let choices = super::super::evaluate(&v, None);
+        assert!(choices[0].endgame);
+        assert_ne!(choices[0].play.as_ref().unwrap().cards, [53]);
+        // Compare the decision under the production limit to the full
+        // set of outcomes with an expanded budget in this test only.
+        let mut budget = 500_000;
+        let scores = compare(&v, &Pool::new(&v), &choices, None, false, &mut budget).unwrap();
+        let joker = choices
+            .iter()
+            .position(|c| c.play.as_ref().unwrap().high == 17)
+            .unwrap();
+        assert_eq!(scores[joker].nominal, -27 * 8);
+        assert!(scores[0].nominal > 0);
+        assert!(scores[0].nominal > scores[joker].nominal);
+    }
+
+    #[test]
+    fn advancement_stops_at_ace_and_a_third_failure_resets_the_grade() {
+        let v = View {
+            seat: 0,
+            hand: &[4],
+            leader: 0,
+            counts: [1; 4],
+            top: None,
+            history: &[],
+            played: &[],
+            level: 13,
+            levels: [13, 12],
+            ace_tries: [0; 2],
+        };
+        assert_eq!((progress(&v, 3), progress(&v, -3)), (1, -2));
+        assert_eq!((progress(&v, 1), progress(&v, -1)), (1, -1));
+        assert_eq!(progress(&v, MATCH_WIN), MATCH_WIN);
+        assert_eq!(progress(&v, 1 - SETBACK), -SETBACK);
+        assert_eq!(progress(&v, 3 + SETBACK), 1 + SETBACK);
+    }
+
+    #[test]
+    fn many_physical_choices_can_share_a_small_number_of_continuations() {
+        let hand = [4, 5, 6, 7, 8, 9, 10, 11];
+        let unknown = [12, 24, 39, 40];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unknown.contains(id))
+            .collect();
+        let v = View {
+            seat: 0,
+            hand: &hand,
+            leader: 0,
+            top: None,
+            counts: [8, 1, 2, 1],
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+            played: &played,
+            history: &[],
+        };
+        let choices = super::super::evaluate(&v, None);
+        assert!(choices.len() > 32 && choices.iter().all(|c| c.endgame));
+        let mut budget = NODE_LIMIT;
+        let scores = compare(&v, &Pool::new(&v), &choices, None, false, &mut budget).unwrap();
+        let singles: Vec<_> = choices
+            .iter()
+            .zip(&scores)
+            .filter_map(|(c, score)| {
+                let p = c.play.as_ref()?;
+                (p.kind == "single" && p.high == 3).then_some((p.cards[0], score))
+            })
+            .collect();
+        assert_eq!(singles.len(), 4);
+        assert!(singles.iter().all(|s| s.1 == singles[0].1));
+        let mut ids = singles.iter().map(|s| s.0).collect::<Vec<_>>();
+        ids.sort_unstable();
+        assert_eq!(ids, [4, 5, 6, 7]);
+
+        // Compression must not merge an ordinary level card with a wild
+        // heart, or hide the possibility of a five-card straight flush.
+        let key = |ids: &[u8]| deal_key([mask(ids), 0, 0, 0], 2);
+        assert_eq!(key(&[4, 5]), key(&[6, 7]));
+        assert_ne!(key(&[0, 1]), key(&[0, 2]));
+        assert_ne!(key(&[4, 8, 12, 16, 20]), key(&[5, 8, 12, 16, 20]));
     }
 
     #[test]

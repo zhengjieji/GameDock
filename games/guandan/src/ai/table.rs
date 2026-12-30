@@ -280,6 +280,9 @@ pub(super) struct Table {
     pub opponents: [usize; 2],
     reads: Reads,
     exit_high: [u8; 4],
+    // Exact last plays inferred from exposed transfers and exhausted cards.
+    // Some(empty) means we know the hand cannot go out in one play.
+    finishes: [Option<Vec<Play>>; 4],
     max_foe: usize,
     highest: [u8; KINDS.len()],
     bombs: [u8; 11],
@@ -338,6 +341,12 @@ impl Table {
         };
         let mut t = Self {
             exit_high: std::array::from_fn(|s| pool.exit_high(v, s)),
+            finishes: std::array::from_fn(|s| {
+                let n = v.counts[s];
+                let range = pool.possible[s];
+                (s != v.seat && (1..=10).contains(&n) && range.count_ones() as usize == n)
+                    .then(|| resolve(&cards(range).collect::<Vec<_>>(), v.level))
+            }),
             yield_exit: false,
             pool,
             partner,
@@ -388,8 +397,14 @@ impl Table {
             // control with that exact count is often clearing a last lead.
             let left = v.counts[v.leader];
             t.closing = !t.partner_leads
-                && matches!(left, 3 | 5 | 6)
-                && (power(top) || top.high >= 13 || t.ceiling(top))
+                && (matches!(left, 1 | 2)
+                    || t.finishes[v.leader].is_some()
+                    || (left == 3
+                        && (v.leader == opponents[0]
+                            || top.cards.len() >= 3
+                            || !t.partner_can_cover(v, top)))
+                    || (matches!(left, 3 | 5 | 6)
+                        && (power(top) || top.high >= 13 || t.ceiling(top))))
                 && t.finish_shape(v, v.leader);
             t.urgent = t.block || t.closing || (!t.partner_leads && left <= 2);
             // Only the previous seat's lead still allows our partner to
@@ -411,12 +426,11 @@ impl Table {
 
     fn finish_shape(&self, v: &View<'_>, seat: usize) -> bool {
         let n = v.counts[seat];
-        let range = self.pool.possible[seat];
-        if range.count_ones() as usize == n {
-            return !resolve(&cards(range).collect::<Vec<_>>(), v.level).is_empty();
+        if let Some(plays) = &self.finishes[seat] {
+            return !plays.is_empty();
         }
         match n {
-            3 => self.exit_high[seat] > 0,
+            1..=3 => self.exit_high[seat] > 0,
             5 => self.highest[3] > 0 || self.highest[4] > 0,
             6 => self.highest[5] > 0 || self.highest[6] > 0,
             _ => false,
@@ -427,17 +441,14 @@ impl Table {
     // teammate has a guaranteed answer when every feasible hand wins.
     pub fn known_exit(&self, v: &View<'_>, p: &Play) -> bool {
         let n = v.counts[self.partner];
-        if n == 0 || n != p.cards.len() {
+        if let Some(plays) = &self.finishes[self.partner] {
+            return plays.iter().any(|q| beats(q, p));
+        }
+        if n != 1 || p.cards.len() != 1 {
             return false;
         }
         let range = self.pool.possible[self.partner];
-        if n == 1 {
-            return range != 0 && cards(range).all(|id| strength(id, v.level) > p.high);
-        }
-        range.count_ones() as usize == n
-            && resolve(&cards(range).collect::<Vec<_>>(), v.level)
-                .iter()
-                .any(|q| beats(q, p))
+        range != 0 && cards(range).all(|id| strength(id, v.level) > p.high)
     }
 
     pub fn next_can_answer(&self, v: &View<'_>, p: &Play) -> bool {
@@ -491,6 +502,9 @@ impl Table {
     }
 
     pub fn danger(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {
+        if let Some(plays) = &self.finishes[seat] {
+            return plays.iter().any(|q| beats(q, p));
+        }
         // A four-card bomb could beat a single, but the lead's shape
         // doesn't give it a special advantage. Guard exact shape exits.
         let n = v.counts[seat];
@@ -507,13 +521,33 @@ impl Table {
         if v.counts[seat] <= 3 {
             return v.counts[seat] == p.cards.len() && self.exit_high[seat] > p.high;
         }
-        let range = self.pool.possible[seat];
-        if range.count_ones() as usize == v.counts[seat] {
-            return resolve(&cards(range).collect::<Vec<_>>(), v.level)
-                .iter()
-                .any(|q| beats(q, p));
+        if let Some(plays) = &self.finishes[seat] {
+            return plays.iter().any(|q| beats(q, p));
         }
         true
+    }
+
+    pub fn known_hand(&self, seat: usize) -> bool {
+        self.finishes[seat].is_some()
+    }
+
+    // A seat still in rotation is not necessarily a second defender.
+    // Do not count on a short partner to cover a longer play or a trump.
+    fn partner_can_cover(&self, v: &View<'_>, top: &Play) -> bool {
+        let n = v.counts[self.partner];
+        if self.known_hand(self.partner) {
+            let hand = cards(self.pool.possible[self.partner]).collect::<Vec<_>>();
+            return crate::cards::moves(&hand, v.level)
+                .iter()
+                .any(|q| beats(q, top));
+        }
+        if n >= 4 {
+            return top.kind != "kings";
+        }
+        if power(top) || n < top.cards.len() || top.high == 17 {
+            return false;
+        }
+        n > top.cards.len() || self.can_exit(v, self.partner, top)
     }
 
     pub fn earlier_chance(&self, seat: usize, p: &Play) -> bool {

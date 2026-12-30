@@ -38,7 +38,9 @@ After a deal, the table shows each player’s remaining cards in the Balanced la
 
 Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. During exchanges, they weigh the value of keeping their own groups intact against the chance of completing a bomb or straight flush for a partner or an opponent.
 
-With up to 12 cards left across the table, or 18 when only two players remain, bots can play out candidate distributions of the unseen cards within a fixed search budget. Review suggestions use only your own hand and information available at the time.
+Before passing, a bot checks who can still respond and whether the leader could go out in one play. It also checks whether a raise would let someone who passed come back in and finish. On lead, it looks for ways to keep a joker for the next trick without adding a turn.
+
+With up to 12 cards left across the table, or 18 when only two players remain, bots compare moves on the same possible deals. With six or fewer unknown cards they try every legal allocation. Larger pools use up to 20 allocations. The search keeps only complete comparisons within 45,000 nodes. Play after the first move assumes open hands in each hypothetical deal. Review uses only information available to the player at the time.
 
 Use 发牌后理牌 to choose a layout for new deals. The default sorts by rank. Enable 无牌可压时自动过牌 in 牌桌设置 to skip turns when there is no legal reply. If you can beat the play, even by breaking up a group, the decision stays with you.
 
@@ -84,10 +86,10 @@ node scripts/compare.mjs ai --pairs 2080 --seed 20261229
 node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 ```
 
-To compare partner play against the preceding GameDock release, run the paired benchmark from a full clone. Each shuffle is played twice with the teams reversed. It reports first finishes, points and levels after the A cap. Deals start independently, without tribute.
+To compare play against an earlier GameDock revision, run the paired benchmark from a full clone. Each shuffle is played twice with the teams reversed. It reports first finishes, points, levels after the A cap, passes with a bomb available against a short hand and single red joker leads. Deals start independently, without tribute.
 
 ```sh
-node scripts/compare.mjs ai --baseline ef9644b --pairs 10400 --seed 20261231 --workers 6
+node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271717 --workers 3
 ```
 
 [Roadmap](docs/ROADMAP.md)
