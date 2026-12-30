@@ -34,8 +34,7 @@ const {mkdir}=require('node:fs/promises');
       await api('join',{name:'Big',room:host.room,buy_in:2237})];
     const get=i=>api('state',null,seats[i]);
     const command=async(i,action,to)=>api('command',{seq:(await get(i)).seq,action,to},seats[i]);
-    const pages=[];
-    for(const {room,token} of seats){
+    async function newPage(){
       const p=await browser.newPage({viewport:{width:1360,height:880},reducedMotion:'reduce'});
       p.setDefaultTimeout(15000);
       if(process.env.POKERLAB_WEB_OVERLAY){
@@ -44,6 +43,11 @@ const {mkdir}=require('node:fs/promises');
       }
       p.on('pageerror',e=>errors.push(e.message));
       p.on('request',r=>{if(r.url()===url+'/api/study/review')reviews.push(r.postDataJSON());});
+      return p;
+    }
+    const pages=[];
+    for(const {room,token} of seats){
+      const p=await newPage();
       await p.addInitScript(seat=>sessionStorage.setItem('pokerlab.seat.v1',JSON.stringify(seat)),{room,token});
       await p.goto(url);
       pages.push(p);
@@ -90,7 +94,28 @@ const {mkdir}=require('node:fs/promises');
     await live(2,'raise_to',1988);
     await live(1,'fold');
     const snapshots=await Promise.all(seats.map((_,i)=>get(i)));
-    await Promise.all(pages.map(p=>p.click('[data-ui="replay"]')));
+    await Promise.all(pages.map(async(p,i)=>{
+      await p.click('[data-ui="replay"]');
+      assert.equal(Number(await p.getAttribute('#seek','max')),snapshots[i].replay.length-1);
+    }));
+    // A live multiplayer table deals again in ten seconds, closing any
+    // in-flight review. Keep the real three viewpoints for offline study
+    // while the host waits for opponents. No clock or engine overrides.
+    await Promise.all(pages.map(p=>p.close()));
+    await command(2,'leave');
+    await command(1,'leave');
+    const waiting=await get(0);
+    const writes=[];
+    await Promise.all(snapshots.map(async({hand_no,sb,bb,ante,me,hand,replay},i)=>{
+      const p=pages[i]=await newPage();
+      p.on('request',r=>{
+        if(r.url()===url+'/api/command')writes.push(r.postDataJSON().action);
+      });
+      await p.goto(url+'/#replay');
+      await p.setInputFiles('#history-file',{name:'hand.json',mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify({hand_no,sb,bb,ante,me,hand,replay}))});
+      await p.waitForFunction(len=>Number(document.querySelector('#seek')?.max)===len-1,replay.length);
+    }));
     async function decision(i,street,pot){
       const p=pages[i],frames=snapshots[i].replay;
       const index=frames.findIndex(f=>f.street===street&&f.pot===pot&&f.legal&&f.actor===i);
@@ -106,9 +131,11 @@ const {mkdir}=require('node:fs/promises');
     }
     async function review(i,to,totals){
       const p=pages[i];
-      const reply=p.waitForResponse(r=>r.url()===url+'/api/study/review',{timeout:45000});
-      await p.click('[data-move=raise_to]');
-      const r=await reply,data=await r.json();
+      const [r]=await Promise.all([
+        p.waitForResponse(r=>r.url()===url+'/api/study/review',{timeout:45000}),
+        p.click('[data-move=raise_to]')
+      ]);
+      const data=await r.json();
       assert.equal(r.status(),200,data.error);
       const q=r.request().postDataJSON();
       assert.deepEqual(q.include_to,totals);
@@ -118,7 +145,8 @@ const {mkdir}=require('node:fs/promises');
       const target=p.locator('.rr-row.selected[data-eval=raise_to][data-total="'+to+'"]');
       const text=await target.locator('strong').innerText();
       assert.ok(Math.abs(Number(text.replaceAll(',',''))-action.ev)<.00051);
-      assert.equal((await get(i)).seq,snapshots[i].seq,'offline study changed the live room');
+      assert.equal((await get(0)).seq,waiting.seq,'offline study changed the live room');
+      assert.deepEqual(writes,[],'offline study sent a live command');
       return {data,q};
     }
     for(const [i,pot,full,half] of [[1,75,75,38],[2,150,300,188],[1,450,975,638],[2,1350,null,1988]]){
