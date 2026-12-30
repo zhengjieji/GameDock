@@ -780,6 +780,18 @@
   }
   // An EV is still useful when the independent checks disagree. Do not
   // attach a decisive label to a different pair than the one displayed.
+  function multiwayRates(result){
+    if(result.position.seats.filter(s=>s.state==='active').length<3)return;
+    const rates=result.actions.map((a,i)=>{
+      const groups=result.explanation?.responses?.[i]?.responder_counts;
+      if(!Array.isArray(groups)||groups.length!==result.position.seats.length||
+        groups.some(g=>!validChip(g?.count)||(g.count?!Number.isFinite(g.mean_ev):g.mean_ev!==null))||
+        groups.reduce((n,r)=>n+r.count,0)!==result.samples||
+        !equal(groups.reduce((v,r)=>v+r.count*r.mean_ev,0)/result.samples,a.ev))return null;
+      return groups.slice(2).reduce((n,r)=>n+r.count,0)/result.samples;
+    });
+    if(rates.every(rate=>rate!==null))return rates;
+  }
   function originalResult(frame,values,responseReview){
     const {preflop,name,data}=frame;
     const {result,trained,actions,prior:index,samples,ranking,stable,changedTop,
@@ -819,7 +831,9 @@
       return '';
     }
     const warning=caution();
-    return {rows,best,index,gap,se,confirmed:!warning&&!data.assumedRake,model,warning,samples};
+    // Response groups describe baseline simulations, never a fitted policy.
+    return {rows,best,index,gap,se,confirmed:!warning&&!data.assumedRake,model,warning,samples,
+      multiway:trained?undefined:multiwayRates(result)};
   }
   async function evaluateOriginal(h,data,{signal}={}){
     const owner=window.riverAccount?.username;

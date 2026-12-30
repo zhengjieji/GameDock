@@ -6,8 +6,60 @@
   let switching = false, busy = false;
   const home = profile && new URL('/',profile.homeUrl).href;
   let header, navigating = false;
+  let ready=false, offered='', panel, deferred='', reachable=true;
+  const releaseKey='hub.update.'+profile?.game;
   function drawHeader() {
-    if (header) window.DockHeader.mount({...header,home,user:profile,game:true,navigate});
+    if (header) {
+      window.DockHeader.mount({...header,home,user:profile,game:true,navigate});
+      showUpdate();
+    }
+  }
+  function safe(){
+    return ready && offered && reachable && navigator.onLine && !switching && !navigating && !document.hidden &&
+      !document.querySelector('dialog[open],[aria-modal="true"]:not([hidden])');
+  }
+  function showUpdate(manual=false) {
+    const menu = document.querySelector('#dock-menu [data-destination=update]');
+    const available = !!safe();
+    if (menu) menu.hidden = !available;
+    if (!available) {
+      panel?.remove();
+      panel = null;
+      return;
+    }
+    if (panel || (!manual && deferred===offered) || !document.body) return;
+    // Keep the notice independent of game dialogs, key handlers and table zoom.
+    panel = document.createElement('div');
+    panel.id='dock-update';
+    const root=panel.attachShadow({mode:'open'});
+    root.innerHTML=`<style>
+      :host{all:initial;position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:20000}
+      aside{display:flex;align-items:center;gap:10px;white-space:nowrap;border-radius:15px;padding:8px 9px 8px 18px;
+        background:white;color:#172130;box-shadow:0 6px 24px #0e22333b,0 0 0 1px #18234220;
+        font:15px/1.4 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+      button{font:inherit;font-weight:500;cursor:pointer;color:#275daf;border:0;border-radius:9px;background:white;padding:9px 12px}
+      button:last-child{color:white;background:#145bd7}button:hover{filter:brightness(.94)}
+    </style><aside role="region" aria-label="游戏更新"><strong role="status">有新版本</strong><button>稍后</button><button>更新并继续</button></aside>`;
+    for(const type of ['keydown','keyup','pointerdown','click'])root.addEventListener(type,e=>e.stopPropagation());
+    const [later,apply]=root.querySelectorAll('button');
+    function dismiss(){
+      deferred=offered;
+      try{sessionStorage.setItem(releaseKey,offered);}catch{}
+      panel?.remove();panel=null;
+    }
+    later.onclick=dismiss;
+    root.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss();});
+    apply.onclick=()=>{
+      if (!safe() || !apply.isConnected) return;
+      switching=true;
+      dismiss();
+      location.reload();
+    };
+    document.body.append(panel);
+  }
+  function setUpdateWindow(value) {
+    ready = !!value;
+    if(offered || panel)showUpdate();
   }
   function mountHeader(options) {
     header = options;
@@ -35,15 +87,20 @@
   }
   if (!profile) return exit('expired');
   remember(profile.id);
+  try{deferred=sessionStorage.getItem(releaseKey)||'';}catch{}
   const options = { cache: 'no-store', credentials: 'same-origin', redirect: 'error' };
   async function verify() {
     if (switching || busy) return;
     busy = true;
     try {
       const res = await send('/_hub/me', options);
-      if (!res.ok) return;
-      const { user, reason, revision } = await res.json();
+      if (!res.ok) {reachable=false;showUpdate();return;}
+      const { user, reason, revision, release } = await res.json();
       if (user?.id !== profile.id || revision !== profile.revision) return exit(reason || 'replaced');
+      reachable=true;
+      const newer = profile.release && release && release!==profile.release ? release : '';
+      if(offered!==newer){panel?.remove();panel=null;offered=newer;}
+      showUpdate();
       if(user.name !== profile.name) {
         profile.name = user.name;
         drawHeader();
@@ -51,6 +108,8 @@
       }
     } catch {
       // The game handles temporary network loss and keeps the seat.
+      reachable=false;
+      showUpdate();
     } finally { busy = false; }
   }
   async function post(route, values) {
@@ -64,6 +123,7 @@
   }
   async function navigate(key) {
     if (navigating || switching) return;
+    if (key==='update')return showUpdate(true);
     navigating = true;
     try {
       if (await header?.beforeNavigate?.(key) === false) return;
@@ -87,7 +147,7 @@
   }
   window.GameHub = Object.freeze({ ...profile,
     get name() { return profile.name; },
-    mountHeader,
+    mountHeader,setUpdateWindow,
     home:()=>navigate('home'),
     account:()=>navigate('account'),
     history:()=>navigate('history'),
@@ -107,5 +167,6 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) verify(); });
   window.addEventListener('pageshow', e => { if (e.persisted) verify(); });
   window.addEventListener('online', verify);
+  window.addEventListener('offline',()=>{reachable=false;showUpdate();});
   window.addEventListener('focus', verify);
 })();

@@ -11,11 +11,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 // Up to six unseen cards have at most 6! / (2! 2! 2!) = 90 allocations.
-// Larger pools retain the fixed sample. Only complete, preselected batches
+// A short seat or an exposed transfer can reduce a larger pool just as
+// far. Count assignments, not cards. Only complete, preselected batches
 // may contribute to a recommendation, even if search runs out of nodes.
 const FIRST_BATCH: usize = 8;
-const MAX_DEALS: usize = 20;
-const EXACT_POOL: usize = 6;
+const SECOND_BATCH: usize = 20;
+const MAX_DEALS: usize = 32;
+const EXACT_DEALS: usize = 90;
 const NODE_LIMIT: usize = 45_000;
 const RACE_PLAYS: usize = u64::BITS as usize;
 type Hands = [u128; 4];
@@ -105,8 +107,8 @@ fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
         h[seat] |= pool.free;
         return vec![h];
     }
-    // For three hidden seats the search has at most twelve unknown
-    // cards. The largest allocation count is 12! / (4!^3) = 34,650.
+    // At most fourteen unknowns across three seats. The largest
+    // allocation count is 14! / (5! 5! 4!) = 252,252.
     let mut states = 1;
     let stride = slots.map(|n| {
         let step = states;
@@ -122,7 +124,7 @@ fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
     };
     tree.ways[0] = Some(1);
     let total = tree.count(slots, states - 1);
-    let n = if size <= EXACT_POOL {
+    let n = if total <= EXACT_DEALS {
         total
     } else {
         total.min(MAX_DEALS)
@@ -691,7 +693,7 @@ fn compare(
         }
         // Never keep an easier subset chosen by the search cost of an
         // action. Only finish at a preselected shuffled batch boundary.
-        if i + 1 == FIRST_BATCH || i + 1 == MAX_DEALS || i + 1 == deals.len() {
+        if matches!(i + 1, FIRST_BATCH | SECOND_BATCH | MAX_DEALS) || i + 1 == deals.len() {
             complete = Some(totals.clone());
         }
     }
@@ -728,7 +730,7 @@ impl Search {
 pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<()> {
     let n = v.counts.iter().sum::<usize>();
     let two_left = v.counts.iter().filter(|&&n| n > 0).count() == 2;
-    let max_cards = if two_left { 22 } else { 13 };
+    let max_cards = if two_left { 24 } else { 15 };
     if !pool.complete || n > max_cards || choices.len() < 2 {
         return None;
     }
@@ -813,9 +815,18 @@ mod tests {
     use crate::cards::resolve;
     use crate::game::{Event, Game};
 
-    // Independent oracle: let the actual rules engine enumerate every
-    // continuation, regenerating its legal moves after each play.
+    // Independent oracle: let the rules engine regenerate legal moves
+    // after each play. No card normalization, sampling or node limit.
     pub(super) fn oracle(g: &Game, team: usize) -> i32 {
+        let (lo, hi) = match g.finish.first() {
+            Some(first) if g.level != 14 && first % 2 == team => (1, 3),
+            Some(_) if g.level != 14 => (-3, -1),
+            _ => (-LIMIT, LIMIT),
+        };
+        oracle_range(g, team, lo, hi)
+    }
+
+    fn oracle_range(g: &Game, team: usize, mut lo: i32, mut hi: i32) -> i32 {
         if let Some(winner) = g.winner {
             let mate = (g.finish[0] + 2) % 4;
             let rank = g.finish.iter().position(|&s| s == mate).unwrap();
@@ -836,7 +847,8 @@ mod tests {
         }
         let maximize = g.turn % 2 == team;
         let mut best = if maximize { -LIMIT } else { LIMIT };
-        let plays = moves(&g.hands[g.turn], g.level);
+        let mut plays = moves(&g.hands[g.turn], g.level);
+        plays.sort_by_key(|p| std::cmp::Reverse(p.cards.len()));
         let legal = plays
             .iter()
             .filter(|p| g.top.as_ref().is_none_or(|top| beats(p, top)))
@@ -850,12 +862,17 @@ mod tests {
             } else {
                 next.apply(g.turn, "pass", &[], "", 0).unwrap();
             }
-            let value = oracle(&next, team);
-            best = if maximize {
-                best.max(value)
+            let value = oracle_range(&next, team, lo, hi);
+            if maximize {
+                best = best.max(value);
+                lo = lo.max(best);
             } else {
-                best.min(value)
-            };
+                best = best.min(value);
+                hi = hi.min(best);
+            }
+            if lo >= hi {
+                break;
+            }
         }
         best
     }
@@ -1411,7 +1428,7 @@ mod tests {
             declined: Default::default(),
         };
         let deals = assignments(&v, &pool);
-        assert_eq!(deals.len(), MAX_DEALS);
+        assert_eq!(deals.len(), 5 * 5);
         assert_eq!(deals, assignments(&v, &pool));
         for (i, h) in deals.iter().enumerate() {
             assert!(!deals[..i].contains(h));
@@ -1431,7 +1448,11 @@ mod tests {
     #[test]
     fn all_allocations_when_small_and_repeatable_sample_when_large() {
         let hand = [4, 5];
-        for (counts, expected) in [([2, 1, 1, 1], 6), ([2, 3, 3, 2], MAX_DEALS)] {
+        for (counts, expected) in [
+            ([2, 1, 1, 1], 6),
+            ([2, 1, 6, 1], 56),
+            ([2, 3, 3, 2], MAX_DEALS),
+        ] {
             let played: Vec<_> = (0..108u8)
                 .filter(|id| !hand.contains(id))
                 .take(108 - counts.iter().sum::<usize>())

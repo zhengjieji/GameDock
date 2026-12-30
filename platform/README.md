@@ -62,6 +62,10 @@ The hub keeps accounts and invitations in SQLite. Each game owns its live matche
 
 ## Operations
 
+The room list refreshes every eight seconds while visible. To update the site, enable maintenance, pause new solves and wait for the room and solver counts to reach zero. Back up the private stores and build the gateway and games from the same commit.
+
+Open game tabs check for client changes. Refresh from the game lobby or between deals. A tab shows the prompt once per version. After dismissing it, reopen it from the account menu in the game lobby. Guan Dan's room vote takes priority.
+
 Sign in as `owner` and open **管理**. Limits apply across the catalog. Start with 32 occupied human seats, eight rooms and 16 computer seats, including delegated seats. A player may host one room at a time. Lowering a limit blocks new allocations and preserves current seats. Offline takeovers can temporarily exceed the bot quota. Existing players can reconnect during maintenance.
 
 PokerLab's heavy calculations share one worker permit. New calculations can be paused independently of room creation. Low free memory or disk space, or CPU usage above 75% for 30 seconds, pauses new rooms and heavy work (`503 server_busy`). The admin page shows the cause. Existing tables can still add bots or enable autoplay within the site-wide bot limit (`429 bots_full`). Retrying an active delegation takes no extra seat.
@@ -72,7 +76,7 @@ The gateway accepts uploads up to 64 MiB. Requests over 1 MiB and those without 
 
 The admin console records changes and requires a reason before closing a room, withdrawing invitations, signing a user out or changing access. The operator has no special replay permission. A player can filter personal records by game and opponent type, export an individual result or open an authorized replay. Replay payloads expire after 30 days or earlier when their combined compressed size exceeds 2 GiB. Summary records remain.
 
-The gateway creates `ddz.db` and `sss.db` in the private directory. Keep their separate `.db.key` files safe. Back up these databases with the gateway stopped, including the SQLite journal files. Losing a key makes live tables and pending results unreadable.
+For an online snapshot of Dou Dizhu, run `gamedock backup-table PRIVATE/ddz.db BACKUP/ddz.db`. Repeat for `sss.db`. Each command writes a new SQLite file with the encrypted rooms and pending results. Protect the matching `.db.key` files separately. To recover, stop the gateway and use a fresh directory with the restored databases and their original keys. Avoid mixing old journal files with restored snapshots.
 
 With persistence enabled, GuanDanLab commits results and room state together. Retain `GUANDANLAB_RESULTS_DIR` until the hub has accepted all earlier results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `platform/target/release/gamedock restore SNAPSHOT.db NEW.db`. This invalidates old sessions and invitations. Stop the hub before switching files.
 

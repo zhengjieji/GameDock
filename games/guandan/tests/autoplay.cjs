@@ -213,10 +213,12 @@ async function checkAutoplay(visit, screenshot) {
     await screenshot(guest,'review-countdown');
     await host.reload();
     await host.waitForFunction(() => room?.round === 2 && room.next_in_ms < 9000);
+    await require('./deal.cjs').checkUpdateCountdown(host);
     await Promise.all([host, guest].map(p => p.waitForFunction(() =>
       room.round === 3 && tab === 'table' && room.next_in_ms === null &&
       !!document.querySelector('#rack') && !document.querySelector('.deal-clock,.four-hands'),
     null,{timeout:14000})));
+    assert.equal(await host.evaluate(() => window.canReload), false);
     assert.deepEqual(readyRequests,[], 'only the server advances an unattended countdown');
     console.log('PASS delegated hands, late edits, reload, early readiness and timed deal during review');
   } finally {

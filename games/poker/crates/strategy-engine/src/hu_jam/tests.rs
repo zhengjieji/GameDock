@@ -106,10 +106,40 @@ fn report_measured_gaps() {
 }
 
 #[test]
+fn refinement_accepts_only_a_lower_full_matrix_best_response_gap() {
+    let mut improved = 0;
+    for depth in [3, 5, 7, 10, 12, 16, 20, 30, 40, 60, 100, 200, 400, 800] {
+        let mut q = json!({"sb":1,"bb":2,"buy_in":depth});
+        let baseline = solve(&q).unwrap();
+        q["refine"] = json!(true);
+        let mut result = solve(&q).unwrap();
+        let refined = result.as_object_mut().unwrap().remove("refined").unwrap();
+        if refined == false {
+            assert_eq!(result, baseline);
+            continue;
+        }
+        let gap = result["nash_conv_bb"].as_f64().unwrap();
+        assert!(gap < baseline["nash_conv_bb"].as_f64().unwrap());
+        let frequency =
+            |key: &str| std::array::from_fn(|i| result[key][i]["frequency"].as_f64().unwrap());
+        let gains = push_fold_gains(frequency("shove"), frequency("call"), depth as f64 / 2.);
+        assert!(gains.iter().all(|&v| v.abs() < 1e-11));
+        assert!(gap < 1e-11);
+        eprintln!(
+            "depth {depth} raw {} refined {gap}",
+            baseline["nash_conv_bb"]
+        );
+        improved += 1;
+    }
+    assert!(improved >= 6);
+}
+
+#[test]
 fn refuses_invalid_spots() {
     let q = json!({"sb":1,"bb":2,"buy_in":20});
     for patch in [
         json!({"hero":null}),
+        json!({"refine":null}),
         json!({"hero":"AdAd"}),
         json!({"hero":"xx"}),
         json!({"sb":3}),

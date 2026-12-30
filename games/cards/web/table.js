@@ -6,7 +6,12 @@ const title = ddz ? '斗地主' : '十三水';
 document.title = title + ' · GameDock';
 const hub = window.GameHub;
 const lobby = $('#lobby'), table = $('#table'), modal = $('dialog');
-hub.mountHeader({host:$('header'), title});
+const here=document.createElement('button'), archive=document.createElement('button'), help=document.createElement('button');
+here.textContent='牌桌';here.setAttribute('aria-current','page');
+here.onclick=()=>$('#setup [name]')?.focus();
+archive.textContent='战绩';archive.onclick=()=>hub.history();
+help.textContent='?';help.setAttribute('aria-label','玩法');help.onclick=rules;
+hub.mountHeader({host:$('header'),title,nav:[here,archive],tools:[help]});
 const esc = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const sign = n => n>0?'+'+n:String(n);
 const sizes = [3,5,5], labels = ['头墩','中墩','尾墩'];
@@ -26,6 +31,12 @@ function button(id,text,kind='',disabled=false){
 function dialog(name,content,action){
   modal.innerHTML=`<h2 id="modal-title">${name}</h2>${content}<footer>${button('dismiss',action?'取消':'知道了')+ (action||'')}</footer>`;
   if(!modal.open) modal.showModal();
+  updateWindow();
+}
+modal.addEventListener('close',updateWindow);
+function updateWindow(){
+  hub.setUpdateWindow?.(!remote&&!pending&&!modal.open&&!document.body.classList.contains('offline')&&
+    (!state?!!$('#setup'):!state.round||!!state.score&&until>Date.now()+1500));
 }
 function rules(){
   dialog(title+'玩法',ddz?`<p>三人轮流叫 1 至 3 分，最高分者收下底牌先出。无人叫分就重新发牌。</p>
@@ -49,21 +60,69 @@ function area(playing){
   (playing?lobby:table).replaceChildren();
   document.body.classList.toggle('playing',playing);
 }
+const choices={capacity:ddz?3:4,seconds:ddz?30:90,special:true,shooting:true,listed:true};
+let joinCode=code;
+// Keep unfinished setup on reload. An invite always takes precedence.
+const setupKey=game+'.setup';
+function restoreSetup(){
+  if(code||hub.guest)return 'join';
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(setupKey));
+    if(!saved||!['solo','create','join'].includes(saved.mode))return 'solo';
+    if(!ddz&&[2,3,4].includes(saved.capacity))choices.capacity=saved.capacity;
+    if([0,15,30,60,90,120].includes(saved.seconds))choices.seconds=saved.seconds;
+    for(const key of ['special','shooting','listed'])if(typeof saved[key]==='boolean')choices[key]=saved[key];
+    if(/^[a-z0-9]{1,6}$/i.test(saved.joinCode||''))joinCode=saved.joinCode;
+    return saved.mode;
+  }catch{return 'solo';}
+}
+function rememberSetup(){
+  if(!hub.guest)try{sessionStorage.setItem(setupKey,JSON.stringify({...choices,mode,joinCode}));}catch{}
+}
+function preview(room){
+  if(!room&&mode==='join')return `<div class="topic joining"><strong>${title}</strong><span>${esc(hub.name)}</span></div>`;
+  const {capacity:n,seconds}=room||choices;
+  function seat(offset){
+    const player=room?.players[(room.me+offset)%n];
+    const name=player?.name||(!room&&mode==='solo'?'Bot '+offset:'');
+    return `<div class="peer ${name?'':'open'}"><i></i><span>${esc(name||'空位')}</span></div>`;
+  }
+  return `${n===3?'<div></div>':seat(n/2)}
+    <div class="pairs">${n>2?seat(1):'<div></div>'}
+      <div class="topic"><strong>${title}</strong><small>${n} 人 · ${seconds?seconds+' 秒':'不限时'}</small></div>
+      ${n>2?seat(n-1):'<div></div>'}</div>
+    <b class="me">${esc(room?.players[room.me].name||hub.name)}</b>`;
+}
+function portal(body,room){
+  lobby.innerHTML=`<section class="portal"><aside class="preview" aria-hidden="true">${preview(room)}</aside><div class="panel">${body}</div></section>`;
+  updateWindow();
+}
 function setup(tab){
   area(false);mode=tab;
+  rememberSetup();
   const join=mode==='join';
   const options=(list,current)=>list.map(([n,label])=>`<option value="${n}" ${n===current?'selected':''}>${label}</option>`).join('');
-  lobby.innerHTML=`<section class="panel">
-    <div class="line"><h1>${title}</h1>${button('rules','玩法','link')}</div>
-    ${hub.guest?'':`<div class="tabs">${[['solo','单人对局'],['create','创建房间'],['join','加入房间']].map(([k,n])=>button(k,n,k===tab?'current':'')).join('')}</div>`}
+  const toggle=(name,label)=>`<label class="check">${label}<input name="${name}" type="checkbox" ${choices[name]?'checked':''}></label>`;
+  portal(`${hub.guest?'<h1 class="line head">加入房间</h1>':`<div class="tabs">${[['solo','人机对战'],['create','创建房间'],['join','加入房间']].map(([k,n])=>`<button type="button" data-do="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`}
     <form id="setup"><div class="fields">
-    ${join?`<label>房间号<input name="code" required maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="输入 6 位房间号" autocomplete="off" value="${esc(code)}" ${hub.guest?'readonly':''}></label>`:
-    `<label>人数${ddz?'<strong>3 人</strong>':`<select name="capacity">${options([2,3,4].map(n=>[n,n+' 人']),4)}</select>`}</label>
-     <label>${ddz?'出牌时间':'摆牌时间'}<select name="seconds">${options([0,15,30,60,90,120].map(n=>[n,n?n+' 秒':'不限时']),ddz?30:90)}</select></label>
-     ${ddz?'':`<div class="toggles"><label><input name="special" type="checkbox" checked>特殊牌型</label><label><input name="shooting" type="checkbox" checked>打枪</label></div>`}
-     ${mode==='create'?'<label class="check"><input name="listed" type="checkbox" checked>在大厅公开</label>':''}`}
-    </div><button class="primary" type="submit">${join?'加入房间':mode==='solo'?'开始对局':'创建房间'}</button></form></section>`;
+    ${join?`<label>房间号<input name="code" required maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="输入 6 位房间号" autocomplete="off" value="${esc(joinCode)}" ${hub.guest?'readonly':''}></label>`:
+    `<label>人数${ddz?'<strong>3 人</strong>':`<select name="capacity">${options([2,3,4].map(n=>[n,n+' 人']),choices.capacity)}</select>`}</label>
+     <label>${ddz?'出牌时间':'摆牌时间'}<select name="seconds">${options([0,15,30,60,90,120].map(n=>[n,n?n+' 秒':'不限时']),choices.seconds)}</select></label>
+     ${ddz?'':`<div class="toggles">${toggle('special','特殊牌型')}${toggle('shooting','打枪')}</div>`}
+     ${mode==='create'?toggle('listed','在大厅公开'):''}`}
+    </div><button class="primary" type="submit">${join?'加入房间':mode==='solo'?'开始对战':'创建房间'}</button></form>`);
 }
+lobby.addEventListener('input',({target})=>{
+  if(!target.closest('#setup'))return;
+  if(target.name==='code'){joinCode=target.value;return rememberSetup();}
+  if(!Object.hasOwn(choices,target.name))return;
+  choices[target.name]=target.type==='checkbox'?target.checked:Number(target.value);
+  rememberSetup();
+  $('.preview').innerHTML=preview();
+});
+window.addEventListener('gamedock:profile',()=>{
+  if($('#setup'))$('.preview').innerHTML=preview();
+});
 lobby.addEventListener('submit',event=>{
   event.preventDefault();
   const form=new FormData(event.target);
@@ -78,30 +137,33 @@ lobby.addEventListener('submit',event=>{
 function waiting(v){
   area(false);
   const host=v.players[v.me].host;
-  lobby.innerHTML=`<section class="panel"><div class="line"><h1>房间 ${esc(v.code)}</h1>${button('leave','离开','link')}</div>
-    <p class="muted">${title} · ${v.capacity} 人 · ${v.seconds?v.seconds+' 秒':'不限时'}${!ddz? (v.rules.special?' · 特殊牌型':'')+(v.rules.shooting?' · 打枪':''):''}</p>
-    <div class="list">${Array.from({length:v.capacity},(_,i)=>{
+  portal(`<div class="line head"><h1>${button('copy',esc(v.code),'link room-code')}</h1>${button('leave','离开','link')}</div>
+    <div class="list roster"><small>${v.capacity} 人 · ${v.seconds?v.seconds+' 秒':'不限时'}${!ddz? (v.rules.special?' · 特殊牌型':'')+(v.rules.shooting?' · 打枪':''):''}</small>
+    ${Array.from({length:v.capacity},(_,i)=>{
       const p=v.players[i];
       return `<div class="line"><span>${p?esc(p.name)+(i===v.me?'（我）':''):'空位'}</span>${!p?'':p.host?'<small>房主</small>':host?button('kick-'+i,'移出','link'):p.online?'':'离线'}</div>`;
-    }).join('')}</div>
-    ${host&&!hub.guest?`<label class="check"><input type="checkbox" id="listed" ${v.listed?'checked':''}>在大厅公开</label>`:''}
+    }).join('')}
+    ${host&&!hub.guest?`<label class="check">在大厅公开<input type="checkbox" id="listed" ${v.listed?'checked':''}></label>`:''}</div>
     <footer>${!hub.guest&&v.players.length<v.capacity?button('invite','邀请好友'):''}${host?button('start',v.players.length<v.capacity?'补齐电脑并开始':'开始对局','primary'):'等待房主开始'}</footer>
-    </section>`;
+    `,v);
 }
 function clean(){
   selected.clear();rows=[[],[],[]];backups=[];gesture=null;cursor=-1;
 }
 function accept(v){
   if(!v.active){
-    state=null;lastRender=null;code='';listing=null;clean();modal.close();
+    state=null;lastRender=null;code='';joinCode='';listing=null;clean();modal.close();
     if(hub.guest){
       // Clear the cards and clock before the account page starts loading.
       area(false);
       return hub.account();
     }
-    return setup('solo');
+    setup('solo');
+    try{sessionStorage.removeItem(setupKey);}catch{}
+    return;
   }
   const key=JSON.stringify([v.id,v.number,v.step,v.players,v.score,v.listed,!!v.round]);
+  if(!state)try{sessionStorage.removeItem(setupKey);}catch{}
   state=v;until=Date.now()+v.remaining;
   if(lastRender===key)return;
   lastRender=key;
@@ -130,7 +192,7 @@ function accept(v){
 }
 async function send(op,params={}){
   if(pending)return;
-  pending=true;revision++;
+  pending=true;revision++;updateWindow();
   try{
     const v=await request('/api/'+op,{code,id:state?.id,number:state?.number,step:state?.step,...params});
     if(op==='hint'){
@@ -142,10 +204,15 @@ async function send(op,params={}){
       accept(v);
     }
   }catch(e){
-    alertUser(e.message);
+    if(!state&&['join','create'].includes(op)&&(!e.status||e.status>=500||e.status===409)){
+      // A lost reply can leave the seat committed. Never repeat a create.
+      try{if(await resumeSeat())return;}catch{}
+    }
+    if(state&&e.status===409)setTimeout(poll,0);
+    alertUser(e.status?e.message:'连接中断，请稍后重试');
     if(!state)setup(mode);
     if(state && op==='listed')waiting(state);
-  }finally{pending=false;revision++;}
+  }finally{pending=false;revision++;updateWindow();}
 }
 async function poll(){
   if(!state || pending || polling || remote || gesture)return;
@@ -159,7 +226,7 @@ async function poll(){
     if(ticket!==revision)return;
     if([403,404].includes(e.status)){accept({active:false});alertUser(e.message);}
     else document.body.classList.add('offline');
-  }finally{polling=false;}
+  }finally{polling=false;updateWindow();}
 }
 setInterval(poll,550);
 window.addEventListener('online',poll);
@@ -190,6 +257,7 @@ function tools(){
     ${button('rules','玩法')}${button(remote?'back':'leave',remote?'返回战绩':'离开')}</div></div>`;
 }
 function countdown(){
+  if(state?.score)updateWindow();
   const clock=$('#clock');
   if(clock){
     const secs=Math.max(0,Math.ceil((until-Date.now())/1000));
@@ -280,8 +348,10 @@ function arrange(){
     <div class="hand" data-row="-1">${free.length?pile(free,'own',!locked):!locked?alternatives(r.choices,active):''}
     ${!locked&&[...selected].some(c=>locationOf(c)>=0)?`<div class="swap">${button('take','收回')}${button('swap','互换','',selected.size!==2||new Set([...selected].map(locationOf)).size!==2)}</div>`:''}</div>`;
 }
-function scoreLine(v,i){
-  return `<div class="player-name"><strong>${esc(v.names[i])}${i===v.me?'（我）':''}</strong>
+function scoreLine(v,i,remaining){
+  const name=esc(v.names[i])+(i===v.me?'（我）':'');
+  if(remaining!==undefined)return `<div class="player-name"><strong>${name}</strong><small>${remaining} 张</small></div>`;
+  return `<div class="player-name"><strong>${name}</strong>
     <span class="${v.score[i]>0?'gold':''}">${sign(v.score[i])}${ddz?' 分':' 水'}</span>${v.totals?`<small>累计 ${sign(v.totals[i])}</small>`:''}</div>`;
 }
 function finished(v=state){
@@ -298,31 +368,41 @@ function finished(v=state){
   if(cursor<0)cursor=r.events.length;
   const hands=r.hands.map(h=>[...h]);
   for(const e of r.events.slice(cursor)) if(e.cards)hands[e.seat].push(...e.cards);
-  if(cursor<r.events.filter(e=>'bid' in e).length)hands[r.lord]=hands[r.lord].filter(c=>!r.bottom.includes(c));
+  const bidding=cursor<r.events.filter(e=>'bid' in e).length;
+  if(bidding)hands[r.lord]=hands[r.lord].filter(c=>!r.bottom.includes(c));
   const e=r.events[cursor-1];
   const ending=cursor===r.events.length;
   const outcome=(r.winner===r.lord?'地主胜':'农民胜')+(r.spring?(r.winner===r.lord?' · 春天':' · 反春'):'');
-  const line=hands.map((h,j)=>`<div class="result-line">${scoreLine(v,j)}
-    <div><small>${j===r.lord?'地主':'农民'}</small></div>
-    ${h.length?pile(h.sort((a,b)=>(b<4?60:b)-(a<4?60:a)),'mini'):'<strong>已出完</strong>'}</div>`).join('');
+  const order=c=>c>=52?c+8:c<4?c+52:c;
+  const line=hands.map((h,j)=>`<div class="result-line ${e?.seat===j?'current':''}">${scoreLine(v,j,ending?undefined:h.length)}
+    <small>${bidding?'':j===r.lord?'地主':'农民'}</small>
+    ${h.length?pile(h.sort((a,b)=>order(b)-order(a)),'mini'):'<strong>已出完</strong>'}</div>`).join('');
+  const action=e?`<span>${esc(v.names[e.seat])}</span> ${describe(e)}`:'发牌';
   return `<div class="results ddz">${line}</div>
-    <div class="frame">${ending?`${outcome}　${r.bid} 分 × ${r.multiplier}`:e?esc(v.names[e.seat])+' '+describe(e):'发牌'}</div>
+    <div class="frame">${ending?`<strong class="gold">${outcome}　${r.bid} 分 × ${r.multiplier}</strong>`:''}${action}</div>
     <div class="foot">${button('first','开局','',cursor===0)}${button('prev','上一步','',cursor===0)}<span>${cursor} / ${r.events.length}</span>${button('next','下一步','',ending)}${button('last','结算','',ending)}${next}</div>`;
 }
 function draw(){
   const v=state;
   table.innerHTML=tools()+(v.score?finished():ddz?landlord():arrange());
   countdown();
+  updateWindow();
 }
-function details(){
-  const v=state;
-  const content=v.round.matches.filter(m=>m.a===v.me||m.b===v.me).map(m=>{
-    const d=m.a===v.me?1:-1;
-    const other=esc(v.names[m.a===v.me?m.b:m.a]);
-    const rows=m.points.map((p,i)=>labels[i]+' '+sign(p*d)).join('　');
-    return `<div class="breakdown"><div class="line"><strong>对 ${other}</strong><strong>${sign(m.total*d)} 水</strong></div><small>${m.special?'特殊牌型':rows+(m.factor===4?'　全垒打 ×4':m.factor===2?'　打枪 ×2':'')}</small></div>`;
+function details(seat=state.me){
+  const v=state,r=v.round;
+  const perspective=`<select aria-label="查看玩家">${v.names.map((name,i)=>
+    `<option value="${i}" ${i===seat?'selected':''}>${esc(name)}${i===v.me?'（我）':''}</option>`).join('')}</select>`;
+  const content=r.matches.filter(m=>m.a===seat||m.b===seat).map(m=>{
+    const d=m.a===seat?1:-1,j=m.a===seat?m.b:m.a;
+    const cells=m.points.map(p=>`<td>${sign(p*d)}</td>`).join('');
+    const special=[r.layouts[seat].special,r.layouts[j].special].filter(Boolean).join(' / ');
+    const factor=m.factor===4?'全垒打 ×4':m.factor===2?'打枪 ×2':'';
+    return `<tr class="breakdown"><th scope="row">${esc(v.names[j])}${factor?`<small>${factor}</small>`:''}</th>
+      ${m.special?`<td colspan="3">${esc(special)}</td>`:cells}<td>${sign(m.total*d)}</td></tr>`;
   }).join('');
-  dialog('计分明细',content);
+  dialog('计分明细',`<div class="line tally">${perspective}<strong>${sign(v.score[seat])} 水</strong></div>
+    <table class="water"><thead><tr><th>对手</th><th>头墩</th><th>中墩</th><th>尾墩</th><th>得水</th></tr></thead><tbody>${content}</tbody></table>`);
+  modal.querySelector('select').onchange=e=>{details(Number(e.target.value));modal.querySelector('select').focus();};
 }
 function mark(){
   table.querySelectorAll('[data-card]').forEach(el=>el.setAttribute('aria-pressed',String(selected.has(Number(el.dataset.card)))));
@@ -430,6 +510,10 @@ table.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(!modal.open && e.key==='Escape' && selected.size){selected.clear();draw();}
+  if(ddz&&state?.score&&!modal.open&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+    const at={ArrowLeft:cursor-1,ArrowRight:cursor+1,Home:0,End:state.round.events.length}[e.key];
+    if(Number.isInteger(at)){e.preventDefault();cursor=Math.max(0,Math.min(state.round.events.length,at));draw();}
+  }
 });
 document.addEventListener('change',e=>{if(e.target.id==='listed')send('listed',{enabled:e.target.checked});});
 document.addEventListener('click',async event=>{
@@ -441,6 +525,11 @@ document.addEventListener('click',async event=>{
   if(op==='back')return hub.history();
   if(op==='retry')return init();
   if(op==='details')return details();
+  if(op==='copy'){
+    try{await navigator.clipboard.writeText(code);alertUser('房间号已复制');}
+    catch{dialog('房间号',`<input readonly value="${esc(code)}">`);modal.querySelector('input').select();}
+    return;
+  }
   if(op==='invite'){
     try{
       const link=await hub.invite(code);
@@ -492,6 +581,16 @@ document.addEventListener('click',async event=>{
     };
   }
 });
+async function resumeSeat(){
+  const active=await request('/api/platform/resume');
+  if(!active.active)return false;
+  if(code&&active.code!==code)alertUser('你已在另一间房，已为你恢复座位');
+  const restored=await request('/api/state',{code:active.code});
+  code=active.code;listing=null;
+  history.replaceState(null,'',location.pathname);
+  accept(restored);
+  return true;
+}
 async function init(){
   const id=hash.get('replay');
   try{
@@ -501,13 +600,7 @@ async function init(){
       if(replay.game!==game)throw Error('战绩不存在');
       remote=true;state=replay;area(true);return draw();
     }
-    const active=await request('/api/platform/resume');
-    if(active.active){
-      if(code&&active.code!==code)alertUser('你已在另一间房，已为你恢复座位');
-      code=active.code;listing=null;
-      accept(await request('/api/state',{code}));
-      history.replaceState(null,'',location.pathname);
-    }else setup(code?'join':'solo');
+    if(!await resumeSeat())setup(restoreSetup());
   }catch(e){
     area(false);
     lobby.innerHTML=`<section class="panel"><p>${esc(e.message)}</p><footer>${button('retry','重试','primary')}</footer></section>`;

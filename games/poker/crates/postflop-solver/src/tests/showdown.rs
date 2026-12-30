@@ -69,3 +69,39 @@ fn rank_windows_price_every_legal_flop_runout_in_both_directions() {
         assert_eq!(out, direct(&deck, seat, weights));
     }
 }
+
+#[test]
+fn turn_runouts_reuse_ranks_not_reach_and_keep_rake_offsets() {
+    // The smaller product fits the cache. The next larger one runs the
+    // original linear sweep. Compare both against independent river scores.
+    for width in [81, 82] {
+        let labels: Vec<String> = (0..48u8)
+            .flat_map(|a| (0..a).map(move |b| format!("{}{}", cards::name(a), cards::name(b))))
+            .collect();
+        let range = |n, offset: usize| {
+            (0..n)
+                .map(|i: usize| &labels[(i * 53 + offset) % labels.len()])
+                .collect::<Vec<_>>()
+        };
+        let cfg = Config::deserialize(json!({
+            "board":["Ac","Ad","Ah","As"], "pot":100,"stack":100,"bets":[100],"iterations":1,
+            "oop":range(width,0),"ip":range(100,53)
+        }))
+        .unwrap();
+        let deck = Deck::new(&cfg).unwrap();
+        for seat in [0, 1] {
+            for pass in [0, 1] {
+                let weights: Vec<_> = (0..deck.hands[1 - seat].len())
+                    .map(|i| ((i + pass) % 7) as f64 / 32.)
+                    .collect();
+                let mut expected = vec![-3.; deck.hands[seat].len()];
+                for &(_, child) in &deck.boards[0].next {
+                    deck.showdown(child, seat, &weights, 1., &mut expected);
+                }
+                let mut actual = vec![-3.; expected.len()];
+                deck.showdown(0, seat, &weights, 44., &mut actual);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+}

@@ -69,6 +69,7 @@ impl Branch {
 struct Pending {
     first: [Reaction; 9],
     strongest: Reaction,
+    contributors: u16,
     net: Option<f64>,
 }
 
@@ -77,6 +78,7 @@ struct Candidate {
     // public response column. A review is capped at 10,000 complete deals.
     by_class: Vec<Vec<[u32; 5]>>,
     branches: [Branch; 5],
+    responder_counts: [Branch; 9],
 }
 
 // A worker owns only the replies for one deal. The much larger
@@ -114,6 +116,11 @@ impl Trace {
         if current.first[seat] == Reaction::None {
             current.first[seat] = reply;
         }
+        // Count a check-raise or a later overcall once, including when the
+        // same opponent eventually folds to a further raise on this street.
+        if matches!(reply, Call | Raise) {
+            current.contributors |= 1 << seat;
+        }
         current.strongest = current.strongest.max(reply);
     }
 
@@ -144,6 +151,7 @@ impl Responses {
             .map(|_| Candidate {
                 by_class: vec![vec![[0; 5]; 169]; seats],
                 branches: [Branch::default(); 5],
+                responder_counts: [Branch::default(); 9],
             })
             .collect();
         Self {
@@ -176,7 +184,9 @@ impl Responses {
                     counts[classes[seat]][sample.first[seat].column()] += 1;
                 }
             }
-            c.branches[sample.strongest as usize].add(sample.net.unwrap());
+            let net = sample.net.unwrap();
+            c.branches[sample.strongest as usize].add(net);
+            c.responder_counts[sample.contributors.count_ones() as usize].add(net);
         }
     }
 
@@ -213,6 +223,16 @@ impl Responses {
                     });
                     let mut result = json!({"seats": seats, "branches": branches});
                     result["by_class"] = Value::Array(by_class);
+                    result["responder_counts"] = Value::Array(
+                        c.responder_counts[..self.seats]
+                            .iter()
+                            .map(|b| {
+                                let mean =
+                                    (b.count > 0).then(|| (b.sum + b.correction) / b.count as f64);
+                                json!({"count":b.count,"mean_ev":mean})
+                            })
+                            .collect(),
+                    );
                     result
                 })
                 .collect(),
@@ -234,6 +254,36 @@ mod tests {
             r.act(actor, action);
         }
         r.end(net);
+    }
+
+    #[test]
+    fn responder_counts_ignore_hero_and_count_each_later_caller_once() {
+        let mut trace = Trace::new(1, 1);
+        let mut tally = Responses::new(1, 4, 1);
+        for (line, net) in [
+            (vec![(0, "check"), (3, "fold"), (1, "raise_to")], -2.),
+            (
+                vec![
+                    (0, "check"),
+                    (2, "raise_to"),
+                    (0, "call"),
+                    (2, "all_in"),
+                    (0, "fold"),
+                ],
+                4.,
+            ),
+            (vec![(2, "call"), (3, "all_in"), (2, "call")], 8.),
+        ] {
+            play(&mut trace, 0, &line, net);
+            tally.commit_with_cards(&mut trace, &DEAL);
+        }
+        assert_eq!(
+            tally.finish()[0]["responder_counts"],
+            json!([
+                {"count":1,"mean_ev":-2.},{"count":0,"mean_ev":null},
+                {"count":2,"mean_ev":6.},{"count":0,"mean_ev":null},
+            ])
+        );
     }
 
     #[test]

@@ -108,6 +108,19 @@ async function validate({api}) {
     results.push(r);gaps.push(verify(q,r,model));
   }
   assert(gaps[0]>gaps[1]&&gaps[1]>gaps[2]&&gaps[2]>=0);
+  let improved=0;
+  for(const [i,input] of queries.entries()){
+    if(input.iterations===1)continue;
+    const q={...input,refine:true},r=await post(q),gap=verify(q,r,model);
+    assert.equal(typeof r.refined,'boolean');
+    if(r.refined){
+      assert(Math.abs(gap)<1e-9&&gap<gaps[i]);
+      improved++;
+    }else{
+      assert.deepEqual(r,{...results[i],refined:false});
+    }
+  }
+  assert(improved>=3,'expected verified support solutions');
   for(const side of ['shove','call']) {
     assert.deepEqual(results[1][side],results[3][side]);
     results[1][side].forEach((x,i)=>{

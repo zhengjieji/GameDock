@@ -82,6 +82,7 @@ impl Stats {
 }
 
 fn round(g: &mut Game, candidate_team: usize, stats: &mut [Stats; 2], control: bool) -> i32 {
+    let trace = std::env::var_os("GUANDAN_TRACE_STOPS").is_some();
     let level = g.level;
     let before = g.levels;
     let attempts = g.active_attempts();
@@ -169,7 +170,10 @@ fn round(g: &mut Game, candidate_team: usize, stats: &mut [Stats; 2], control: b
                 stats[policy].stops_available += 1;
                 if chosen.is_none() {
                     stats[policy].passed += 1;
-                    passed_to.push((policy, leader));
+                    let position = trace.then(|| format!(
+                        "policy={policy} seat={seat} leader={leader} level={level} counts={counts:?} hand={hand:?} top={top:?} played={played:?}"
+                    ));
+                    passed_to.push((policy, leader, position));
                 }
             }
         } else if hand.len() >= 10 && hand.iter().any(|id| id % 54 == 53) {
@@ -181,9 +185,12 @@ fn round(g: &mut Game, candidate_team: usize, stats: &mut [Stats; 2], control: b
             );
         }
         if let Some(p) = chosen {
-            for (who, prior_leader) in passed_to.drain(..) {
+            for (who, prior_leader, position) in passed_to.drain(..) {
                 if seat == prior_leader && hand.len() == p.cards.len() {
                     stats[who].direct_exits += 1;
+                    if let Some(position) = position {
+                        eprintln!("Exit after pass: {position} exit={p:?}");
+                    }
                 }
             }
             g.apply(seat, "play", &p.cards, &p.kind, p.high).unwrap();

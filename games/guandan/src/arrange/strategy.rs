@@ -34,43 +34,58 @@ impl Group {
 
 // Number of distinct comparison strengths that can still answer each lead.
 // A full house needs a disjoint pair; a run can spend each outside wild once.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Replies {
     above: [[u8; 18]; ORDINARY],
     power: (u8, u8),
+    // Highest trump that spends the entire hand, not necessarily the
+    // highest trump the player can play. Used only for a single seat.
+    exit_power: (u8, u8),
 }
 
 impl Replies {
     fn new(known: u128, level: u8) -> Self {
-        Self::limited(known, level, 10, 17)
+        Self::for_seat(!known, 0, level, 10)
     }
 
-    // At the table the outside pool and maximum playable size are
-    // seat-specific. For a final single, pair or triple an exposed transfer
-    // can further restrict which ranks fit all the remaining cards.
-    pub(crate) fn limited(known: u128, level: u8, capacity: usize, exit_high: u8) -> Self {
+    // A return, tribute or revealed joker occupies a slot until it is
+    // played. A candidate must fit both the remaining deck and this
+    // seat's free slots. Wilds can cover ordinary faces but never jokers.
+    pub(crate) fn for_seat(range: u128, held: u128, level: u8, capacity: usize) -> Self {
+        if capacity == 0 {
+            return Self::default();
+        }
+        let slots = capacity.saturating_sub(held.count_ones() as usize).min(10) as u8;
         let mut ranks = [0_u8; 17];
+        let mut fixed = [0_u8; 17];
         let mut suits = [0_u8; 17];
+        let mut fixed_suits = [0_u8; 17];
         let mut wilds = 0;
+        let mut held_wilds = 0;
         for c in 0..108 {
-            if known & (1_u128 << c) != 0 {
+            let bit = 1_u128 << c;
+            if range & bit == 0 {
                 continue;
             }
             if wild(c, level) {
                 wilds += 1;
+                held_wilds += u8::from(held & bit != 0);
             } else {
                 let r = usize::from(rank(c));
                 ranks[r] += 1;
                 suits[r] |= 1 << (c % 54 % 4);
+                if held & bit != 0 {
+                    fixed[r] += 1;
+                    fixed_suits[r] |= 1 << (c % 54 % 4);
+                }
             }
         }
-        // Power follows the same ordering as cards::beats. Each wildcard
-        // can fill at most one missing face in a straight flush.
-        let mut power = if capacity >= 4 && ranks[15] == 2 && ranks[16] == 2 {
+        let mut power = if fixed[15] + fixed[16] + slots >= 4 && ranks[15] == 2 && ranks[16] == 2 {
             (u8::MAX, 17)
         } else {
             (0, 0)
         };
+        let mut exit_power = if capacity == 4 { power } else { (0, 0) };
         let mut possible = [[false; 18]; ORDINARY];
         for r in 2..=16 {
             let high = match r {
@@ -79,17 +94,33 @@ impl Replies {
                 _ => r,
             };
             let extra = if r <= 14 { wilds } else { 0 };
-            let size = (ranks[r] + extra).min(capacity.min(10) as u8);
+            let usable = fixed[r] + if r <= 14 { held_wilds } else { 0 };
+            let size = (ranks[r] + extra).min(slots + usable);
             if size >= 4 {
                 power = power.max((2 * size, high as u8));
+                if size as usize == capacity {
+                    exit_power = exit_power.max((2 * size, high as u8));
+                }
             }
-            possible[0][high] = ranks[r] > 0 || (high == 15 && wilds > 0);
-            possible[1][high] = ranks[r] + extra >= 2 && (ranks[r] > 0 || high == 15);
-            possible[2][high] = ranks[r] + extra >= 3;
+            let natural = high == 15 || (ranks[r] > 0 && slots + fixed[r] > 0);
+            possible[0][high] = size >= 1 && natural;
+            possible[1][high] = size >= 2 && natural;
+            possible[2][high] = size >= 3;
             let need = 3_u8.saturating_sub(ranks[r]);
-            possible[3][high] = possible[2][high]
-                && (2..=16)
-                    .any(|k| k != r && ranks[k] + if k <= 14 { wilds - need } else { 0 } >= 2);
+            possible[3][high] = capacity >= 5
+                && possible[2][high]
+                && (2..=16).any(|k| {
+                    if k == r || ranks[k] + if k <= 14 { wilds - need } else { 0 } < 2 {
+                        return false;
+                    }
+                    let triple = 3_u8.saturating_sub(fixed[r]);
+                    let pair = 2_u8.saturating_sub(fixed[k]);
+                    if k <= 14 {
+                        triple + pair <= slots + held_wilds
+                    } else {
+                        triple.saturating_sub(held_wilds) + pair <= slots
+                    }
+                });
         }
         for (family, length, copies) in [(4, 5, 1_u8), (5, 3, 2), (6, 2, 3)] {
             if capacity < length * usize::from(copies) {
@@ -97,42 +128,83 @@ impl Replies {
             }
             for high in length..=14 {
                 let mut need = 0;
+                let mut missing = 0;
                 let mut colors = 0_u8;
+                let mut forced_colors = 0_u8;
                 let mut faces = [0_u8; 4];
+                let mut fixed_faces = [0_u8; 4];
                 for i in high + 1 - length..=high {
                     let r = if i == 1 { 14 } else { i };
                     need += copies.saturating_sub(ranks[r]);
-                    colors |= suits[r];
+                    missing += copies.saturating_sub(fixed[r]);
                     if family == 4 {
+                        colors |= suits[r];
+                        forced_colors |= if fixed[r] > 0 {
+                            fixed_suits[r]
+                        } else {
+                            suits[r]
+                        };
                         for (suit, count) in faces.iter_mut().enumerate() {
                             *count += (suits[r] >> suit) & 1;
+                            fixed_faces[suit] += (fixed_suits[r] >> suit) & 1;
                         }
                     }
                 }
-                if family == 4 && faces.iter().any(|&n| n + wilds >= 5) {
-                    power = power.max((11, high as u8));
+                if need > wilds || missing > slots + held_wilds {
+                    continue;
                 }
-                // Five cards forced into a single suit are a straight flush.
+                if family == 4
+                    && (0..4)
+                        .any(|s| faces[s] + wilds >= 5 && fixed_faces[s] + slots + held_wilds >= 5)
+                {
+                    power = power.max((11, high as u8));
+                    if capacity == 5 {
+                        exit_power = exit_power.max((11, high as u8));
+                    }
+                }
+                // With no spare slot we cannot swap a held card for a
+                // different suit. A wild can declare either interpretation.
+                let colors = if missing < slots {
+                    colors
+                } else {
+                    forced_colors
+                };
                 possible[family][high] =
-                    need <= wilds && (family != 4 || wilds > 0 || colors.count_ones() > 1);
+                    family != 4 || (wilds > 0 && slots + held_wilds > 0) || colors.count_ones() > 1;
             }
         }
         let mut above = [[0; 18]; ORDINARY];
-        for (i, (row, available)) in above.iter_mut().zip(possible).enumerate() {
-            let size = [1, 2, 3, 5, 5, 6, 6][i];
-            if size > capacity {
-                continue;
-            }
-            let cap = if size == capacity && size <= 3 {
-                exit_high
-            } else {
-                17
-            };
+        for (row, available) in above.iter_mut().zip(possible) {
             for h in (0..17).rev() {
-                row[h] = row[h + 1] + u8::from(h < usize::from(cap) && available[h + 1]);
+                row[h] = row[h + 1] + u8::from(available[h + 1]);
             }
         }
-        Self { above, power }
+        Self {
+            above,
+            power,
+            exit_power,
+        }
+    }
+
+    // Union the distinct answering ranks, never the cards. Two opponents
+    // who can each play one joker cannot combine them into a pair.
+    pub(crate) fn together(mut self, other: Self) -> Self {
+        if self == other {
+            return self;
+        }
+        for (row, rhs) in self.above.iter_mut().zip(other.above) {
+            let lhs = *row;
+            for i in (0..17).rev() {
+                row[i] = row[i + 1] + u8::from(lhs[i] > lhs[i + 1] || rhs[i] > rhs[i + 1]);
+            }
+        }
+        self.power = self.power.max(other.power);
+        self.exit_power = self.exit_power.max(other.exit_power);
+        self
+    }
+
+    pub(crate) fn exits_with_power(&self, lead: Option<&Play>) -> bool {
+        self.exit_power.0 > 0 && lead.is_none_or(|p| self.exit_power > (p.tier(), p.high))
     }
 
     pub(crate) fn higher(&self, family: usize, high: u8) -> bool {
@@ -147,23 +219,18 @@ impl Replies {
     }
 
     pub(crate) fn secure(&self, p: &Play) -> bool {
-        let tier = match p.kind.as_str() {
-            "kings" => u8::MAX,
-            "bomb" => 2 * p.cards.len() as u8,
-            "flush" => 11,
-            _ => {
-                let group = Group::new(p);
-                return self.power.0 == 0 && self.above[group.family][group.high] == 0;
-            }
-        };
-        (tier, p.high) >= self.power
+        if p.tier() == 0 {
+            let group = Group::new(p);
+            return self.power.0 == 0 && self.above[group.family][group.high] == 0;
+        }
+        (p.tier(), p.high) >= self.power
     }
 }
 
 pub(super) struct Strategy {
     pub(super) level: u8,
     pub(super) mode: &'static str,
-    replies: Replies,
+    pub(super) replies: Replies,
     pub(super) locked: Vec<Play>,
     pub(super) unresolved: bool,
 }
@@ -410,6 +477,70 @@ mod tests {
     use super::*;
     use crate::cards::moves;
     use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+
+    #[test]
+    fn seat_bounds_match_every_subset_of_the_available_slots() {
+        let mut rng = StdRng::seed_from_u64(67_004);
+        let mut deck: Vec<u8> = (0..108).collect();
+        let mask = |cards: &[u8]| cards.iter().fold(0, |m, c| m | (1u128 << c));
+        let cases: &[&[u8]] = &[
+            &[53, 107, 52, 106, 4, 5, 6, 7, 2, 56],
+            &[0, 4, 8, 12, 16, 20, 24, 25, 14, 56],
+            &[4, 5, 6, 8, 9, 10, 12, 13, 2, 56],
+            &[4, 5, 6, 7, 58, 59, 60, 61, 2, 56],
+        ];
+        let mut checks = 0;
+        for i in 0..72 {
+            deck.shuffle(&mut rng);
+            let level = if i < 40 { 2 } else { 2 + i % 13 };
+            let mut pool = if i < 40 {
+                cases[i as usize % cases.len()].to_vec()
+            } else {
+                deck[..10].to_vec()
+            };
+            pool.shuffle(&mut rng);
+            for held in [0, 1, 2, 4, 6] {
+                let free = pool.len() - held;
+                let mut expected = [Replies::default(); 11];
+                let mut ordinary = [[[false; 18]; ORDINARY]; 11];
+                for set in 0..(1usize << free) {
+                    let mut hand = pool[..held].to_vec();
+                    hand.extend(
+                        (0..free)
+                            .filter(|&r| set & (1 << r) != 0)
+                            .map(|r| pool[held + r]),
+                    );
+                    let size = hand.len();
+                    for play in moves(&hand, level) {
+                        if play.tier() != 0 {
+                            let power = (play.tier(), play.high);
+                            expected[size].power = expected[size].power.max(power);
+                            if size == play.cards.len() {
+                                expected[size].exit_power = expected[size].exit_power.max(power);
+                            }
+                        } else {
+                            let g = Group::new(&play);
+                            ordinary[size][g.family][g.high] = true;
+                        }
+                    }
+                }
+                for size in held..=pool.len() {
+                    for (row, allowed) in expected[size].above.iter_mut().zip(ordinary[size]) {
+                        for h in (0..17).rev() {
+                            row[h] = row[h + 1] + u8::from(allowed[h + 1]);
+                        }
+                    }
+                    let actual = Replies::for_seat(mask(&pool), mask(&pool[..held]), level, size);
+                    assert_eq!(
+                        actual, expected[size],
+                        "level {level} pool {pool:?} held {held} size {size}"
+                    );
+                    checks += 1;
+                }
+            }
+        }
+        assert_eq!(checks, 3024);
+    }
 
     #[test]
     fn security_matches_direct_enumeration_including_all_powers() {

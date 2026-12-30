@@ -249,6 +249,9 @@
     const note=policy?result.method+(row.drill.cover?' · 全压按有效筹码计算':''):
       fmt(samples)+' 组样本'+(behind?' · EV 差的配对标准误 '+amount(se):'')+'。';
     const caution=warning||'';
+    const multiway=result.multiway&&[...new Set([index,best])]
+      .filter(i=>rows[i].action!=='fold')
+      .map(i=>esc(rows[i].label)+' → '+freq(result.multiway[i])).join(' · ');
     const compact=(label,a)=>{
       const rate=trained?rows[a.representative].frequency:a.frequency;
       return '<span><small>'+label+'</small>'+esc(a.label)+
@@ -266,7 +269,8 @@
       <table aria-label="第 ${row.n} 次决策 · ${esc(model)}"><thead>
         <tr><th>行动</th><th>${policy?'策略频率':trained?'训练频率':'标准误'}</th><th>EV</th><th>${policy&&confirmed?'EV 损失':'EV 差'}</th></tr>
       </thead><tbody>${table}</tbody></table>
-      <p>${caution?'<span>'+esc(caution)+'</span> ':''}${note}</p>
+      <p>${multiway?'<span class="hr-multi">本街至少两家跟注或加注的比例　'+multiway+'</span><br>':''}
+        ${caution?'<span>'+esc(caution)+'</span> ':''}${note}</p>
     </details>`;
   }
   function primary(){

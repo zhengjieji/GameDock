@@ -1,7 +1,7 @@
 use super::{Config, Entry};
 use arena_core::hand_rank;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const RANKS: &[u8] = b"23456789TJQKA";
 const SUITS: &[u8] = b"cdhs";
@@ -119,7 +119,11 @@ pub struct Board {
     pub score_id: usize,
     pub next: Vec<(u8, usize)>,
     pub show_cost: usize,
+    runouts: Option<Box<Runouts>>,
 }
+// An all-in on the flop or turn fixes the betting line. Store only the
+// signed *counts*, never range weights or EVs, across passes and workers.
+type Runouts = OnceLock<Box<[i16]>>;
 pub struct Deck {
     pub half: f64,
     pub rake_bps: u64,
@@ -320,6 +324,7 @@ impl Deck {
                 score_id: cached.score_id,
                 next: vec![],
                 show_cost: cached.show_cost,
+                runouts: None,
             });
             return Some(id);
         }
@@ -381,12 +386,17 @@ impl Deck {
         if cards.len() == 5 {
             rivers.insert(mask, id);
         }
+        // At most 1 flop and 49 turns, for < 800 KiB in addition to ranks.
+        // Larger products use the linear sweeps. Estimates still charge the
+        // full sweep cost, including the first visit and uncached CUDA path.
+        let cache = RANK && cards.len() < 5 && self.hands[0].len() * self.hands[1].len() <= 8192;
         self.boards.push(Board {
             cards: cards.to_vec(),
             order: Arc::new(order),
             score_id,
             next: vec![],
             show_cost,
+            runouts: cache.then(Box::default),
         });
         if cards.len() < 5 {
             let mut run = cards.to_vec();
@@ -427,10 +437,68 @@ impl Deck {
         }
     }
 
+    fn count_runouts(&self, board: &Board) -> Box<[i16]> {
+        let [left, right] = &self.hands;
+        let mut counts = vec![0i16; left.len() * right.len()];
+        for &(_, child) in &board.next {
+            let next = &self.boards[child];
+            if let Some(cache) = &next.runouts {
+                // A legal pair has exactly 45 x 44 ordered flop runouts.
+                let turn = cache.get_or_init(|| self.count_runouts(next));
+                for (total, &n) in counts.iter_mut().zip(turn.iter()) {
+                    *total += n;
+                }
+                continue;
+            }
+            debug_assert_eq!(next.cards.len(), 5);
+            let [a, b] = next.order.as_ref();
+            for hero in a {
+                let i = hero.index as usize;
+                let row = &mut counts[i * right.len()..(i + 1) * right.len()];
+                for (others, sign) in [
+                    (&b[..hero.lower as usize], 1),
+                    (&b[hero.upper as usize..], -1),
+                ] {
+                    for villain in others {
+                        let j = villain.index as usize;
+                        if left[i].mask & right[j].mask == 0 {
+                            row[j] += sign;
+                        }
+                    }
+                }
+            }
+        }
+        counts.into_boxed_slice()
+    }
+
     // Signed win-loss mass in one sweep each way. Strict comparisons exclude
     // ties and hence identical opponent combos, whose correction is zero here.
     pub fn showdown(&self, id: usize, seat: usize, opp: &[f64], unit: f64, out: &mut [f64]) {
         let board = &self.boards[id];
+        if let Some(cache) = &board.runouts {
+            let counts = cache.get_or_init(|| self.count_runouts(board));
+            let factor = unit
+                / if board.cards.len() == 3 {
+                    45. * 44.
+                } else {
+                    44.
+                };
+            let rows = counts.chunks_exact(self.hands[1].len());
+            if seat == 0 {
+                for (v, row) in out.iter_mut().zip(rows) {
+                    let mass: f64 = row.iter().zip(opp).map(|(&n, &w)| f64::from(n) * w).sum();
+                    *v += factor * mass;
+                }
+            } else {
+                for (row, &w) in rows.zip(opp) {
+                    let scale = factor * w;
+                    for (v, &n) in out.iter_mut().zip(row) {
+                        *v -= scale * f64::from(n);
+                    }
+                }
+            }
+            return;
+        }
         if !board.next.is_empty() {
             let factor = unit / (48 - board.cards.len()) as f64;
             for &(_, child) in &board.next {

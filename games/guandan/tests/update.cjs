@@ -17,6 +17,23 @@ const seat = p => p.evaluate(() => [auth.code,auth.token,room.me,room.round].joi
 const notice = p => p.waitForSelector(sheet, {timeout:60000});
 const closed = p => p.waitForSelector(sheet, {state:'detached'});
 
+// Attach only the platform update callback. The standalone server still
+// runs real seat handoffs and the native room vote.
+async function observePlatform(page) {
+  await page.evaluate(() => {
+    window.GameHub = { setUpdateWindow(safe) {
+      window.mayRefresh = safe;
+      if (safe && (room?.update?.version || tab !== 'table' || dialog.open ||
+        (room && room.phase !== 'lobby' && !isEnd(room)))) {
+        throw Error('Platform refresh competes with the table');
+      }
+    } };
+    syncUpdateWindow();
+  });
+}
+const safeToRefresh = async (page, expected) =>
+  page.waitForFunction(value => window.mayRefresh === value, expected);
+
 async function stage(dir, origin, version) {
   await promisify(execFile)(binary,['--stage-ui',dir,version],{windowsHide:true});
   const limit = Date.now()+10000;
@@ -92,11 +109,18 @@ async function run(browser, origin, dir) {
     return p;
   }
   const host = await visit('/?lang=zh#host');
+  await observePlatform(host);
+  await safeToRefresh(host, true);
   await host.click('[data-entry=create]');
   await host.fill('#nickname','房主');
   await host.selectOption('#friend-seconds','0');
   await tap(host,'create');
   const code = await host.innerText('.invite strong');
+  await safeToRefresh(host, true);
+  await host.context().setOffline(true);
+  await safeToRefresh(host, false);
+  await host.context().setOffline(false);
+  await safeToRefresh(host, true);
   assert.equal(await build(host),'bundled');
   await stage(dir,origin,'client_2');
   // A new visitor must load the existing room's build, even from a newer lobby.
@@ -112,10 +136,12 @@ async function run(browser, origin, dir) {
   // Reach the final scoreboard first. The friends' table now continues
   // automatically, so it cannot wait at settlement for the solo match.
   const solo = await visit('/',667,375);
+  await observePlatform(solo);
   await solo.selectOption('#level','14');
   await solo.selectOption('#solo-pace','150');
   await tap(solo,'solo');
   await tap(solo,'autoplay');
+  await safeToRefresh(solo, false);
   for (;;) {
     await solo.waitForSelector('.results,.round-showdown',{timeout:60000});
     if (await solo.locator('.results').count()) break;
@@ -123,9 +149,12 @@ async function run(browser, origin, dir) {
     await solo.waitForSelector('#rack');
   }
   const saved = await seat(solo);
+  await safeToRefresh(solo, true);
   await tap(solo,'thisReview');
   await solo.waitForSelector('.four-hands');
+  await safeToRefresh(solo, false);
   await tap(host,'start');
+  await safeToRefresh(host, false);
   await host.selectOption('#pace','150');
   await host.waitForFunction(() => room.pace === 150);
   const players = [host,guest];
@@ -135,6 +164,7 @@ async function run(browser, origin, dir) {
     await tap(p,'autoplay');
   }
   await Promise.all(players.map(notice));
+  await safeToRefresh(host, false);
   await inspect(guest,'multiplayer');
   assert.equal(await guest.locator('#update-seats > div').count(),2);
   await tap(guest,'update-cards');
@@ -155,6 +185,7 @@ async function run(browser, origin, dir) {
   // Even a player who initially agreed may choose later while others decide.
   await tap(host,'defer-update');
   await closed(host);
+  await safeToRefresh(host, false);
   await guest.waitForFunction(() => room.update?.deferred[0] && !room.update.confirmed[0]);
   await guest.waitForSelector(sheet);
   await tap(guest,'defer-update');
@@ -199,6 +230,7 @@ async function run(browser, origin, dir) {
     (async () => {
       await solo.tap('.reviewbar [data-do=table]');
       await notice(solo);
+      await safeToRefresh(solo, false);
       await inspect(solo,'solo');
       assert.equal(await solo.locator('#update-seats > div').count(),0);
       await tap(solo,'update-cards');

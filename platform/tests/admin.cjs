@@ -18,12 +18,13 @@ let step = 'start';
 const formButton = action => 'form[data-action=' + action + '] button[type=submit]';
 const section = key => '[data-section=' + key + ']';
 const response = (page, path, method = 'POST') => page.waitForResponse(r =>
-  new URL(r.url()).pathname === path && r.request().method() === method);
+  new URL(r.url()).pathname === path && !new URL(r.url()).search && r.request().method() === method);
 
 async function clickFor(page, button, path, status, code) {
   const waiting = response(page, path);
   await page.click(button);
   const res = await waiting;
+  if(res.status()!==status)console.error(path,'expected',status,'received',res.status(),(await res.json()).code);
   assert.equal(res.status(), status, path);
   const data = await res.json();
   if (code) assert.equal(data.code, code);
@@ -235,6 +236,10 @@ async function delegationQuota(admin, member, defaults) {
     step = 'inspect the room and revoke its outstanding link';
     await admin.click('a[href$="/admin"]');
     const row = admin.locator('#admin-body [data-room]').filter({ hasText: room });
+    await row.waitFor();
+    const live = await admin.evaluate(async()=> (await fetch('/_hub/admin?view=rooms')).json());
+    assert.equal(live.rooms[0].code,room);
+    assert.equal(live.users,undefined);assert.equal(live.audit,undefined);
     await row.click();
     const detail = await admin.innerText('dialog');
     for (const text of ['掼蛋', room, nickname, '房主', '在线']) assert.ok(detail.includes(text), text);

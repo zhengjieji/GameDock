@@ -27,8 +27,8 @@ pub struct ArrangementOption {
     pub flushes: usize,
     pub kings: usize,
     pub recoveries: Vec<Recovery>,
-    /// Even pooling all unaccounted cards cannot beat any of these plays.
-    /// Includes pinned groups and tests all stronger power plays.
+    /// No opponent can beat these plays, even with a stronger power play.
+    /// Standalone arrangements conservatively pool all unaccounted cards.
     pub secure: Vec<Play>,
     /// Pinned piles with no legal declaration, excluded from the counts.
     pub unresolved: usize,
@@ -130,11 +130,30 @@ pub fn arrange_declared(
     compare: bool,
 ) -> Result<serde_json::Value, String> {
     let strategy = Strategy::declared(hand, level, mode, played, locked, declarations)?;
-    Ok(if compare {
-        serde_json::json!(compare_plans(hand, strategy, locked.len()))
+    Ok(response(hand, strategy, locked.len(), compare))
+}
+
+impl super::TableBounds {
+    pub fn declared(
+        &self,
+        hand: &[u8],
+        mode: &str,
+        locked: &[Vec<u8>],
+        declarations: &[Option<(String, u8)>],
+        compare: bool,
+    ) -> Result<serde_json::Value, String> {
+        let mut strategy = Strategy::declared(hand, self.level, mode, &[], locked, declarations)?;
+        strategy.replies = self.replies;
+        Ok(response(hand, strategy, locked.len(), compare))
+    }
+}
+
+fn response(hand: &[u8], strategy: Strategy, locked: usize, compare: bool) -> serde_json::Value {
+    if compare {
+        serde_json::json!(compare_plans(hand, strategy, locked))
     } else {
-        serde_json::json!(plan_for(hand, &strategy, &moves(hand, level)))
-    })
+        serde_json::json!(plan_for(hand, &strategy, &moves(hand, strategy.level)))
+    }
 }
 
 fn compare_plans(hand: &[u8], mut strategy: Strategy, locked: usize) -> ArrangementOptions {

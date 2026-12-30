@@ -28,6 +28,12 @@ const {mkdir}=require('node:fs/promises');
     const a=actions.findIndex(x=>x.to===55),b=actions.findIndex(x=>x.to===49);
     assert.equal(await p.inputValue('#ri-action'),String(a));
     assert.equal(await p.inputValue('#ri-other'),String(b));
+    await click('#ri-split [data-group=count]');
+    const counts=explanation.responses[a].responder_counts;
+    const seen=await at('#ri-split [data-responders]').evaluateAll(rows=>rows.map(r=>+r.dataset.responders));
+    assert.deepEqual(seen,counts.flatMap((v,k)=>v.count?[k]:[]));
+    assert.ok(seen.some(k=>k>=2),'multiway responses should come from the same sampled deal');
+    await click('#ri-split [data-group=action]');
     const keys=['fold','check','call','raise','unreached'];
     const testPair=async(i,j,s)=>{
       const counts=id=>explanation.responses[id].by_class.find(x=>x.seat===s).counts;

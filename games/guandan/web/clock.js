@@ -39,12 +39,13 @@ function dialogCountdown(seconds, label = '剩余') {
   if (timer.textContent !== text) timer.textContent = text;
   timer.classList.toggle('urgent', seconds <= 5);
 }
-function nextDealSeconds(r) {
+function nextDealSeconds(r, precise = false) {
   if (r?.phase !== 'round_end' || r.next_in_ms == null) return null;
   const live = r.code === clockState?.code && r.seq === clockState?.seq;
   const reading = live ? clockState : r;
   const elapsed = !live || reading.paused ? 0 : performance.now() - clockStart;
-  return Math.max(0, Math.ceil((reading.next_in_ms - elapsed) / 1000));
+  const seconds = Math.max(0, (reading.next_in_ms - elapsed) / 1000);
+  return precise ? seconds : Math.ceil(seconds);
 }
 function nextDealClock(r) {
   const seconds = nextDealSeconds(r);
@@ -65,6 +66,7 @@ function refreshClock() {
     el = $('turn-clock');
   const next = nextDealSeconds(r);
   if (next != null) {
+    if (room?.code === r.code && room?.seq === r.seq) syncUpdateWindow();
     const timer = document.querySelector('.deal-clock');
     const caption = next + 's';
     if (timer && timer.textContent !== caption) timer.textContent = caption;

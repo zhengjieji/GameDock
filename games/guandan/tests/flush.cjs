@@ -126,6 +126,39 @@ module.exports = async function checkSuitFlush(p, origin, screenshot) {
   assert.deepEqual((await verify([...bomb, wilds[0]], 1))[0].wild_as, ['5S']);
   assert.ok((await layout()).some(g => g.cards.length === 4));
 
+  // An unlocked flush from one-click arrangement can change windows.
+  // A locked one cannot, and the exact layout is recoverable with undo.
+  const higher = id(10, 3);
+  const overlap = [...run, higher];
+  const automatic = [
+    { kind: 'flush', high: 9, cards: run, wild_as: [] },
+    { kind: 'rank', cards: [higher] }
+  ];
+  await show(overlap, 'play', 2, automatic);
+  await key(3).tap();
+  assert.match(await p.innerText('.flush-options'), /拆同花顺/);
+  assert.equal(await p.locator('[data-do=select-flush]').count(), 1);
+  await p.tap('[data-do=select-flush][data-high="10"]');
+  assert.deepEqual((await verify(overlap, 1))[0].cards, overlap.slice(1));
+  await tap('undo');
+  assert.deepEqual(await layout(), automatic);
+  automatic[0].locked = true;
+  await show(overlap, 'play', 2, automatic);
+  assert.ok(await key(3).isDisabled());
+  // Taking a natural five leaves four fives. Spending the only wild to
+  // save a fifth copy is unnecessary. A six-card bomb keeps precedence.
+  const five = [...bomb, id(5, 0, 1), wilds[0]];
+  for (const hand of [five, [...five, id(5, 1, 1)]]) {
+    await show(hand);
+    await key(3).tap();
+    const choice = p.locator('[data-do=select-flush][data-high="9"]');
+    assert.match(await choice.innerText(), hand === five ? /炸弹变小/ : /配 5/);
+    await choice.tap();
+    const [chosen] = await verify(hand, 1);
+    assert.equal(chosen.wild_as.length, hand === five ? 0 : 1);
+    assert.ok((await layout()).some(g => g.cards.length === (hand === five ? 4 : 6)));
+  }
+
   await p.evaluate(() => { room.autoplay[room.me] = true; render(); });
   assert.equal(await p.locator('[data-do=extract-flush]').count(), 0);
   assert.deepEqual(posts, [], 'arranging never submits a play or tribute');

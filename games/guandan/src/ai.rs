@@ -25,6 +25,17 @@ pub struct View<'a> {
     pub history: &'a [crate::game::Event],
 }
 
+impl View<'_> {
+    /// The same public reply bounds used to evaluate AI plays. The caller
+    /// supplies the complete hand, including manually pinned groups.
+    pub fn bounds(&self) -> crate::arrange::TableBounds {
+        crate::arrange::TableBounds {
+            level: self.level,
+            replies: Table::new(self).threats,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct Advice {
     pub play: Option<Play>,
@@ -97,11 +108,20 @@ impl Table {
             .opponents
             .iter()
             .any(|&s| (1..=5).contains(&v.counts[s]));
-        if left.turns >= 4 && !ahead && (mate <= 10 || !pressed) {
+        let offer = self.open_lead() && top.high <= 10;
+        // A long partner opening low can help us shed a weak group
+        // without spending a stopper. Leave plenty of room for a return.
+        let relay_low = offer
+            && cheap
+            && mate > 10
+            && p.high <= 10
+            && p.high <= top.high + 4
+            && left.turns + 1 == before.turns
+            && (left.weak < before.weak || p.cards.len() > 1);
+        if left.turns >= 4 && !ahead && (mate <= 10 || !pressed) && !relay_low {
             return None;
         }
         let running = left.turns <= left.controls + 1 && (regain || ahead);
-        let offer = self.open_lead() && top.high <= 10;
         // Do not consume a teammate's finishing control or interfere with
         // a short partner's own run just to shed a few cards.
         // Count turns, not just cards. Six cards can be a five-card
@@ -117,7 +137,7 @@ impl Table {
             "接上对家这手牌，手里就只剩最后一手了。"
         } else if cheap && running {
             "趁现在出掉小牌，再用大牌争取先走。"
-        } else if chance && shed {
+        } else if (chance || relay_low) && shed {
             if cover {
                 "先接对家的小牌，手里还有更大的同类牌能接回来。"
             } else {
@@ -135,7 +155,15 @@ impl Table {
             - i32::from(p.high - top.high)
             + 14 * i32::from(cover)
             + 36 * i32::from(tail);
-        Some((baseline + gain, reason.into(), "run"))
+        Some((
+            baseline + gain,
+            reason.into(),
+            if relay_low && !running && !tail {
+                "develop"
+            } else {
+                "run"
+            },
+        ))
     }
 
     fn role(&self, v: &View<'_>, plan: Plan) -> Role {
@@ -1688,6 +1716,24 @@ mod tests {
         );
         assert!(!attack.reason.contains("对方正在翻山"));
         assert!(!defend.reason.contains("我方正在翻山"));
+    }
+
+    #[test]
+    fn accept_cheap_opening_offers_without_spending_a_control() {
+        // The lowest single clears a weak turn but cannot win outright.
+        // A partner who is about to run gets to keep the lead.
+        let lead = resolve(&[4], 2).remove(0);
+        let mut v = table(&[
+            8, 17, 20, 29, 32, 42, 46, 52, 53, 12, 41, 34, 35, 47, 49, 50,
+        ]);
+        v.counts = [v.hand.len(), 21, 15, 19];
+        v.top = Some(&lead);
+        v.leader = 2;
+        let history = [event(2, &[4])];
+        v.history = &history;
+        assert_eq!(best(&v).cards, [8]);
+        v.counts[2] = 4;
+        assert!(suggest(&v)[0].play.is_none());
     }
 
     #[test]

@@ -117,6 +117,21 @@ async function handLimits(table){
   }
   const pin=(await ask('arrange',{cards:[50],level:9,locked:[[9,14]],compare:true})).options[0];
   assert(pin.unresolved===1 && pin.turns===1 && !pin.exact);
+  // Four tens remain outside. Neither opponent can hold them all after
+  // revealing one big joker each. They cannot pair those jokers either.
+  const live=[48,49,16,53,107,32,33,34,35,20,21,22,23,8];
+  const snapshot={level:2,cards:[16],locked:[[48,49]],compare:true,
+    seat:0,counts:[3,4,3,4],played:range(108).filter(c=>!live.includes(c))};
+  const known={...snapshot,jokers:[1,3]};
+  eq((await ask('arrange',snapshot)).options[0].secure,[]);
+  eq(grouped((await ask('arrange',known)).options[0].secure),[48,49]);
+  eq((await ask('remaining',known)).secure,1);
+  for(const path of ['arrange','remaining']){
+    for(const invalid of [{jokers:[1,4]},{exchanges:[['tribute',0,1,53]]},
+      {counts:[2,4,4,4]},{counts:[3,4,4,4]}]){
+      await ask(path,{...known,...invalid,status:400});
+    }
+  }
   const pair={level:7,kind:'pair',high:3};
   const follow=await ask('pick',{cards:[4,5,12,13,14,50],...pair});
   assert(follow.length && follow.every(p=>p.kind==='pair' && p.high===5));

@@ -35,12 +35,13 @@ async function api(p,url,data,status=200){
 // depending on the deal, the sequence of plays, or a particular screen size.
 function checkHand(){
   const hand=document.querySelector('.hand').cloneNode(false);
-  hand.style.visibility='hidden';
+  // Keep the probe hit-testable to detect a neighbour covering a button.
+  hand.style.opacity='0';
   document.querySelector('#table').append(hand);
   try{
     const cards=Array.from({length:ddz?20:13},(_,i)=>(ddz?53:44)-i);
     const area=hand.getBoundingClientRect();
-    let first,step;
+    let first,step,lastOffset;
     for(let n=cards.length;n>0;n--){
       hand.innerHTML=pile(cards.slice(-n),'own',true);
       const faces=[...hand.querySelectorAll('.card')];
@@ -51,11 +52,27 @@ function checkHand(){
       const fail=why=>{throw Error(game+' '+innerWidth+'px, '+n+' cards: '+why);};
       if(left<area.left-1||right>area.right+1||Math.abs(left+right-area.left-area.right)>1)fail('off center');
       boxes.forEach((b,i)=>{
-        if(Math.abs(b.left-left-i*step)>1||step<b.width)fail('spacing changed or cards overlap');
+        if(Math.abs(b.left-left-i*step)>1)fail('spacing changed');
+        if(ddz?Math.abs(step/b.width-.61)>.04:step<b.width)fail('incorrect overlap');
         if(b.width!==first.width||b.height!==first.height||b.top!==first.top)fail('card resized or shifted');
         const el=faces[i];
         if(!el.matches('.joker')&&(el.querySelectorAll('.suit').length!==1||
           /[♠♥♣♦]/.test(el.textContent)))fail('missing or duplicate suit');
+        if(ddz){
+          const edge=boxes[i+1]?.left??b.right;
+          if(i===boxes.length-1){
+            const offset=el.querySelector('b').getBoundingClientRect().left-b.left;
+            lastOffset??=offset;
+            if(Math.abs(offset-lastOffset)>.5)fail('rank moved on last card');
+          }
+          for(const part of [el.querySelector('b'),el.querySelector('svg')]){
+            const r=part.getBoundingClientRect();
+            if(!r.width||!r.height||r.left<b.left-.5||r.right>edge+.5||r.top<b.top-.5||r.bottom>b.bottom+.5)
+              fail('clipped rank or symbol on '+el.getAttribute('aria-label'));
+            if(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.card')!==el)
+              fail('wrong card receives the tap');
+          }
+        }
       });
     }
   }finally{hand.remove();}
@@ -117,6 +134,7 @@ async function measure(p,game){
     const ok=await p.evaluate(()=>{
       const fit=el=>{
         const b=el.getBoundingClientRect();
+        if(ddz&&el.matches('.card')&&Math.abs(b.height/b.width-1.37)>.015)return false;
         return b.left>=-1 && b.top>=-1 && b.right<=innerWidth+1 && b.bottom<=innerHeight+1;
       };
       const hand=document.querySelector('.hand');
@@ -158,9 +176,32 @@ async function testThirteen(p){
   await p.click(act('create'));
   await p.selectOption('[name=capacity]','2');
   await p.uncheck('[name=special]');await p.uncheck('[name=shooting]');
+  await p.click(act('join'));await p.fill('[name=code]','QXGZFD');
+  await p.click(act('solo'));await p.click(act('join'));
+  await p.reload();await p.waitForSelector('[name=code]');
+  assert.equal(await p.inputValue('[name=code]'),'QXGZFD');
+  await p.click(act('create'));
+  assert.equal(await p.inputValue('[name=capacity]'),'2');
+  assert.equal(await p.isChecked('[name=special]'),false);
+  assert.equal(await p.isChecked('[name=shooting]'),false);
+  // Lose the response after the server has committed. A retry must find
+  // this seat without opening an extra table or clearing the settings.
+  await p.evaluate(()=>{
+    const send=window.fetch;
+    window.fetch=async(...args)=>{
+      const reply=await send(...args);
+      if(args[0]==='/api/create'&&reply.ok){
+        window.fetch=send;
+        window.lostRoom=(await reply.json()).code;
+        throw new TypeError('Connection lost');
+      }
+      return reply;
+    };
+  });
   await p.click('#setup button[type=submit]');
   await p.waitForSelector(act('start'));
   const {code,id}=await api(p,'/api/platform/resume');
+  assert.equal(await p.evaluate(()=>window.lostRoom),code);
   const {url}=await api(p,'/_hub/invite',{room:code});
   const q=await client();
   await q.goto(url);await q.click('form[data-action=guest] button[type=submit]');
@@ -239,15 +280,42 @@ async function testThirteen(p){
   await head.click();await mid.click();await p.click(act('swap'));
   assert.ok(await p.locator('.lane[data-row="1"] [data-card="'+before+'"]').count());
   await p.click(act('undo'));assert.equal(await head.getAttribute('data-card'),before);
-  await p.click(act('submit'));
+  const [submitted]=await Promise.all([
+    p.waitForResponse(r=>r.url().endsWith('/api/play')),p.click(act('submit'))
+  ]);
+  assert.equal(submitted.status(),200);
   const view=await api(q,'/api/state',{code});
   assert.deepEqual(view.round.submitted,[true,false]);
   assert.equal(view.round.layouts,undefined);assert.equal(view.round.mine,null);
   await q.reload();await q.waitForSelector('.lanes');
   assert.deepEqual((await api(q,'/api/state',{code})).round.hand,other.round.hand);
+  const version=await q.evaluate(()=>window.GameHub.release);
+  assert.match(version,/^[0-9a-f]{20}$/);
+  // Only change the advertised client version, leaving the real session
+  // and the real service in place.
+  const current=await api(q,'/_hub/me');
+  assert.equal(current.release,version);
+  await q.route('**/_hub/me',route=>route.fulfill({json:{...current,release:'next-release'}}));
+  async function verifyVersion(){
+    const checked=q.waitForResponse(async r=>r.url().endsWith('/_hub/me')&&(await r.json()).release==='next-release');
+    await q.evaluate(()=>dispatchEvent(new Event('online')));
+    await (await checked).finished();
+    await q.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  }
+  await verifyVersion();
+  assert.equal(await q.locator('#dock-update').count(),0);
   await q.click(act('arrange'));await q.click(act('submit'));
   await p.waitForSelector('.results');await q.waitForSelector('.results');
-  await p.click(act('details'));await p.waitForSelector('.breakdown');await p.click(act('dismiss'));
+  await q.locator('#dock-update').getByText('稍后').click();
+  await verifyVersion();
+  assert.equal(await q.locator('#dock-update').count(),0);
+  await q.unroute('**/_hub/me');
+  await p.click(act('details'));await p.waitForSelector('.breakdown');
+  const net=()=>p.evaluate(()=>Number.parseInt(document.querySelector('.tally strong').textContent));
+  const points=await net();
+  await p.selectOption('.tally select','1');
+  assert.equal((await net())+points,0);
+  await p.click(act('dismiss'));
   await measure(p,'sss-results');
   const result=await api(p,'/api/state',{code});
   assert.equal(result.score.reduce((a,b)=>a+b),0);
@@ -333,6 +401,18 @@ async function testLandlord(p){
   await p.mouse.move(last.x+6,last.y+24,{steps:6});await p.mouse.up();
   assert.equal(await chosen.count(),4);
   await p.keyboard.press('Escape');assert.equal(await chosen.count(),0);
+  await p.setViewportSize({width:844,height:390});
+  const touch=await p.context().newCDPSession(p);
+  try{
+    for(const [type,index] of [['touchStart',3],['touchMove',2],['touchMove',0]]){
+      const {x,y,width,height}=await p.locator('.hand .card').nth(index).boundingBox();
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints:[{x:x+width/3,y:y+height/2}]});
+    }
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await chosen.count(),4);
+  }finally{await touch.detach();}
+  await p.keyboard.press('Escape');assert.equal(await chosen.count(),0);
+  await p.setViewportSize({width:1366,height:768});
   const hint=await Promise.all([p.waitForResponse(r=>r.url().endsWith('/api/hint')),p.click(act('hint'))]);
   const move=await hint[0].json();
   if(move.pass){
@@ -383,6 +463,15 @@ async function testLandlord(p){
         if(!item)await p.waitForTimeout(500);
       }
       assert.ok(item);await p.goto(item.replay_url);await p.waitForSelector('.results');
+      if(game==='ddz'){
+        const last=await p.locator('.frame .card').count();
+        assert.ok(last>0);
+        await p.keyboard.press('Home');
+        assert.doesNotMatch(await p.innerText('.results'),/地主|农民|累计/);
+        assert.deepEqual(await p.locator('.results .mini').evaluateAll(groups=>groups.map(el=>el.children.length)),[17,17,17]);
+        await p.keyboard.press('ArrowRight');assert.ok(await p.isEnabled(act('prev')));
+        await p.keyboard.press('End');assert.equal(await p.locator('.frame .card').count(),last);
+      }
       await p.click(act('back'));await p.waitForURL(home+'/history');
     }
     assert.deepEqual(errors,[]);console.log('Account history and both replays passed');

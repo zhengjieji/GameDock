@@ -41,18 +41,20 @@ pub struct Play {
     pub wild_as: Vec<String>,
 }
 
-fn power(p: &Play) -> u8 {
-    match p.kind.as_str() {
-        "kings" => u8::MAX,
-        "flush" => 11,
-        "bomb" => p.cards.len() as u8 * 2,
-        _ => 0,
+impl Play {
+    pub(crate) fn tier(&self) -> u8 {
+        match self.kind.as_str() {
+            "kings" => u8::MAX,
+            "flush" => 11,
+            "bomb" => self.cards.len() as u8 * 2,
+            _ => 0,
+        }
     }
 }
 
 pub fn beats(p: &Play, top: &Play) -> bool {
-    if power(p) != power(top) {
-        return power(p) > power(top);
+    if p.tier() != top.tier() {
+        return p.tier() > top.tier();
     }
     p.kind == top.kind && p.cards.len() == top.cards.len() && p.high > top.high
 }
@@ -64,7 +66,7 @@ pub fn resolve(selected: &[u8], level: u8) -> Vec<Play> {
         return vec![];
     }
     let mut out = generate(selected, level, true);
-    out.sort_by_key(|p| std::cmp::Reverse((power(p), p.high)));
+    out.sort_by_key(|p| std::cmp::Reverse((p.tier(), p.high)));
     out
 }
 

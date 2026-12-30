@@ -1,5 +1,5 @@
 'use strict';
-// Full platform and both game binaries via stack.cjs, with disposable credentials.
+// Full platform and all four games via stack.cjs, with disposable credentials.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {randomBytes}=require('node:crypto');
@@ -16,17 +16,52 @@ const password=randomBytes(18).toString('hex');
 const next=randomBytes(18).toString('hex');
 let browser,step='start';
 const entryLayouts=new Map();
+async function checkUpdate(p,label){
+  const current=await p.evaluate(async()=> (await fetch('/_hub/me')).json());
+  assert.match(current.release,/^[a-f0-9]{20}$/);
+  assert.equal(current.release,await p.evaluate(()=>GameHub.release));
+  assert.equal(await p.locator('#dock-update').count(),0);
+  const version='next-'+label;
+  await p.route('**/_hub/me',route=>route.fulfill({json:{...current,release:version}}));
+  const verify=async()=>{
+    const checked=p.waitForResponse(async r=>r.url().endsWith('/_hub/me')&&(await r.json()).release===version);
+    await p.evaluate(()=>dispatchEvent(new Event('online')));
+    await (await checked).finished();
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  };
+  await verify();
+  if(['practice','lab','tools'].includes(label)){
+    assert.equal(await p.locator('#dock-update').count(),0);
+  }else{
+    await p.waitForSelector('#dock-update');
+    await p.evaluate(()=>dispatchEvent(new Event('offline')));
+    assert.equal(await p.locator('#dock-update').count(),0);
+    await verify();
+    await p.locator('#dock-update').getByText('稍后').click();
+    await verify();
+    assert.equal(await p.locator('#dock-update').count(),0);
+    await open(p,'update');
+    await p.locator('#dock-update').getByText('更新并继续').waitFor();
+  }
+  await p.unroute('**/_hub/me');
+  if(label==='sss'){
+    await Promise.all([p.waitForEvent('load'),p.locator('#dock-update').getByText('更新并继续').click()]);
+    await p.waitForSelector('#setup');assert.equal(await p.locator('#dock-update').count(),0);
+  }
+}
 async function compareEntry(p,label,key){
-  const gdEntry=label==='gd';
-  for(const mode of ['join',gdEntry?'create':'host','solo']){
-    await p.click(gdEntry?'[data-entry='+mode+']':'[data-mode='+mode+']');
-    const geometry=await p.evaluate(gdEntry=>{
+  const [attr,portal,tabs,launch]=label==='gd'?['entry','.portal','.entry-modes','.portal .launch']:
+    label==='poker'?['mode','.setup-portal','#setup .tabs','#entry .primary']:
+    ['do','.portal','.tabs','#setup button[type=submit]'];
+  for(const mode of ['join',label==='poker'?'host':'create','solo']){
+    await p.click('[data-'+attr+'='+mode+']');
+    const geometry=await p.evaluate(([panelSelector,tabsSelector,ctaSelector])=>{
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
-      const panel=rect(gdEntry?'.portal':'.setup-portal');
-      const tabs=rect(gdEntry?'.entry-modes':'#setup .tabs');
-      const cta=rect(gdEntry?'.portal .launch':'#entry .primary');
+      const panel=rect(panelSelector);
+      const tabs=rect(tabsSelector);
+      const cta=rect(ctaSelector);
       return [panel.x,panel.y,panel.width,panel.height,tabs.x,tabs.y,tabs.width,tabs.height,cta.y,cta.right,cta.height];
-    },gdEntry);
+    },[portal,tabs,launch]);
     if (!entryLayouts.has(key)) entryLayouts.set(key, geometry);
     const expected=entryLayouts.get(key);
     if (geometry.some((v,i)=>Math.abs(v-expected[i])>1) || geometry[8]+geometry[10]>p.viewportSize().height)
@@ -36,7 +71,7 @@ async function compareEntry(p,label,key){
 async function page(ctx){
   const p=await ctx.newPage();
   p.setDefaultTimeout(10000);
-  p.on('pageerror',e=>errors.push(e.name));
+  p.on('pageerror',e=>errors.push([e.name,e.stack?.split('\n')[1]?.split(/[?#]/)[0]]));
   return p;
 }
 async function open(p,action){
@@ -94,7 +129,7 @@ async function measure(p,label){
         center:nav.width?nav.x+nav.width/2:innerWidth/2,conflicts,duplicates:['hub-home','navigation','actions','dock-menu'].filter(id=>document.querySelectorAll('#'+id).length>1)};
     });
     const key=width+'x'+height;
-    if(label==='gd'||label==='poker') await compareEntry(p,label,key);
+    if(['gd','poker','sss','ddz'].includes(label)) await compareEntry(p,label,key);
     if (!layout.has(key)) layout.set(key,metrics.geometry);
     const expected=layout.get(key);
     if(metrics.geometry.some((v,i)=>Math.abs(v-expected[i])>1) || metrics.conflicts.length || metrics.duplicates.length ||
@@ -134,12 +169,14 @@ async function measure(p,label){
     await p.keyboard.press('Escape');
     assert.equal(await p.isVisible(menu),false);
     for(const [label,url] of [['history',home+'/history'],['admin',home+'/admin'],['account',home+'/account'],
-        ['gd',gd],['poker',poker],['practice',poker+'/practice'],['lab',poker+'/lab'],['tools',poker+'/tools']]){
+        ['gd',gd],['ddz','https://ddz.'+domain],['sss','https://sss.'+domain],
+        ['poker',poker],['practice',poker+'/practice'],['lab',poker+'/lab'],['tools',poker+'/tools']]){
       step='check shared navigation on '+label;
       await p.goto(url);
       await p.waitForSelector(profile);
       assert.equal(new URL(p.url()).pathname,new URL(url).pathname);
       await measure(p,label);
+      if(!url.startsWith(home))await checkUpdate(p,label);
     }
     step='return to exact game screen';
     await open(p,'account');
@@ -204,7 +241,7 @@ async function measure(p,label){
     assert.equal(await b.innerText('.user-name'),'新昵称');
     step='check header geometry';
     assert.deepEqual(errors,[]);
-    console.log('PASS 10 views × 7 sizes, room navigation, invitation while signed in, return routes, profile sync, password rotation and sign-out');
+    console.log('PASS 12 views × 7 sizes, four game setups, rooms, invitation while signed in, return routes, profile sync, password rotation and sign-out');
   }finally{await browser.close();}
 })().catch(e=>{
   console.error('FAIL',step,e.name,(e.stack||'').split('\n').filter(t=>t.includes('navigation.cjs:')).slice(0,2).join(' '));

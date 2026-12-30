@@ -192,6 +192,14 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.equal(+await read('#decisions [data-your-ev]'),0);
     assert.ok(Math.abs(+await read('#decisions [data-peak-ev]')-aa.ev)<.000051);
     await shot('review');
+    await click('#decisions [data-dv-progress]');
+    assert.match(await read('#decisions .dv-progress'),/全压或弃牌/);
+    await click('#decisions [data-dv-set]');
+    assert.equal(await p.locator('#decisions [data-dv-line]').count(),0);
+    await click('#decisions [data-move="1"]');
+    assert.ok(Math.abs(+await read('#decisions [data-repeat-ev]')-aa.ev)<.000051);
+    await click('#decisions [data-dv-next]');
+    await click('#decisions [data-back]');
     await click('#decisions [data-repeat]');
     assert.equal(await p.locator('#decisions .dv-board').count(),0);
     assert.deepEqual((await p.locator('#decisions .dv-hole .dv-face').allTextContents()).sort(),['A♠','A♥'].sort());

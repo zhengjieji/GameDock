@@ -3361,6 +3361,9 @@
         review:inspect,scroll:true,frequency,switchMode:fromPack||q.replaying?null:switchMode,useLine,replayStep,
         answered:(spot,g)=>{
           const answer=decision(spot,g);
+          answer.sample=!spot.review&&!spot.followUp&&!active().attempted.has(answer.id);
+          answer.group=spot.doc.result.lock_count||spot.doc.request.locks?.length?'locked':
+            answer.price>0?'facing':'free';
           recent.remember(answer);
           if(practiceSet&&continued)practiceSet.answers[practiceSet.index]?.steps?.push(answer);
         },

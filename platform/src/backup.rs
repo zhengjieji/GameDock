@@ -22,6 +22,28 @@ fn ensure_free(destination: &Path) -> Result<()> {
 }
 
 pub fn snapshot(source: &Path, destination: &Path, restore: bool) -> Result<()> {
+    copy(
+        source,
+        destination,
+        if restore {
+            Mode::Restore
+        } else {
+            Mode::Accounts
+        },
+    )
+}
+
+enum Mode {
+    Accounts,
+    Restore,
+    Table,
+}
+
+pub fn table(source: &Path, destination: &Path) -> Result<()> {
+    copy(source, destination, Mode::Table)
+}
+
+fn copy(source: &Path, destination: &Path, mode: Mode) -> Result<()> {
     ensure_free(destination)?;
     let src = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let directory = destination
@@ -35,13 +57,22 @@ pub fn snapshot(source: &Path, destination: &Path, restore: bool) -> Result<()> 
     {
         let mut dest = Connection::open_with_flags(&staging, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         Backup::new(&src, &mut dest)?.run_to_completion(128, Duration::from_millis(5), None)?;
-        if !dest
+        if matches!(mode, Mode::Table) {
+            for sql in [
+                "SELECT code, body FROM tables_v1",
+                "SELECT id, body FROM outbox",
+                "SELECT id, at FROM clock",
+            ] {
+                dest.prepare(sql)
+                    .map_err(|_| Error::new(400, "Expected a card table database"))?;
+            }
+        } else if !dest
             .prepare("SELECT 1 FROM accounts WHERE uid='owner'")?
             .exists([])?
         {
             return Err(Error::new(400, "Owner missing"));
         }
-        if restore {
+        if matches!(mode, Mode::Restore) {
             // Old credentials and invitations must not become valid again.
             dest.execute_batch(
                 "PRAGMA secure_delete=ON;

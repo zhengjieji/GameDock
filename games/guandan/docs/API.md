@@ -59,11 +59,13 @@ Set `compare: true` on `arrange` to receive an `options` array instead. The requ
 
 `straight_flushes` lists one playable example per suit and high card among the unlocked cards. It favors natural cards. To reserve one, move its IDs from `cards` into `locked`, append `["flush", high]` to the matching `declarations` and compare again.
 
-Each entry in `recoveries` pairs a `lead` with a disjoint `reply`. Of the `possible` higher strengths of the same type that unseen cards could form, the reply beats `covered`. A pair qualifies when it covers at least half. These counts treat all unseen cards as one pool and do not measure odds.
+Each entry in `recoveries` pairs a `lead` with a disjoint `reply`. Of the `possible` higher strengths of the same type, the reply beats `covered`. A pair qualifies when it covers at least half. These are counts of distinct strengths.
 
-An option’s `secure` array contains complete plays, including declared locks, that even the pooled unseen cards cannot beat. This test includes bombs, straight flushes and all four jokers. In balanced mode the search looks for a way to lead these groups before a final exposed play.
+An option’s `secure` array contains complete plays that neither opponent could beat, including declared locks. This test includes bombs, straight flushes and all four jokers. In balanced mode the search looks for a way to lead these groups before a final exposed play.
 
-For `remaining`, send the position after the move. Derive `counts` from 27 cards per seat and the public plays. The counts plus the length of `played` must total 108. Optional `exchanges` contains the public transfers in order, each `[action, from, to, card_id]` with action `tribute` or `return`. Use its group metrics only.
+For `arrange`, include `seat` and `counts` after exchanges to estimate each opponent's replies separately. Omit them to pool all unaccounted cards. For `remaining`, include both fields and use the position after the move. Start each seat at 27 cards and subtract public plays. The counts plus the length of `played` must total 108. Include locked cards in the player's count.
+
+Both endpoints accept public transfers in `exchanges`, in order, each `[action, from, to, card_id]` with action `tribute` or `return`. For resistance, send `jokers` instead, with the two seats that revealed cards 53 and 107 in that order. Only use events up to the decision.
 
 A play contains `cards`, `kind`, `high` and `wild_as`. The last field lists substitutions in the order wild hearts appear in `cards`.
 

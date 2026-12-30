@@ -65,6 +65,16 @@ function responses(r) {
     }
     assert.equal(sum(branches.map(b=>b.count)),n);
     near(sum(branches.map(b=>b.count*b.mean_ev))/n,a.ev);
+    const groups=row.responder_counts;
+    assert.equal(groups.length,p.seats.length);
+    assert.equal(sum(groups.map(g=>g.count)),n);
+    assert.equal(groups[0].count,sum(branches.filter(b=>!['call','raise'].includes(b.response)).map(b=>b.count)));
+    for(const [k,g] of groups.entries()){
+      assert(Number.isSafeInteger(g.count)&&g.count>=0);
+      assert(g.count?Number.isFinite(g.mean_ev):g.mean_ev===null);
+      if(k>eligible.size)assert.equal(g.count,0);
+    }
+    near(sum(groups.map(g=>g.count*g.mean_ev))/n,a.ev);
     for(const entry of by_class) {
       const {seat,counts}=entry,totals=eligible.get(seat);
       assert.deepEqual(Object.keys(entry).sort(),['counts','seat']);
@@ -180,7 +190,9 @@ function fingerprint(d,weights,digest) {
     assert(drift<=32*Number.EPSILON);
     return {...row,combos};
   });
-  assert.equal(createHash('sha256').update(canonical({...d,ranges})).digest('hex'),digest);
+  // Preserve the original benchmark and pin the additional response groups independently.
+  const responses=d.responses.map(({responder_counts,...row})=>row);
+  assert.equal(createHash('sha256').update(canonical({...d,ranges,responses})).digest('hex'),digest);
   return ranges;
 }
 async function priceSearch(post) {
@@ -230,6 +242,8 @@ async function priceSearch(post) {
     // Keep those fixtures as controls. Pin every action, error estimate and
     // response in the net-price policy, and measure the change on the same deals.
     const net=controls.net[name];
+    const responders=got.explanation.responses.map(r=>r.responder_counts);
+    assert.equal(createHash('sha256').update(canonical(responders)).digest('hex'),net.responder_counts_sha256);
     assert.deepEqual(compare(control,got),{exact:false,max_absolute_errors:net.max_absolute_errors});
     assert.equal(createHash('sha256').update(canonical(got.actions)).digest('hex'),net.actions_sha256);
     const archived=fingerprint(got.explanation,control.range_weights??weights,net.explanation_sha256);

@@ -481,8 +481,11 @@
             }
           }},
           "responses":{"type":"array","description":"与 actions 顺序对应。每席统计本街第一次回应，分组以对手在本街最积极的回应为准。","items":{
-            "type":"object","additionalProperties":false,"required":["seats","branches","by_class"],
+            "type":"object","additionalProperties":false,"required":["seats","branches","by_class","responder_counts"],
             "properties":{
+              "responder_counts":{"type":"array","minItems":2,"maxItems":9,"description":"下标为本次行动之后、本街跟注或下注加注的不同对手人数。即使后来弃牌也只计一次。mean_ev 是组内最终平均收益，空组为 null。","items":{"type":"object","additionalProperties":false,"required":["count","mean_ev"],"properties":{
+                "count":{"type":"integer","minimum":0},"mean_ev":{"type":["number","null"]}
+              }}},
               "by_class":{"type":"array","description":"本街至少有过一次回应的对手。counts 按 13×13 的 A 到 2 矩阵逐行排列，对角线为对子，上三角为同花，下三角为非同花。每格依次为弃牌、过牌、跟注、下注或加注、未行动的模拟次数。","items":{
                 "type":"object","additionalProperties":false,"required":["seat","counts"],
                 "properties":{"seat":{"type":"integer","minimum":0,"maximum":8},
@@ -1888,6 +1891,7 @@
           "buy_in":{"type":"integer","minimum":1,"maximum":1000000000},
           "stacks":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer","minimum":1,"maximum":1000000000},"description":"发牌前起始筹码，依次为小盲和大盲。"},
           "hero":{"$ref":"#/components/schemas/Combo","description":"可选，用于定位对应手牌类。"},
+          "refine":{"type":"boolean","default":false,"description":"尝试从 CFR+ 策略求出混合手牌的无差异频率，复核双方所有手牌的最佳回应收益。"},
           "iterations":{"type":"integer","minimum":1,"maximum":10000,"default":1500}
         }
       },
@@ -1908,6 +1912,7 @@
         "required":["method","counts_version","sb","bb","ante","stacks","effective_stack","iterations","exploitability_bb","nash_conv_bb","ev_bb","shove_frequency","call_frequency","shove","call"],
         "properties":{
           "method":{"const":"hu_jam_cfr_plus"},
+          "refined":{"type":"boolean","description":"仅对 refine 请求返回。通过全量最佳回应复核且改善原策略时为 true，否则保留原 CFR+ 策略。"},
           "counts_version":{"const":"RRHU169A"},
           "sb":{"$ref":"#/components/schemas/HuJam/properties/sb"},
           "bb":{"$ref":"#/components/schemas/HuJam/properties/bb"},

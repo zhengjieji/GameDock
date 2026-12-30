@@ -132,51 +132,57 @@ impl Recipient {
         .clamp(0., 1.)
     }
 
-    fn flush(&self, id: u8) -> f64 {
-        let k = usize::from(rank(id));
-        if k > 14 {
-            return 0.;
-        }
-        let suited = &self.suits[usize::from(id % 54 % 4)];
-        let mut risk = 0.;
-        // Count only newly completed windows. The recipient must lack the
-        // offered face and have exactly enough wilds to fill the *other*
-        // gaps. One more wild means the flush already existed.
-        for low in 1..=10 {
-            let window: [usize; 5] =
-                std::array::from_fn(|i| if low + i == 1 { 14 } else { low + i });
-            if !window.contains(&k) {
+    // Expected number of newly completed windows. Given the gift, the
+    // exact number of missing faces must equal the number of drawn wilds:
+    // a spare wild would have made the run possible without the gift.
+    // Count each subset of duplicate natural cards by its multiplicity.
+    fn windows(&self, rank: usize, counts: &[usize], len: usize, copies: usize) -> f64 {
+        let mut expected = 0.;
+        for low in 1..=15 - len {
+            let window = (low..low + len).map(|x| if x == 1 { 14 } else { x });
+            if !window.clone().any(|r| r == rank) {
                 continue;
             }
-            let marked = self.wilds + window.iter().map(|&r| suited[r]).sum::<usize>();
-            // Number of physical subsets by missing ranks and drawn cards.
-            // Four ranks have at most eight copies and two gaps can be paid.
-            let mut ways = [[0usize; 9]; 3];
+            // At most 5 ranks of 8 copies each. C(40,20) fits in u64.
+            let mut ways = [[0_u64; 41]; 3];
+            let mut marked = 0;
             ways[0][0] = 1;
-            for r in window.into_iter().filter(|&r| r != k) {
-                let mut next = [[0; 9]; 3];
-                for (gaps, counts) in ways.iter().enumerate() {
-                    for (drawn, &n) in counts.iter().enumerate().filter(|(_, n)| **n > 0) {
-                        if gaps < self.wilds {
-                            next[gaps + 1][drawn] += n;
-                        }
-                        // Either natural copy can supply this rank.
-                        next[gaps][drawn + 1] += suited[r] * n;
-                        if suited[r] == 2 {
-                            next[gaps][drawn + 2] += n;
+            for r in window {
+                let available = counts[r];
+                let mut next = [[0_u64; 41]; 3];
+                let mut combinations = 1;
+                for n in 0..=available {
+                    if r == rank && n >= copies {
+                        break;
+                    }
+                    let missing = copies.saturating_sub(n + usize::from(r == rank));
+                    if missing <= self.wilds {
+                        for gaps in 0..=self.wilds - missing {
+                            for drawn in 0..=marked {
+                                next[gaps + missing][drawn + n] += ways[gaps][drawn] * combinations;
+                            }
                         }
                     }
+                    combinations = combinations * (available - n) as u64 / (n + 1) as u64;
                 }
+                marked += available;
                 ways = next;
             }
             for (gaps, counts) in ways.iter().enumerate() {
                 let wild_choices = if gaps == 1 { self.wilds } else { 1 };
                 for (drawn, &n) in counts.iter().enumerate().filter(|(_, n)| **n > 0) {
-                    risk += (n * wild_choices) as f64 * self.subset(marked, drawn + gaps);
+                    expected += n as f64
+                        * wild_choices as f64
+                        * self.subset(marked + self.wilds, drawn + gaps);
                 }
             }
         }
-        risk
+        expected
+    }
+
+    fn flush(&self, id: u8) -> f64 {
+        let k = usize::from(rank(id));
+        self.windows(k, &self.suits[usize::from(id % 54 % 4)], 5, 1)
     }
     fn gift(&self, id: u8) -> i32 {
         let r = usize::from(rank(id));
@@ -184,7 +190,13 @@ impl Recipient {
             return 0;
         }
         let bomb = self.bomb(self.ranks[r] + self.wilds);
-        let expected = 50. * bomb + 68. * self.flush(id);
+        // Preserve stops first. Between comparable discards avoid
+        // finishing a run for a rival, or help a partner shed six cards.
+        let expected = 50. * bomb
+            + 68. * self.flush(id)
+            + 7. * self.windows(r, &self.ranks, 5, 1)
+            + 11. * self.windows(r, &self.ranks, 3, 2)
+            + 13. * self.windows(r, &self.ranks, 2, 3);
         let weight = if self.partner {
             -0.8
         } else if self.first {
@@ -359,6 +371,64 @@ mod tests {
             r.draws = n;
             let expected = total[n] as f64 / draws[n] as f64;
             assert!((r.flush(48) - expected).abs() < 1e-10, "draw {n}");
+        }
+    }
+
+    #[test]
+    fn run_risk_matches_every_possible_draw_with_two_level_hearts() {
+        // The offered four can complete a straight, a tube, or a plate.
+        // Enumerate actual physical subsets independently of the DP.
+        let pool = [48u8, 0, 4, 5, 6, 9, 10, 12, 13, 16, 30, 84];
+        let mut receiver = Recipient {
+            partner: false,
+            first: false,
+            draws: 0,
+            pool: pool.len(),
+            ranks: [0; 17],
+            suits: [[0; 15]; 4],
+            wilds: 2,
+        };
+        for &id in &pool[..10] {
+            receiver.ranks[rank(id) as usize] += 1;
+        }
+        for (len, copies) in [(5, 1usize), (3, 2), (2, 3)] {
+            let mut wins = [0; 13];
+            let mut draws = [0; 13];
+            for set in 0..(1usize << pool.len()) {
+                let mut ranks = [0usize; 17];
+                let mut wilds = 0;
+                for (i, &id) in pool.iter().enumerate() {
+                    if set & (1 << i) == 0 {
+                        continue;
+                    }
+                    if wild(id, 9) {
+                        wilds += 1;
+                    } else {
+                        ranks[rank(id) as usize] += 1;
+                    }
+                }
+                let complete = |ranks: &[usize; 17]| {
+                    (1..=15 - len)
+                        .filter(|&low| {
+                            (low..low + len)
+                                .map(|x| copies.saturating_sub(ranks[if x == 1 { 14 } else { x }]))
+                                .sum::<usize>()
+                                <= wilds
+                        })
+                        .count()
+                };
+                let before = complete(&ranks);
+                ranks[4] += 1;
+                let n = set.count_ones() as usize;
+                wins[n] += complete(&ranks) - before;
+                draws[n] += 1;
+            }
+            for n in 0..=pool.len() {
+                receiver.draws = n;
+                let actual = receiver.windows(4, &receiver.ranks, len, copies);
+                let expected = wins[n] as f64 / draws[n] as f64;
+                assert!((actual - expected).abs() < 1e-10, "{len}x{copies} draw {n}");
+            }
         }
     }
 

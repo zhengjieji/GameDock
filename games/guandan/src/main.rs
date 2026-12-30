@@ -974,6 +974,7 @@ struct Command {
     declarations: Vec<Option<(String, u8)>>,
     layout: Vec<Vec<u8>>,
     exchanges: Vec<(String, usize, usize, u8)>,
+    jokers: Option<[usize; 2]>,
     counts: [usize; 4],
     seconds: Option<u64>,
     paused: Option<bool>,
@@ -1060,6 +1061,21 @@ fn valid_arrangement(req: &Command, limit: usize) -> bool {
 }
 // Rebuild only the publicly revealed transfers for a local replay.
 fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
+    if let Some(owners) = req.jokers {
+        if owners.iter().any(|&s| s >= 4) || !req.exchanges.is_empty() {
+            return Err("抗贡记录无效".into());
+        }
+        return Ok(vec![Event {
+            seat: owners[0],
+            action: "resist".into(),
+            jokers: Some(owners),
+            to: None,
+            play: None,
+            report: None,
+            timeout: false,
+            autoplay: false,
+        }]);
+    }
     if req.exchanges.len() > 4 {
         return Err("进贡和还贡记录过多".into());
     }
@@ -1148,7 +1164,8 @@ async fn api(
         {
             return Err(err("滑选跟牌只支持普通牌型"));
         }
-        if path == "remaining"
+        let seated = path == "arrange" && req.seat.is_some();
+        if (path == "remaining" || seated)
             && (req.seat.is_none_or(|i| {
                 i >= 4
                     || req.counts[i]
@@ -1166,18 +1183,10 @@ async fn api(
         let res = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             match path.as_str() {
-                "remaining" => {
+                "remaining" | "arrange" if req.seat.is_some() => {
                     let history = exchange_history(&req)?;
-                    let mut hand = req.cards;
+                    let mut hand = req.cards.clone();
                     hand.extend(req.locked.iter().flatten());
-                    let mut plan = remaining(
-                        &hand,
-                        req.level,
-                        &req.played,
-                        req.seat.unwrap(),
-                        req.counts,
-                        &history,
-                    );
                     let seat = req.seat.unwrap();
                     let view = View {
                         hand: &hand,
@@ -1191,6 +1200,17 @@ async fn api(
                         top: None,
                         history: &history,
                     };
+                    if seated {
+                        return view.bounds().declared(
+                            &req.cards,
+                            &req.mode,
+                            &req.locked,
+                            &req.declarations,
+                            req.compare,
+                        );
+                    }
+                    let mut plan =
+                        remaining(&hand, req.level, &req.played, seat, req.counts, &history);
                     let pins = declared_locks(&hand, req.level, &req.locked, &req.declarations);
                     if pins.len() != req.locked.len()
                         || (!req.declarations.is_empty() && req.declarations.len() != pins.len())

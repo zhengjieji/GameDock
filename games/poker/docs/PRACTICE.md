@@ -31,6 +31,8 @@ Choose **高损失优先** when reviewing mistakes to retry the most costly deci
 
 ## Review decisions
 
+Open **复盘 → 练习表现** to compare first answers by situation. Action drills show the average EV gap as a percentage of the pot. Frequency drills show how many percentage points you would need to reassign to match the reference mix. Once a group has six answers, its trend compares two equal batches of up to ten answers each, newest against previous. Pick a group to retry up to five decisions with the largest gaps. Retries, ungraded comparisons and follow-up actions stay out of these averages.
+
 Choose **复盘** in a preflop or postflop drill. The list opens on the largest reliable EV loss relative to the pot. Choose **按作答顺序** and **展开明细** to see every decision in play order, including action frequencies, EV and loss. **策略 EV** weights action EVs by their reference frequencies. **重练这一步** hides the answer and compares your new EV with the original.
 
 Each page keeps its latest 100 decisions in the current tab when session storage is available. **清空记录** clears that page’s history. In a set, **本组成绩** shows the opening decision and each continuation. Only the opening answer counts toward the set score.
@@ -38,6 +40,8 @@ Each page keeps its latest 100 decisions in the current tab when session storage
 For example, if you have already put in 33 and face a raise, folding now costs zero additional chips. The 33 is already in the pot. The review uses EV at each decision, so compare actions within a step. Adding successive gaps would count overlapping parts of the hand.
 
 ## Explore the range
+
+With two or more opponents still able to act, open **范围与回应** and select **按人数** to group final payoffs by the number of opponents who call, bet or raise later on this street. A player who checks and then raises counts once. An opponent already all-in can still win a pot but cannot respond again. The results include refunds and side pots.
 
 Select **范围分析** and choose AKs in the grid. Switch to **EV** to compare A♠ K♠ with the other suited combinations, or use **行动 EV 差** to see how the gap between two actions changes with the suits.
 

@@ -92,6 +92,15 @@ pub async fn handle(State(hub): State<Hub>, req: Request) -> Response {
     output
 }
 
+pub(crate) fn client_version(game: &str) -> &'static str {
+    match game {
+        "gd" => env!("DOCK_GD_CLIENT"),
+        "poker" => env!("DOCK_POKER_CLIENT"),
+        "ddz" | "sss" => env!("DOCK_CARDS_CLIENT"),
+        _ => "",
+    }
+}
+
 impl Hub {
     pub fn new(store: Store, catalog: Catalog, domain: String, secret: String) -> Result<Self> {
         if !regex::Regex::new(r"^[a-z0-9.-]+(:[0-9]{1,5})?$")
@@ -260,6 +269,7 @@ impl Hub {
                 let profile = row.map(|r| {
                     let mut user = r.info();
                     user["game"] = json!(game);
+                    user["release"] = json!(client_version(game));
                     user["revision"] = json!(&r.token[..16]);
                     user["homeUrl"] = json!(self.catalog.home);
                     user["storagePrefixes"] = json!(self

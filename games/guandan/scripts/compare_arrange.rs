@@ -1,7 +1,13 @@
 //! Run with scripts/compare.mjs arrange. Each sample is one 27-card hand.
+#[cfg(feature = "seated")]
+#[allow(dead_code, unused_imports)]
+mod ai;
 pub mod arrange;
 #[allow(dead_code)]
 mod cards;
+#[cfg(feature = "seated")]
+#[allow(dead_code)]
+mod game;
 #[allow(dead_code, unused_imports)]
 mod old;
 
@@ -136,8 +142,35 @@ fn endings(samples: usize, seed: u64) {
         let (outside, gone) = unseen.split_at(3 + i % 9);
         let level = 2 + (i % 13) as u8;
         let before = old::arrange_with_context(hand, level, "balanced", gone, &[]);
-        let after = arrange::arrange_with_context(hand, level, "balanced", gone, &[]);
-        let replies = moves(outside, level);
+        #[cfg(not(feature = "seated"))]
+        let (after, replies) = (
+            arrange::arrange_with_context(hand, level, "balanced", gone, &[]),
+            moves(outside, level),
+        );
+        #[cfg(feature = "seated")]
+        let (after, replies) = {
+            // No gifts or other constraints here. Every opposing reply
+            // that fits either seat is possible in at least one assignment.
+            let a = 1 + (i / 9) % (outside.len() - 2);
+            let b = 1 + (i / 17) % (outside.len() - a - 1);
+            let view = ai::View {
+                seat: 0,
+                hand,
+                level,
+                levels: [level; 2],
+                ace_tries: [0; 2],
+                top: None,
+                leader: 0,
+                played: gone,
+                history: &[],
+                counts: [size, a, outside.len() - a - b, b],
+            };
+            let after = view.bounds().with_pins(hand, "balanced", &[]);
+            let mut replies = moves(outside, level);
+            replies.retain(|p| p.cards.len() <= a.max(b));
+            (after, replies)
+        };
+        Stats::default().record(hand, level, &after.groups, after.exact);
         let run = |groups: &[Play]| {
             let exposed = groups
                 .iter()

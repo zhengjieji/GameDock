@@ -57,7 +57,7 @@
     const names=moves.map((a,i)=>name(a)+(i===mine?' · 你选的':'')+(i===prior?' · 原行动':''));
     const cardLine=h.board.length?holding(h.board):'翻前';
     const action=moves[mine];
-    let selected=initial,focus=null,mode='range',contrast=false,other=prior;
+    let selected=initial,focus=null,mode='range',contrast=false,other=prior,byCount=false;
     const first=ranges.find(r=>h.seats[r.seat].state==='active'&&h.seats[r.seat].bet>0)||
       ranges.find(r=>h.seats[r.seat].state==='active')||ranges[0];
     let seat=first.seat;
@@ -243,13 +243,27 @@
         '<p>'+(s.state==='all_in'?'已全压，仍有资格参与相应底池的摊牌。':'模拟中，你选择该行动后，本街没有再轮到这位玩家。')+'</p>':
         '<div class="ri-strip">'+split.map(k=>'<i class="ri-'+k+'" style="flex:'+info[k]+'"></i>').join('')+'</div>'+
         '<div class="ri-list">'+split.map(k=>'<span data-reaction="'+k+'"><i class="ri-'+k+'"></i>'+reply[k]+' <b>'+pct(info[k]/n)+'</b></span>').join('')+'</div>');
-      const live=row.branches.filter(b=>b.count).sort((x,y)=>y.count-x.count);
-      el('ri-split').innerHTML='<h3>所有对手 · 本街回应与最终收益</h3>'+
-        '<div class="ri-row ri-label"><span>路线</span><span>占比</span><span>组内 EV</span><span>贡献</span></div>'+
-        live.map(({response,count,mean_ev})=>`<div class="ri-row" data-branch="${response}">
-          <span>${branches[response]}<small>${fmt(count)} 组</small></span>
+      const multi=h.seats.filter(s=>s.state==='active').length>2&&Array.isArray(row.responder_counts);
+      const counts=multi&&byCount;
+      const live=counts?row.responder_counts.map((r,k)=>({...r,response:k})).filter(r=>r.count):
+        row.branches.filter(b=>b.count).sort((x,y)=>y.count-x.count);
+      const control=multi?'<div class="ri-group" role="group" aria-label="最终收益分组">'+
+        '<button data-group="action" aria-pressed="'+!counts+'">按回应</button>'+
+        '<button data-group="count" aria-pressed="'+counts+'">按人数</button></div>':'';
+      el('ri-split').innerHTML='<h3>所有对手 · 本街回应与最终收益</h3>'+control+
+        '<div class="ri-row ri-label"><span>'+(counts?'跟注或加注':'路线')+'</span><span>占比</span><span>组内 EV</span><span>贡献</span></div>'+
+        live.map(({response,count,mean_ev})=>`<div class="ri-row" data-${counts?'responders':'branch'}="${response}">
+          <span>${counts?response+' 人':branches[response]}<small>${fmt(count)} 组</small></span>
           <span>${pct(count/n)}</span><span>${money(mean_ev)}</span><b class="${mean_ev>0?'ri-plus':mean_ev<0?'ri-minus':''}">${money(mean_ev*count/n)}</b></div>`).join('')+
-        '<p>每组只归入一条路线。占比乘以组内 EV 得到贡献，各项相加即为这次选择的模拟 EV。</p>';
+        (counts?'<p>统计你行动后本街跟注、下注或加注的对手。每人只算一次，已全压的对手不计入人数。</p>':
+          '<p>每组只归入一条路线。占比乘以组内 EV 得到贡献，各项相加即为这次选择的模拟 EV。</p>');
+      el('ri-split').onclick=event=>{
+        const toggle=event.target.closest('[data-group]');
+        if(!toggle)return;
+        byCount=toggle.dataset.group==='count';
+        compare();
+        el('ri-split').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+      };
     }
     function render(){
       try{draw();compare();}

@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+mod endgame;
+mod strategy;
+
 fn rank(id: u8) -> usize {
     match id {
         52 => 16,
@@ -23,7 +26,7 @@ fn count(cards: &[u8]) -> Counts {
     c
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 enum Kind {
     Single,
     Pair,
@@ -61,7 +64,7 @@ impl Kind {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 struct Move {
     kind: Kind,
     high: usize,
@@ -120,6 +123,9 @@ fn attach(out: &mut Vec<Move>, available: &Counts, m: Move, start: usize, left: 
     }
 }
 fn patterns(c: Counts) -> Vec<Move> {
+    patterns_up_to(c, 20)
+}
+fn patterns_up_to(c: Counts, limit: usize) -> Vec<Move> {
     let mut out = vec![];
     for copies in 1..=4 {
         for lo in 3..18 {
@@ -130,6 +136,9 @@ fn patterns(c: Counts) -> Vec<Move> {
                 }
                 take[hi] = copies;
                 let span = hi - lo + 1;
+                if span * copies as usize > limit {
+                    break;
+                }
                 let kind = match (copies, span) {
                     (1, 1) => Single,
                     (2, 1) => Pair,
@@ -163,13 +172,17 @@ fn patterns(c: Counts) -> Vec<Move> {
                         n: m.n + wings * 2,
                         ..m
                     };
-                    attach(&mut out, &c, singles, 3, wings, false);
-                    attach(&mut out, &c, pairs, 3, wings, true);
+                    if singles.n <= limit {
+                        attach(&mut out, &c, singles, 3, wings, false);
+                    }
+                    if pairs.n <= limit {
+                        attach(&mut out, &c, pairs, 3, wings, true);
+                    }
                 }
             }
         }
     }
-    if c[16] > 0 && c[17] > 0 {
+    if limit >= 2 && c[16] > 0 && c[17] > 0 {
         let mut take = [0; 18];
         take[16] = 1;
         take[17] = 1;
@@ -196,41 +209,6 @@ struct Plans<'a> {
     remaining: usize,
 }
 
-// With at most three cards the only possible one-play finishes are
-// a single, pair, triple or rocket. Use the public bottom and played
-// physical cards to constrain which of these can still be held.
-#[derive(Default)]
-struct ShortHand {
-    n: usize,
-    ranks: u32,
-    rocket: bool,
-}
-impl ShortHand {
-    fn possible(n: usize, unseen: u64, bottom: &[u8]) -> Self {
-        let remains = |&card: &u8| unseen & (1 << card) != 0;
-        let mut counts = [0u8; 18];
-        for card in (0..54).filter(remains) {
-            counts[rank(card)] += 1;
-        }
-        let known = bottom.iter().copied().filter(remains).map(rank);
-        let mut ranks = 0;
-        for (r, &copies) in counts.iter().enumerate() {
-            if usize::from(copies) >= n && known.clone().all(|k| k == r) {
-                ranks |= 1 << r;
-            }
-        }
-        let rocket = n == 2 && counts[16] == 1 && counts[17] == 1 && known.clone().all(|k| k >= 16);
-        Self { n, ranks, rocket }
-    }
-    fn replies(&self, m: Move) -> u32 {
-        let higher = if self.n == m.n && !m.power() {
-            (self.ranks >> (m.high + 1)).count_ones()
-        } else {
-            0
-        };
-        higher + u32::from(self.rocket && m.kind != Rocket)
-    }
-}
 impl<'a> Plans<'a> {
     fn new(moves: &'a [Move]) -> Self {
         let choices = std::array::from_fn(|r| {
@@ -450,113 +428,23 @@ impl Deal {
     pub(crate) fn action(&self) -> Value {
         let me = self.actor;
         let hand = &self.hands[me];
-        let c = count(hand);
         let Some(lord) = self.lord else {
-            let strength = 3 * c[17]
-                + 2 * c[16]
-                + c[15]
-                + c[14] / 2
-                + 3 * c.iter().filter(|&&n| n == 4).count() as u8;
-            let offer = match strength {
-                0..=2 => 0,
-                3..=4 => 1,
-                5..=6 => 2,
-                _ => 3,
-            };
+            let offer = strategy::bid(count(hand));
             return json!({"bid":if offer>self.top_bid{offer}else{0}});
         };
-        // Never inspect another player's cards. The bottom is public after bidding.
-        let ally = |i| me != lord && i != lord;
-        let teammate_led = self.previous.is_some() && ally(self.leader);
-        let enemy_left = (0..3)
-            .filter(|&i| i != me && !ally(i))
-            .map(|i| self.hands[i].len())
-            .min()
-            .unwrap();
-        let next = (me + 1) % 3;
-        let threat = if !ally(next) && self.hands[next].len() <= 3 {
-            let mut unseen = (1u64 << 54) - 1;
-            for &card in hand {
-                unseen &= !(1u64 << card);
-            }
-            for event in &self.events {
-                if let Some(ids) = event["cards"].as_array() {
-                    for id in ids.iter().filter_map(Value::as_u64).filter(|&v| v < 54) {
-                        unseen &= !(1u64 << id);
-                    }
-                }
-            }
-            let bottom = if next == lord {
-                self.bottom.as_slice()
-            } else {
-                &[]
-            };
-            ShortHand::possible(self.hands[next].len(), unseen, bottom)
-        } else {
-            ShortHand::default()
+        // The policy only gets the information available to this seat.
+        let table = strategy::Table {
+            me,
+            lord,
+            leader: self.leader,
+            previous: self.previous,
+            sizes: self.hands.each_ref().map(Vec::len),
+            pool: strategy::Pool::new(hand, &self.bottom, &self.events),
         };
-        let moves = patterns(c);
-        let mut plans = Plans::new(&moves);
-        let mut best = None;
-        let passing_risk = self.previous.map_or(0, |p| threat.replies(p));
-        let mut value = (true, true, i32::MAX);
-        for m in moves
-            .iter()
-            .filter(|m| self.previous.is_none_or(|p| m.beats(p)))
-        {
-            if m.n == hand.len() {
-                return json!({"cards":m.cards(hand)});
-            }
-            let rem = subtract(c, m).unwrap();
-            let mut cost = plans.cost(rem) + m.high as i32 * 2;
-            if m.power() {
-                cost += if enemy_left <= 2 { 18 } else { 156 };
-            }
-            if !m.power() && (rem[16] + rem[17] == 1 && c[16] + c[17] == 2) {
-                cost += 65;
-            }
-            if self.previous.is_none() {
-                if m.n == enemy_left && enemy_left <= 3 {
-                    cost += 160;
-                }
-                if ally(next) && self.hands[next].len() == m.n && m.n <= 2 && m.high < 11 {
-                    cost -= 145;
-                }
-            }
-            let replies = threat.replies(*m);
-            if enemy_left == 1 && m.kind == Single && threat.n == 0 {
-                cost -= m.high as i32 * 13;
-            }
-            // First look for a guaranteed stop. If none exists, cut down
-            // the number of ranks that could finish over this play.
-            let spend_bomb = teammate_led
-                && passing_risk > 0
-                && m.power()
-                && !moves.iter().any(|tail| tail.take == rem);
-            let key = (replies > 0, spend_bomb, cost + 14 * replies as i32);
-            if key < value {
-                best = Some(m);
-                value = key;
-            }
+        match table.choose(count(hand)) {
+            Some(m) => json!({"cards":m.cards(hand)}),
+            None => json!({"pass":true}),
         }
-        if let Some(m) = best {
-            let rem = subtract(c, m).unwrap();
-            let out_next = moves.iter().any(|tail| tail.take == rem);
-            // Don't overtake a protected teammate. If the landlord is
-            // next, cover their vulnerable lead even when they are short.
-            let cover = passing_risk > threat.replies(*m);
-            if (teammate_led && !cover && (!out_next || self.hands[self.leader].len() <= 2))
-                || (self.previous.is_some()
-                    && m.power()
-                    && !out_next
-                    && enemy_left > 4
-                    && hand.len() > 7)
-            {
-                return json!({"pass":true});
-            }
-            return json!({"cards":m.cards(hand)});
-        }
-        json!({"pass":true})
     }
 }
 
@@ -646,6 +534,27 @@ mod tests {
         let mut d = following(&[4, 5, 6], &[0, 1, 2, 12, 13, 14, 20, 32]);
         d.hands[1] = vec![48, 49, 50];
         assert_eq!(d.action()["cards"], json!([0, 1, 2]));
+    }
+    #[test]
+    fn search_does_not_depend_on_hidden_seat_assignments() {
+        let mut d = Deal::new(&(0..54).collect::<Vec<_>>(), 0);
+        d.lord = Some(1);
+        d.bidder = 1;
+        d.hands = [vec![4, 8, 9], vec![12, 16, 53], vec![0, 1, 20]];
+        d.bottom = vec![12, 52, 51];
+        let played: Vec<_> = (0..54)
+            .filter(|id| !d.hands.iter().flatten().any(|c| c == id))
+            .collect();
+        d.events = played
+            .iter()
+            .map(|id| json!({"seat":1,"cards":[id]}))
+            .collect();
+        let first = d.action();
+        let view = d.view(0);
+        let [_, landlord, partner] = &mut d.hands;
+        std::mem::swap(&mut landlord[2], &mut partner[2]);
+        assert_eq!(d.view(0), view);
+        assert_eq!(d.action(), first);
     }
     #[test]
     fn public_cards_can_protect_a_teammates_lead() {

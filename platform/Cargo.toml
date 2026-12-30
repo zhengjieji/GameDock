@@ -37,6 +37,9 @@ unicode-casefold = "0.2"
 unicode-general-category = "1"
 unicode-normalization = "0.1"
 
+[build-dependencies]
+sha2 = "0.10"
+
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws"] }
 tokio-tungstenite = "0.29"

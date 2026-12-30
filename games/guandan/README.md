@@ -32,7 +32,7 @@ On GameDock, the table uses your profile nickname. If another seat already uses 
 
 ## Reading the table
 
-Tap a suit below your cards to group a straight flush. If there are several runs or a bomb would have to be broken up, choose the run first. Locked cards stay in place. Undo restores the previous layout.
+Tap a suit below your cards to group a straight flush. You can change a run made by automatic arrangement. The picker shows when a choice will split a flush, break a bomb or make one smaller. Locked cards stay in place. Undo restores the previous layout.
 
 In the waiting room or at the table, tap 切牌 to cut the deck before the next deal. The GameDock `owner` account can also choose 沐手. Tap again to cancel. Each choice plays once for the whole table and leaves the deck order unchanged.
 
@@ -42,11 +42,11 @@ The top left shows which team sets the level and both teams’ ranks. With ten o
 
 After a deal, the table shows each player’s remaining cards in the Balanced layout. Unless the match is over, the next deal starts automatically after 10 seconds. Tap 下一副 to start sooner. In a friend room, everyone must tap it to start early. Solo review pauses this countdown. In a friend room, the new deal brings you back to the table. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
 
-Bots use public transfers, earlier passes and the score at ace to decide when to race for first, help a partner or block an opponent. During exchanges, they consider which groups they would break and whether a gift could help the recipient complete a bomb or straight flush, including runs with wild hearts.
+Bots use public transfers, earlier passes and the score at ace to decide when to race for first, help a partner or block an opponent. During exchanges, they consider both the groups they would break and which bombs, straights, straight flushes or consecutive pairs and triples their gift could complete.
 
-Bots estimate replies separately for each opponent and look for ways to finish without giving up the lead. A partner with six cards might need only two turns, so a bot can take a teammate’s low straight and leave just one card. When equally fast runs are safe, the bot prefers to keep the big joker in reserve.
+Automatic arrangement, bots and review estimate replies separately for each opponent. A player holding a revealed joker and three unknown cards cannot have four tens. Bots can follow a partner’s low opener to shed a weak group while retaining control. When equally fast runs are safe, the bot prefers to keep the big joker in reserve.
 
-With up to 13 cards left across the table, or 22 when only two players remain, bots compare moves on the same possible deals. They enumerate legal allocations of up to six unknown cards and sample up to 20 distinct allocations for larger pools. Within a budget of 45,000 nodes, the bot uses only batches where every move was compared. Each simulation assumes open hands after the first move. Review uses only information available to the player at the time.
+With up to 15 cards left across the table, or 24 when only two players remain, bots compare moves on the same possible deals. They consider every allocation when there are at most 90, and sample 32 distinct allocations otherwise. Only complete batches within a budget of 45,000 nodes affect the choice. Each simulation assumes open hands after the first move. Review uses only information available to the player at the time.
 
 Use 发牌后理牌 to choose a layout for new deals. The default sorts by rank. Enable 无牌可压时自动过牌 in 牌桌设置 to skip turns when there is no legal reply. If you can beat the play, even by breaking up a group, the decision stays with you.
 
@@ -105,9 +105,12 @@ node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 To compare play against an earlier GameDock revision, run the paired benchmark from a full clone. The first command swaps the teams on each independent deal. The second plays both sides of a match from 2 to a win at A, including tribute, returns and resistance. Each pair uses the same shuffled decks. Add `--control` to run the older policy on both teams.
 
 ```sh
-node scripts/compare.mjs ai --baseline 8c66491 --pairs 2080 --seed 20271817 --workers 3
-node scripts/compare.mjs ai --baseline 8c66491 --matches --pairs 104 --seed 2653402 --workers 3
+node scripts/compare.mjs ai --baseline d38b9c5 --pairs 2080 --seed 20271817 --workers 3
+node scripts/compare.mjs ai --baseline d38b9c5 --matches --pairs 104 --seed 2653402 --workers 3
+node scripts/compare.mjs arrange --baseline d38b9c5 --hands 320 --seed 5124017 --endings 10000
 ```
+
+The last command checks both sets of arrangements against the same legal replies that fit either opponent’s hand. It measures uninterrupted finishes on synthetic positions with the player on lead.
 
 [Roadmap](docs/ROADMAP.md)
 

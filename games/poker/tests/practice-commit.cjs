@@ -262,6 +262,25 @@ function reply(spot,bet,kind,exclude=[]){
     close(await summaries.last().locator('[data-peak-ev]').innerText(),Math.max(...facingRaise.row.action_ev)+committed);
     await p.click('#review-session');
     assert.equal(await history.locator('details').count(),3);
+    await history.locator('[data-dv-progress]').click();
+    assert.match(await history.innerText(),/可过牌/);
+    assert.equal(await history.locator('[data-dv-mean]').count(),1,'exclude continuations from first-answer training');
+    for(const width of [320,390,1360]){
+      await p.setViewportSize({width,height:width<500?820:900});
+      await shot('progress-'+width);
+      assert.equal(await history.evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
+    }
+    await history.locator('[data-dv-set]').click();
+    assert.match(await history.locator('h2').innerText(),/1 \/ 2/);
+    assert.equal(await history.locator('[data-dv-line]').count(),0,'blind retry must hide original values');
+    await history.locator('[data-move="0"]').click();
+    assert.ok(await history.locator('[data-repeat-ev]').isVisible());
+    await history.locator('[data-dv-next]').click();
+    assert.match(await history.locator('h2').innerText(),/2 \/ 2/);
+    assert.equal(await history.locator('[data-dv-line]').count(),0);
+    await history.locator('[data-move="0"]').click();
+    await history.locator('[data-dv-next]').click();
+    await history.locator('[data-back]').click();
     const costs=await history.locator('summary strong').allInnerTexts();
     const deltas=costs.map(v=>v.startsWith('损失')?parseFloat(v.split(' · ')[1]):0);
     assert.deepEqual(deltas,deltas.slice().sort((a,b)=>b-a));
@@ -424,6 +443,29 @@ function reply(spot,bet,kind,exclude=[]){
     assert.equal(await p.evaluate(()=>window.chipFlights),normalFlights,'reduced motion must suppress chip flights');
     await fit(320,390,1360);
     await shot('split');
+    // Replay saved first answers with known EV changes and an EV-neutral
+    // frequency error. A retry and an ungradable spot must affect neither.
+    await p.evaluate(()=>{
+      const slot=Object.keys(sessionStorage).find(key=>key.startsWith('pokerlab.review.v1.'));
+      const spot=(i,loss)=>({
+        id:'trend-'+i,source:'河牌 · 求解策略',actor:'OOP',hand:['As','Ad'],
+        board:['2c','5d','8s','Jh','Kc'],pot:100,group:'free',sample:true,
+        line:[{label:'过牌',frequency:.5,played:1,ev:10-loss},
+          {label:'下注 50',frequency:.5,played:0,ev:10}]
+      });
+      const rows=[5,5,5,20,20,20].map((v,i)=>spot(i,v));
+      rows.push({...spot(6,0),mix:true},{...spot(7,99),uncertain:true},{...spot(8,99),sample:false});
+      sessionStorage.setItem(slot,JSON.stringify(rows));
+    });
+    await p.reload();
+    await p.click('#review-session');
+    await history.locator('[data-dv-progress]').click();
+    assert.deepEqual(await history.locator('[data-dv-mean]').evaluateAll(rows=>rows.map(r=>+r.dataset.dvMean)),[.125,.5]);
+    assert.match(await history.innerText(),/−15 点/);
+    assert.deepEqual(await history.locator('[data-dv-set]').allTextContents(),['5 题','1 题']);
+    await p.setViewportSize({width:320,height:844});
+    assert.ok(await history.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    await shot('trend');
     assert.deepEqual(errors,[]);
     console.log('Practice commitment, retry, folds, raise, turn EV and odd-chip split passed');
   }finally{

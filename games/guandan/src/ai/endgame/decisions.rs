@@ -98,6 +98,47 @@ fn take_wind(g: &mut Game) {
 }
 
 #[test]
+fn compare_stopping_three_cards_against_all_ten_allocations() {
+    // Partner has finished first. The unseen cards are 777QQ. A straight
+    // flush stops the opposing king but leaves four scattered singles.
+    // Evaluate before revealing whether the leader can play three sevens.
+    let hidden = [22u8, 23, 76, 94, 96];
+    let mut g = Game::new((0..108).collect(), 13, 0);
+    g.finish = vec![2];
+    g.hands = [
+        vec![16, 54, 66, 104, 14, 46, 64, 8, 72],
+        hidden[3..].to_vec(),
+        vec![],
+        hidden[..3].to_vec(),
+    ];
+    g.leader = 3;
+    g.top = Some(resolve(&[101], 13).remove(0));
+    let pick = choose(&g);
+    let flush = resolve(&[54, 46, 8, 66, 16], 13).remove(0);
+    assert_eq!(flush.kind, "flush");
+    let mut totals = [0; 2];
+    for i in 0..5 {
+        for j in 0..i {
+            g.hands[1] = vec![hidden[i], hidden[j]];
+            g.hands[3] = hidden
+                .iter()
+                .copied()
+                .filter(|c| !g.hands[1].contains(c))
+                .collect();
+            for (score, action) in totals.iter_mut().zip([None, Some(&flush)]) {
+                let mut next = branch(&g, action).unwrap();
+                next.events.clear();
+                *score += oracle(&next, 0);
+            }
+        }
+    }
+    assert_eq!(pick.is_none(), totals[0] > totals[1], "{totals:?}");
+    // Passing wins a double in nine deals. The tenth concedes second
+    // place, but the flush would have left our side last in every deal.
+    assert_eq!(totals, [28, 10]);
+}
+
+#[test]
 fn every_split_and_reply_in_a_six_card_race() {
     // Two players have gone out. Every unplayed card outside my hand
     // belongs to the last opponent. Check every 2–4, 3–3 and 4–2 split.

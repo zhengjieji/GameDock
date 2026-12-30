@@ -62,7 +62,9 @@ const platform=join(__dirname,'../../../platform/web');
         // The gateway WebSocket handshake is covered in gateway_rooms.cjs.
         // This test exercises the HTTP fallback and a fresh device.
         window.WebSocket=undefined;
+        window.updateWindows=[];
         window.GameHub={...profile,revision:'revision',
+          setUpdateWindow(safe){window.updateWindows.push(safe);},
           mountHeader(options){
             window.DockHeader.mount({...options,user:this,home:'/',game:true,
               navigate:async key=>{if(await options.beforeNavigate(key))this[key]();}});
@@ -96,6 +98,7 @@ const platform=join(__dirname,'../../../platform/web');
     let creates=0;
     host.on('request',req=>{if(new URL(req.url()).pathname==='/api/create')creates++;});
     await Promise.race([started, new Promise((_,reject)=>setTimeout(()=>reject(Error('Missing resume request')),4000).unref())]);
+    assert.deepEqual(await host.evaluate(()=>window.updateWindows),[false],'wait for confirmed seat state');
     await menu(host,'account');
     assert.ok(await host.evaluate(()=>window.openedAccount));
     await host.click('#hub-home');
@@ -149,6 +152,7 @@ const platform=join(__dirname,'../../../platform/web');
     assert.equal(await host.locator('.roster').count(),0);
     release();
     await host.waitForSelector('#enter:enabled');
+    assert.equal(await host.evaluate(()=>window.updateWindows.at(-1)),true);
     assert.equal(creates,0);
     assert.equal(await host.getAttribute('[data-mode=host]','aria-pressed'),'true');
     assert.equal(await host.inputValue('#capacity'),'4');
@@ -156,6 +160,7 @@ const platform=join(__dirname,'../../../platform/web');
     await host.uncheck('#list-room');
     await host.click('#enter');
     await host.waitForSelector('[data-list-room]:not(:checked)');
+    await host.waitForFunction(()=>window.updateWindows.at(-1)===true);
     const directory=async()=>(await api('platform/rooms','dock_service')).rooms[0];
     assert.equal((await directory()).listed,false);
     await host.click('[data-list-room]');
@@ -189,6 +194,7 @@ const platform=join(__dirname,'../../../platform/web');
     await host.click('[data-ui=invite]');
     assert.equal(creates,1);
     const invitation=new URL(await host.inputValue('#invite-url'));
+    assert.equal(await host.evaluate(()=>window.updateWindows.at(-1)),false,'do not refresh an open invitation');
     const match=/^#invite=([A-Z0-9]{6})-(\d+)$/.exec(invitation.hash);
     assert.ok(match);
     const [,room,buyin]=match;
@@ -287,6 +293,7 @@ const platform=join(__dirname,'../../../platform/web');
     const fragment='#replay='+replay.id;
     const archive=await open({...owner,fragment,replay});
     await archive.waitForSelector('#history[open] #seek');
+    assert.deepEqual(await archive.evaluate(()=>window.updateWindows),[false]);
     assert.match(await archive.innerText('#history-title'),/第 1 手/);
     await archive.click('#close-history');
     await archive.waitForFunction(()=>window.openedHistory);
@@ -301,6 +308,7 @@ const platform=join(__dirname,'../../../platform/web');
     await api('command','player3',{action:'start',seq:seated.seq},live);
     const active=await open({id:'player3',name:'小王'});
     await active.waitForSelector('.at-table');
+    assert.deepEqual(await active.evaluate(()=>window.updateWindows),[false]);
     await active.click('#hub-home');
     await active.click('#navigate-table [value=stay]');
     assert.equal(await active.evaluate(()=>window.openedHome),undefined);
@@ -308,6 +316,10 @@ const platform=join(__dirname,'../../../platform/web');
     await active.click('#navigate-table [value=go]');
     await active.waitForFunction(()=>window.openedHome);
     assert.equal((await api('platform/resume','player3')).active,true);
+    await active.click('[data-cmd=fold]');
+    await active.waitForFunction(()=>window.updateWindows.at(-1)===true);
+    assert.equal(await active.evaluate(()=>state.hand.street),'finished');
+    assert.equal(await active.locator('#stage[aria-busy=true]').count(),0);
     assert.deepEqual(errors,[]);
     console.log('PASS hosted navigation, nickname sync and collision, guest join, seat recovery, transfer, ban, cancel logout and private replay');
   }finally{

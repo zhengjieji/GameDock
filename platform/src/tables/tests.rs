@@ -662,6 +662,77 @@ fn only_running_countdowns_write_a_shared_second_tick() -> Result<()> {
 }
 
 #[test]
+fn waiting_or_suspended_rooms_do_not_spend_idle_bot_slots() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let game = Game::Landlord;
+    let mut db = Store::open(&dir.path().join("ddz.db"), game)?;
+    let at = now();
+    let host = command(&mut db, game, USERS[0], "create", json!({"capacity":3}), at)?;
+    let query = json!({"code":host["code"]});
+    command(&mut db, game, USERS[1], "join", query.clone(), at)?;
+    let waiting = command(&mut db, game, USERS[1], "state", query, at + 61_000)?;
+    assert_eq!(waiting["players"][0]["online"], false);
+    assert_eq!(waiting["players"][0]["autoplay"], false);
+    db.tick(at + 82_000)?;
+    let rooms = db.control("/api/platform/rooms", &Value::Null, at + 82_000)?;
+    assert_eq!(rooms["rooms"][0]["phase"], "paused");
+    assert_eq!(rooms["rooms"][0]["players"][0]["autoplay"], false);
+    Ok(())
+}
+
+#[test]
+fn stale_hints_never_reach_the_next_turn() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let game = Game::Landlord;
+    let mut db = Store::open(&dir.path().join("ddz.db"), game)?;
+    let at = now();
+    let table = start(&mut db, game, 3, 30, at)?;
+    let actor = USERS[number(&table["round"]["actor"])?];
+    for key in ["id", "number", "step"] {
+        let mut query = request(&table, json!({}));
+        query[key] = json!("stale");
+        let error = command(&mut db, game, actor, "hint", query, at).unwrap_err();
+        assert_eq!(error.status, 409);
+    }
+    assert!(
+        command(&mut db, game, actor, "hint", request(&table, json!({})), at)?
+            .get("bid")
+            .is_some()
+    );
+    Ok(())
+}
+
+#[test]
+fn live_snapshot_restores_the_same_deal_with_its_separate_key() -> Result<()> {
+    for (game, seats) in [(Game::Landlord, 3), (Game::Thirteen, 4)] {
+        let dir = tempfile::tempdir()?;
+        let from = dir.path().join("game.db");
+        let to = dir.path().join("saved.db");
+        let mut db = Store::open(&from, game)?;
+        let before = start(&mut db, game, seats, 30, now())?;
+        crate::backup::table(&from, &to)?;
+        assert!(crate::backup::table(&from, &to).is_err());
+        assert!(!to.with_extension("db.key").exists());
+        assert!(Store::open(&to, game).is_err());
+        std::fs::copy(from.with_extension("db.key"), to.with_extension("db.key"))?;
+        let mut restored = Store::open(&to, game)?;
+        let after = command(
+            &mut restored,
+            game,
+            USERS[0],
+            "state",
+            json!({"code":before["code"]}),
+            now(),
+        )?;
+        for k in ["id", "code", "me", "round", "number", "totals", "step"] {
+            assert_eq!(after[k], before[k], "{k}");
+        }
+        assert_eq!(db.rooms.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn restoration_charges_only_time_spent_playing() -> Result<()> {
     let game = Game::Landlord;
     let dir = tempfile::tempdir()?;
@@ -673,7 +744,9 @@ fn restoration_charges_only_time_spent_playing() -> Result<()> {
     // for a new socket should eat into the remaining 25 seconds.
     room.restore(t + 30_000, t + 5_000);
     assert!(room.paused());
+    assert_eq!(room.directory(t + 30_000)["phase"], "paused");
     room.heartbeat(0, t + 45_000);
+    assert_eq!(room.directory(t + 45_000)["phase"], "playing");
     assert_eq!(room.view(0, t + 45_000)["remaining"], 25_000);
     assert_eq!(room.view(0, t + 50_000)["remaining"], 20_000);
     Ok(())

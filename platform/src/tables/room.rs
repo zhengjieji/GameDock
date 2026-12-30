@@ -244,6 +244,17 @@ impl Room {
             .ok_or_else(changed)?;
         Ok(r.automatic(s))
     }
+    pub fn checked_hint(&self, s: usize, query: &Value) -> Result<Value> {
+        // Older clients request the current suggestion with only a room code.
+        // Once pinned, never return a play from a later hand or turn.
+        if query.get("id").is_some_and(|id| *id != self.id)
+            || query.get("number").is_some_and(|n| *n != self.number)
+            || self.game == Game::Landlord && query.get("step").is_some_and(|n| *n != self.step)
+        {
+            return Err(changed());
+        }
+        self.hint(s)
+    }
     fn promote(&mut self, time: u64) {
         if self.players.iter().any(|p| p.host) {
             return;
@@ -453,15 +464,18 @@ impl Room {
         Ok(dirty)
     }
     fn roster(&self, time: u64, trusted: bool) -> Value {
+        let active = self.round.is_some() && !self.paused();
         Value::Array(self.players.iter().enumerate().map(|(i,p)|{
             let mut v=json!({"name":p.name,"seat":i,"host":p.host,"bot":p.bot,"online":p.online(time),
-                "autoplay":p.auto || !p.bot && time>=p.last.max(self.restored)+TRANSFER});
+                "autoplay":p.auto || active && !p.bot && time>=p.last.max(self.restored)+TRANSFER});
             if trusted{v["uid"]=json!(p.uid);}else{v["player"]=json!(p.player);}
             v
         }).collect())
     }
     pub fn directory(&self, time: u64) -> Value {
-        let phase = if self.round.is_none() {
+        let phase = if self.paused() {
+            "paused"
+        } else if self.round.is_none() {
             "waiting"
         } else if self.delta.is_some() {
             "between"

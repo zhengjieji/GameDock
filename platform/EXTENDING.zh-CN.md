@@ -33,6 +33,8 @@
 
 入座时使用 `GameHub.name`。监听 `gamedock:profile` 更新默认昵称，保留已入座的桌名。关闭从个人战绩打开的回放时，调用 `GameHub.history()`。
 
+在 [build.rs](build.rs) 登记游戏前端目录。更新提示默认关闭。在可以保留座位和操作进度的时段调用 `GameHub.setUpdateWindow(true)`，发牌、提交操作、打开对话框或复盘前传入 `false`。若房间有独立的更新投票，投票期间保持关闭。
+
 ## 游戏服务接口
 
 网关用 `X-Platform-*` 传递内部密钥、账号 ID、角色、编码后的昵称和可选的游客房间。游戏服务需核验凭据，拒绝公网直连。下表后四个接口仅供 `dock_service` 服务身份调用，要求密钥正确、角色为 member，且没有游客房间限制。

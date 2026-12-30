@@ -166,6 +166,17 @@ function label(a,h){
       else assert.equal(await expectation.count(),0);
       const left=spot.h.seats.filter(s=>s.state!=='folded').length;
       if(left>2)assert.match(await detail.locator('.hr-model').innerText(),new RegExp(left+' 人在池'));
+      if(!result.adaptive&&spot.h.seats.filter(s=>s.state==='active').length>=3&&
+        [original,best].some(a=>a.action!=='fold')){
+        const multi=await detail.locator('.hr-multi').innerText();
+        assert.match(multi,/至少两家/);
+        const pct=a=>result.explanation.responses[actions.indexOf(a)].responder_counts.slice(2)
+          .reduce((total,g)=>total+g.count,0)/result.samples*100;
+        const expected=[...new Set([original,best])].filter(a=>a.action!=='fold').map(pct);
+        const rates=[...multi.matchAll(/([\d.]+)%/g)].map(m=>+m[1]);
+        assert.equal(rates.length,expected.length);
+        rates.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<=.011));
+      }
       assert.ok(await detail.locator('[data-original=true]').isVisible());
       assert.ok(await detail.locator('[data-best=true]').isVisible());
       const gap=best.ev-original.ev,flag=await spotPanel.locator('.hr-flag b').innerText();

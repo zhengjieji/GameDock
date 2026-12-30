@@ -451,8 +451,13 @@ impl Walk<'_> {
         out.fill(0.0);
         for (idx, act) in node.actions.iter_mut().enumerate() {
             let mut branch = reach;
-            // A best response depends on the opponent's reach only.
-            if !free_best {
+            // Counterfactual terminal values and best responses depend on
+            // opponent reach only. Internal training and reporting nodes
+            // still need our reach for average strategies and exports.
+            if actor != s
+                || (!matches!(self.pass, Pass::Best)
+                    && matches!(act.next, Next::Same(_) | Next::Deal(_)))
+            {
                 let moving = &mut buf.reach[..n];
                 for (i, w) in moving.iter_mut().enumerate() {
                     *w = reach[actor][i] * buf.probability[i * k + idx];

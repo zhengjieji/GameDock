@@ -30,39 +30,29 @@ pub(super) struct Pool {
 }
 
 impl Pool {
-    // Strongest possible single, pair or triple. A short hand may have
-    // room for fewer unknown cards than the size of the reply. Count
-    // exposed cards separately, including returns above a tribute cap.
-    fn group_high(&self, v: &View<'_>, s: usize, n: usize) -> u8 {
-        if !(1..=3).contains(&n) || n > v.counts[s] {
-            return 0;
-        }
-        let slots = v.counts[s].saturating_sub(self.held[s].count_ones() as usize);
-        let mut fixed = [0usize; 18];
-        let mut unknown = [0usize; 18];
-        for id in cards(self.possible[s]) {
-            let high = if wild(id, v.level) {
-                0
+    fn answers(&self, v: &View<'_>) -> [Replies; 4] {
+        // All three seats often have identical public bounds early in a deal.
+        let key = |s: usize| {
+            let held = self.held[s];
+            if v.counts[s] >= 11 + held.count_ones() as usize {
+                (self.possible[s], 0, 11)
             } else {
-                strength(id, v.level) as usize
-            };
-            if self.held[s] & (1 << id) != 0 {
-                fixed[high] += 1;
-            } else {
-                unknown[high] += 1;
+                (self.possible[s], held, v.counts[s])
             }
-        }
-        // Wilds cannot imitate jokers or form an arbitrary rank alone.
-        for high in (2..=17).rev() {
-            if high != 15 && fixed[high] + unknown[high].min(slots) == 0 {
+        };
+        let mut answers = [Replies::default(); 4];
+        for s in 0..4 {
+            if s == v.seat {
                 continue;
             }
-            let count = |ranks: &[usize; 18]| ranks[high] + if high <= 15 { ranks[0] } else { 0 };
-            if count(&fixed) + count(&unknown).min(slots) >= n {
-                return high as u8;
-            }
+            let (range, held, count) = key(s);
+            answers[s] = if let Some(same) = (0..s).find(|&i| i != v.seat && key(i) == key(s)) {
+                answers[same]
+            } else {
+                Replies::for_seat(range, held, v.level, count)
+            };
         }
-        0
+        answers
     }
 
     pub fn new(v: &View<'_>) -> Self {
@@ -275,11 +265,11 @@ pub(super) struct Table {
     pub yield_exit: bool,
     pub opponents: [usize; 2],
     reads: Reads,
-    exit_high: [u8; 4],
+    pub threats: Replies,
     // Exact last plays inferred from exposed transfers and exhausted cards.
     // Some(empty) means we know the hand cannot go out in one play.
     finishes: [Option<Vec<Play>>; 4],
-    replies: [Replies; 2],
+    replies: [Replies; 4],
 }
 
 impl Table {
@@ -287,22 +277,11 @@ impl Table {
         let partner = (v.seat + 2) % 4;
         let opponents = [(v.seat + 1) % 4, (v.seat + 3) % 4];
         let pool = Pool::new(v);
-        let exit_high = std::array::from_fn(|s| pool.group_high(v, s, v.counts[s]));
         // A reply must fit one seat. Pooling two seats can fabricate a
         // joker pair, a straight flush or a counter-bomb neither can hold.
-        let key = |s: usize| (pool.possible[s], v.counts[s].min(10), exit_high[s]);
-        let ranges = opponents.map(key);
-        let answers = |(range, capacity, cap): (u128, usize, u8)| {
-            Replies::limited(!range, v.level, capacity, cap)
-        };
-        let first = answers(ranges[0]);
-        let second = if ranges[0] == ranges[1] {
-            first
-        } else {
-            answers(ranges[1])
-        };
+        let replies = pool.answers(v);
         let mut t = Self {
-            exit_high,
+            threats: replies[opponents[0]].together(replies[opponents[1]]),
             finishes: std::array::from_fn(|s| {
                 let n = v.counts[s];
                 let range = pool.possible[s];
@@ -315,7 +294,7 @@ impl Table {
             partner_leads: v.top.is_some() && v.leader == partner,
             partner_first: v.counts[opponents[0]] == 0,
             opponents,
-            replies: [first, second],
+            replies,
             block: false,
             urgent: false,
             closing: false,
@@ -360,7 +339,7 @@ impl Table {
     }
 
     pub fn secure(&self, p: &Play) -> bool {
-        self.replies.iter().all(|r| r.secure(p))
+        self.threats.secure(p)
     }
 
     fn finish_shape(&self, v: &View<'_>, seat: usize) -> bool {
@@ -369,11 +348,11 @@ impl Table {
             return !plays.is_empty();
         }
         match n {
-            1..=3 => self.exit_high[seat] > 0,
+            1..=3 => self.foe(seat).higher(n - 1, 0),
             5 | 6 => {
                 let replies = self.foe(seat);
                 let i = if n == 5 { 3 } else { 5 };
-                replies.higher(i, 0) || replies.higher(i + 1, 0)
+                replies.higher(i, 0) || replies.higher(i + 1, 0) || replies.exits_with_power(None)
             }
             _ => false,
         }
@@ -420,20 +399,16 @@ impl Table {
     }
 
     pub fn ceiling(&self, p: &Play) -> bool {
-        kind(p).is_some_and(|i| self.replies.iter().all(|r| !r.higher(i, p.high)))
+        kind(p).is_some_and(|i| !self.threats.higher(i, p.high))
     }
 
     fn foe(&self, seat: usize) -> &Replies {
         debug_assert!(self.opponents.contains(&seat));
-        &self.replies[usize::from(self.opponents[1] == seat)]
+        &self.replies[seat]
     }
 
     pub fn recover(&self, p: &Play, plan: super::Plan) -> bool {
-        kind(p).is_some_and(|i| {
-            self.replies
-                .iter()
-                .any(|r| r.recover(i, p.high, plan.returns[i]))
-        })
+        kind(p).is_some_and(|i| self.threats.recover(i, p.high, plan.returns[i]))
     }
 
     pub fn danger(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {
@@ -476,13 +451,13 @@ impl Table {
     }
 
     pub fn can_exit(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {
-        if v.counts[seat] <= 3 {
-            return v.counts[seat] == p.cards.len() && self.exit_high[seat] > p.high;
-        }
         if let Some(plays) = &self.finishes[seat] {
             return plays.iter().any(|q| beats(q, p));
         }
-        true
+        let answers = self.replies[seat];
+        answers.exits_with_power(Some(p))
+            || (v.counts[seat] == p.cards.len()
+                && kind(p).is_some_and(|i| answers.higher(i, p.high)))
     }
 
     pub fn known_hand(&self, seat: usize) -> bool {
@@ -494,32 +469,15 @@ impl Table {
     // who may be unable to help. A possible triple alone does not justify
     // spending a bomb against every small pair.
     fn controls_pair(&self, v: &View<'_>, top: &Play) -> bool {
-        let high = self.pool.group_high(v, v.seat, 2);
-        high > top.high && self.replies.iter().all(|r| !r.higher(1, high))
+        let mine = self.pool.held[v.seat];
+        let answers = Replies::for_seat(mine, mine, v.level, v.hand.len());
+        (top.high..17).any(|high| answers.higher(1, high) && !self.threats.higher(1, high + 1))
     }
 
     // A seat still in rotation is not necessarily a second defender.
     // Do not count on a short partner to cover a longer play or a trump.
-    fn partner_can_cover(&self, v: &View<'_>, top: &Play) -> bool {
-        let n = v.counts[self.partner];
-        if self.known_hand(self.partner) {
-            let hand = cards(self.pool.possible[self.partner]).collect::<Vec<_>>();
-            return crate::cards::moves(&hand, v.level)
-                .iter()
-                .any(|q| beats(q, top));
-        }
-        if n >= 4 {
-            return !Replies::limited(!self.pool.possible[self.partner], v.level, n, 17)
-                .secure(top);
-        }
-        if power(top) || n < top.cards.len() || top.high == 17 {
-            return false;
-        }
-        if n == top.cards.len() {
-            self.can_exit(v, self.partner, top)
-        } else {
-            self.pool.group_high(v, self.partner, top.cards.len()) > top.high
-        }
+    fn partner_can_cover(&self, _v: &View<'_>, top: &Play) -> bool {
+        !self.replies[self.partner].secure(top)
     }
 
     pub fn earlier_chance(&self, seat: usize, p: &Play) -> bool {

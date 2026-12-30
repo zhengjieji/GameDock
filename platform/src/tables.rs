@@ -248,7 +248,7 @@ impl Store {
                 return Ok(r.view(s, time));
             }
             if path == "/api/hint" {
-                return r.hint(s);
+                return r.checked_hint(s, &v);
             }
         }
         let mut room = r.clone();

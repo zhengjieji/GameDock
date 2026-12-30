@@ -4,6 +4,7 @@ use crate::{selected, Result, Rules};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
+mod strategy;
 type Rows = [Vec<u8>; 3];
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Strength(u8, [u8; 5]);
@@ -68,21 +69,33 @@ struct Group {
     straight: bool,
 }
 fn group(cards: &[u8]) -> Group {
-    let mut freq = [0u8; 15];
+    // Bit r in each mask means the rank occurs at least one, two, three
+    // or four times. Extract only the ranks present in this group.
+    let (mut all, mut pairs, mut trips, mut quads) = (0u16, 0u16, 0u16, 0u16);
+    let mut flush = true;
     for &card in cards {
-        freq[(card / 4 + 2) as usize] += 1;
+        let bit = 1u16 << (card / 4 + 2);
+        quads |= trips & bit;
+        trips |= pairs & bit;
+        pairs |= all & bit;
+        all |= bit;
+        flush &= card % 4 == cards[0] % 4;
     }
-    let flush = cards.iter().all(|&c| c % 4 == cards[0] % 4);
     let mut key = [0; 5];
     let mut reps = [0; 5];
     let mut len = 0;
-    for n in (1..=4).rev() {
-        for r in (2..=14).rev() {
-            if freq[r] == n {
-                key[len] = r as u8;
-                reps[len] = n;
-                len += 1;
-            }
+    for (n, mut bits) in [
+        (4, quads),
+        (3, trips ^ quads),
+        (2, pairs ^ trips),
+        (1, all ^ pairs),
+    ] {
+        while bits != 0 {
+            let rank = bits.ilog2() as u8;
+            key[len] = rank;
+            reps[len] = n;
+            len += 1;
+            bits ^= 1 << rank;
         }
     }
     let wheel = key[0] == 14 && key[1] == cards.len() as u8 && key[len - 1] == 2;
@@ -225,104 +238,8 @@ struct Options {
     special: Option<Special>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     special_rows: Option<Rows>,
-}
-// There are C(13,5) C(8,5) = 72,072 partitions. Cache each distinct row
-// and retain different strategic options rather than duplicate suit swaps.
-fn analyse(hand: &[u8], rules: Rules) -> Options {
-    const ALL: usize = (1 << 13) - 1;
-    let mut groups = vec![Group::default(); ALL + 1];
-    let mut fives = vec![];
-    for (mask, g) in groups.iter_mut().enumerate() {
-        let n = mask.count_ones();
-        if n == 3 || n == 5 {
-            *g = group(&subset(hand, mask));
-        }
-        if n == 5 {
-            fives.push(mask);
-        }
-    }
-    let mut frontier = Vec::<([Strength; 3], [usize; 3])>::new();
-    let covers =
-        |a: &[Strength; 3], b: &[Strength; 3]| a[0] >= b[0] && a[1] >= b[1] && a[2] >= b[2];
-    let mut special = rules.special.then(|| natural(hand)).flatten();
-    let mut witness = None;
-    for &back in &fives {
-        let rest = ALL ^ back;
-        let mut mid = rest;
-        while mid != 0 {
-            mid = (mid - 1) & rest;
-            if mid.count_ones() != 5 {
-                continue;
-            }
-            let front = rest ^ mid;
-            let masks = [front, mid, back];
-            let g = masks.map(|i| groups[i]);
-            // Keep the actual split proving each three-row declaration.
-            // The highest-rated ordinary layout may use different cards.
-            if rules.special && g[1].value <= g[2].value {
-                let straight = g.iter().all(|r| r.straight);
-                let flush = g.iter().all(|r| r.flush);
-                let found = match (straight, flush) {
-                    (true, true) => Some(Special::StraightFlushes),
-                    (true, false) => Some(Special::ThreeStraight),
-                    (false, true) => Some(Special::ThreeFlush),
-                    _ => None,
-                };
-                if found > special {
-                    special = found;
-                    witness = Some(masks);
-                }
-            }
-            let v = g.map(|r| r.value);
-            if v[0] > v[1] || v[1] > v[2] {
-                continue;
-            }
-            // Giving up a kicker is pointless unless it strengthens another row.
-            // Compare exact strengths before applying the approximate model.
-            if frontier.iter().any(|(other, _)| covers(other, &v)) {
-                continue;
-            }
-            frontier.retain(|(other, _)| !covers(&v, other));
-            frontier.push((v, masks));
-        }
-    }
-    // Start with the highest overall rating. Prefer alternatives that
-    // improve a different row before offering variations on the same plan.
-    frontier.sort_by(|(a, _), (b, _)| {
-        rating(*b, rules.shooting).total_cmp(&rating(*a, rules.shooting))
-    });
-    let base = frontier[0].0;
-    let mut improved = [false; 3];
-    let mut chosen = vec![0];
-    for (i, (v, _)) in frontier.iter().enumerate().skip(1) {
-        // Do not give up a whole point just to show a different shape.
-        if rating(base, rules.shooting) - rating(*v, rules.shooting) > 1. {
-            break;
-        }
-        if (0..3).any(|r| !improved[r] && v[r] > base[r]) {
-            chosen.push(i);
-            for r in 0..3 {
-                improved[r] |= v[r] > base[r];
-            }
-        }
-    }
-    for i in 1..frontier.len() {
-        if chosen.len() == 4 {
-            break;
-        }
-        if !chosen.contains(&i) {
-            chosen.push(i);
-        }
-    }
-    chosen.sort_unstable();
-    Options {
-        choices: chosen
-            .into_iter()
-            .map(|i| frontier[i].1.map(|mask| subset(hand, mask)))
-            .collect(),
-        special,
-        special_rows: witness.map(|m| m.map(|mask| subset(hand, mask))),
-    }
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recommend_special: Option<bool>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -342,7 +259,13 @@ impl Layout {
         labels
     }
 }
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Clone, Copy, Default)]
+struct Entry {
+    rows: [Strength; 3],
+    special: Option<Special>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default)]
 struct Match {
     a: usize,
     b: usize,
@@ -351,7 +274,7 @@ struct Match {
     total: i32,
     special: bool,
 }
-fn compare(a: usize, b: usize, x: &Layout, y: &Layout, shooting: bool) -> Match {
+fn compare(a: usize, b: usize, x: Entry, y: Entry, shooting: bool) -> Match {
     let mut m = Match {
         a,
         b,
@@ -368,8 +291,8 @@ fn compare(a: usize, b: usize, x: &Layout, y: &Layout, shooting: bool) -> Match 
             Ordering::Less => -y.special.unwrap().value(),
         };
     } else {
-        let left = values(&x.rows);
-        let right = values(&y.rows);
+        let left = x.rows;
+        let right = y.rows;
         m.points = std::array::from_fn(|i| match left[i].cmp(&right[i]) {
             Ordering::Equal => 0,
             Ordering::Greater => left[i].points(i),
@@ -382,28 +305,45 @@ fn compare(a: usize, b: usize, x: &Layout, y: &Layout, shooting: bool) -> Match 
     }
     m
 }
-fn settle(layouts: &[&Layout], shooting: bool) -> (Vec<i32>, Vec<Match>) {
-    let mut points = vec![0; layouts.len()];
-    let mut shots = vec![0; layouts.len()];
-    let mut matches = vec![];
-    for (a, x) in layouts.iter().enumerate() {
-        for (b, y) in layouts.iter().enumerate().skip(a + 1) {
+// Live play and the private strategy simulations use the same pairwise
+// scoring and the same table-wide sweep check. There are at most six pairs.
+fn tally(entries: &[Entry], shooting: bool, mut record: impl FnMut(Match)) -> [i32; 4] {
+    let mut points = [0; 4];
+    let mut shots = [0; 4];
+    let mut matches = [Match::default(); 6];
+    let mut n = 0;
+    for (a, &x) in entries.iter().enumerate() {
+        for (b, &y) in entries.iter().enumerate().skip(a + 1) {
             let m = compare(a, b, x, y, shooting);
             if m.factor == 2 {
                 shots[if m.total > 0 { a } else { b }] += 1;
             }
-            matches.push(m);
+            matches[n] = m;
+            n += 1;
         }
     }
-    for m in &mut matches {
+    for m in &mut matches[..n] {
         if shots[m.a] == 3 || shots[m.b] == 3 {
             m.factor = 4;
             m.total *= 2;
         }
         points[m.a] += m.total;
         points[m.b] -= m.total;
+        record(*m);
     }
-    (points, matches)
+    points
+}
+fn settle(layouts: &[&Layout], shooting: bool) -> (Vec<i32>, Vec<Match>) {
+    let entries: Vec<_> = layouts
+        .iter()
+        .map(|l| Entry {
+            rows: values(&l.rows),
+            special: l.special,
+        })
+        .collect();
+    let mut matches = vec![];
+    let points = tally(&entries, shooting, |m| matches.push(m));
+    (points[..entries.len()].to_vec(), matches)
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Deal {
@@ -423,7 +363,10 @@ impl Deal {
                 h
             })
             .collect();
-        let options = hands.iter().map(|h| analyse(h, rules)).collect();
+        let options = hands
+            .iter()
+            .map(|h| strategy::analyse(h, rules, seats))
+            .collect();
         Self {
             hands,
             options,
@@ -443,7 +386,7 @@ impl Deal {
                     self.options[s]
                         .special_rows
                         .clone()
-                        .or_else(|| analyse(&self.hands[s], self.rules).special_rows)
+                        .or_else(|| strategy::special_rows(&self.hands[s]))
                         .ok_or("这手牌无法组成所报的特殊牌型")?
                 }
                 _ => self.options[s].choices[0].clone(),
@@ -467,9 +410,11 @@ impl Deal {
     pub(crate) fn action(&self, s: usize) -> Value {
         let o = &self.options[s];
         let rows = &o.choices[0];
-        if o.special
-            .is_some_and(|v| v.value() as f64 >= rating(values(rows), self.rules.shooting))
-        {
+        if o.special.is_some_and(|v| {
+            // Old snapshots saved the suggestions without a recommendation.
+            o.recommend_special
+                .unwrap_or_else(|| v.value() as f64 >= rating(values(rows), self.rules.shooting))
+        }) {
             json!({"special":true})
         } else {
             json!({"rows":rows})
@@ -520,6 +465,30 @@ impl Deal {
 mod tests {
     use super::*;
     #[test]
+    fn all_physical_rows_have_the_expected_distribution() {
+        // All 22,100 fronts and 2,598,960 five-card rows. Front straights
+        // and flushes count as high cards outside declared specials.
+        let mut short = [0; 9];
+        let mut long = [0; 9];
+        for a in 0..52 {
+            for b in a + 1..52 {
+                for c in b + 1..52 {
+                    short[group(&[a, b, c]).value.0 as usize] += 1;
+                    for d in c + 1..52 {
+                        for e in d + 1..52 {
+                            long[group(&[a, b, c, d, e]).value.0 as usize] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(short, [18_304, 3_744, 0, 52, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            long,
+            [1_302_540, 1_098_240, 123_552, 54_912, 10_200, 5_108, 3_744, 624, 40]
+        );
+    }
+    #[test]
     fn compare_rows() {
         assert!(group(&[48, 1, 6, 11, 13]).value < group(&[0, 5, 10, 15, 16]).value);
         assert!(group(&[48, 49, 46]).value > group(&[48, 49, 40, 39, 21]).value);
@@ -533,7 +502,9 @@ mod tests {
         // A kicker moved from the front to the middle can change both rows
         // even if neither category changes.
         let hand = [50, 40, 35, 31, 28, 8, 3, 1, 22, 21, 15, 14, 4];
-        let options = analyse(&hand, Rules::default());
+        let rules = Rules::default();
+        let options = strategy::analyse(&hand, rules, 4);
+        let model = strategy::Model::new(&hand, rules, 4);
         assert_eq!(options.choices.len(), 4);
         let legal = options.choices.iter().map(values).collect::<Vec<_>>();
         for layout in &options.choices {
@@ -541,7 +512,7 @@ mod tests {
         }
         for (i, a) in legal.iter().enumerate() {
             if i > 0 {
-                assert!(rating(legal[i - 1], true) >= rating(*a, true));
+                assert!(model.score(legal[i - 1], None) >= model.score(*a, None));
             }
             for (j, b) in legal.iter().enumerate() {
                 if i != j {
@@ -630,6 +601,26 @@ mod tests {
         let mut rows = d.options[0].choices[0].clone();
         rows[0][0] = rows[1][0];
         assert!(d.play(0, &json!({"rows":rows})).is_err());
+    }
+    #[test]
+    fn declaring_depends_on_the_value_of_the_ordinary_split() {
+        for (hand, declare) in [
+            ([4, 5, 12, 13, 20, 21, 28, 29, 36, 37, 44, 45, 50], true),
+            ([48, 49, 50, 51, 44, 45, 46, 47, 32, 33, 20, 21, 4], false),
+        ] {
+            let mut deck = hand.to_vec();
+            deck.extend((0..52).filter(|id| !hand.contains(id)));
+            let d = Deal::new(&deck, 4, Rules::default());
+            assert_eq!(d.options[0].special, Some(Special::SixPairs));
+            assert_eq!(d.action(0)["special"] == true, declare);
+            let restored: Deal = serde_json::from_value(serde_json::to_value(&d).unwrap()).unwrap();
+            assert_eq!(d.action(0), restored.action(0));
+            // Permuting cards outside this seat must never affect its advice.
+            deck[13..].reverse();
+            let other = Deal::new(&deck, 4, Rules::default());
+            assert_eq!(other.action(0), d.action(0));
+            assert_eq!(other.view(0), d.view(0));
+        }
     }
     #[test]
     fn shots_are_pairwise_and_sweeps_require_four() {

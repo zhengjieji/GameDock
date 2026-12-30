@@ -120,6 +120,11 @@ enum Command {
         source: PathBuf,
         destination: PathBuf,
     },
+    /// Snapshot an encrypted Dou Dizhu or Chinese Poker store without its key
+    BackupTable {
+        source: PathBuf,
+        destination: PathBuf,
+    },
     /// Restore a snapshot to a new file and retire old login sessions
     Restore {
         source: PathBuf,
@@ -140,6 +145,10 @@ fn admin(command: Command) -> Result<()> {
             source,
             destination,
         } => backup::snapshot(&source, &destination, false)?,
+        Command::BackupTable {
+            source,
+            destination,
+        } => backup::table(&source, &destination)?,
         Command::Restore {
             source,
             destination,

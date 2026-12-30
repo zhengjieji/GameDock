@@ -14,6 +14,20 @@ let recentSeat = null;
 let raiseDraft = null;
 let working = false, connected = true, polling = false, toastTimer;
 let entryReady=false,restoring=false;
+let updateAllowed;
+function syncUpdateWindow(){
+  if(!gameHub?.setUpdateWindow)return;
+  const deadline=state?.next_hand?.deadline_ms;
+  // The local player may have folded while the rest of the table is still
+  // playing. Only a settled server hand (or a confirmed empty table) is safe.
+  const between=ticket ? state?.room===ticket.room &&
+    (!state.hand||state.hand.street==='finished') &&
+    (!deadline||deadline-Date.now()-serverOffset>1500) : !state;
+  const safe=!!(entryReady&&connected&&between&&!archiveId&&!working&&
+    !restoring&&!tableMotion&&!savedReview&&!state?.hand?.review_paused&&!el('coach-panel')&&
+    !document.querySelector(':is(#dialog,#study,#history,#review-insight,#review-sizes,#sd-review,#rr-range,#all-in-preview)[open]'));
+  if(safe!==updateAllowed)gameHub.setUpdateWindow(updateAllowed=safe);
+}
 function entryControls(){
   const busy=!entryReady||working||!!ticket;
   el('enter').disabled=busy;
@@ -25,6 +39,7 @@ function entryControls(){
   const hosting=gameHub&&!gameHub.guest&&mode==='host';
   el('list-room-option').hidden=!hosting;
   el('list-room').disabled=busy||!hosting;
+  syncUpdateWindow();
 }
 window.addEventListener('pokerlab-account-reset',()=>{
   cancelAllIn();
@@ -46,7 +61,7 @@ function updateDealClock() {
     if(node.textContent!==label)node.textContent=label;
     node.hidden=!label;
   }
-  if(label)dealClock=setTimeout(updateDealClock,250);
+  if(label)dealClock=setTimeout(()=>{syncUpdateWindow();updateDealClock();},250);
 }
 // The server deals. A single-player review owns a pause only if it
 // actually requested one. A manually paused table stays paused on close.
@@ -188,6 +203,7 @@ function trackTableMotion(refresh=false) {
     if(current!==tableMotion)return;
     stopTableMotion();
     if(current.refresh)render();
+    else syncUpdateWindow();
     runPreAction();
   });
 }
@@ -318,6 +334,7 @@ async function sendTableCommand(action,data,expected) {
   const forSeat = ticket;
   let accepted=false;
   working = true;
+  syncUpdateWindow();
   document.querySelectorAll('[data-cmd]').forEach(b => b.disabled = true);
   try {
     const review=tableSettings.coach&&soloRoom()&&state.hand?.legal&&['check','call','fold','raise_to','all_in'].includes(action)
@@ -358,6 +375,7 @@ async function sendTableCommand(action,data,expected) {
     if (forSeat === ticket) message(e.message);
   } finally {
     working = false;
+    syncUpdateWindow();
     if(action==='replace_bots')el('room-panel').removeAttribute('aria-busy');
     if (state && forSeat === ticket) {
       if(!accepted||(state.hand?.review_paused&&!el('coach-panel')))render();
@@ -1232,6 +1250,7 @@ function render() {
   if(el('continue-play'))el('continue-play').disabled=!connected&&!!h?.review_paused;
   if(!connected)document.querySelectorAll('[data-cmd],[data-ui]:not([data-ui=reset])').forEach(b=>b.disabled=true);
   if(connected)trackTableMotion(!!settling);
+  syncUpdateWindow();
   if(preAction&&h?.legal&&!tableMotion)queueMicrotask(runPreAction);
   if(!settling&&el('dialog').open&&el('dialog-content').querySelector('.events')&&h)showLog();
   document.title=(h?.review_paused?'点评暂停 · ':h?.timeout_ready?'行动超时 · ':h?.legal?'轮到你了 · ':'')+'PokerLab · '+state.room;
@@ -1529,6 +1548,14 @@ document.addEventListener('input',ev=>{
 const entryFragment=location.hash;
 const invitation=new URLSearchParams(entryFragment.slice(1));
 if(gameHub){
+  if(gameHub.setUpdateWindow){
+    const observer=new MutationObserver(syncUpdateWindow);
+    document.querySelectorAll('#history,#study,#dialog,#review-insight,#review-sizes')
+      .forEach(node=>observer.observe(node,{attributeFilter:['open']}));
+    // Standalone showdown and all-in dialogs are appended only while open.
+    observer.observe(document.body,{childList:true});
+    syncUpdateWindow();
+  }
   window.riverAccount.guardNavigation(beforeNavigation);
   resetEntryName();
   el('name-wrap').querySelector('span').textContent='本桌昵称';

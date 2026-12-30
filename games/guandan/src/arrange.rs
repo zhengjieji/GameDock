@@ -15,6 +15,23 @@ pub use options::{
 pub(crate) use strategy::Replies;
 use strategy::{Group, Strategy};
 
+/// Possible replies from either opponent, inferred before the next action.
+/// All subsequent partitions must be subsets of the original hand.
+pub struct TableBounds {
+    pub(crate) level: u8,
+    pub(crate) replies: Replies,
+}
+
+impl TableBounds {
+    /// Keep the same public information for every alternative continuation.
+    pub fn with_pins(&self, hand: &[u8], mode: &str, pins: &[Play]) -> Arrangement {
+        let mut strategy =
+            Strategy::from_known(self.level, mode, std::iter::empty(), pins.to_vec(), false);
+        strategy.replies = self.replies;
+        plan_for(hand, &strategy, &moves(hand, self.level))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Arrangement {
     pub groups: Vec<Play>,

@@ -49,6 +49,7 @@ dialog.flush-picker[open] {
   padding: 0 10px;
   min-height: 50px;
   justify-content: space-between;
+  gap: 10px;
   border-color: #d7e1e5;
   border-radius: 10px;
 }
@@ -58,6 +59,8 @@ dialog.flush-picker[open] {
 .flush-options small {
   color: #865117;
   font-size: 13px;
+  white-space: normal;
+  text-align: right;
 }
 .flush-run {
   display: flex;

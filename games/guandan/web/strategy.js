@@ -2,6 +2,30 @@
 
 // Preview never writes the stored layout. Only Apply enters the undo stack.
 let preview = null;
+// Rebuild the public information at this decision. In a replay, never use
+// subsequent events or the opponents' final hands to plan a move.
+function publicCards(events, seat) {
+  const counts = [27, 27, 27, 27];
+  const played = [];
+  const exchanges = [];
+  let jokers;
+  for (const e of events) {
+    if (e.action === 'play') {
+      played.push(...e.play.cards);
+      counts[e.seat] -= e.play.cards.length;
+    } else if ((e.action === 'tribute' || e.action === 'return') && e.play && e.to != null) {
+      exchanges.push([e.action, e.seat, e.to, e.play.cards[0]]);
+    } else if (e.action === 'resist') jokers = e.jokers;
+  }
+  return { played, counts, seat, exchanges, jokers };
+}
+function arrangementContext() {
+  // Before exchanges settle a player can have 26 or 28 cards. Defer
+  // seat-specific bounds until all four hands are back at 27.
+  if (tab === 'review') return publicCards(beforeDecision(replay), replay.seat);
+  if (room.phase !== 'play') return { played: [] };
+  return publicCards(room.events, room.me);
+}
 function mergePins(plan, flush) {
   const ordered = [...plan.groups];
   if (flush) ordered.unshift({ ...flush, locked: true });
@@ -23,13 +47,9 @@ async function arrange(compare = false, preference = mode, initial = false) {
   const current = () => ticket === generation && (!exchange ||
     (tab === 'table' && room?.code === exchange.code && room.round === exchange.round &&
       room.phase === exchange.phase && !entrusted(room) && !room.paused));
-  const played =
-    tab === 'review'
-      ? replay.played
-      : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
   const holder = $('rack');
   if (compare) modal('理牌方案', '<div role="status">正在理牌…</div>', 'plan-sheet');
-  const request = { cards, level: level(), mode: preference, played, locked, declarations, compare };
+  const request = { cards, level: level(), mode: preference, ...arrangementContext(), locked, declarations, compare };
   let result;
   try {
     result = await api('arrange', request);
@@ -97,17 +117,14 @@ async function refreshPlan(flushKey) {
   const active = preview;
   if (!active || !dialog.open || active.ticket !== generation) return;
   const { base } = active;
-  const played =
-    tab === 'review'
-      ? base.played
-      : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
-  if (flushKey === undefined && played.length === active.request.played.length) return;
+  const context = arrangementContext();
+  if (flushKey === undefined && context.played.length === active.request.played.length) return;
   if (flushKey !== undefined) active.flushKey = flushKey;
   const pinned = active.flushes[active.flushKey];
   const apply = dialog.querySelector('[data-do=apply-plan]');
   if (!apply) return;
   apply.disabled = true;
-  const request = (active.request = { ...base, played });
+  const request = (active.request = { ...base, ...context });
   if (pinned) {
     request.cards = base.cards.filter((id) => !pinned.cards.includes(id));
     request.locked = [...base.locked, pinned.cards];
@@ -171,7 +188,7 @@ function choosePlan(m) {
     links.unshift(
       btn(
         'recovery',
-        plan.secure.length + ' 手无人能压',
+        plan.secure.length + ' 手对手压不住',
         '',
         false,
         'aria-pressed="false" data-return="safe"'
@@ -454,9 +471,7 @@ function beforeDecision(d) {
   return d.entry.events.slice(0, d.entry.review[d.index].index);
 }
 function countsAt(d) {
-  const left = [27, 27, 27, 27];
-  for (const e of beforeDecision(d)) if (e.action === 'play') left[e.seat] -= e.play.cards.length;
-  return left;
+  return publicCards(beforeDecision(d), d.seat).counts;
 }
 function reviewScene(d) {
   const left = countsAt(d);
@@ -701,20 +716,16 @@ async function retryMove(play) {
       : null;
     if (!plan) {
       const used = play?.cards || [],
-        counts = countsAt(d),
+        context = publicCards(beforeDecision(d), d.seat),
         kept = pinFields((d.pins || []).filter((g) => g.cards.every((id) => !used.includes(id)))),
         pins = new Set(kept.locked.flat());
-      counts[d.seat] -= used.length;
+      context.counts[d.seat] -= used.length;
       plan = await api('remaining', {
         level: d.level,
-        seat: d.seat,
-        counts,
+        ...context,
         cards: d.hand.filter((id) => !used.includes(id) && !pins.has(id)),
         ...kept,
-        played: [...d.played, ...used],
-        exchanges: beforeDecision(d)
-          .filter((e) => ['tribute', 'return'].includes(e.action) && e.play && e.to != null)
-          .map((e) => [e.action, e.seat, e.to, e.play.cards[0]]),
+        played: [...context.played, ...used],
       });
     }
     if (d !== replay || tab !== 'review') return;

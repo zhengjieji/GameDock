@@ -21,14 +21,27 @@ function adminPage({request,catalog,user}) {
   const success = main.querySelector('[role=status]');
   const tabs = main.querySelectorAll('[data-section]');
   const title = id => catalog.get(id)?.name || id;
-  let section = 'rooms', data, query = '';
+  let section = 'rooms', data, query = '', ticket=0, checking=false, fullAt=0;
 
-  async function reload() {
-    refresh.disabled = true;
-    main.querySelector('[role=alert]').textContent = '';
+  function live() {
+    return body.isConnected && section==='rooms' && data && !modal.open && !document.hidden &&
+      !refresh.disabled && !body.contains(document.activeElement) && !body.querySelector(':active');
+  }
+  async function reload(background=false) {
+    if (background && (!live() || checking)) return;
+    const id=++ticket;
+    if (background) checking=true;
+    else refresh.disabled=true;
     try {
-      data = await request('admin');
-      if (!body.isConnected) return;
+      const result=await request(background?'admin?view=rooms':'admin');
+      if (!body.isConnected || ticket!==id || (background&&!live())) return;
+      main.querySelector('[role=alert]').textContent = '';
+      if(background){
+        const changed=['rooms','limits','unavailable'].some(key=>JSON.stringify(result[key])!==JSON.stringify(data[key]));
+        const usageChanged=['humans','bots','delegated','solves','pressure','pressure_reason'].some(key=>result.usage[key]!==data.usage[key]);
+        data={...data,...result,usage:{...data.usage,...result.usage}};
+        if(!changed&&!usageChanged)return;
+      }else{data=result;fullAt=Date.now();}
       const notes = [];
       if (data.unavailable?.length) notes.push(data.unavailable.map(title).join('、')+'暂时无法连接');
       if (data.usage.pressure) {
@@ -37,11 +50,18 @@ function adminPage({request,catalog,user}) {
       }
       if (data.limits.maintenance) notes.push('维护模式已开启');
       service.innerHTML = notes.map(text=>`<p class="service-note">${html(text)}</p>`).join('');
+      const search=body.querySelector('input[type=search]');
+      const selection=search&&search===document.activeElement?[search.selectionStart,search.selectionEnd]:null;
       render();
+      if(selection){
+        const next=body.querySelector('input[type=search]');
+        next?.focus();next?.setSelectionRange(...selection);
+      }
     } catch (error) {
-      if (body.isConnected) feedback(main,error);
+      if (body.isConnected && id===ticket && (!background||live())) feedback(main,error);
     } finally {
-      refresh.disabled = false;
+      if(background)checking=false;
+      else refresh.disabled=false;
     }
   }
 
@@ -100,7 +120,8 @@ function adminPage({request,catalog,user}) {
     const {usage:s,limits:l} = data;
     const used = [['房间','rooms'],['真人','humans'],['电脑','bots'],['求解任务','solves']].map(([name,key])=>
       `<span>${name} <b>${number(s[key])}</b> / ${number(l[key])}</span>`).join('');
-    body.innerHTML = `<div class="usage">${used}</div>` + (data.rooms.length ?
+    const auto=s.delegated?`<span>含托管 ${number(s.delegated)} 席</span>`:'';
+    body.innerHTML = `<div class="usage">${used}${auto}</div>` + (data.rooms.length ?
       `<div class="list">${data.rooms.map((room,index)=>`<button class="line" data-room="${index}">
         ${appIcon(catalog.get(room.game))}<span class="grow"><strong>${html([title(room.game),room.code].filter(Boolean).join(' · '))}</strong>
         <span class="meta">${html(roomInfo(room))}</span></span>${symbol('next')}</button>`).join('')}</div>` : empty('暂无房间'));
@@ -170,8 +191,13 @@ function adminPage({request,catalog,user}) {
     section = tab.dataset.section;
     success.textContent = '';
     render();
+    if(!refresh.disabled && Date.now()-fullAt>=8000)reload();
   };
-  refresh.onclick = reload;
+  refresh.onclick = ()=>reload();
+  const timer=setInterval(()=>{
+    if(!body.isConnected){clearInterval(timer);return;}
+    reload(true);
+  },8000);
   render();
   reload();
 }

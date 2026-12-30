@@ -2,7 +2,7 @@
 //! Once an action is selected, keep a concrete cover for the replay.
 use guandanlab::{
     ai::{assess_with_pins, from_groups, Advice, Outlook, View},
-    arrange::{arrange_with_pins, straight_flushes, Arrangement},
+    arrange::{straight_flushes, Arrangement},
     cards::{moves, rank, resolve, wild, Play},
 };
 use serde::Serialize;
@@ -39,12 +39,9 @@ pub(super) fn cover(
         .cloned()
         .collect();
     hand.retain(|c| !fixed.iter().any(|g| g.cards.contains(c)));
-    let mut played = view.played.to_vec();
-    if let Some(p) = action {
-        played.extend_from_slice(&p.cards);
-    }
+    let bounds = view.bounds();
     let arrange = |mode| {
-        let mut rest = arrange_with_pins(&hand, view.level, mode, &played, &fixed);
+        let mut rest = bounds.with_pins(&hand, mode, &fixed);
         if !fixed.is_empty() {
             rest.groups.splice(..0, fixed.iter().cloned());
             // An optimum of the free cards is not a global minimum.

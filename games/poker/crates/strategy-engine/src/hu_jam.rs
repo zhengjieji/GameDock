@@ -6,6 +6,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
+mod refine;
+
 const N: usize = 169;
 const BOARDS: u64 = 1_712_304;
 const DEALS: u64 = 1326 * 1225 * BOARDS;
@@ -168,6 +170,8 @@ struct Request {
     hero: Option<String>,
     #[serde(default = "default_iterations")]
     iterations: usize,
+    #[serde(default)]
+    refine: bool,
 }
 
 fn default_iterations() -> usize {
@@ -330,7 +334,13 @@ pub(super) fn solve(input: &Value) -> Result<Value, String> {
     let small = (q.sb + q.ante) as f64;
     let big = (q.bb + q.ante) as f64;
     let depth = stack as f64;
-    let (x, y) = strategies(m, small, big, depth, q.iterations);
+    let baseline = strategies(m, small, big, depth, q.iterations);
+    let candidate = if q.refine {
+        refine::profile(m, small, big, depth, q.bb as f64, &baseline)
+    } else {
+        None
+    };
+    let (x, y) = candidate.unwrap_or(baseline);
     // Recompute values and best responses from scratch. No incremental
     // training accumulators enter the displayed EVs or exploitability.
     let mut shove = Vec::with_capacity(N);
@@ -373,6 +383,9 @@ pub(super) fn solve(input: &Value) -> Result<Value, String> {
     });
     if let Some(name) = hero {
         output["class"] = json!(name);
+    }
+    if q.refine {
+        output["refined"] = json!(candidate.is_some());
     }
     Ok(output)
 }

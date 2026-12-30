@@ -21,6 +21,7 @@
     rooms:'M3 20h18M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15M14 12h.5',
     history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5m4 0v5l3 2',
     admin:'M4 7h6m4 0h6M4 17h10m4 0h2M12 4v6m4 4v6',
+    update:'M20 11a8 8 0 1 0-2 7M20 5v6h-6',
     down:'m6 9 6 6 6-6'
   };
   const icon = key => `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
@@ -96,6 +97,11 @@
         menu.append(make('home','游戏大厅'), make('rooms','房间'), make('history','我的战绩'));
         if(user.owner)menu.append(make('admin','管理'));
       }
+    }
+    if(game){
+      const update=make('update','更新游戏');
+      update.hidden=true;
+      menu.append(update);
     }
     menu.append(make('logout','退出登录'));
     const switcher = find('.dock-switch');

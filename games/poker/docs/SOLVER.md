@@ -56,6 +56,12 @@ For a decision on any street, compare the values in `action_ev` under the saved 
 
 When a holding conflicts with every possible opposing hand, its row has zero `reach` and null EVs. Skip it for training and strategy recommendations. The remaining hands keep their relative weights. At least one legal pairing must exist.
 
+For all-ins before the river, the CPU solver can reuse win-minus-loss counts across iterations. Each legal pair has 44 possible river cards on the turn and 45 × 44 ordered runouts on the flop. For up to 8,192 pairs before card removal, the solver caches these counts and applies the current reach probabilities on each pass. Wider ranges use the same rank sweeps as the river.
+
+## Heads-up push or fold
+
+The trainer requests `refine: true` from `POST /api/study/hu_jam`. After CFR+, the solver tries to equalize the action EVs of up to eight mixed hand classes per player. It checks the sum of best-response gains across all 169 classes for both players. It returns `refined: true` only if this sum improves and is at most 10⁻¹² BB in the check. Otherwise it keeps the CFR+ average. The API defaults to the original CFR+ average. This model allows only a shove or fold from the small blind and a call or fold from the big blind, with no rake.
+
 For a multiway all-in with known hands, `POST /api/study/showdown` calculates payouts and side pots for two to nine seats. Multiway decision reviews use simulations. The equilibrium solver covers two players.
 
 ## Save and resume

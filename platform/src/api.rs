@@ -66,7 +66,8 @@ impl Hub {
             };
             return json_response(json!({
                 "user":session.map(Session::info),"game":game,"home":self.catalog.home,"games":self.catalog.public,
-                "revision":session.map_or("",|s|&s.token[..16]),"reason":reason
+                "revision":session.map_or("",|s|&s.token[..16]),"reason":reason,
+                "release":crate::gateway::client_version(game)
             }));
         }
         if matches!(route, "catalog" | "lobby" | "admin" | "history" | "find")
@@ -78,7 +79,10 @@ impl Hub {
             }
             if get && route != "find" {
                 let data = match route {
-                    "admin" => self.admin().await?,
+                    "admin" => {
+                        let rooms_only = req.uri().query() == Some("view=rooms");
+                        self.admin(rooms_only).await?
+                    }
                     "catalog" => self.games().await?,
                     "lobby" => self.lobby(user).await?,
                     "history" => {

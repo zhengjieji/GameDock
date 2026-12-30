@@ -366,6 +366,7 @@ function stableAlternatives(position,runs){
     }]:[]);
     return {id:spotID(t),board:[],hand:combo(t.hero),actor:identity(t),context,pot:p.pot,mix:t.mix,line,
       stack:p.seats[p.actor].stack,price:p.legal.call_add,
+      sample:!t.study&&!t.repeat,group:exact?c.spot:c.n>2?'multi':'heads',
       source:exact?'双人全压 · 求解策略':review?'翻前模拟 · 三次训练均值':'翻前模拟 · 自我对弈',
       uncertain:!!(t.study||r.conflict||(!exact&&(r.close||!(review?review.clear:r.unique)))),
       note:t.study?'明牌复习':r.conflict?(r.verified?r.reason:'本题尚无一致结论。'):!exact&&r.close?'估值接近，无法区分。':''};
@@ -459,7 +460,7 @@ function stableAlternatives(position,runs){
     $('pf-deal').onclick=()=>deal(t.c);
     $('pf-split').onsubmit=e=>{e.preventDefault();if(field.validity.valid)submitMix(t,field.valueAsNumber/100);};
   }
-  const headsRequest=t=>({sb:t.c.sb,bb:t.c.bb,ante:t.c.ante,stacks:t.c.stacks||[t.c.buy,t.c.buy],hero:t.hero});
+  const headsRequest=t=>({sb:t.c.sb,bb:t.c.bb,ante:t.c.ante,stacks:t.c.stacks||[t.c.buy,t.c.buy],hero:t.hero,refine:true});
   async function submitMix(t,q){
     if(busy||t!==current)return;
     const {id,signal}=start();
@@ -1476,7 +1477,9 @@ function stableAlternatives(position,runs){
       '<div>可回应的对手全部弃牌 · 基础模拟 '+pc(stress.base_all_fold_frequency)+'，复核 '+pc(stress.all_fold_frequency)+'</div>'+
       '<details><summary>查看各席跟注率</summary>'+stress.responses.map(v=>'<div>'+seats(c.n)[v.seat]+' 补 '+money(v.call_add,c.bb)+'<b>'+pc(v.call_frequency)+'</b></div>').join('')+
       '<p>按公开行动估计范围，再单独训练全压后的跟弃。多人结果受模型和抽样影响。</p></details></div>':'';
-    const note=exact?'双人全压或弃牌 · '+fmt(res.iterations)+' 轮。胜平负来自全量发牌计数。双方分别改用最佳回应，合计可多赢 '+decimal(res.nash_conv_bb,8)+' BB / 手。':
+    const note=exact?'双人全压或弃牌 · '+fmt(res.iterations)+' 轮。胜平负来自全量发牌计数。'+
+      (res.refined?'已复核双方各 169 类手牌。':'')+
+      '双方分别改用最佳回应，合计可多赢 '+decimal(res.nash_conv_bb,8)+' BB / 手。':
       '每次训练 '+fmt(res.adaptive.train_samples)+' 次，固定策略后用 '+fmt(res.adaptive.samples)+' 组牌估值。'+
       (i===best?'':'首次与最高项差值的标准误为 '+decimal(top.difference_se[i])+' 筹码。')+
       '每项收益来自同一批发牌。翻后使用固定策略，有限次训练不能保证均衡。';

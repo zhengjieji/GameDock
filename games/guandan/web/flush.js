@@ -8,9 +8,11 @@ const suitFlush = (() => {
     const high = 14 - i;
     return [high === 5 ? 14 : high - 4, high - 3, high - 2, high - 1, high];
   });
-  const fixed = g => g.locked || g.kind === 'flush';
-  const compare = (a, b) => a.bombs - b.bombs ||
+  const disrupts = o => o.bombs || o.flushes || o.weakened;
+  const compare = (a, b) => a.flushes - b.flushes || a.bombs - b.bombs ||
+    a.crossed - b.crossed ||
     a.play.wild_as.length - b.play.wild_as.length ||
+    a.weakened - b.weakened ||
     a.splits - b.splits || a.loose - b.loose || b.play.high - a.play.high;
   let cache;
   function choices() {
@@ -20,7 +22,7 @@ const suitFlush = (() => {
     const wilds = [];
     const pile = new Map();
     for (const group of groups) {
-      if (fixed(group)) continue;
+      if (group.locked) continue;
       for (const id of group.cards) {
         if (rank(id) > 14) continue;
         pile.set(id, group);
@@ -41,16 +43,28 @@ const suitFlush = (() => {
       function search(i) {
         if (i === ranks.length) {
           const touched = new Set(cards.map(id => pile.get(id)));
-          let splits = 0, bombs = 0, loose = 0;
+          let splits = 0, bombs = 0, loose = 0, flushes = 0, weakened = 0, crossed = 0;
           for (const g of touched) {
             const left = g.cards.filter(id => !cards.includes(id)).length;
+            if (g.kind === 'flush') {
+              // Do not offer to extract a run already on the rack. Other
+              // windows may reuse its cards, with explicit confirmation.
+              if (g.high === ranks[4] && g.cards.some(c => !wild(c, l) && c % 54 % 4 === s)) return;
+              flushes++;
+            }
             if (!left) continue;
-            if (bomb(g)) bombs++;
+            if (bomb(g)) {
+              if (left < 4) bombs++;
+              else {
+                weakened++;
+                if (g.cards.length >= 6 && left < 6) crossed++;
+              }
+            }
             splits++;
             loose += left;
           }
           const play = { kind: 'flush', high: ranks[4], cards: [...cards], wild_as: [...substitutes] };
-          const option = { play, splits, bombs, loose, ranks };
+          const option = { play, splits, bombs, loose, ranks, flushes, weakened, crossed };
           if (!best || compare(option, best) < 0) best = option;
           return;
         }
@@ -59,8 +73,8 @@ const suitFlush = (() => {
           search(i + 1);
           cards.pop();
         }
-        // Spend a wild only to fill a gap or to leave an intact bomb.
-        if (!slots[i].every(id => bomb(pile.get(id)))) return;
+        // Consider a wild when all natural copies belong to a power play.
+        if (!slots[i].every(id => bomb(pile.get(id)) || pile.get(id).kind === 'flush')) return;
         for (const id of wilds) {
           if (cards.includes(id)) continue;
           cards.push(id);
@@ -84,7 +98,7 @@ const suitFlush = (() => {
       [3, 2, 0, 1].map(s => {
         const name = '提取' + suits[s] + '同花顺';
         const list = options[s];
-        const pick = list.length > 1 || list[0]?.bombs;
+        const pick = list.length > 1 || (list.length && disrupts(list[0]));
         return btn('extract-flush', pip(s), red(s) ? 'red' : '', !list.length,
           'data-suit="' + s + '" aria-label="' + name + '" title="' + name + '"' +
           (pick ? ' aria-haspopup="dialog"' : ''));
@@ -92,6 +106,7 @@ const suitFlush = (() => {
   }
   function extract(play) {
     const used = new Set(play.cards);
+    const fixed = g => g.locked || (g.kind === 'flush' && g.cards.every(id => !used.has(id)));
     const rest = groups.flatMap(g => {
       if (fixed(g)) return [];
       if (!g.cards.some(id => used.has(id))) return [g];
@@ -103,13 +118,15 @@ const suitFlush = (() => {
     });
     setLayout(rest);
   }
-  function option({play, bombs, ranks}, s) {
+  function option({play, bombs, ranks, flushes, weakened}, s) {
     const run = ranks.map((n, i) =>
       '<span' + (wild(play.cards[i], level()) ? ' class="uses-wild"' : '') + '>' +
       levels[n] + pip(s) + '</span>').join('');
     const details = [];
     if (play.wild_as.length) details.push('配 ' + play.wild_as.map(v => wildName(v.slice(0, -1))).join('、'));
+    if (flushes) details.push('拆同花顺');
     if (bombs) details.push('拆炸弹');
+    else if (weakened) details.push('炸弹变小');
     return btn('select-flush', '<span class="flush-run">' + run + '</span>' +
       '<small>' + details.join(' · ') + '</small>', red(s) ? 'red' : '', false,
       'data-suit="' + s + '" data-high="' + play.high + '"');
@@ -126,7 +143,7 @@ const suitFlush = (() => {
       if (!active) return toast('手牌已变化，请重新选择');
       const picked = options.find(o => o.play.high === Number(b.dataset.high));
       if (picked) extract(picked.play);
-    } else if (options.length === 1 && !options[0].bombs) {
+    } else if (options.length === 1 && !disrupts(options[0])) {
       extract(options[0].play);
     } else if (options.length) {
       modal('提取' + suits[s] + '同花顺',

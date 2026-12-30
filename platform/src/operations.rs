@@ -641,22 +641,25 @@ impl Hub {
         Ok(json!({"matches":matches,"unavailable":directory.unavailable}))
     }
 
-    pub async fn admin(&self) -> Result<Value> {
+    pub async fn admin(&self, rooms_only: bool) -> Result<Value> {
         let directory = self.directory().await;
-        let users = members(&*self.store.db()?, &directory)?;
-        let audit = audit_log(&*self.store.db()?)?;
         let reading = self.ops.sample()?;
         let mut usage = serde_json::to_value(reading)?;
         usage["pressure"] = json!(reading.pressure_reason.is_some());
         usage["humans"] = json!(directory.humans());
         usage["bots"] = json!(directory.bots());
         usage["rooms"] = json!(directory.rooms.len());
-        usage["online"] = json!(users.iter().filter(|u| u["online"] == true).count());
+        usage["delegated"] = json!(directory.rooms.iter().map(|r| r.delegated).sum::<u64>());
         usage["solves"] = json!(directory.solves);
-        Ok(
-            json!({"usage":usage,"rooms":directory.rooms,"unavailable":directory.unavailable,
-            "users":users,"limits":self.ops.limits()?,"audit":audit}),
-        )
+        let mut report = json!({"usage":usage,"rooms":directory.rooms,
+            "unavailable":directory.unavailable,"limits":self.ops.limits()?});
+        if !rooms_only {
+            let users = members(&*self.store.db()?, &directory)?;
+            report["usage"]["online"] = json!(users.iter().filter(|u| u["online"] == true).count());
+            report["users"] = json!(users);
+            report["audit"] = json!(audit_log(&*self.store.db()?)?);
+        }
+        Ok(report)
     }
 
     pub async fn update(&self, user: &Session, body: &Value) -> Result<Value> {

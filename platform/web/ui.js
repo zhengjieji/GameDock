@@ -83,7 +83,7 @@ function appIcon(game) {
   return `<span class="app-icon" data-art="${html(game?.art)}">${art(game,true)}</span>`;
 }
 function roomInfo(room) {
-  const phase = {waiting:'等待中',playing:'对局中',between:'等待下一局',finished:'已结束'}[room.phase];
+  const phase = {waiting:'等待中',paused:'等待重连',playing:'对局中',between:'等待下一局',finished:'已结束'}[room.phase];
   const participants = Number.isFinite(room.humans) && Number.isFinite(room.bots) && Number.isFinite(room.capacity)
     ? `${room.humans + room.bots}/${room.capacity} 人` : '';
   return [phase,room.solo ? '单人' : participants,room.host ? '房主' : '',room.buy_in ? `买入 ${number(room.buy_in)}` : ''].filter(Boolean).join(' · ');

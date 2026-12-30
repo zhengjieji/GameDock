@@ -211,6 +211,7 @@ function modal(title, html, cls = '') {
     '</div>' +
     html;
   if (!dialog.open) dialog.showModal();
+  syncUpdateWindow();
   refreshClock();
 }
 async function api(path, req = {}) {
@@ -306,11 +307,13 @@ function closeFeed() {
     ws.onmessage = null;
     ws.close();
     ws = null;
+    syncUpdateWindow();
   }
 }
 function interrupted(lost) {
   $('connection').hidden = !lost;
   if (!lost) retries = 0;
+  syncUpdateWindow();
 }
 function listen() {
   closeFeed();
@@ -331,8 +334,8 @@ function listen() {
   conn.onmessage = (e) => {
     if (conn !== ws) return;
     lastMessage = Date.now();
-    interrupted(false);
     if (e.data !== 'pong') receive(JSON.parse(e.data));
+    interrupted(false);
   };
   conn.onclose = (event) => {
     if (conn !== ws || !auth) return;
@@ -355,8 +358,8 @@ async function sync() {
   try {
     const data = await api('state', key);
     if (key === auth) {
-      interrupted(false);
       receive(data);
+      interrupted(false);
     }
   } catch (e) {
     if (key !== auth) return;
@@ -411,6 +414,7 @@ async function enter(route, req) {
     return;
   }
   busy = true;
+  syncUpdateWindow();
   let res;
   try {
     res = await api(route, req);
@@ -453,6 +457,7 @@ async function enter(route, req) {
     throw e;
   } finally {
     busy = false;
+    if (!res) syncUpdateWindow();
   }
   const old = auth;
   stopSeatPreview();
@@ -485,6 +490,7 @@ async function solo(l = 2, name = hub ? '' : displayName('我')) {
 async function command(route, fields = {}) {
   if (busy) return;
   busy = true;
+  syncUpdateWindow();
   const key = auth;
   try {
     const data = await api(route, authData(fields));
@@ -495,6 +501,7 @@ async function command(route, fields = {}) {
     if (key === auth) idleRoom();
   } finally {
     busy = false;
+    syncUpdateWindow();
   }
 }
 function receive(data) {
@@ -724,7 +731,22 @@ function mountDock() {
   hub.mountHeader({host:header, nav:tabs, tools:[help], title:'掼蛋', beforeNavigate});
   window.addEventListener('gamedock:profile', drawMap);
 }
+// The table version vote owns a settlement until the room agrees to switch.
+// A platform refresh must never compete with it or with a pending deal.
+function syncUpdateWindow() {
+  if (!window.GameHub?.setUpdateWindow) return;
+  const online = navigator.onLine && $('connection').hidden &&
+    (!room || ws?.readyState === WebSocket.OPEN);
+  // A rounded display of 2s can mean only 1.01s left. Reserve time for
+  // the 100ms clock tick before the final 1.5s of the server countdown.
+  const next = nextDealSeconds(room, true);
+  const ready = !room || ((room.phase === 'lobby' || isEnd(room)) &&
+    !room.update?.version && !room.ready?.some(Boolean) && (next == null || next > 1.6));
+  window.GameHub.setUpdateWindow(online && ready && tab === 'table' &&
+    !busy && !dialog.open && !tableUpdates.replacing);
+}
 function nav() {
+  syncUpdateWindow();
   if (hub) {
     header.hidden = main.classList.contains('at-table');
     liveTools.hidden = !header.hidden;
@@ -2588,6 +2610,7 @@ async function run(op, b) {
 }
 function bindTable() {
   // Register input and layout callbacks only once all deferred scripts are ready.
+  dialog.addEventListener('close', syncUpdateWindow);
   dialog.addEventListener('close', () => {
     if (dialog.open || !dialog.querySelector('#seat')) return;
     if (seatPreview && dialog.contains(seatPreview.form)) stopSeatPreview();
@@ -2634,6 +2657,7 @@ function bindTable() {
     if (!document.hidden) sync();
   });
   window.addEventListener('offline', () => {
+    syncUpdateWindow();
     if (seatPreview?.socket) seatPreview.socket.close();
     if (!auth) return;
     closeFeed();
@@ -2641,7 +2665,7 @@ function bindTable() {
   });
   window.addEventListener('online', () => {
     if (seatPreview?.valid) connectSeats(seatPreview);
-    if (!auth) return;
+    if (!auth) return syncUpdateWindow();
     sync();
     listen();
   });
