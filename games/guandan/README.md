@@ -89,7 +89,7 @@ node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 To compare play against an earlier GameDock revision, run the paired benchmark from a full clone. Each shuffle is played twice with the teams reversed. It reports first finishes, points, levels after the A cap, passes with a bomb available against a short hand and single red joker leads. Deals start independently, without tribute.
 
 ```sh
-node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271717 --workers 3
+node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271817 --workers 3
 ```
 
 [Roadmap](docs/ROADMAP.md)

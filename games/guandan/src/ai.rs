@@ -262,7 +262,8 @@ impl Table {
         }
         // Raising reopens the trick for players who passed earlier,
         // including the last leader. Don't give them a cheap last play.
-        let exposes_exit = v.top.is_some() && self.opponents.iter().any(|&s| self.danger(v, s, p));
+        let exposes_exit =
+            v.top.is_some() && self.opponents.iter().any(|&s| self.direct_exit(v, s, p));
         if exposes_exit {
             score -= 52;
         }
@@ -270,11 +271,19 @@ impl Table {
         if v.top.is_none() {
             let support = role == "support";
             let first = self.opponents[0];
-            let threat = self
-                .opponents
-                .iter()
-                .copied()
-                .find(|&s| self.danger(v, s, p));
+            let threat = self.opponents.iter().copied().find(|&s| {
+                // A hidden counter-bomb could also beat a weaker lead.
+                // With just one group behind, don't discourage cashing
+                // our trump for that risk alone. Breaking it must not
+                // make a low straight of the very same rank look safer.
+                if tail && bomb && !self.known_hand(s) {
+                    false
+                } else if (before.bombs > 0 || left.bombs > 0) && left.turns <= 2 {
+                    self.can_follow_out(v, s, p)
+                } else {
+                    self.danger(v, s, p)
+                }
+            });
             let mate_signal = self.affinity(self.partner, p);
             let opponents = self.opponents.map(|s| self.affinity(s, p));
             let pressure = opponents[0] + opponents[1];
@@ -477,7 +486,7 @@ impl Table {
                 Some(p) => self
                     .opponents
                     .iter()
-                    .any(|&s| (self.urgent || self.known_hand(s)) && self.danger(v, s, p)),
+                    .any(|&s| (self.urgent || self.known_hand(s)) && self.direct_exit(v, s, p)),
             }
         };
         // An intact stop is worth more than a theoretical saving in turns
@@ -553,7 +562,10 @@ impl Table {
                             && b.controls >= a.controls
                             && b.secure >= a.secure
                             && b.weak <= a.weak
-                            && !self.opponents.iter().any(|&s| self.danger(v, s, other))
+                            && !self
+                                .opponents
+                                .iter()
+                                .any(|&s| self.can_follow_out(v, s, other))
                     })
                     .map(|q| q.score)
                     .max();
@@ -1336,6 +1348,45 @@ mod tests {
         assert!(layout
             .iter()
             .any(|g| g.kind == "bomb" && g.high == 5 && g.cards.len() == 6));
+    }
+
+    #[test]
+    fn block_the_last_pair_even_when_the_other_opponent_has_five() {
+        let mut v = table(&[
+            56, 93, 75, 30, 8, 79, 16, 15, 59, 76, 20, 23, 88, 102, 48, 77,
+        ]);
+        let top = resolve(&[40, 94, 41, 96], 4).remove(0);
+        v.level = 4;
+        v.levels = [4; 2];
+        v.seat = 2;
+        v.leader = 3;
+        v.top = Some(&top);
+        v.counts = [15, 5, 16, 2];
+        let stop = best(&v);
+        assert_eq!((stop.kind.as_str(), stop.cards.len()), ("bomb", 5));
+    }
+
+    #[test]
+    fn breaking_a_flush_cannot_make_the_same_low_straight_safer() {
+        let mut v = table(&[48, 105, 10, 55, 65, 15, 3, 7, 34, 67]);
+        v.level = 10;
+        v.levels = [10; 2];
+        v.counts = [10, 10, 21, 5];
+        let (p, rest) = delegated_play(&v).unwrap();
+        assert_eq!(p.kind, "flush");
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].kind, "straight");
+    }
+
+    #[test]
+    fn cash_the_bomb_before_a_low_straight_against_five_cards() {
+        let mut v = table(&[76, 11, 15, 70, 58, 37, 92, 39, 38]);
+        v.level = 13;
+        v.levels = [13; 2];
+        v.counts = [9, 5, 6, 19];
+        let p = best(&v);
+        assert_eq!(p.kind, "bomb");
+        assert_eq!(p.high, 11);
     }
 
     #[test]

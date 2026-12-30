@@ -402,6 +402,7 @@ impl Table {
                     || (left == 3
                         && (v.leader == opponents[0]
                             || top.cards.len() >= 3
+                            || v.counts[opponents[0]] == 1
                             || !t.partner_can_cover(v, top)))
                     || (matches!(left, 3 | 5 | 6)
                         && (power(top) || top.high >= 13 || t.ceiling(top))))
@@ -515,6 +516,28 @@ impl Table {
             } else {
                 !self.ceiling(p) && (n <= 3 || self.affinity(seat, p) > 0)
             }
+    }
+
+    // A four- or five-card counter-bomb is only a possibility in the
+    // pooled cards. Don't let that speculative risk veto a stop against
+    // a player with one card or a plausible last pair or triple.
+    pub fn direct_exit(&self, v: &View<'_>, s: usize, p: &Play) -> bool {
+        if power(p) && self.closing && v.counts[v.leader] <= 3 && !self.known_hand(s) {
+            return false;
+        }
+        self.danger(v, s, p)
+    }
+
+    // A bomb saved for recapture is useless if the opponent can finish
+    // by following the lead. Check whole straights, tubes and plates
+    // even when this opponent hasn't shown that shape yet.
+    pub fn can_follow_out(&self, v: &View<'_>, s: usize, p: &Play) -> bool {
+        self.danger(v, s, p)
+            || (matches!(p.kind.as_str(), "straight" | "tube" | "plate")
+                && v.counts[s] == p.cards.len()
+                && !self.ceiling(p)
+                && !self.earlier_chance(s, p)
+                && self.can_exit(v, s, p))
     }
 
     pub fn can_exit(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {

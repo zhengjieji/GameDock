@@ -89,7 +89,7 @@ node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 在完整克隆的仓库中，可用下列命令对比两个版本。每副牌交换双方阵营再打一遍，统计头游、级分、A 封顶后的实际升级，以及对手剩一至三张时有炸能压却过牌、先出单张大王的次数。各副独立开局，不含进还贡。
 
 ```sh
-node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271717 --workers 3
+node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271817 --workers 3
 ```
 
 [开发路线](docs/ROADMAP.zh-CN.md)
