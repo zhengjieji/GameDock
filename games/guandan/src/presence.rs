@@ -590,7 +590,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
             outbox: None,
-            report_music: None,
+            music: Default::default(),
         };
         s.rooms.lock().await.insert(key.clone(), room.clone());
         let state = |token| {
@@ -671,7 +671,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
             outbox: None,
-            report_music: None,
+            music: Default::default(),
         };
         let room = Arc::new(Mutex::new(r));
         s.rooms.lock().await.insert(req.code.clone(), room.clone());

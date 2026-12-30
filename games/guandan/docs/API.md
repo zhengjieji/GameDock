@@ -119,7 +119,7 @@ New rooms use the latest client. Existing rooms keep `room.build` until the tabl
 
 ## Seat state and review
 
-When the host has configured a track, the private seat state includes `report_music: true`. Fetch `GET /media/report.mp3` on the game origin for the MP3. Without a track the flag is absent and the endpoint returns 404. Only trigger playback in live `play` when `finish` is empty and all four `reports` are between 1 and 10. A later change in counts does not restart playback.
+Private seat state advertises each configured track independently. Fetch `GET /media/table.mp3` for `table_music: true` and `GET /media/report.mp3` for `report_music: true` on the game origin. For a missing track the flag is absent and the endpoint returns 404. Loop table music from the opening of the game. Switch to endgame music only in live `play` when `finish` is empty and all four `reports` are between 1 and 10. A later change in counts does not restart playback.
 
 Each seat's `rituals` contains `cut`, `wash`, `can_wash` and a private `revision`. Each request applies once. Before a requested deal the server sends `phase: "ritual"` with `intro.wash` and `intro.cut` seat lists, `names`, `remaining_ms` and `duration_ms`. Washing takes 1,550 ms and all cuts play together for 1,450 ms. The server reveals cards and starts the turn clock afterward. With no requests the deal opens immediately.
 

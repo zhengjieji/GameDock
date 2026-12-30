@@ -66,9 +66,12 @@ Standalone games use HTTP on a trusted network. An optional [account gateway](do
 
 ## Table music
 
-To enable music, set `GUANDANLAB_REPORT_MUSIC` to a local MP3 file of up to 12 MiB before starting the server. Choose a track you can share with players. The server runs silently by default.
+The table is silent by default. Set either or both environment variables before starting the server. Each takes a local MP3 path, up to 12 MiB per file. Choose music you can share with players.
 
-The track starts once per deal when all four players have reported 1–10 cards and nobody has finished. The speaker button pauses or resumes music for that player on this device. Music stops at settlement or when you leave the table. Replays stay silent.
+- `GUANDANLAB_TABLE_MUSIC` loops from the start of play. Ordinary deals keep the music running.
+- `GUANDANLAB_REPORT_MUSIC` plays once per deal when all four players have reported 1–10 cards and nobody has finished. The table music fades out. The endgame track stops at settlement and the table music returns on the next deal.
+
+Use the speaker button to mute or resume both tracks. This preference is saved locally for each player. Waiting rooms and replays stay silent.
 
 ## Updating the table
 

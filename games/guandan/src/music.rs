@@ -1,5 +1,5 @@
-//! Optional operator-provided audio. The only HTTP resource is the fixed
-//! in-memory track. No path, metadata or bytes enter a room record.
+//! Optional operator-provided audio. Rooms only store availability flags.
+//! Both tracks are loaded once and served from fixed, same-origin paths.
 use super::*;
 use axum::body::Bytes;
 use std::{
@@ -9,6 +9,24 @@ use std::{
 };
 
 const MAX_BYTES: u64 = 12 * 1024 * 1024;
+
+#[derive(Clone, Default)]
+pub(super) struct Tracks {
+    pub report: Option<Bytes>,
+    pub table: Option<Bytes>,
+}
+impl Tracks {
+    pub fn from_env() -> io::Result<Self> {
+        let track = |var: &str| {
+            load(std::env::var_os(var).as_deref())
+                .map_err(|e| io::Error::new(e.kind(), format!("{var}: {e}")))
+        };
+        Ok(Self {
+            report: track("GUANDANLAB_REPORT_MUSIC")?,
+            table: track("GUANDANLAB_TABLE_MUSIC")?,
+        })
+    }
+}
 
 // Length of an MPEG-1/2/2.5 Layer III frame, including the padding byte.
 // Check consecutive frames after any ID3 tag before exposing a file as audio.
@@ -70,7 +88,7 @@ fn mp3(mut data: &[u8]) -> bool {
         .is_some()
 }
 
-pub(super) fn load(path: Option<&OsStr>) -> io::Result<Option<Bytes>> {
+fn load(path: Option<&OsStr>) -> io::Result<Option<Bytes>> {
     let Some(path) = path else {
         return Ok(None);
     };
@@ -78,7 +96,7 @@ pub(super) fn load(path: Option<&OsStr>) -> io::Result<Option<Bytes>> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            "GUANDANLAB_REPORT_MUSIC must be a valid .mp3 file up to 12 MiB",
+            "Expected a valid .mp3 file up to 12 MiB",
         )
     };
     if !path
@@ -102,19 +120,25 @@ pub(super) fn load(path: Option<&OsStr>) -> io::Result<Option<Bytes>> {
 }
 
 pub(super) async fn report(State(s): State<Server>, headers: HeaderMap) -> Response {
-    if !origin_ok(&headers) {
+    serve(&s, &headers, s.music.report.as_ref())
+}
+pub(super) async fn table(State(s): State<Server>, headers: HeaderMap) -> Response {
+    serve(&s, &headers, s.music.table.as_ref())
+}
+fn serve(s: &Server, headers: &HeaderMap, track: Option<&Bytes>) -> Response {
+    if !origin_ok(headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if let Err(err) = s.peer(&headers) {
+    if let Err(err) = s.peer(headers) {
         return err.into_response();
     }
-    match s.report_music {
+    match track {
         Some(bytes) => (
             [
                 ("content-type", "audio/mpeg"),
                 ("cross-origin-resource-policy", "same-origin"),
             ],
-            bytes,
+            bytes.clone(),
         )
             .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
@@ -129,7 +153,7 @@ mod tests {
     async fn local_track_is_optional_validated_once_and_served_only_to_authorized_clients() {
         let mut s = Server {
             clients: Default::default(),
-            report_music: load(None).unwrap(),
+            music: Default::default(),
             rooms: Default::default(),
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
@@ -151,9 +175,14 @@ mod tests {
             report(State(s.clone()), HeaderMap::new()).await.status(),
             StatusCode::NOT_FOUND
         );
-        assert!(create(s.clone(), true).await.unwrap().0["state"]
-            .get("report_music")
-            .is_none());
+        assert_eq!(
+            table(State(s.clone()), HeaderMap::new()).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        let original = create(s.clone(), true).await.unwrap().0;
+        assert!(original["state"].get("report_music").is_none());
+        assert!(original["state"].get("table_music").is_none());
+        assert!(load(None).unwrap().is_none());
 
         let path = std::env::temp_dir().join(format!("gd-report-{}.MP3", secret()));
         let read = || load(Some(path.as_os_str()));
@@ -173,26 +202,55 @@ mod tests {
         assert!(!mp3(&data[..data.len() - 1]));
         assert!(mp3(&data[10..]));
         fs::write(&path, &data).unwrap();
-        s.report_music = read().unwrap();
+        s.music.report = read().unwrap();
+        let report_only = create(s.clone(), false).await.unwrap().0;
+        assert_eq!(report_only["state"]["report_music"], true);
+        assert!(report_only["state"].get("table_music").is_none());
+        assert_eq!(
+            table(State(s.clone()), HeaderMap::new()).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        fs::write(&path, &data[10..]).unwrap();
+        s.music.table = read().unwrap();
         fs::remove_file(path).unwrap();
+        let mut only_table = s.clone();
+        only_table.music.report = None;
+        assert_eq!(
+            report(State(only_table.clone()), HeaderMap::new())
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let table_only = create(only_table, true).await.unwrap().0;
+        assert_eq!(table_only["state"]["table_music"], true);
+        assert!(table_only["state"].get("report_music").is_none());
         for solo in [false, true] {
             let state = create(s.clone(), solo).await.unwrap().0;
             assert_eq!(state["state"]["report_music"], true);
+            assert_eq!(state["state"]["table_music"], true);
         }
         s.platform = Some("key".into());
         assert_eq!(
             report(State(s.clone()), HeaderMap::new()).await.status(),
             StatusCode::UNAUTHORIZED
         );
+        assert_eq!(
+            table(State(s.clone()), HeaderMap::new()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
         let mut h = HeaderMap::new();
         h.insert("x-platform-key", "key".parse().unwrap());
         h.insert("x-platform-user", "owner".parse().unwrap());
-        let res = report(State(s), h).await;
-        assert_eq!(res.status(), StatusCode::OK);
-        assert_eq!(res.headers()[header::CONTENT_TYPE], "audio/mpeg");
-        assert_eq!(
-            axum::body::to_bytes(res.into_body(), 2048).await.unwrap(),
-            data
-        );
+        for (res, expected) in [
+            (report(State(s.clone()), h.clone()).await, &data[..]),
+            (table(State(s), h).await, &data[10..]),
+        ] {
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(res.headers()[header::CONTENT_TYPE], "audio/mpeg");
+            assert_eq!(
+                axum::body::to_bytes(res.into_body(), 2048).await.unwrap(),
+                expected
+            );
+        }
     }
 }

@@ -119,7 +119,7 @@ guandanlab --stage-ui DIRECTORY unique_id
 
 ## 座位状态与复盘
 
-配置音乐后，座位私有状态包含 `report_music: true`，可在游戏域名下通过 `GET /media/report.mp3` 获取 MP3。未配置时不返回该字段，接口返回 404。仅当实战进入 `play` 阶段、`finish` 为空且 `reports` 的四个值均为 1 至 10 时触发。之后报牌数变化不重播。
+座位私有状态中的 `table_music: true` 和 `report_music: true` 分别对应游戏域名下的 `GET /media/table.mp3` 和 `GET /media/report.mp3`。未配置的曲目不返回对应字段，接口返回 404。开局后循环播放日常音乐。仅当实战进入 `play` 阶段、`finish` 为空且 `reports` 的四个值均为 1 至 10 时切换到决战音乐。之后报牌数变化不重播。
 
 本人 `rituals` 包含 `cut`、`wash`、`can_wash` 和独立的 `revision`。每次选择只在下次发牌前生效。有人选择时，服务端会先推送 `phase: "ritual"`。其中 `intro` 包含座位列表 `wash` 和 `cut`、昵称 `names`、剩余毫秒数 `remaining_ms` 与总时长 `duration_ms`。沐手持续 1,550 毫秒，所有人的切牌同时播放 1,450 毫秒。动画结束后才显示手牌并开始出牌计时。无人选择时直接发牌。
 

@@ -1084,7 +1084,7 @@ function table() {
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
     (intro ? '' : ib('actions', 'list', '出牌记录')) +
-    (r.report_music ? reportMusic.button() : '') +
+    (tableMusic.available(r) ? tableMusic.button() : '') +
     fullscreenButton() +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
@@ -1624,7 +1624,7 @@ function pauseCover() {
     (canDelegate(room) && entrusted(room) ? btn('autoplay', '取消托管') : '') + '</div>';
 }
 function render(old) {
-  reportMusic.sync();
+  tableMusic.sync();
   if (tableUpdates.follow(room)) return;
   if (seatPreview && !seatPreview.form.closest('dialog')) stopSeatPreview();
   const oldRack = $('rack');
@@ -2420,7 +2420,7 @@ async function run(op, b) {
       settings();
       break;
     case 'report-music':
-      reportMusic.toggle(b);
+      tableMusic.toggle(b);
       break;
     case 'actions':
       movesLog();
@@ -2738,13 +2738,18 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// Only a live table with an operator-supplied track can open an audio context.
-const reportMusic = (() => {
-  let context, buffer, loading, source, deal, eligible = false;
+// Music follows the live room. Both tracks share one playback clock so mute,
+// pause and visibility changes also freeze an in-progress crossfade.
+const tableMusic = (() => {
+  const fade = 0.65;
+  const reported = n => Number.isInteger(n) && n >= 1 && n <= 10;
+  const available = r => r?.table_music || r?.report_music;
+  const silent = () => muted || document.hidden || room?.paused;
+  const cache = new Map();
+  let context, current, fading, deal, eligible = false;
   let played = get('music-played', null, sessionStorage);
   let muted = get('music-muted', false);
-  const active = () => tab === 'table' && room?.report_music && room.phase === 'play';
-  const silent = () => muted || document.hidden || room.paused;
+
   function button() {
     return btn('report-music', icon(muted ? 'muted' : 'volume'), 'ic', false,
       'aria-label="静音" aria-pressed="' + muted + '" title="' + (muted ? '取消静音' : '静音') + '"');
@@ -2757,54 +2762,79 @@ const reportMusic = (() => {
     b.setAttribute('aria-pressed', String(muted));
     sync();
   }
-  const reported = (n) => Number.isInteger(n) && n >= 1 && n <= 10;
+
   function stop() {
-    source?.stop();
-    source = null;
-    eligible = false;
+    for (const voice of [current, fading]) voice?.source.stop();
+    current = fading = null;
   }
-  function prepare() {
-    if (buffer || loading) return;
+  function release() {
+    stop();
+    for (const entry of cache.values()) entry.request.abort();
+    cache.clear();
+    if (context) {
+      context.onstatechange = null;
+      context.close().catch(() => {});
+      context = null;
+    }
+    deal = null;
+  }
+  function prepare(name) {
+    const prior = cache.get(name);
+    if (prior && (!prior.retry || Date.now() < prior.retry)) return prior.buffer;
+    const entry = { request: new AbortController() };
+    cache.set(name, entry);
     const decoder = context;
-    loading = fetch('/media/report.mp3', { mode: 'same-origin' })
-      .then((response) => {
+    fetch('/media/' + name + '.mp3', { mode: 'same-origin', signal: entry.request.signal })
+      .then(response => {
         if (!response.ok) throw new Error('Track unavailable');
         return response.arrayBuffer();
       })
-      .then((bytes) => decoder.decodeAudioData(bytes))
-      .then((audio) => {
-        if (context === decoder) buffer = audio;
+      .then(bytes => decoder.decodeAudioData(bytes))
+      .then(buffer => {
+        if (cache.get(name) !== entry) return;
+        entry.buffer = buffer;
+        sync();
       })
-      .catch(() => {})
-      .finally(() => {
-        loading = null;
-        if (buffer) sync();
-      });
+      .catch(() => { entry.retry = Date.now() + 30000; });
   }
-  function sync() {
-    const next = active() ? room.code + '/' + room.round : null;
-    if (next !== deal) {
-      stop();
-      deal = next;
+
+  function play(name, buffer) {
+    const now = context.currentTime;
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    const voice = { name, source, gain };
+    source.buffer = buffer;
+    source.loop = name === 'table';
+    source.connect(gain).connect(context.destination);
+    source.onended = () => {
+      if (current === voice) current = null;
+      if (fading === voice) fading = null;
+      source.disconnect();
+      gain.disconnect();
+    };
+    fading?.source.stop();
+    fading = current;
+    if (fading) {
+      const volume = fading.gain.gain;
+      volume.cancelScheduledValues(now);
+      volume.setValueAtTime(volume.value, now);
+      volume.linearRampToValueAtTime(0, now + fade);
+      fading.source.stop(now + fade);
     }
-    if (!next) {
-      if (context && !room) {
-        context.onstatechange = null;
-        context.close().catch(() => {});
-        buffer = context = null;
-      }
-      return;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(source.loop ? 0.2 : 0.4, now + (fading ? fade : 0.15));
+    source.start(now);
+    current = voice;
+    if (!source.loop) {
+      played = deal;
+      save('music-played', deal, sessionStorage);
     }
-    const reports = room.reports;
-    if (!room.finish?.length && reports?.length === 4 && reports.every(reported)) eligible = true;
-    if (silent()) {
-      if (context && context.state !== 'suspended') context.suspend().catch(() => {});
-      return;
-    }
-    if (played === next && !source) return;
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) return;
+  }
+
+  function open() {
     if (!context) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
       try {
         context = new Audio();
       } catch {
@@ -2812,32 +2842,50 @@ const reportMusic = (() => {
       }
       context.onstatechange = sync;
     }
-    // Use a player gesture to unlock playback, even before anyone reports.
-    if (context.state !== 'running' && (navigator.userActivation?.hasBeenActive || source))
+    if (context.state !== 'running' && (navigator.userActivation?.hasBeenActive || current))
       context.resume().catch(() => {});
-    if (source) return;
-    if (eligible || (!room.finish?.length && reports?.filter(reported).length >= 2)) prepare();
-    if (!eligible || !buffer || context.state !== 'running') return;
-    const track = context.createBufferSource();
-    const gain = context.createGain();
-    gain.gain.value = 0.4;
-    track.buffer = buffer;
-    track.connect(gain).connect(context.destination);
-    track.onended = () => {
-      if (source === track) source = null;
-    };
-    track.start();
-    source = track;
-    played = next;
-    save('music-played', next, sessionStorage);
+    return context;
   }
-  const unlock = () => {
-    if (active() && !silent() && context && context.state !== 'running')
-      context.resume().catch(() => {});
-  };
+  function sync() {
+    if (!available(room) || room.phase === 'match_end') return release();
+    if (tab !== 'table' || room.phase === 'lobby') return stop();
+    const next = room.code + '/' + room.round;
+    if (next !== deal) {
+      if (current?.name === 'report') stop();
+      eligible = false;
+      deal = next;
+    }
+    const settled = isEnd(room);
+    if (settled && current?.name === 'report') stop();
+    const reports = room.reports;
+    const playing = room.report_music && room.phase === 'play' && !room.finish?.length;
+    if (playing && reports?.length === 4 && reports.every(reported)) eligible = true;
+    if (silent()) {
+      if (context && context.state !== 'suspended') context.suspend().catch(() => {});
+      return;
+    }
+    // A regular intermission leaves the loop playing without rewinding it.
+    if (settled && !current) return;
+    if (played === deal && !current) return;
+    if (!open() || settled || played === deal) return;
+    if (playing && reports?.filter(reported).length >= 2) prepare('report');
+    const name = eligible ? 'report' : room.table_music ? 'table' : null;
+    if (!name || current?.name === name) return;
+    // Keep the table loop audible until the second track is actually decoded.
+    const buffer = prepare(name);
+    if (buffer && context.state === 'running') play(name, buffer);
+  }
+
+  // A real touch or keypress can unlock audio on browsers that block autoplay.
+  function unlock() {
+    if (tab !== 'table' || !available(room) || room.phase === 'match_end' || silent()) return;
+    const ctx = open();
+    if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx && room.phase === 'lobby' && room.table_music) prepare('table');
+  }
   for (const event of ['click', 'touchend', 'keydown'])
     document.addEventListener(event, unlock, { capture: true, passive: true });
   document.addEventListener('visibilitychange', sync);
-  window.addEventListener('pagehide', stop);
-  return { sync, button, toggle };
+  window.addEventListener('pagehide', release);
+  return { available, sync, button, toggle };
 })();
