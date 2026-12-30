@@ -6,7 +6,9 @@ const tableUpdates = (() => {
   let replacing = false, pending = false, seen = get('update-seen', '', sessionStorage);
   const visible = () => dialog.open && dialog.classList.contains('update-sheet');
   const offered = r => isEnd(r) && r.update?.version && r.update.version !== build;
-  const key = r => [r.code, r.me, r.round, r.update.version].join('/');
+  // One automatic notice per seat and release. The command itself is still
+  // bound to the exact settlement, even when a vote spans several deals.
+  const key = r => [r.code, r.me, r.update.version].join('/');
 
   function follow(r) {
     if (tab !== 'table' || !auth || auth.code !== r?.code || !r.build || r.build === build) return false;
@@ -36,7 +38,8 @@ const tableUpdates = (() => {
     const players = [0,1,2,3].map(i => (i+me)%4).filter(i => humans[i]);
     if (players.length > 1) {
       refreshSlot('update-seats', players.map(i => {
-        const status = away?.[i] ? '已离线' : update.confirmed[i] ? '已确认' : '待确认';
+        const status = away?.[i] ? '已离线' : update.confirmed[i] ? '已确认' :
+          update.deferred?.[i] ? '暂不更新' : '待确认';
         return '<div><span>' + (i === me ? '你' : esc(names[i])) + '</span>' +
           '<b' + (update.confirmed[i] ? ' class="confirmed"' : '') + '>' + status + '</b></div>';
       }).join(''));
@@ -44,7 +47,9 @@ const tableUpdates = (() => {
     const confirm = dialog.querySelector('[data-do=confirm-update]');
     confirm.disabled = pending || update.confirmed[me];
     confirm.textContent = update.confirmed[me] ? '等待其他玩家' : '更新并继续';
-    dialog.querySelector('[data-do=defer-update]').disabled = pending;
+    const later = dialog.querySelector('[data-do=defer-update]');
+    later.disabled = pending;
+    later.textContent = update.confirmed[me] ? '撤销确认' : '稍后';
   }
 
   function present(force = false) {
@@ -55,7 +60,7 @@ const tableUpdates = (() => {
     const stamp = key(room);
     if (visible() && seen === stamp) return refresh();
     if (dialog.open && !visible()) return;
-    if (!force && (seen === stamp || room.update.confirmed[room.me])) return;
+    if (!force && (seen === stamp || room.update.confirmed[room.me] || room.update.deferred?.[room.me])) return;
     seen = stamp;
     save('update-seen', seen, sessionStorage);
     modal('有新版本',
@@ -68,10 +73,12 @@ const tableUpdates = (() => {
 
   async function vote(action) {
     if (busy || pending || !visible() || !offered(room) || key(room) !== seen) return;
+    const stamp = seen, round = room.round;
     pending = true;
     refresh();
     try {
-      await command('upgrade', { action, version:room.update.version, round:room.round });
+      await command('upgrade', { action, version:room.update.version, round });
+      if (!replacing && visible() && stamp === seen && room?.round === round) dialog.close();
     } finally {
       pending = false;
       refresh();

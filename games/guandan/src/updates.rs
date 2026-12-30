@@ -147,7 +147,7 @@ impl Clients {
                         for table in tables {
                             let mut r = table.lock().await;
                             pinned.insert(r.client.build.clone());
-                            r.client.target = latest.clone();
+                            r.offer_release(&latest);
                             if r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {
                                 r.broadcast();
                             }
@@ -253,18 +253,19 @@ pub(super) async fn released(
     asset(s, &id, &name)
 }
 
-#[derive(Serialize)]
-struct Vote {
-    version: String,
-    confirmed: [bool; 4],
-    #[serde(skip)]
-    since: u64,
+// A choice belongs to the seated player, so reconnecting retains it and
+// replacing the player (even at the same seat) cannot transfer consent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Choice {
+    Confirm,
+    Later,
 }
 pub(super) struct Client {
     build: String,
     target: String,
     skipped: Option<u32>,
-    vote: Option<Vote>,
+    // Only the input window is scoped to a single settlement.
+    since: Option<u64>,
 }
 impl Client {
     pub fn new(build: String) -> Self {
@@ -272,51 +273,64 @@ impl Client {
             target: build.clone(),
             build,
             skipped: None,
-            vote: None,
+            since: None,
         }
     }
-    pub fn describe(&self, v: &mut Value) {
-        v["build"] = json!(self.build);
-        if let Some(vote) = &self.vote {
-            v["update"] = json!(vote);
-        }
-    }
-    pub fn later(&mut self, round: u32) {
+    pub fn skip_round(&mut self, round: u32) {
         self.skipped = Some(round);
-        self.vote = None;
+        self.since = None;
     }
 }
 impl Room {
-    pub(super) fn check_release(&mut self) {
-        let c = &mut self.client;
-        let Some(game) = self.game.as_ref().filter(|g| g.phase.ends_with("_end")) else {
-            c.vote = None;
-            return;
-        };
-        if c.build == c.target || c.skipped == Some(game.round) || self.ready.contains(&true) {
-            c.vote = None;
+    fn offer_release(&mut self, target: &str) {
+        if self.client.target == target {
             return;
         }
-        if c.vote.as_ref().is_none_or(|v| v.version != c.target) {
-            c.vote = Some(Vote {
-                version: c.target.clone(),
-                confirmed: [false; 4],
-                since: self.seq,
+        self.client.target = target.to_owned();
+        self.client.since = None;
+        for player in self.players.iter_mut().flatten() {
+            player.release_choice = None;
+        }
+    }
+
+    pub(super) fn describe_release(&self, v: &mut Value) {
+        v["build"] = json!(self.client.build);
+        if self.client.since.is_some() {
+            let choices = self
+                .players
+                .each_ref()
+                .map(|p| p.as_ref().and_then(|p| p.release_choice));
+            v["update"] = json!({
+                "version":self.client.target,
+                "confirmed":choices.map(|choice| choice == Some(Choice::Confirm)),
+                "deferred":choices.map(|choice| choice == Some(Choice::Later))
             });
         }
-        let v = c.vote.as_ref().unwrap();
-        if self
-            .players
-            .iter()
-            .enumerate()
-            .any(|(i, p)| p.is_some() && v.confirmed[i])
-            && self.players.iter().enumerate().all(|(i, p)| {
-                p.as_ref()
-                    .is_none_or(|p| p.status == Status::Away || v.confirmed[i])
-            })
+    }
+
+    pub(super) fn check_release(&mut self) {
+        let Some(game) = self.game.as_ref().filter(|g| g.phase.ends_with("_end")) else {
+            self.client.since = None;
+            return;
+        };
+        let online = self.has_online();
+        let c = &mut self.client;
+        if c.build == c.target || c.skipped == Some(game.round) || self.ready.contains(&true) {
+            c.since = None;
+            return;
+        }
+        c.since.get_or_insert(self.seq);
+        // Lost connections keep a vote through the reconnect grace period.
+        // Never commit a new build on a completely unattended table.
+        if online
+            && self
+                .players
+                .iter()
+                .flatten()
+                .all(|p| p.status == Status::Away || p.release_choice == Some(Choice::Confirm))
         {
             c.build = c.target.clone();
-            c.vote = None;
+            c.since = None;
             self.ready_since = self.seq;
             // Only a committed switch grants a fresh window for the reload.
             // A pending offer never delays the next deal.
@@ -331,19 +345,20 @@ impl Room {
         req: &Command,
     ) -> Result<(), (StatusCode, Json<Value>)> {
         let g = self.game.as_ref().ok_or_else(conflict)?;
-        let vote = self.client.vote.as_mut().ok_or_else(conflict)?;
+        let since = self.client.since.ok_or_else(conflict)?;
         if Some(g.round) != req.round
             || !g.phase.ends_with("_end")
-            || req.version != vote.version
-            || !(vote.since..=self.seq).contains(&req.seq)
+            || req.version != self.client.target
+            || !(since..=self.seq).contains(&req.seq)
         {
             return Err(conflict());
         }
-        match req.action.as_str() {
-            "confirm" => vote.confirmed[me] = true,
-            "later" => self.client.later(g.round),
+        let player = self.players[me].as_mut().ok_or_else(conflict)?;
+        player.release_choice = Some(match req.action.as_str() {
+            "confirm" => Choice::Confirm,
+            "later" => Choice::Later,
             _ => return Err(err("请选择「更新并继续」或「稍后」")),
-        }
+        });
         Ok(())
     }
 }
@@ -374,30 +389,133 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn an_unanswered_update_expires_with_the_deal_and_is_offered_again() {
-        let mut r = crate::tests::settled(false);
-        let end = r.deadline().unwrap();
-        r.client.target = "v1".into();
+    fn offer(r: &mut Room) -> Command {
+        r.offer_release("v1");
         r.broadcast();
-        let req = Command {
+        Command {
             round: Some(1),
             seq: r.seq,
             action: "confirm".into(),
             version: "v1".into(),
             ..Default::default()
-        };
+        }
+    }
+
+    #[test]
+    fn decisions_survive_deals_but_old_requests_do_not() {
+        let mut r = crate::tests::settled(false);
+        let end = r.deadline().unwrap();
+        let mut req = offer(&mut r);
         r.vote(0, &req).unwrap();
         r.broadcast();
+        r.vote(1, &req).unwrap();
+        r.broadcast();
+        req.action = "later".into();
+        req.seq = r.seq;
+        r.vote(1, &req).unwrap();
+        r.broadcast();
+        let expected = json!({
+            "version":"v1","confirmed":[true,false,false,false],
+            "deferred":[false,true,false,false]
+        });
+        assert_eq!(r.view(0)["update"], expected);
         assert_eq!(r.deadline(), Some(end));
         r.advance_due(end).unwrap();
         assert_eq!(r.game.as_ref().unwrap().round, 2);
         assert_eq!(r.client.build, BASE);
-        assert!(r.client.vote.is_none());
+        assert!(r.view(0).get("update").is_none());
+        req.seq = r.seq;
+        req.round = Some(2);
+        assert!(r.vote(0, &req).is_err());
         r.game.as_mut().unwrap().phase = "round_end".into();
         r.broadcast();
-        assert_eq!(r.client.vote.as_ref().unwrap().confirmed, [false; 4]);
+        assert_eq!(r.view(1)["update"], expected);
+        assert!(r.vote(0, &req).is_err());
+        req.seq = r.seq;
+        req.round = Some(1);
         assert!(r.vote(1, &req).is_err());
+        req.round = Some(2);
+        req.action = "confirm".into();
+        r.vote(1, &req).unwrap();
+        r.broadcast();
+        assert_eq!(
+            r.view(0)["update"]["deferred"],
+            json!([false, false, false, false])
+        );
+        for i in [2, 3] {
+            r.vote(i, &req).unwrap();
+            r.broadcast();
+        }
+        assert_eq!(r.client.build, "v1");
+    }
+
+    #[test]
+    fn ready_hides_only_this_offer_and_replacements_never_inherit_consent() {
+        let mut r = crate::tests::settled(false);
+        let end = r.deadline().unwrap();
+        let mut req = offer(&mut r);
+        for i in [0, 1] {
+            r.vote(i, &req).unwrap();
+            r.broadcast();
+        }
+        req.action = "later".into();
+        r.vote(2, &req).unwrap();
+        r.broadcast();
+        assert!(r.prepare(3, &req).unwrap());
+        r.broadcast();
+        assert!(r.vote(0, &req).is_err());
+        r.remove(3);
+        r.broadcast();
+        assert!(r.view(0).get("update").is_none());
+        assert_eq!(r.deadline(), Some(end));
+        r.advance_due(end).unwrap();
+        r.remove(1);
+        r.players[1] = Some(Player::new("New".into(), None));
+        r.remove(2);
+        r.broadcast();
+        assert_eq!(r.client.build, BASE);
+        r.game.as_mut().unwrap().phase = "round_end".into();
+        r.broadcast();
+        assert_eq!(
+            r.view(0)["update"],
+            json!({
+                "version":"v1","confirmed":[true,false,false,false],
+                "deferred":[false,false,false,false]
+            })
+        );
+    }
+
+    #[test]
+    fn disconnect_grace_preserves_votes_then_away_unblocks_one_reload() {
+        let mut r = crate::tests::settled(false);
+        let now = Instant::now();
+        r.next_deal.as_mut().unwrap().spent = Duration::from_secs(6);
+        let original = r.deadline();
+        let req = offer(&mut r);
+        for i in 0..3 {
+            r.vote(i, &req).unwrap();
+            r.broadcast();
+        }
+        r.players[3].as_mut().unwrap().seen = now - Duration::from_secs(20);
+        assert!(r.maintain(now));
+        assert_eq!(r.players[3].as_ref().unwrap().status, Status::Lost);
+        assert_eq!(r.deadline(), original);
+        assert_eq!(r.client.build, BASE);
+        r.seen(3, now);
+        assert_eq!(
+            r.view(3)["update"]["confirmed"],
+            json!([true, true, true, false])
+        );
+        r.players[3].as_mut().unwrap().seen = now - Duration::from_secs(61);
+        assert!(r.maintain(now));
+        assert_eq!(r.client.build, "v1");
+        let reload = r.deadline();
+        assert!(reload > original);
+        r.seen(3, now);
+        r.broadcast();
+        assert_eq!(r.deadline(), reload);
+        assert!(r.view(3).get("update").is_none());
+        assert!(r.vote(3, &req).is_err());
     }
 
     #[test]
@@ -405,15 +523,7 @@ mod tests {
         let mut r = crate::tests::settled(false);
         r.next_deal.as_mut().unwrap().spent = Duration::from_secs(9);
         let original = r.deadline();
-        r.client.target = "v1".into();
-        r.broadcast();
-        let req = Command {
-            round: Some(1),
-            seq: r.seq,
-            action: "confirm".into(),
-            version: "v1".into(),
-            ..Default::default()
-        };
+        let req = offer(&mut r);
         for i in 0..4 {
             assert_eq!(r.deadline(), original);
             r.vote(i, &req).unwrap();
@@ -438,9 +548,9 @@ mod tests {
             30,
         );
         room.players[1] = Some(Player::new("Two".into(), None));
-        room.client.target = "v1".into();
+        room.offer_release("v1");
         room.broadcast();
-        assert!(room.client.vote.is_none());
+        assert!(room.client.since.is_none());
         room.game.as_mut().unwrap().phase = "round_end".into();
         room.broadcast();
         let mut req = Command {
@@ -454,18 +564,29 @@ mod tests {
         req.seq = room.seq;
         room.vote(0, &req).unwrap();
         room.broadcast();
-        room.client.target = "v2".into();
+        req.action = "later".into();
+        room.vote(1, &req).unwrap();
         room.broadcast();
+        room.offer_release("v2");
+        room.broadcast();
+        assert_eq!(
+            room.view(1)["update"],
+            json!({
+                "version":"v2","confirmed":[false,false,false,false],
+                "deferred":[false,false,false,false]
+            })
+        );
         assert!(room.vote(1, &req).is_err());
         req.seq = room.seq;
         req.version = "v2".into();
+        req.action = "confirm".into();
         room.vote(1, &req).unwrap();
         room.broadcast();
         assert_eq!(room.client.build, BASE);
         room.vote(0, &req).unwrap();
         room.broadcast();
         assert_eq!(room.client.build, "v2");
-        assert!(room.client.vote.is_none());
+        assert!(room.client.since.is_none());
         assert!(room.vote(1, &req).is_err());
     }
 }

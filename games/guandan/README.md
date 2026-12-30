@@ -64,9 +64,15 @@ Refresh the same tab to reconnect. After a minute offline, a bot plays for you. 
 
 Standalone games use HTTP on a trusted network. An optional [account gateway](docs/API.md#optional-account-gateway) supports private guest links and account-based seat recovery. Restarting the server clears live rooms. Solo reviews stay in browser storage and room reviews stay in the current tab.
 
+## Table music
+
+To enable music, set `GUANDANLAB_REPORT_MUSIC` to a local MP3 file of up to 12 MiB before starting the server. Choose a track you can share with players. The server runs silently by default.
+
+The track starts once per deal when all four players have reported 1–10 cards and nobody has finished. The speaker button pauses or resumes music for that player on this device. Music stops at settlement or when you leave the table. Replays stay silent.
+
 ## Updating the table
 
-When a new web client is available, the table offers it after a deal. Tap 先看余牌 to inspect the remaining hands or review the deal. Return to the table and tap 有新版本 to vote. Once everyone confirms 更新并继续, the table reloads with the same seats and score. The update waits until the next settlement if anyone taps 稍后 or 下一副, or if time runs out before everyone agrees.
+The table prompts you once per new version, after a deal. Choose 更新并继续 to confirm or 稍后 to keep playing. Your choice carries over between deals. You can change it from 有新版本 or 更新进度 at settlement. When everyone agrees, the table reloads with the same seats and score.
 
 Server operators can [stage a compatible web client](docs/API.md#web-client-updates) while games are running. Backend changes require a separate restart.
 

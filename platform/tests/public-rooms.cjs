@@ -9,6 +9,7 @@ const path = require('node:path');
 const domain = process.env.QA_DOMAIN;
 assert.match(domain, /^superuoji\.test:\d+$/);
 const home = 'https://' + domain;
+const rooms = home + '/rooms';
 const origin = game => 'https://' + game + '.' + domain;
 const submit = action => 'form[data-action=' + action + '] button[type=submit]';
 const row = code => '#public-rooms [data-join-room="' + code + '"]';
@@ -34,6 +35,19 @@ async function request(page, url, data, expected = 200) {
   return result;
 }
 
+async function openRooms(p) {
+  await p.waitForSelector('.games a.game.gd');
+  assert.equal(new URL(p.url()).pathname, '/');
+  assert.equal(await p.locator('#active,#join-room,#public-rooms').count(), 0);
+  assert.deepEqual(await p.locator('#navigation a').allTextContents(), ['游戏','房间','战绩']);
+  await p.click('#navigation a[href$="/rooms"]');
+  await p.waitForURL(rooms);
+  await p.waitForSelector('#refresh-rooms:enabled');
+  assert.equal(await p.innerText('#navigation [aria-current=page]'), '房间');
+  assert.equal(await p.locator('.games').count(), 0);
+  assert.ok(await p.isVisible('#join-room'));
+}
+
 async function register(owner, username, name) {
   const {code} = await request(owner, '/_hub/codes', {});
   const p = await client();
@@ -42,7 +56,7 @@ async function register(owner, username, name) {
   await p.fill('#field-username', username);
   await p.fill('#field-password', randomBytes(16).toString('hex'));
   await p.click(submit('register'));
-  await p.waitForSelector('#refresh-rooms:enabled');
+  await openRooms(p);
   return p;
 }
 
@@ -83,6 +97,14 @@ async function privateRoom(host, game, visitor) {
   const {matches} = await request(visitor, '/_hub/find', {code});
   assert.equal(matches.length, 1);
   assert.equal(matches[0].game, game);
+  await visitor.click('#join-room');
+  await visitor.fill('#room-code', code);
+  await visitor.click('#find-room button[type=submit]');
+  await visitor.waitForSelector('#code');
+  assert.equal(new URL(visitor.url()).origin, origin(game));
+  assert.equal(await visitor.inputValue('#code'), code);
+  await visitor.goto(rooms);
+  await visitor.waitForSelector('#refresh-rooms:enabled');
   const gd = game === 'gd';
   await host.click(gd ? '.waiting [data-do=leave]' : '[data-ui=leave]');
   await host.click(gd ? 'dialog [data-do=quit]' : '#confirm-action button[type=submit]');
@@ -131,7 +153,7 @@ async function join(p, host, room) {
   assert.equal((await request(p, '/api/platform/resume')).active, false);
 
   step = game + ' / reopen, search by code, choose seat or buy-in';
-  await p.goto(home);
+  await p.goto(rooms);
   await toggle(host, game, true);
   await p.click('#refresh-rooms');
   await p.waitForSelector(row(code));
@@ -167,7 +189,7 @@ async function join(p, host, room) {
     await poker.fill('#field-username','owner');
     await poker.fill('#field-password',process.env.QA_OWNER);
     await poker.click(submit('login'));
-    await poker.waitForSelector('#refresh-rooms:enabled');
+    await poker.waitForSelector('.games a.game.poker');
     const gd = await register(poker, 'table_host', '春江花月夜');
     const visitor = await register(poker, 'visitor', '青竹');
     await privateRoom(gd, 'gd', visitor);
@@ -217,7 +239,18 @@ async function join(p, host, room) {
     await join(visitor, poker, byGame.poker);
     step = 'full poker room disappears for an unseated player';
     assert.deepEqual((await request(gd, '/_hub/lobby')).publicRooms, []);
+    step = 'resume the same seat from the rooms tab';
     await visitor.goto(home);
+    await openRooms(visitor);
+    const resume = visitor.locator('#active a[href*="#join=' + t + '"]');
+    await resume.waitFor();
+    assert.equal(await resume.count(), 1);
+    assert.ok(!await visitor.isVisible(row(t)));
+    await resume.click();
+    await visitor.waitForSelector('.roster-item');
+    const seat = await request(visitor, '/api/platform/resume');
+    assert.ok(seat.active && !seat.host && seat.room === t);
+    await visitor.goto(rooms);
     await visitor.waitForSelector(row(g));
     await join(visitor, gd, byGame.gd);
     step = 'no new seats after the first deal';

@@ -65,19 +65,18 @@ async function reconnectAfterUpdate(host, guest) {
   assert.match(await host.innerText('#dialog-clock'), /^下一副 \d+ 秒$/);
   await tap(host,'confirm-update');
   await host.waitForFunction(() => room.update?.confirmed[0]);
+  await closed(host);
   await host.waitForFunction(() => room.round === 4, null, {timeout:15000});
   assert.equal(await build(host),'client_2');
   await closed(host);
   await host.waitForFunction(() => !room.online[1] && !room.away[1],null,{timeout:25000});
-  await notice(host);
-  assert.ok(await host.evaluate(() => !room.update.confirmed.some(Boolean)));
-  // Keep playing while the guest is away. The next full vote window after
-  // the one-minute grace period allows the host to accept the update alone.
-  await host.waitForFunction(() => room.away[1] && room.update?.version === 'client_3' &&
-    (room.phase === 'match_end' || nextDealSeconds(room) >= 5),null,{timeout:105000});
-  assert.equal(await host.locator('#update-seats b').last().innerText(),'已离线');
+  // No second click, even if the guest missed the first countdown. The
+  // pending confirmation takes effect at settlement once the guest is away.
+  await host.waitForFunction(() => room?.update?.confirmed[0] || room?.build === 'client_3',null,{timeout:90000});
+  await closed(host);
+  await host.waitForSelector('meta[name=gd-build][content=client_3]', {state:'attached',timeout:105000});
+  await host.waitForSelector('.round-showdown,.results');
   const round = await host.evaluate(() => room.round);
-  await tap(host,'confirm-update');
   await switched(host,'client_3',identities[0].replace(/\d+$/,round),'.round-showdown,.results');
   await guest.context().setOffline(false);
   await switched(guest,'client_3',identities[1].replace(/\d+$/,round),'.round-showdown,.results');
@@ -143,6 +142,8 @@ async function run(browser, origin, dir) {
   await tap(guest,'thisReview');
   await guest.waitForSelector('.four-hands');
   await tap(host,'confirm-update');
+  await closed(host);
+  await tap(host,'open-update');
   await host.waitForSelector('[data-do=confirm-update]:disabled');
   await guest.waitForFunction(() => room.update.confirmed[0]);
   await closed(guest);
@@ -153,13 +154,20 @@ async function run(browser, origin, dir) {
   assert.equal(await guest.locator('#update-seats .confirmed').count(),1);
   // Even a player who initially agreed may choose later while others decide.
   await tap(host,'defer-update');
-  for (const p of players) {
-    await closed(p);
-    assert.ok(await p.evaluate(() => room.round === 1 && !room.update && room.build === 'bundled'));
-  }
+  await closed(host);
+  await guest.waitForFunction(() => room.update?.deferred[0] && !room.update.confirmed[0]);
+  await guest.waitForSelector(sheet);
+  await tap(guest,'defer-update');
+  await closed(guest);
+  await host.waitForFunction(() => room.update?.deferred[1]);
   await Promise.all(players.map(p => tap(p,'next')));
-  await Promise.all(players.map(notice));
+  for (const p of players) {
+    await p.waitForFunction(() => room.round === 2 && room.update?.version === 'client_2',null,{timeout:60000});
+    assert.ok(await p.evaluate(() => room.update.deferred[0] && room.update.deferred[1]));
+    await closed(p);
+  }
   const identities = await Promise.all(players.map(seat));
+  await tap(host,'open-update');
   await tap(host,'confirm-update');
   await guest.waitForFunction(() => room.update.confirmed[0]);
   // Simulate recovery on the new default page. Preserve URL state and suppress

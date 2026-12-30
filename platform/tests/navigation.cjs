@@ -48,6 +48,26 @@ async function login(p,name,pass){
   await p.fill('#field-password',pass);
   await p.click(form('login'));
 }
+async function roomsTab(p){
+  assert.equal(await p.locator('#active,#join-room,#public-rooms').count(),0);
+  assert.deepEqual(await p.locator('#navigation a').allTextContents(),['游戏','房间','战绩','管理']);
+  assert.equal(await p.innerText('#navigation [aria-current=page]'),'游戏');
+  await p.setViewportSize({width:390,height:844});
+  if(await p.isVisible('.dock-switch'))await p.click('.dock-switch');
+  await p.click('#navigation a[href$="/rooms"]');
+  await p.waitForURL(home+'/rooms');
+  await p.waitForSelector('#refresh-rooms:enabled');
+  assert.equal(await p.locator('.games').count(),0);
+  assert.equal(await p.locator('#navigation [aria-current=page]').textContent(),'房间');
+  assert.ok(await p.isVisible('#join-room'));
+  await p.reload();
+  await p.waitForSelector('#refresh-rooms:enabled');
+  assert.equal(new URL(p.url()).pathname,'/rooms');
+  await measure(p,'rooms');
+  await p.click('#navigation a[href$="/"]');
+  await p.waitForSelector('.games a.game.gd');
+  assert.equal(new URL(p.url()).pathname,'/');
+}
 async function measure(p,label){
   await p.waitForSelector('#hub-home');
   const problems=[];
@@ -108,6 +128,8 @@ async function measure(p,label){
     await p.click('#return-link');
     await p.waitForSelector('a.game.gd');
     await measure(p,'lobby');
+    step='navigate to rooms in portrait, reload and verify header alignment';
+    await roomsTab(p);
     await p.click(profile);
     await p.keyboard.press('Escape');
     assert.equal(await p.isVisible(menu),false);
@@ -182,7 +204,7 @@ async function measure(p,label){
     assert.equal(await b.innerText('.user-name'),'新昵称');
     step='check header geometry';
     assert.deepEqual(errors,[]);
-    console.log('PASS 9 views × 7 sizes, invitation while signed in, return routes, profile sync, password rotation and sign-out');
+    console.log('PASS 10 views × 7 sizes, room navigation, invitation while signed in, return routes, profile sync, password rotation and sign-out');
   }finally{await browser.close();}
 })().catch(e=>{
   console.error('FAIL',step,e.name,(e.stack||'').split('\n').filter(t=>t.includes('navigation.cjs:')).slice(0,2).join(' '));

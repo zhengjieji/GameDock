@@ -6,7 +6,7 @@ One sign-in covers the lobby, GuanDanLab and PokerLab. A registered player can h
 
 ## Find a table
 
-Signed-in members can search open tables by room code or host nickname and filter by game. Select **加入** to choose a seat in GuanDanLab or confirm a buy-in in PokerLab.
+Open **房间** (Rooms) to return to your table or find another one. Search by room code or host nickname and filter by game. Select **加入** to choose a seat in GuanDanLab or confirm a buy-in in PokerLab.
 
 New multiplayer rooms appear in the lobby by default. Hosts can turn off **在大厅公开** when creating the room or in the room itself. Members who know the room code can still join. Guests need an invitation link. Solo games never appear in search.
 
@@ -14,7 +14,7 @@ New multiplayer rooms appear in the lobby by default. Hosts can turn off **在�
 
 Select your name or avatar to edit your nickname or change your password. Your sign-in name stays the same. New seats use your latest nickname. Seats in play keep their original names until you leave.
 
-Select **GameDock** to return to the lobby. **Continue** reopens an occupied seat. Use **Leave room** in the game to release it. A guest can return to the invited room or sign out. Closing a personal replay restores the game and match filters in the same tab.
+Select **GameDock** to return to the game library. Use **Leave room** in the game to release your seat. A guest can return to the invited room or sign out. Closing a personal replay restores the game and match filters in the same tab.
 
 ## Invite a friend
 

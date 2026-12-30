@@ -69,7 +69,9 @@ impl Hub {
                 "revision":session.map_or("",|s|&s.token[..16]),"reason":reason
             }));
         }
-        if matches!(route, "lobby" | "admin" | "history" | "find") || route.starts_with("replay/") {
+        if matches!(route, "catalog" | "lobby" | "admin" | "history" | "find")
+            || route.starts_with("replay/")
+        {
             let user = session.ok_or_else(Error::expired)?;
             if route == "admin" && user.uid != "owner" {
                 return Err(Error::forbidden());
@@ -77,6 +79,7 @@ impl Hub {
             if get && route != "find" {
                 let data = match route {
                     "admin" => self.admin().await?,
+                    "catalog" => self.games().await?,
                     "lobby" => self.lobby(user).await?,
                     "history" => {
                         self.rate("history", &user.uid, 45)?;

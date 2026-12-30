@@ -113,11 +113,13 @@ guandanlab --stage-ui DIRECTORY unique_id
 
 新房间使用最新客户端，已有房间在全桌确认前沿用 `room.build` 指定的版本。结算时若有 `room.update`，其中的 `version` 是待更新版本，`confirmed` 按座位列出四个确认状态。调用 `upgrade` 时提交 `code`、`token`、`seq`、`round`、`version` 和本人的 `action`。收到 HTTP 409 后重新读取状态。
 
-- 有人选 `later` 或 `next`，或倒计时结束时仍有人未确认，服务端沿用当前版本发牌，在下次结算时重新提示更新。
+- `later` 只撤销本人的确认。同一版本的 `confirmed` 和 `deferred` 按座位跨副保留。有人准备下一副或倒计时结束时，本副的确认窗口关闭。后续结算时可以手动更改选择，不再自动弹窗。
 - 至少需要一名真人确认。除离线满一分钟并标记为 `away` 的玩家外，其他真人都要确认，包括短暂掉线的玩家。AI 无需确认。
 - `room.build` 变化后，使用原座位凭据重新加载 `/?build=<id>`。重连时跟随房间版本。玩家正在复盘时，等回到牌桌再切换。更新后保留本副结算，全场未结束时重新计时 10 秒。
 
 ## 座位状态与复盘
+
+配置音乐后，座位私有状态包含 `report_music: true`，可在游戏域名下通过 `GET /media/report.mp3` 获取 MP3。未配置时不返回该字段，接口返回 404。仅当实战进入 `play` 阶段、`finish` 为空且 `reports` 的四个值均为 1 至 10 时触发。之后报牌数变化不重播。
 
 本人 `rituals` 包含 `cut`、`wash`、`can_wash` 和独立的 `revision`。每次选择只在下次发牌前生效。有人选择时，服务端会先推送 `phase: "ritual"`。其中 `intro` 包含座位列表 `wash` 和 `cut`、昵称 `names`、剩余毫秒数 `remaining_ms` 与总时长 `duration_ms`。沐手持续 1,550 毫秒，所有人的切牌同时播放 1,450 毫秒。动画结束后才显示手牌并开始出牌计时。无人选择时直接发牌。
 

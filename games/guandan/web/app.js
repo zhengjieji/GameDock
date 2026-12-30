@@ -18,6 +18,8 @@ const ico = {
   manual:
     '<rect x="9" y="3" width="12" height="16" rx="2"/><path d="M5.5 6 2 7.5l4 14 9-2M15 8v6m-3-3h6"/>',
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
+  volume: '<path d="M11 4 5.5 9H2v6h3.5l5.5 5Z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/>',
+  muted: '<path d="M11 4 5.5 9H2v6h3.5l5.5 5Z M16 9l6 6m0-6-6 6"/>',
   resume: '<path d="M6 4v16l13-8z" fill="currentColor"/>',
   time: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   players:
@@ -1082,6 +1084,7 @@ function table() {
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
     (intro ? '' : ib('actions', 'list', '出牌记录')) +
+    (r.report_music ? reportMusic.button() : '') +
     fullscreenButton() +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
@@ -1621,6 +1624,7 @@ function pauseCover() {
     (canDelegate(room) && entrusted(room) ? btn('autoplay', '取消托管') : '') + '</div>';
 }
 function render(old) {
+  reportMusic.sync();
   if (tableUpdates.follow(room)) return;
   if (seatPreview && !seatPreview.form.closest('dialog')) stopSeatPreview();
   const oldRack = $('rack');
@@ -2415,6 +2419,9 @@ async function run(op, b) {
     case 'settings':
       settings();
       break;
+    case 'report-music':
+      reportMusic.toggle(b);
+      break;
     case 'actions':
       movesLog();
       break;
@@ -2730,3 +2737,107 @@ window.addEventListener('DOMContentLoaded', () => {
     fail(e);
   });
 });
+
+// Only a live table with an operator-supplied track can open an audio context.
+const reportMusic = (() => {
+  let context, buffer, loading, source, deal, eligible = false;
+  let played = get('music-played', null, sessionStorage);
+  let muted = get('music-muted', false);
+  const active = () => tab === 'table' && room?.report_music && room.phase === 'play';
+  const silent = () => muted || document.hidden || room.paused;
+  function button() {
+    return btn('report-music', icon(muted ? 'muted' : 'volume'), 'ic', false,
+      'aria-label="静音" aria-pressed="' + muted + '" title="' + (muted ? '取消静音' : '静音') + '"');
+  }
+  function toggle(b) {
+    muted = !muted;
+    save('music-muted', muted);
+    b.innerHTML = icon(muted ? 'muted' : 'volume');
+    b.title = muted ? '取消静音' : '静音';
+    b.setAttribute('aria-pressed', String(muted));
+    sync();
+  }
+  const reported = (n) => Number.isInteger(n) && n >= 1 && n <= 10;
+  function stop() {
+    source?.stop();
+    source = null;
+    eligible = false;
+  }
+  function prepare() {
+    if (buffer || loading) return;
+    const decoder = context;
+    loading = fetch('/media/report.mp3', { mode: 'same-origin' })
+      .then((response) => {
+        if (!response.ok) throw new Error('Track unavailable');
+        return response.arrayBuffer();
+      })
+      .then((bytes) => decoder.decodeAudioData(bytes))
+      .then((audio) => {
+        if (context === decoder) buffer = audio;
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading = null;
+        if (buffer) sync();
+      });
+  }
+  function sync() {
+    const next = active() ? room.code + '/' + room.round : null;
+    if (next !== deal) {
+      stop();
+      deal = next;
+    }
+    if (!next) {
+      if (context && !room) {
+        context.onstatechange = null;
+        context.close().catch(() => {});
+        buffer = context = null;
+      }
+      return;
+    }
+    const reports = room.reports;
+    if (!room.finish?.length && reports?.length === 4 && reports.every(reported)) eligible = true;
+    if (silent()) {
+      if (context && context.state !== 'suspended') context.suspend().catch(() => {});
+      return;
+    }
+    if (played === next && !source) return;
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    if (!context) {
+      try {
+        context = new Audio();
+      } catch {
+        return;
+      }
+      context.onstatechange = sync;
+    }
+    // Use a player gesture to unlock playback, even before anyone reports.
+    if (context.state !== 'running' && (navigator.userActivation?.hasBeenActive || source))
+      context.resume().catch(() => {});
+    if (source) return;
+    if (eligible || (!room.finish?.length && reports?.filter(reported).length >= 2)) prepare();
+    if (!eligible || !buffer || context.state !== 'running') return;
+    const track = context.createBufferSource();
+    const gain = context.createGain();
+    gain.gain.value = 0.4;
+    track.buffer = buffer;
+    track.connect(gain).connect(context.destination);
+    track.onended = () => {
+      if (source === track) source = null;
+    };
+    track.start();
+    source = track;
+    played = next;
+    save('music-played', next, sessionStorage);
+  }
+  const unlock = () => {
+    if (active() && !silent() && context && context.state !== 'running')
+      context.resume().catch(() => {});
+  };
+  for (const event of ['click', 'touchend', 'keydown'])
+    document.addEventListener(event, unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('pagehide', stop);
+  return { sync, button, toggle };
+})();

@@ -79,6 +79,7 @@ async function mock(route) {
       return json({error:'账号已切换',code:'replaced'},401);
     }
     if (req.method() === 'GET') {
+      if (api === 'catalog') return json({games,maintenance:fixture.maintenance,unavailable:fixture.unavailable});
       if (api === 'lobby') return json({games,rooms:fixture.rooms,publicRooms:fixture.publicRooms,maintenance:fixture.maintenance,unavailable:fixture.unavailable});
       if (api === 'admin') return json(admin);
       if (api === 'history') {
@@ -265,13 +266,17 @@ async function run() {
     await page.reload();
     await wait('.games');
     await check('lobby');
+    assert.equal(await get('#public-rooms,#active,#join-room').count(),0);
+    assert.deepEqual(await get('#navigation a').allTextContents(),['游戏','房间','战绩','管理']);
     assert.deepEqual(await get('.games a').evaluateAll(nodes=>nodes.map(el=>el.href)),games.map(game=>game.url));
     fixture.publicRooms = [
       {id:'table1',code:'SAME22',game:'gd',host:'秋水',humans:2,bots:0,capacity:4},
       {id:'table2',code:'SAME22',game:'poker',host:'春江花月夜',humans:3,bots:2,capacity:6,buy_in:2000}
     ];
-    await get('#refresh-rooms').click();
+    await get('#navigation a[href$="/rooms"]').click();
     await wait('.public-room');
+    assert.equal(await get('.games').count(),0);
+    assert.equal(await get('#navigation [aria-current=page]').innerText(),'房间');
     await check('room-browser',true);
     await get('#room-search').fill('same');
     assert.equal(await get('[data-join-room]').count(),2);
@@ -284,6 +289,8 @@ async function run() {
     fixture.publicRooms = [];
     await get('#refresh-rooms').click();
     await get('.public-room').first().waitFor({state:'detached'});
+    await get('#navigation a').first().click();
+    await wait('.games');
     fixture.failCodes = true;
     await press('codes');
     await wait('dialog [role=alert]');
@@ -548,7 +555,7 @@ async function run() {
     assert.deepEqual(fixture.blocked,[]);
     switchSession(owner);
     fixture.rooms = [sampleRoom];
-    await open(host('')+'/', '#active a');
+    await open(host('')+'/rooms', '#active a');
     assert.equal(await get('#active a').getAttribute('href'),sampleRoom.url);
     await check('continuation',true);
     await get('#join-room').click();
@@ -589,7 +596,7 @@ async function run() {
     games.pop();
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await wait('a.game.gd[href]');
-    assert.equal(await get('a.table, .service-note').count(),0);
+    assert.equal(await get('a.table, .service-note:visible').count(),0);
     await get('#navigation a[href$="history"]').click();
     await wait('[data-record]');
     await check('history',true);

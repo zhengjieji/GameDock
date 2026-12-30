@@ -75,7 +75,7 @@
       if (location.pathname !== '/') account.searchParams.set('from',location.pathname);
       const links = {
         account:account.href,password:account.href+'#password',
-        home,history:home+'history',admin:home+'admin',codes:home+'#codes'
+        home,rooms:home+'rooms',history:home+'history',admin:home+'admin',codes:home+'#codes'
       };
       const target = profile.guest && key!=='history' ? links.account : links[key];
       if (!target || switching) return;

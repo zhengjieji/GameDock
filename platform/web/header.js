@@ -18,6 +18,7 @@
     logout:'M10 4H5Q3 4 3 6v12q0 2 2 2h5m-1-8h12m-5-5 5 5-5 5',
     codes:'M3 20c0-7 13-7 13 0M13 8a3.7 3.7 0 1 1-7.4 0A3.7 3.7 0 1 1 13 8M19 8v6m-3-3h6',
     home:'M3 10 12 3l9 7v10h-6v-7H9v7H3Z',
+    rooms:'M3 20h18M6 20V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15M14 12h.5',
     history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5m4 0v5l3 2',
     admin:'M4 7h6m4 0h6M4 17h10m4 0h2M12 4v6m4 4v6',
     down:'m6 9 6 6 6-6'
@@ -29,7 +30,7 @@
     controller = new AbortController();
     const {signal} = controller;
     host.classList.add('dock-header');
-    host.dataset.wide = String(nav.length > 3);
+    host.dataset.wide = String(game && nav.length > 3);
     host.innerHTML = `<div class="dock-frame">
       <div class="dock-brand"><a id="hub-home" aria-label="GameDock 游戏大厅"></a><span class="dock-section"></span></div>
       <div class="dock-tabs"><button type="button" class="dock-switch" aria-expanded="false" aria-controls="navigation"></button><nav id="navigation" aria-label="主导航"></nav></div>
@@ -92,7 +93,7 @@
     if (!user.guest) {
       menu.append(make('password','修改密码'));
       if (game) {
-        menu.append(make('home','游戏大厅'), make('history','我的战绩'));
+        menu.append(make('home','游戏大厅'), make('rooms','房间'), make('history','我的战绩'));
         if(user.owner)menu.append(make('admin','管理'));
       }
     }

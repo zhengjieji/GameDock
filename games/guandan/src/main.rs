@@ -1,4 +1,5 @@
 mod dock;
+mod music;
 mod partner;
 mod presence;
 mod preview;
@@ -45,6 +46,7 @@ const BETWEEN_DEALS: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 struct Server {
     clients: updates::Clients,
+    report_music: Option<axum::body::Bytes>,
     rooms: Rooms,
     workers: Arc<Semaphore>,
     platform: Option<Arc<str>>,
@@ -57,6 +59,7 @@ struct Player {
     token: String,
     id: Option<String>,
     rituals: ritual::Requests,
+    release_choice: Option<updates::Choice>,
     shared_layout: Option<partner::Layout>,
     seen: Instant,
     status: Status,
@@ -279,6 +282,7 @@ fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
 }
 struct Room {
     client: updates::Client,
+    report_music: bool,
     code: String,
     instance: String,
     closed_by_admin: bool,
@@ -362,6 +366,7 @@ impl Room {
             ready: [false; 4],
             ready_since: 0,
             client: updates::Client::new("bundled".into()),
+            report_music: false,
             autoplay: [false; 4],
             control_revision: [1; 4],
             pending_timeout: [false; 4],
@@ -620,11 +625,9 @@ impl Room {
         if self.ready[me] {
             return Ok(false);
         }
+        let round = game.round;
         self.reserve_result()?;
-        self.client.later(
-            req.round
-                .unwrap_or_else(|| self.game.as_ref().unwrap().round),
-        );
+        self.client.skip_round(round);
         self.ready[me] = true;
         self.deal_if_ready().map_err(err)?;
         Ok(true)
@@ -686,7 +689,10 @@ impl Room {
             "seconds":self.seconds,"paused":self.paused(),"elapsed_ms":elapsed_ms,"next_in_ms":next_in_ms,
             "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"online":online,"away":away,"autoplay":autoplay,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
-        self.client.describe(&mut v);
+        self.describe_release(&mut v);
+        if self.report_music {
+            v["report_music"] = json!(true);
+        }
         v["rituals"] = self.rituals(me);
         if self.game.is_none() {
             v["listed"] = json!(self.listed);
@@ -1217,6 +1223,7 @@ async fn api(
         }
         let mut r = Room::new(key.clone(), &req, seconds);
         r.client = updates::Client::new(s.clients.current());
+        r.report_music = s.report_music.is_some();
         r.players[0] = Some(peer.player(&req, &[])?);
         r.listed = !r.solo && peer.member() && req.listed == Some(true);
         r.report.queue = s.outbox.clone();
@@ -1541,9 +1548,11 @@ fn routes(
     platform: Option<Arc<str>>,
     outbox: Option<dock::Outbox>,
     (clients, dir): (updates::Clients, Option<std::path::PathBuf>),
+    report_music: Option<axum::body::Bytes>,
 ) -> Router {
     let state = Server {
         clients,
+        report_music,
         rooms: Default::default(),
         workers: Arc::new(Semaphore::new(4)),
         platform,
@@ -1557,6 +1566,7 @@ fn routes(
         .route("/",get(updates::index))
         .route("/{name}",get(updates::original))
         .route("/ui/{id}/{name}",get(updates::released))
+        .route("/media/report.mp3", get(music::report))
         .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
         .route("/api/platform/resume",get(presence::resume))
         .route("/api/platform/rooms",get(dock::rooms))
@@ -1602,6 +1612,7 @@ async fn main() -> std::io::Result<()> {
         }
     }
     let platform = presence::platform_key()?;
+    let report_music = music::load(std::env::var_os("GUANDANLAB_REPORT_MUSIC").as_deref())?;
     let outbox = if platform.is_some() {
         Some(dock::Outbox::load(
             std::env::var_os("GUANDANLAB_RESULTS_DIR").map(Into::into),
@@ -1618,7 +1629,7 @@ async fn main() -> std::io::Result<()> {
     }
     println!("GuanDanLab http://{}/", listener.local_addr()?);
     let clients = updates::Clients::start(platform.is_some())?;
-    axum::serve(listener, routes(platform, outbox, clients)).await
+    axum::serve(listener, routes(platform, outbox, clients, report_music)).await
 }
 
 #[cfg(test)]
@@ -1938,6 +1949,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: Some("local-test".into()),
             outbox: None,
+            report_music: None,
         };
         server
             .rooms

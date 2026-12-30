@@ -36,6 +36,7 @@ impl Player {
             token: secret(),
             id,
             rituals: Default::default(),
+            release_choice: None,
             shared_layout: None,
             seen: Instant::now(),
             status: Status::Online,
@@ -589,6 +590,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
             outbox: None,
+            report_music: None,
         };
         s.rooms.lock().await.insert(key.clone(), room.clone());
         let state = |token| {
@@ -669,6 +671,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: None,
             outbox: None,
+            report_music: None,
         };
         let room = Arc::new(Mutex::new(r));
         s.rooms.lock().await.insert(req.code.clone(), room.clone());

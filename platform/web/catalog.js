@@ -80,13 +80,14 @@ function currentRoom(room,game) {
 function roomBrowser({catalog,request,refresh}) {
   const section = main.querySelector('#public-rooms');
   section.innerHTML = `<div class="room-tools">
-    <h2 id="rooms-title">公开房间</h2>
+    <h1 id="rooms-title">公开房间</h1>
     <div class="room-filter">
       <label>${symbol('search')}<input id="room-search" type="search" maxlength="48" autocomplete="off"
         aria-label="搜索房间号或房主昵称" placeholder="房间号或房主昵称"></label>
       <select id="room-game" aria-label="筛选游戏"></select>
     </div>
     <button id="refresh-rooms" aria-label="刷新房间" title="刷新房间">${symbol('refresh')}</button>
+    <button class="compact primary" id="join-room">${symbol('join')}输入房间号</button>
   </div>
   <div class="room-results list" aria-live="polite"></div>
   <p role="alert" class="error"></p>`;
@@ -94,6 +95,7 @@ function roomBrowser({catalog,request,refresh}) {
   const search = section.querySelector('#room-search');
   const picker = section.querySelector('#room-game');
   const reload = section.querySelector('#refresh-rooms');
+  section.querySelector('#join-room').onclick = () => joinRoom(catalog, request);
   const alert = section.querySelector('[role=alert]');
   let rooms = [], unavailable = [], joining = false, lastRows, lastOptions;
   function display() {
@@ -123,7 +125,6 @@ function roomBrowser({catalog,request,refresh}) {
       list.innerHTML = markup;
       lastRows = markup;
     }
-    section.classList.toggle('vacant',!rooms.length && !match && !picker.value && !search.value);
   }
   search.oninput = picker.onchange = () => {
     alert.textContent = '';
@@ -173,17 +174,17 @@ function roomBrowser({catalog,request,refresh}) {
   };
 }
 
-function lobby({request,catalog,user}) {
+function lobby({request,catalog,user}, roomsPage=false) {
   if (user.guest) return;
-  main.innerHTML = `<div class="page-title"><h1>游戏大厅</h1><div class="tools"></div></div>
-    <div id="active"></div>
-    <nav class="games" aria-label="选择游戏"></nav>
-    ${message}<button id="retry-lobby" hidden>重新加载</button>
-    <section id="public-rooms" aria-labelledby="rooms-title" hidden></section>`;
-  const browser = roomBrowser({catalog,request,refresh});
+  const status = `${message}<button id="retry-lobby" hidden>重新加载</button>`;
+  main.innerHTML = roomsPage
+    ? `${status}<div id="active"></div><section id="public-rooms" aria-labelledby="rooms-title" hidden></section>`
+    : `<div class="page-title"><h1>游戏大厅</h1></div>
+       <p class="service-note" hidden>维护期间暂停创建房间。</p>
+       <nav class="games" aria-label="选择游戏"></nav>${status}`;
+  const browser = roomsPage ? roomBrowser({catalog,request,refresh}) : null;
   const deck = main.querySelector('.games');
   const active = main.querySelector('#active');
-  const tools = main.querySelector('.tools');
   const retry = main.querySelector('#retry-lobby');
   let lastCatalog, lastRooms, loading = false;
   function render(unavailable=[]) {
@@ -198,40 +199,41 @@ function lobby({request,catalog,user}) {
       link.setAttribute('aria-disabled','true');
       link.querySelector('.game-foot').textContent = '暂不可用';
     }
-    const canJoin = games.some(game=>game.capabilities?.includes('rooms'));
-    tools.innerHTML = canJoin ? `<button class="compact primary" id="join-room">${symbol('join')}输入房间号</button>` : '';
-    if (canJoin) tools.firstElementChild.onclick = () => joinRoom(catalog, request);
   }
-  render();
+  if (deck) render();
   async function refresh() {
-    if (loading || !deck.isConnected) return;
+    if (loading || !retry.isConnected) return;
     loading = true;
-    browser.busy(true);
+    browser?.busy(true);
     retry.hidden = true;
     try {
-      const data = await request('lobby');
-      if (!deck.isConnected) return;
+      const data = await request(roomsPage ? 'lobby' : 'catalog');
+      if (!retry.isConnected) return;
       if (Array.isArray(data.games)) {
         catalog.clear();
         data.games.forEach(game=>catalog.set(game.id,game));
+      }
+      if (!main.hasAttribute('aria-busy')) main.querySelector('[role=alert]').textContent = '';
+      if (deck) {
+        main.querySelector('.service-note').hidden = !data.maintenance;
         render(data.unavailable);
+        return;
       }
       browser.update(data);
       const rooms = data.rooms.filter(room=>room.url && gameURL(catalog.get(room.game),room.url));
-      const markup = `${data.maintenance ? '<p class="service-note">维护期间暂停创建房间。</p>' : ''}
-        ${rooms.length ? `<div class="list">${rooms.map(room=>currentRoom(room,catalog.get(room.game))).join('')}</div>` : ''}`;
+      const markup = rooms.length ? `<h2>已入座</h2>
+        <div class="list">${rooms.map(room=>currentRoom(room,catalog.get(room.game))).join('')}</div>` : '';
       if (markup!==lastRooms) {
         active.innerHTML = markup;
         lastRooms = markup;
       }
-      if (!main.hasAttribute('aria-busy')) main.querySelector('[role=alert]').textContent = '';
     } catch (error) {
-      if (!deck.isConnected) return;
+      if (!retry.isConnected) return;
       retry.hidden = false;
       feedback(main,error);
     } finally {
       loading = false;
-      browser.busy(false);
+      browser?.busy(false);
     }
   }
   retry.onclick = refresh;

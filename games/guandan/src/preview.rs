@@ -273,6 +273,7 @@ mod tests {
             workers: Arc::new(Semaphore::new(1)),
             platform: Some("local".into()),
             outbox: None,
+            report_music: None,
         };
         let make_peer = |scope: &str| {
             let mut headers = HeaderMap::new();

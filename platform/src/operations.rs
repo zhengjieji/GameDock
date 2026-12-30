@@ -572,6 +572,12 @@ impl Hub {
         Ok(Some(gate))
     }
 
+    pub async fn games(&self) -> Result<Value> {
+        let directory = self.directory().await;
+        Ok(json!({"games":self.catalog.public,
+            "maintenance":self.ops.limits()?.maintenance,"unavailable":directory.unavailable}))
+    }
+
     pub async fn lobby(&self, user: &Session) -> Result<Value> {
         let directory = self.directory().await;
         let mut mine = Vec::new();

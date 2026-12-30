@@ -292,7 +292,7 @@ impl Hub {
             }
             let shared = matches!(
                 path.as_str(),
-                "/account" | "/invite" | "/history" | "/admin"
+                "/account" | "/invite" | "/rooms" | "/history" | "/admin"
             );
             if game.is_empty()
                 || shared

@@ -108,7 +108,9 @@ function setHeader(title, page='auth') {
   main.removeAttribute('aria-busy');
   topbar.hidden = front;
   const member = page!=='auth' && user;
-  const pages = member && !user.guest ? [['lobby','游戏',home],['history','战绩',home+'history']] : [];
+  const pages = member && !user.guest ? [
+    ['lobby','游戏',home],['rooms','房间',home+'rooms'],['history','战绩',home+'history']
+  ] : [];
   if (member && user.owner) pages.push(['admin','管理',home+'admin']);
   const nav = pages.map(([key,label,url])=>{
     const item=document.createElement('a');
@@ -131,8 +133,13 @@ function panel(content,mode='') {
 function renderPage() {
   const route = location.pathname;
   if ((user.guest && route !== '/history') || route === '/account') return account();
-  if (game && ['/history','/admin'].includes(route)) return location.replace(home+route.slice(1));
+  if (game && ['/rooms','/history','/admin'].includes(route)) return location.replace(home+route.slice(1));
   const context = {user,catalog,request};
+  if (!game && route === '/rooms') {
+    setHeader('房间','rooms');
+    refreshLobby = lobby(context, true);
+    return;
+  }
   if (!game && route === '/history') {
     setHeader('我的战绩','history');
     return historyPage(context);
@@ -669,7 +676,7 @@ async function checkSession() {
   if (!revision || document.hidden || checking || document.querySelector('[aria-busy=true]')) return;
   checking = true;
   try {
-    if (await verifySession() && !modal.open && document.documentElement.dataset.page==='lobby') {
+    if (await verifySession() && !modal.open && ['lobby','rooms'].includes(document.documentElement.dataset.page)) {
       await refreshLobby?.();
     }
   } catch {
