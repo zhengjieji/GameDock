@@ -5,6 +5,7 @@ mod presence;
 mod preview;
 mod review;
 mod ritual;
+mod store;
 mod updates;
 use axum::{
     extract::{
@@ -45,6 +46,7 @@ const BETWEEN_DEALS: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 struct Server {
+    store: Option<Arc<store::Store>>,
     clients: updates::Clients,
     music: music::Tracks,
     rooms: Rooms,
@@ -53,7 +55,7 @@ struct Server {
     outbox: Option<dock::Outbox>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Player {
     name: String,
     token: String,
@@ -61,17 +63,19 @@ struct Player {
     rituals: ritual::Requests,
     release_choice: Option<updates::Choice>,
     shared_layout: Option<partner::Layout>,
+    #[serde(with = "store::age")]
     seen: Instant,
     status: Status,
     // HTTP-only seats use the heartbeat timeout. Once subscribed we also
     // know when the last tab closes, even before that timeout elapses.
+    #[serde(skip)]
     feeds: Option<usize>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 struct Decision {
     hand: Vec<u8>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pins: Vec<Play>,
     level: u8,
     levels: [u8; 2],
@@ -89,9 +93,9 @@ struct Decision {
     assessment: Option<Line>,
     trick: usize,
     index: usize,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     timeout: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     autoplay: bool,
 }
 impl Decision {
@@ -233,6 +237,8 @@ fn clean(s: &str) -> String {
 }
 /// One immutable start per turn, except for an explicit solo pause/resume.
 /// Neither snapshot reads nor sequence changes can give a seat more time.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "store::Timer", into = "store::Timer")]
 struct TurnClock {
     since: Option<Instant>,
     spent: Duration,
@@ -280,16 +286,23 @@ fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
         _ => Err("请选择不限时，或设置 5 到 180 秒的倒计时"),
     }
 }
+#[derive(Serialize, Deserialize)]
 struct Room {
+    #[serde(skip)]
+    store: Option<Arc<store::Store>>,
     client: updates::Client,
+    #[serde(skip)]
     report_music: bool,
+    #[serde(skip)]
     table_music: bool,
     code: String,
     instance: String,
+    #[serde(skip)]
     closed_by_admin: bool,
     report: dock::Reporter,
     owner: usize,
     players: [Option<Player>; 4],
+    #[serde(deserialize_with = "store::read_bots")]
     bots: [&'static str; 4],
     banned: HashSet<String>,
     level: u8,
@@ -303,9 +316,13 @@ struct Room {
     solo: bool,
     listed: bool,
     seq: u64,
+    #[serde(skip, default = "store::channel")]
     changed: watch::Sender<u64>,
+    #[serde(skip, default = "store::channels")]
     partner_updates: [watch::Sender<u64>; 4],
+    #[serde(skip)]
     preview: preview::Preview,
+    #[serde(with = "store::age")]
     touched: Instant,
     lobby_expiring: bool,
     pace: u64,
@@ -315,6 +332,7 @@ struct Room {
     intro: Option<ritual::Intro>,
     // Reconnecting must not undo an explicit pause during solo review.
     review_paused: bool,
+    solo_paused: bool,
     ready: [bool; 4],
     // First revision at which this deal's remaining cards were revealed.
     ready_since: u64,
@@ -335,6 +353,7 @@ impl Room {
     }
     fn new(code: String, req: &Command, seconds: u64) -> Self {
         let mut r = Self {
+            store: None,
             code,
             instance: secret(),
             closed_by_admin: false,
@@ -364,6 +383,7 @@ impl Room {
             next_deal: None,
             intro: None,
             review_paused: false,
+            solo_paused: false,
             ready: [false; 4],
             ready_since: 0,
             client: updates::Client::new("bundled".into()),
@@ -447,7 +467,7 @@ impl Room {
             limit: Some(delay),
             delegated: None,
         });
-        self.sync_countdown(now);
+        self.sync_clock(now);
     }
     fn pause_solo(&mut self, req: &Command, now: Instant) -> Result<(), (StatusCode, Json<Value>)> {
         let paused = req.paused.ok_or_else(|| err("请选择暂停或继续"))?;
@@ -459,12 +479,13 @@ impl Room {
         }
         if self.next_deal.is_some() {
             self.review_paused = paused;
-            self.sync_countdown(now);
+            self.sync_clock(now);
         } else {
             self.clock
                 .as_mut()
                 .ok_or_else(|| err("当前没有进行中的牌局"))?
                 .pause(paused, now);
+            self.solo_paused = paused;
         }
         Ok(())
     }
@@ -597,7 +618,9 @@ impl Room {
         }
         self.seq += 1;
         self.check_release();
-        self.changed.send_replace(self.seq);
+        if self.persist() {
+            self.changed.send_replace(self.seq);
+        }
     }
     fn prepare(&mut self, me: usize, req: &Command) -> Result<bool, (StatusCode, Json<Value>)> {
         let game = self.game.as_ref().ok_or_else(|| err("还没开局"))?;
@@ -866,7 +889,7 @@ impl Room {
             return Ok(());
         }
         if self.next_deal.is_some() {
-            if self.sync_countdown(now) {
+            if self.sync_clock(now) {
                 self.broadcast();
             } else if self.reserve_result().is_err() {
                 // The result outbox is full. Keep this settlement and retry
@@ -1237,6 +1260,10 @@ async fn api(
             r.reserve_result()?;
             r.remember_entrants();
         }
+        r.store = s.store.clone();
+        if !r.persist() {
+            return Err(store::unavailable());
+        }
         let res = r.joined(0);
         let changes = r.changed.subscribe();
         let room = Arc::new(Mutex::new(r));
@@ -1498,6 +1525,9 @@ async fn stream_table(
         if publish {
             let data = {
                 let r = room.lock().await;
+                if r.store.as_ref().is_some_and(|s| s.failed()) {
+                    return;
+                }
                 if r.closed_by_admin || r.idle_expired(Instant::now()) {
                     let (code, reason) = if r.closed_by_admin {
                         (4411, "closed")
@@ -1555,8 +1585,9 @@ fn routes(
     outbox: Option<dock::Outbox>,
     (clients, dir): (updates::Clients, Option<std::path::PathBuf>),
     music: music::Tracks,
-) -> Router {
-    let state = Server {
+) -> std::io::Result<Router> {
+    let mut state = Server {
+        store: store::Store::from_env(platform.as_deref())?,
         clients,
         music,
         rooms: Default::default(),
@@ -1564,26 +1595,34 @@ fn routes(
         platform,
         outbox,
     };
+    state.recover(dir.as_deref())?;
     if let Some(path) = dir {
         state.clients.watch(path, state.rooms.clone());
     }
     state.sweep();
-    Router::new()
-        .route("/",get(updates::index))
-        .route("/{name}",get(updates::original))
-        .route("/ui/{id}/{name}",get(updates::released))
+    let router = Router::new()
+        .route("/", get(updates::index))
+        .route("/{name}", get(updates::original))
+        .route("/ui/{id}/{name}", get(updates::released))
         .route("/media/report.mp3", get(music::report))
         .route("/media/table.mp3", get(music::table))
-        .route("/api/health",get(||async{Json(json!({"version":env!("CARGO_PKG_VERSION")}))}))
-        .route("/api/platform/resume",get(presence::resume))
-        .route("/api/platform/rooms",get(dock::rooms))
-        .route("/api/platform/close",post(dock::close))
-        .route("/api/platform/results",get(dock::results))
-        .route("/api/platform/ack",post(dock::ack))
-        .route("/api/{route}",post(api))
-        .route("/ws",get(socket))
-        .layer(DefaultBodyLimit::max(16384))
-        .layer(axum::middleware::map_response(|mut res:Response| async move{
+        .route(
+            "/api/health",
+            get(|| async { Json(json!({"version":env!("CARGO_PKG_VERSION")})) }),
+        )
+        .route("/api/platform/resume", get(presence::resume))
+        .route("/api/platform/rooms", get(dock::rooms))
+        .route("/api/platform/close", post(dock::close))
+        .route("/api/platform/results", get(dock::results))
+        .route("/api/platform/ack", post(dock::ack))
+        .route("/api/{route}", post(api))
+        .route("/ws", get(socket))
+        .layer(DefaultBodyLimit::max(16384));
+    let router = match state.store.clone() {
+        Some(store) => router.layer(axum::middleware::from_fn_with_state(store, store::guard)),
+        None => router,
+    };
+    Ok(router.layer(axum::middleware::map_response(|mut res:Response| async move{
             let h=res.headers_mut();
             h.insert(header::CACHE_CONTROL,"no-store".parse().unwrap());
             h.insert(header::X_FRAME_OPTIONS,"DENY".parse().unwrap());
@@ -1591,7 +1630,7 @@ fn routes(
             h.insert(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'".parse().unwrap());
             res
         }))
-        .with_state(state)
+        .with_state(state))
 }
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
@@ -1634,9 +1673,10 @@ async fn main() -> std::io::Result<()> {
             "A platform server requires loopback binding",
         ));
     }
-    println!("GuanDanLab http://{}/", listener.local_addr()?);
     let clients = updates::Clients::start(platform.is_some())?;
-    axum::serve(listener, routes(platform, outbox, clients, music)).await
+    let app = routes(platform, outbox, clients, music)?;
+    println!("GuanDanLab http://{}/", listener.local_addr()?);
+    axum::serve(listener, app).await
 }
 
 #[cfg(test)]
@@ -1951,6 +1991,7 @@ mod tests {
             .each_ref()
             .map(|p| p.as_ref().unwrap().token.clone());
         let server = Server {
+            store: None,
             rooms: Default::default(),
             clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),

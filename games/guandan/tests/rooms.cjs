@@ -21,13 +21,13 @@ const people = {
 };
 
 // A loopback proxy supplies the same headers for page requests and WS upgrades.
-async function relay(port) {
+async function relay(currentPort) {
   const css = await fs.readFile(path.join(__dirname, '../../../platform/web/header.css'));
   const upstream = (req) => {
     const id = req.headers.cookie.split('=')[1];
     const who = people[id];
     return http.request({
-      host: '127.0.0.1', port, method: req.method, path: req.url,
+      host: '127.0.0.1', port: currentPort(), method: req.method, path: req.url,
       headers: {
         ...req.headers, 'x-platform-key': key, 'x-platform-user': id,
         'x-platform-name': encodeURIComponent(who.name), 'x-platform-room': who.room || '',
@@ -105,13 +105,30 @@ async function fits(page) {
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'guandan-room-test-'));
   const file = path.join(scratch, 'key');
   await fs.writeFile(file, key);
-  const service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], {
-    windowsHide: true,
-    env: { ...process.env, GUANDANLAB_PLATFORM_KEY_FILE: file },
-  });
-  let browser, server;
+  const storage = path.join(scratch, 'rooms.key');
+  await fs.writeFile(storage, crypto.randomBytes(32).toString('hex'));
+  let browser, server, service, addr;
+  async function startService() {
+    service = spawn(process.argv[2], ['--bind', '127.0.0.1:0'], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, GUANDANLAB_PLATFORM_KEY_FILE: file,
+        GUANDANLAB_STATE: path.join(scratch, 'rooms.db'), GUANDANLAB_STATE_KEY_FILE: storage },
+    });
+    const data = await Promise.race([
+      once(service.stdout, 'data'),
+      once(service, 'exit').then(() => { throw Error('Server exited during startup'); }),
+    ]);
+    addr = new URL(String(data[0]).trim().split(/\s+/)[1]);
+  }
+  async function stopService() {
+    if (!service || service.exitCode !== null || service.signalCode !== null) return;
+    const stopped = once(service, 'exit');
+    service.kill();
+    await stopped;
+  }
   try {
-    const addr = new URL(String((await once(service.stdout, 'data'))[0]).trim().split(/\s+/)[1]);
+    await startService();
     async function dock(route, req) {
       const response = await fetch(addr.origin + '/api/platform/' + route, {
         method: req ? 'POST' : 'GET',
@@ -121,7 +138,7 @@ async function fits(page) {
       assert.ok(response.ok, 'service route ' + route);
       return response.json();
     }
-    server = await relay(Number(addr.port));
+    server = await relay(() => Number(addr.port));
     const url = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, headless: true });
     async function user(id, invite = '') {
@@ -262,6 +279,17 @@ async function fits(page) {
     await host.getByText('同桌', { exact: true }).waitFor();
     await fits(host);
     await shot(host, 'lobby');
+    // Restart the backend without refreshing any of the three tabs. The
+    // account/guest bridge remains on the original HTTP and socket origin.
+    const tabs = [host, guest, other];
+    const seat = page => page.evaluate(() => [auth.token, room.code, room.me, room.names, room.owner]);
+    const positions = await Promise.all(tabs.map(seat));
+    await stopService();
+    await Promise.all(tabs.map(page => page.waitForSelector('#connection:not([hidden])')));
+    await startService();
+    await Promise.all(tabs.map(page => page.waitForFunction(() =>
+      document.getElementById('connection').hidden && room?.online.filter(Boolean).length === 3)));
+    assert.deepEqual(await Promise.all(tabs.map(seat)), positions);
     await guest.context().setOffline(true);
     await guest.waitForSelector('#connection:not([hidden])');
     await host.getByText(/对家 · 离线/).waitFor({ timeout: 22000 });
@@ -365,6 +393,12 @@ async function fits(page) {
     await click(solo, 'solo');
     await solo.waitForSelector('#rack');
     const original = await solo.evaluate(() => ({ code: room.code, hand: room.hand }));
+    await stopService();
+    await solo.waitForSelector('#connection:not([hidden])');
+    await startService();
+    await solo.waitForFunction(() => document.getElementById('connection').hidden && room?.online[0]);
+    assert.deepEqual(await solo.evaluate(() => ({ code: room.code, hand: room.hand })), original);
+    console.log('PASS live tab reconnection after two server restarts, including guest and solo play');
     await solo.close();
     const resumed = await user('owner');
     await resumed.getByRole('heading', {name:'人机对战'}).waitFor();
@@ -433,9 +467,8 @@ async function fits(page) {
   } finally {
     await browser?.close();
     server?.close();
-    service.kill();
-    await fs.unlink(file);
-    await fs.rmdir(scratch);
+    await stopService();
+    await fs.rm(scratch, { recursive: true, force: true });
   }
 })().catch((e) => {
   console.error(e);

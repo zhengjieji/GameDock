@@ -6,7 +6,7 @@ use super::{
     Choice, Play, View,
 };
 use crate::cards::{beats, moves};
-use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+use rand::{rngs::StdRng, seq::index::sample, SeedableRng};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ const FIRST_BATCH: usize = 8;
 const MAX_DEALS: usize = 20;
 const EXACT_POOL: usize = 6;
 const NODE_LIMIT: usize = 45_000;
+const RACE_PLAYS: usize = u64::BITS as usize;
 type Hands = [u128; 4];
 const MATCH_WIN: i32 = 8;
 const SETBACK: i32 = 12;
@@ -34,77 +35,103 @@ struct Position {
 }
 type Cache = HashMap<Position, (i32, i32)>;
 
-fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
-    // Enumerate small spaces exactly. In larger ones, draw without
-    // replacement from a stable seed determined only by public evidence.
-    let mut seats = vec![];
-    for step in 1..=3 {
-        let s = (v.seat + step) % 4;
-        seats.extend(std::iter::repeat_n(
-            s,
-            v.counts[s] - pool.held[s].count_ones() as usize,
-        ));
-    }
-    let mut ids: Vec<_> = cards(pool.free).collect();
-    if seats.len() != ids.len() {
-        return vec![];
-    }
-    // With only one other live hand the complement is known. No need
-    // to enumerate subsets in order to discover this single allocation.
-    if let Some(&s) = seats.first() {
-        if seats.last() == Some(&s) {
-            if pool.free & !pool.possible[s] != 0 {
-                return vec![];
-            }
-            let mut h = pool.held;
-            h[s] |= pool.free;
-            return vec![h];
+// Assign one physical card at a time. The slots left at each seat fix
+// both the next card and the number of ways to complete the assignment.
+// Count these once, then select complete deals by index. Rejecting random
+// shuffles after a low tribute could otherwise miss nearly all legal deals.
+struct Allocations<'a> {
+    pool: &'a Pool,
+    cards: Vec<u8>,
+    seats: [usize; 3],
+    stride: [usize; 3],
+    ways: Vec<Option<usize>>,
+}
+
+impl Allocations<'_> {
+    fn count(&mut self, remaining: [usize; 3], index: usize) -> usize {
+        if let Some(n) = self.ways[index] {
+            return n;
         }
-    }
-    let mut deals = vec![];
-    fn visit(
-        slots: &[usize],
-        lo: u8,
-        remaining: u128,
-        hands: Hands,
-        pool: &Pool,
-        deals: &mut Vec<Hands>,
-    ) {
-        let Some((&s, rest)) = slots.split_first() else {
-            deals.push(hands);
-            return;
-        };
-        for id in cards(remaining & pool.possible[s] & (!0u128 << lo)) {
-            let mut next = hands;
-            next[s] |= 1u128 << id;
-            let floor = if rest.first() == Some(&s) { id + 1 } else { 0 };
-            visit(rest, floor, remaining ^ (1u128 << id), next, pool, deals);
-            if pool.free.count_ones() as usize > EXACT_POOL && deals.len() > MAX_DEALS {
-                break;
+        let id = self.cards[remaining.iter().sum::<usize>() - 1];
+        let mut total = 0;
+        for i in 0..3 {
+            if remaining[i] > 0 && self.pool.possible[self.seats[i]] & (1 << id) != 0 {
+                let mut next = remaining;
+                next[i] -= 1;
+                total += self.count(next, index - self.stride[i]);
             }
         }
+        self.ways[index] = Some(total);
+        total
     }
-    visit(&seats, 0, pool.free, pool.held, pool, &mut deals);
-    let mut rng = StdRng::seed_from_u64(pool.free as u64 ^ (pool.free >> 64) as u64);
-    if ids.len() > EXACT_POOL && deals.len() > MAX_DEALS {
-        deals.clear();
-        for _ in 0..(MAX_DEALS * 8) {
-            ids.shuffle(&mut rng);
-            let mut h = pool.held;
-            for (&id, &s) in ids.iter().zip(&seats) {
-                h[s] |= 1u128 << id;
-            }
-            if (0..4).all(|s| h[s] & !pool.possible[s] == 0) && !deals.contains(&h) {
-                deals.push(h);
-                if deals.len() == MAX_DEALS {
+
+    fn deal(&self, mut slots: [usize; 3], mut rank: usize) -> Hands {
+        let mut hands = self.pool.held;
+        let mut index = self.ways.len() - 1;
+        for &id in self.cards.iter().rev() {
+            for (i, &seat) in self.seats.iter().enumerate() {
+                if slots[i] == 0 || self.pool.possible[seat] & (1 << id) == 0 {
+                    continue;
+                }
+                let next = index - self.stride[i];
+                let n = self.ways[next].expect("counted continuation");
+                if rank < n {
+                    hands[seat] |= 1 << id;
+                    slots[i] -= 1;
+                    index = next;
                     break;
                 }
+                rank -= n;
             }
         }
-    } else if deals.len() > FIRST_BATCH {
-        deals.shuffle(&mut rng);
+        debug_assert_eq!((rank, index), (0, 0));
+        hands
     }
-    deals
+}
+
+fn assignments(v: &View<'_>, pool: &Pool) -> Vec<Hands> {
+    let seats = [1, 2, 3].map(|step| (v.seat + step) % 4);
+    let slots = seats.map(|s| v.counts[s] - pool.held[s].count_ones() as usize);
+    let size = pool.free.count_ones() as usize;
+    if slots.iter().sum::<usize>() != size {
+        return vec![];
+    }
+    if let Some(i) = slots.iter().position(|&n| n == size) {
+        let seat = seats[i];
+        if pool.free & !pool.possible[seat] != 0 {
+            return vec![];
+        }
+        let mut h = pool.held;
+        h[seat] |= pool.free;
+        return vec![h];
+    }
+    // For three hidden seats the search has at most twelve unknown
+    // cards. The largest allocation count is 12! / (4!^3) = 34,650.
+    let mut states = 1;
+    let stride = slots.map(|n| {
+        let step = states;
+        states *= n + 1;
+        step
+    });
+    let mut tree = Allocations {
+        pool,
+        cards: cards(pool.free).collect(),
+        seats,
+        stride,
+        ways: vec![None; states],
+    };
+    tree.ways[0] = Some(1);
+    let total = tree.count(slots, states - 1);
+    let n = if size <= EXACT_POOL {
+        total
+    } else {
+        total.min(MAX_DEALS)
+    };
+    let mut rng = StdRng::seed_from_u64(pool.free as u64 ^ (pool.free >> 64) as u64);
+    sample(&mut rng, total, n)
+        .into_iter()
+        .map(|k| tree.deal(slots, k))
+        .collect()
 }
 
 struct Action {
@@ -597,6 +624,14 @@ fn compare(
     // The UI may have selected another physical copy of a card. Equivalent
     // declarations share a search, but not the cards returned to the UI.
     let mut roots = Vec::new();
+    // In a two-seat race there is only one allocation. Evaluate every
+    // declaration that fits the reply mask, plus the optional pass. Two
+    // wilds can produce dozens of declarations even in an eight-card hand.
+    let root_limit = if two_left {
+        RACE_PLAYS + usize::from(v.top.is_some())
+    } else {
+        32
+    };
     let mut seen = HashMap::new();
     let mut indices = Vec::with_capacity(choices.len());
     for c in choices {
@@ -608,7 +643,7 @@ fn compare(
             roots.push(c);
             roots.len() - 1
         });
-        if roots.len() > 32 {
+        if roots.len() > root_limit {
             return None;
         }
         indices.push(i);
@@ -677,7 +712,7 @@ impl Search {
         // to their partner. Leave that transition to the full rules tree.
         if two_left
             && (state.top.is_none() || state.hands[state.leader] != 0)
-            && self.menus.iter().all(|m| m.options.len() <= 64)
+            && self.menus.iter().all(|m| m.options.len() <= RACE_PLAYS)
         {
             return self.race(state, choices, values, budget);
         }
@@ -693,7 +728,7 @@ impl Search {
 pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<()> {
     let n = v.counts.iter().sum::<usize>();
     let two_left = v.counts.iter().filter(|&&n| n > 0).count() == 2;
-    let max_cards = if two_left { 18 } else { 12 };
+    let max_cards = if two_left { 22 } else { 13 };
     if !pool.complete || n > max_cards || choices.len() < 2 {
         return None;
     }
@@ -770,6 +805,9 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
 }
 
 #[cfg(test)]
+mod decisions;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::cards::resolve;
@@ -777,7 +815,7 @@ mod tests {
 
     // Independent oracle: let the actual rules engine enumerate every
     // continuation, regenerating its legal moves after each play.
-    fn oracle(g: &Game, team: usize) -> i32 {
+    pub(super) fn oracle(g: &Game, team: usize) -> i32 {
         if let Some(winner) = g.winner {
             let mate = (g.finish[0] + 2) % 4;
             let rank = g.finish.iter().position(|&s| s == mate).unwrap();
@@ -1048,6 +1086,42 @@ mod tests {
     }
 
     #[test]
+    fn solve_a_twenty_two_card_race_with_a_six_card_bomb() {
+        let hand = [16, 17, 18, 19, 70, 71, 4, 5, 8, 9, 12, 13];
+        let unseen = [20, 21, 22, 44, 45, 32, 33, 34, 40, 41];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unseen.contains(id))
+            .collect();
+        let history = [2, 3, 1].map(|seat| Event {
+            seat,
+            action: "play".into(),
+            play: Some(resolve(&[if seat == 1 { 48 } else { seat as u8 + 28 }], 2).remove(0)),
+            to: None,
+            jokers: None,
+            report: None,
+            timeout: false,
+            autoplay: false,
+        });
+        let v = View {
+            seat: 0,
+            hand: &hand,
+            leader: 1,
+            counts: [12, 10, 0, 0],
+            top: history[2].play.as_ref(),
+            history: &history,
+            played: &played,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+        };
+        let advice = &super::super::suggest(&v)[0];
+        assert!(advice.plan.endgame);
+        let play = advice.play.as_ref().unwrap();
+        assert_eq!((play.kind.as_str(), play.cards.len()), ("bomb", 6));
+        assert_eq!(advice.plan.turns, 1);
+    }
+
+    #[test]
     fn no_guessing_for_public_exchanges_or_short_tribute() {
         // Seat 1 gave up a jack, so the unknown big joker cannot be
         // there. Seat 2 must still have that jack. A returned card
@@ -1309,6 +1383,49 @@ mod tests {
         assert_eq!(key(&[4, 5]), key(&[6, 7]));
         assert_ne!(key(&[0, 1]), key(&[0, 2]));
         assert_ne!(key(&[4, 8, 12, 16, 20]), key(&[5, 8, 12, 16, 20]));
+    }
+
+    #[test]
+    fn a_restricted_pool_still_yields_distinct_complete_deals() {
+        // Five possible cards for the first seat, nine for the second.
+        // There are just 5 * 5 valid splits out of 34,650. Shuffling
+        // unrestricted hands and rejecting them rarely finds even one.
+        let v = View {
+            seat: 0,
+            hand: &[0],
+            counts: [1, 4, 4, 4],
+            leader: 0,
+            top: None,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+            played: &[],
+            history: &[],
+        };
+        let range = |n: u8| ((1u128 << n) - 1) << 4;
+        let mut pool = Pool {
+            free: range(12),
+            held: [1, 0, 0, 0],
+            possible: [1, range(5), range(9), range(12)],
+            complete: true,
+            declined: Default::default(),
+        };
+        let deals = assignments(&v, &pool);
+        assert_eq!(deals.len(), MAX_DEALS);
+        assert_eq!(deals, assignments(&v, &pool));
+        for (i, h) in deals.iter().enumerate() {
+            assert!(!deals[..i].contains(h));
+            assert_eq!(h.map(|m| m.count_ones() as usize), v.counts);
+            assert!((0..4).all(|s| h[s] & !pool.possible[s] == 0));
+            assert_eq!(h[1] | h[2] | h[3], pool.free);
+        }
+        // With a narrower cap there are exactly five ways to split.
+        pool.possible[2] = range(8);
+        let all = assignments(&v, &pool);
+        assert_eq!(all.len(), 5);
+        for rank in 4..9 {
+            assert!(all.iter().any(|h| h[1] == range(5) ^ (1 << rank)));
+        }
     }
 
     #[test]

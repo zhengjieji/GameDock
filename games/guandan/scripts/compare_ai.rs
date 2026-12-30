@@ -1,6 +1,8 @@
-//! Run with scripts/compare.mjs ai. Each deal starts fresh, without tribute.
+//! Run with scripts/compare.mjs ai. Use --matches to include exchanges.
 #[allow(dead_code, unused_imports)]
 mod ai;
+#[allow(dead_code, unused_imports)]
+mod arrange;
 mod cards;
 #[allow(dead_code)]
 mod game;
@@ -79,15 +81,10 @@ impl Stats {
     }
 }
 
-fn round(
-    deck: &[u8],
-    level: u8,
-    first: usize,
-    candidate_team: usize,
-    stats: &mut [Stats; 2],
-    control: bool,
-) -> i32 {
-    let mut g = Game::new(deck.to_vec(), level, first);
+fn round(g: &mut Game, candidate_team: usize, stats: &mut [Stats; 2], control: bool) -> i32 {
+    let level = g.level;
+    let before = g.levels;
+    let attempts = g.active_attempts();
     let mut played = vec![];
     // Only count publicly played cards. No other seat's private hand is accessed.
     let mut counts = [27; 4];
@@ -204,8 +201,17 @@ fn round(
     let winner_is_new = winner == candidate_team;
     let team = &mut stats[winner_is_new as usize];
     team.wins[points - 1] += 1;
-    let increase = (g.levels[winner] - level) as usize;
-    assert_eq!(increase, points.min(14 - level as usize));
+    let increase = points.min(14 - before[winner] as usize);
+    for side in 0..2 {
+        let expected = if attempts[side] == 3 && g.phase != "match_end" {
+            2
+        } else if side == winner {
+            before[side] + increase as u8
+        } else {
+            before[side]
+        };
+        assert_eq!(g.levels[side], expected);
+    }
     team.actual += increase;
     if winner_is_new {
         points as i32
@@ -243,8 +249,9 @@ fn simulate(start: usize, decks: &[[u8; 108]], control: bool) -> Batch {
         let first = i % 4;
         // Keep the cards and opener fixed. Swap policies between partnerships.
         let side = (i / 4) % 2;
-        let a = round(deck, level, first, side, &mut batch.stats, control);
-        let b = round(deck, level, first, 1 - side, &mut batch.stats, control);
+        let deal = || Game::new(deck.to_vec(), level, first);
+        let a = round(&mut deal(), side, &mut batch.stats, control);
+        let b = round(&mut deal(), 1 - side, &mut batch.stats, control);
         if control {
             assert_eq!(a, -b);
         }
@@ -256,12 +263,130 @@ fn simulate(start: usize, decks: &[[u8; 108]], control: bool) -> Batch {
     batch
 }
 
+#[cfg(feature = "old_attempts")]
+fn matches(n: usize, seed: u64, workers: usize, control: bool) {
+    use rand::Rng;
+    let timer = Instant::now();
+    let mut rng = StdRng::seed_from_u64(seed);
+    let seeds: Vec<u64> = (0..n).map(|_| rng.random()).collect();
+    let runs = std::thread::scope(|scope| {
+        let chunks: Vec<_> = seeds
+            .chunks(n.div_ceil(workers))
+            .enumerate()
+            .map(|(block, chunk)| {
+                scope.spawn(move || {
+                    let mut outcomes = [0usize; 3];
+                    let mut exchanges = [0usize; 3];
+                    let mut deals = 0;
+                    let mut stats = [Stats::default(), Stats::default()];
+                    for (offset, &shuffle_seed) in chunk.iter().enumerate() {
+                        let i = block * n.div_ceil(workers) + offset;
+                        let mut wins = 0;
+                        let mut lengths = [0; 2];
+                        for (team, length) in lengths.iter_mut().enumerate() {
+                            // Start the same deck stream in both matches. After
+                            // outcomes diverge the next opener and level may differ.
+                            let mut rng = StdRng::seed_from_u64(shuffle_seed);
+                            let mut deck = || {
+                                let mut pack: Vec<_> = (0..108).collect();
+                                pack.shuffle(&mut rng);
+                                pack
+                            };
+                            let mut game = Game::new(deck(), 2, i % 4);
+                            loop {
+                                assert!(
+                                    game.round <= 200,
+                                    "match did not finish at seed {shuffle_seed}"
+                                );
+                                deals += 1;
+                                let points = round(&mut game, team, &mut stats, control);
+                                if game.phase == "match_end" {
+                                    assert!(points.abs() >= 2);
+                                    wins += usize::from(points > 0);
+                                    *length = game.round;
+                                    break;
+                                }
+                                game.next_round(deck()).unwrap();
+                                if game.phase == "play" {
+                                    assert_eq!(game.events[0].action, "resist");
+                                    exchanges[2] += 1;
+                                }
+                                while matches!(game.phase.as_str(), "tribute" | "return") {
+                                    let seat = game.turn;
+                                    let card = if seat % 2 == team && !control {
+                                        ai::exchange_at(&game, seat)
+                                    } else {
+                                        old::exchange_at(&game, seat)
+                                    };
+                                    exchanges[usize::from(game.phase == "return")] += 1;
+                                    game.apply(seat, &game.phase.clone(), &[card], "", 0)
+                                        .unwrap();
+                                }
+                            }
+                        }
+                        if control {
+                            assert_eq!(wins, 1);
+                            assert_eq!(lengths[0], lengths[1]);
+                        }
+                        outcomes[wins] += 1;
+                    }
+                    (outcomes, exchanges, deals, stats)
+                })
+            })
+            .collect();
+        chunks
+            .into_iter()
+            .map(|t| t.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    let mut outcomes = [0usize; 3];
+    let mut exchanges = [0usize; 3];
+    let mut deals = 0;
+    let mut stats = [Stats::default(), Stats::default()];
+    for (wins, transfers, count, partial) in runs {
+        for i in 0..3 {
+            outcomes[i] += wins[i];
+            exchanges[i] += transfers[i];
+        }
+        deals += count;
+        for (team, other) in stats.iter_mut().zip(partial) {
+            team.merge(other);
+        }
+    }
+    assert_eq!(exchanges[0], exchanges[1]);
+    let wins = outcomes[1] + 2 * outcomes[2];
+    println!(
+        "pairs={n} seed={seed} workers={workers} control={control} elapsed={:.2}s",
+        timer.elapsed().as_secs_f64()
+    );
+    println!("deals={deals} tribute/return/resistance={exchanges:?}");
+    stats[0].report("old", deals);
+    stats[1].report(if control { "old-control" } else { "new" }, deals);
+    println!(
+        "pairs lost/tied/won={outcomes:?} matches won={wins}/{}",
+        2 * n
+    );
+    if !control {
+        paired(
+            "new match win share",
+            n,
+            wins as f64 / 2.,
+            outcomes[2] as f64 + 0.25 * outcomes[1] as f64,
+        );
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let n: usize = args[1].parse().unwrap();
     let seed: u64 = args[2].parse().unwrap();
     let workers = args[3].parse::<usize>().unwrap().min(n);
-    let control = args.get(4).is_some_and(|s| s == "--control");
+    let control = args.iter().any(|s| s == "--control");
+    #[cfg(feature = "old_attempts")]
+    if args.iter().any(|s| s == "--matches") {
+        matches(n, seed, workers, control);
+        return;
+    }
     let mut rng = StdRng::seed_from_u64(seed);
     let t = Instant::now();
     // Shuffle in the original, serial order. Only simulations run in parallel.

@@ -5,7 +5,7 @@ use super::*;
 const WASH: Duration = Duration::from_millis(1550);
 const CUT: Duration = Duration::from_millis(1450);
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub(super) struct Requests {
     wash: bool,
     cut: bool,
@@ -29,11 +29,13 @@ impl Player {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 pub(super) struct Intro {
     wash: Vec<usize>,
     cut: Vec<usize>,
     names: [Option<String>; 4],
     duration: Duration,
+    #[serde(with = "store::deadline")]
     pub(super) ends: Instant,
 }
 
@@ -85,6 +87,9 @@ impl Room {
         if *selected != enabled {
             *selected = enabled;
             player.rituals.revision += 1;
+            if !self.persist() {
+                return Err(store::unavailable());
+            }
         }
         Ok(Json(json!({"round":round,"rituals":self.rituals(me)})))
     }
@@ -129,11 +134,7 @@ impl Room {
     pub(super) fn reveal_deal(&mut self) {
         self.regroup_delegated();
         self.begin_turn();
-        if !self.has_online() {
-            if let Some(clock) = &mut self.clock {
-                clock.pause(true, Instant::now());
-            }
-        }
+        self.sync_clock(Instant::now());
     }
 }
 

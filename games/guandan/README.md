@@ -42,11 +42,11 @@ The top left shows which team sets the level and both teams’ ranks. With ten o
 
 After a deal, the table shows each player’s remaining cards in the Balanced layout. Unless the match is over, the next deal starts automatically after 10 seconds. Tap 下一副 to start sooner. In a friend room, everyone must tap it to start early. Solo review pauses this countdown. In a friend room, the new deal brings you back to the table. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
 
-Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. During exchanges, they weigh the value of keeping their own groups intact against the chance of completing a bomb or straight flush for a partner or an opponent.
+Bots use public transfers, earlier passes and the score at ace to decide when to race for first, help a partner or block an opponent. During exchanges, they consider which groups they would break and whether a gift could help the recipient complete a bomb or straight flush, including runs with wild hearts.
 
-Before passing, a bot checks who can still respond and whether the leader could go out in one play. It also checks whether a raise would let someone who passed come back in and finish. On lead, it looks for ways to keep a joker for the next trick without adding a turn.
+Bots estimate replies separately for each opponent and look for ways to finish without giving up the lead. A partner with six cards might need only two turns, so a bot can take a teammate’s low straight and leave just one card. When equally fast runs are safe, the bot prefers to keep the big joker in reserve.
 
-With up to 12 cards left across the table, or 18 when only two players remain, bots compare moves on the same possible deals. With six or fewer unknown cards they try every legal allocation. Larger pools use up to 20 allocations. The search keeps only complete comparisons within 45,000 nodes. Play after the first move assumes open hands in each hypothetical deal. Review uses only information available to the player at the time.
+With up to 13 cards left across the table, or 22 when only two players remain, bots compare moves on the same possible deals. They enumerate legal allocations of up to six unknown cards and sample up to 20 distinct allocations for larger pools. Within a budget of 45,000 nodes, the bot uses only batches where every move was compared. Each simulation assumes open hands after the first move. Review uses only information available to the player at the time.
 
 Use 发牌后理牌 to choose a layout for new deals. The default sorts by rank. Enable 无牌可压时自动过牌 in 牌桌设置 to skip turns when there is no legal reply. If you can beat the play, even by breaking up a group, the decision stays with you.
 
@@ -62,7 +62,7 @@ The host can transfer ownership to an online player or remove someone before the
 
 Refresh the same tab to reconnect. After a minute offline, a bot plays for you. Reconnect within five minutes to reclaim your seat. If the host drops out for a minute, an online player takes over. The table clock pauses while everyone is offline. Choosing 离开房间 releases your seat immediately.
 
-Standalone games use HTTP on a trusted network. An optional [account gateway](docs/API.md#optional-account-gateway) supports private guest links and account-based seat recovery. Restarting the server clears live rooms. Solo reviews stay in browser storage and room reviews stay in the current tab.
+Standalone games use HTTP on a trusted network. An optional [account gateway](docs/API.md#optional-account-gateway) supports private guest links and account-based seat recovery. Enable [encrypted room storage](docs/API.md#room-storage) to resume play after a service restart. Otherwise rooms stay in memory. Solo reviews stay in browser storage and room reviews stay in the current tab.
 
 ## Table music
 
@@ -90,6 +90,7 @@ cargo test --release --locked
 cargo build --release --locked
 node tests/session.mjs target/release/guandanlab
 node tests/platform.mjs target/release/guandanlab
+node tests/recovery.mjs target/release/guandanlab
 ```
 
 Use the `.exe` suffix on Windows. CI runs the native tests and builds archives for Windows, Linux and both Mac architectures. The Linux job also plays a full deal in Chromium.
@@ -101,10 +102,11 @@ node scripts/compare.mjs ai --pairs 2080 --seed 20261229
 node scripts/compare.mjs arrange --hands 640 --seed 5124017 --endings 10000
 ```
 
-To compare play against an earlier GameDock revision, run the paired benchmark from a full clone. Each shuffle is played twice with the teams reversed. It reports first finishes, points, levels after the A cap, passes with a bomb available against a short hand and single red joker leads. Deals start independently, without tribute.
+To compare play against an earlier GameDock revision, run the paired benchmark from a full clone. The first command swaps the teams on each independent deal. The second plays both sides of a match from 2 to a win at A, including tribute, returns and resistance. Each pair uses the same shuffled decks. Add `--control` to run the older policy on both teams.
 
 ```sh
-node scripts/compare.mjs ai --baseline 4468ae7 --pairs 10400 --seed 20271817 --workers 3
+node scripts/compare.mjs ai --baseline 8c66491 --pairs 2080 --seed 20271817 --workers 3
+node scripts/compare.mjs ai --baseline 8c66491 --matches --pairs 104 --seed 2653402 --workers 3
 ```
 
 [Roadmap](docs/ROADMAP.md)

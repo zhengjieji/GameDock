@@ -3,7 +3,7 @@
 use super::*;
 use guandanlab::cards::{rank, wild};
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Layout {
     piles: Vec<Vec<u8>>,
     groups: Option<Vec<Play>>,
@@ -100,6 +100,9 @@ impl Room {
         let player = self.players[me].as_mut().ok_or_else(conflict)?;
         if player.shared_layout.as_ref() != Some(&layout) {
             player.shared_layout = Some(layout);
+            if !self.persist() {
+                return Err(store::unavailable());
+            }
             // No room revision, timer wakeup or notification to another seat.
             self.partner_updates[viewer].send_modify(|revision| *revision += 1);
         }

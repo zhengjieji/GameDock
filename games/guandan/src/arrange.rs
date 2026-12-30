@@ -12,9 +12,10 @@ pub use options::{
     arrange_declared, arrange_options, straight_flushes, ArrangementOption, ArrangementOptions,
     Recovery,
 };
+pub(crate) use strategy::Replies;
 use strategy::{Group, Strategy};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Arrangement {
     pub groups: Vec<Play>,
     /// True only when the minimum number of groups is proved.

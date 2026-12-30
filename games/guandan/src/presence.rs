@@ -22,9 +22,12 @@ fn name_key(name: &str) -> String {
         .collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Status {
     Online,
+    // Socket connections do not survive a process restart. Previously online
+    // seats get the full grace period while they reconnect.
+    Returning,
     Lost,
     Away,
 }
@@ -148,16 +151,23 @@ impl Server {
 
     pub(super) fn sweep(&self) {
         let rooms = Arc::downgrade(&self.rooms);
+        let store = self.store.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             loop {
                 tick.tick().await;
                 let Some(rooms) = rooms.upgrade() else { return };
-                rooms.lock().await.retain(|_, r| {
+                let mut rooms = rooms.lock().await;
+                rooms.retain(|_, r| {
                     r.try_lock()
                         .map(|mut r| r.maintain(Instant::now()))
                         .unwrap_or(true)
                 });
+                let active = !rooms.is_empty();
+                drop(rooms);
+                if let Some(store) = store.as_ref().filter(|_| active) {
+                    store.tick();
+                }
             }
         });
     }
@@ -254,9 +264,18 @@ impl Room {
             player.feeds = None;
         }
         player.seen = now;
+        if self.solo && player.status != Status::Online {
+            player.status = Status::Online;
+            self.sync_clock(now);
+            self.broadcast();
+            return;
+        }
+        if player.status == Status::Returning {
+            player.status = Status::Lost;
+        }
         if player.status != Status::Online {
             self.maintain(now);
-        } else if self.sync_countdown(now) {
+        } else if self.sync_clock(now) {
             self.broadcast();
         }
     }
@@ -270,14 +289,15 @@ impl Room {
         if let Some(n) = &mut p.feeds {
             *n = n.saturating_sub(1);
         }
-        if self.sync_countdown(now) {
+        if self.sync_clock(now) {
             self.broadcast();
         }
     }
-    // An empty table must not deal or accrue results unattended. Keep the
-    // usual grace period for seats and ownership separate from this clock.
-    pub(super) fn sync_countdown(&mut self, now: Instant) -> bool {
-        let Some(clock) = self.next_deal.as_mut() else {
+    // The last closed feed stops play immediately. Keep the usual grace
+    // periods for seat ownership and handover separate from this clock.
+    pub(super) fn sync_clock(&mut self, now: Instant) -> bool {
+        let between = self.next_deal.is_some();
+        let Some(clock) = self.next_deal.as_mut().or(self.clock.as_mut()) else {
             return false;
         };
         let online = self.players.iter().flatten().any(|p| {
@@ -285,12 +305,18 @@ impl Room {
                 && p.feeds != Some(0)
                 && now.saturating_duration_since(p.seen) < OFFLINE
         });
-        let pause = self.review_paused || !online;
+        let pause = !online
+            || if between {
+                self.review_paused
+            } else {
+                self.solo_paused
+            };
         if pause == clock.since.is_none() {
             return false;
         }
         // After a long sleep or a lost heartbeat we may have missed the
-        // instant the last player disappeared. Preserve their review time.
+        // instant the last player disappeared. A turn is charged through
+        // the heartbeat timeout, a review only through the last contact.
         let cutoff = self
             .players
             .iter()
@@ -298,6 +324,7 @@ impl Room {
             .map(|p| p.seen)
             .max()
             .filter(|seen| now.saturating_duration_since(*seen) >= OFFLINE)
+            .map(|seen| if between { seen } else { seen + OFFLINE })
             .unwrap_or(now);
         clock.pause(pause, cutoff);
         true
@@ -351,6 +378,9 @@ impl Room {
     // Run before accepting a heartbeat or command, including when the service
     // has just woken from sleep and the periodic sweep has not run yet.
     pub(super) fn maintain(&mut self, now: Instant) -> bool {
+        if self.store.as_ref().is_some_and(|s| s.failed()) {
+            return false;
+        }
         if self.players.iter().all(Option::is_none) {
             return false;
         }
@@ -361,7 +391,13 @@ impl Room {
                 .flatten()
                 .any(|p| now.saturating_duration_since(p.seen) < TTL)
             {
-                if self.sync_countdown(now) {
+                let p = self.players[0].as_mut().expect("solo seat");
+                let lost = p.status == Status::Online
+                    && (p.feeds == Some(0) || now.saturating_duration_since(p.seen) >= OFFLINE);
+                if lost {
+                    p.status = Status::Lost;
+                }
+                if self.sync_clock(now) || lost {
                     self.broadcast();
                 }
                 return true;
@@ -397,6 +433,8 @@ impl Room {
                 Status::Away
             } else if age >= OFFLINE {
                 Status::Lost
+            } else if p.status == Status::Returning {
+                Status::Returning
             } else {
                 Status::Online
             };
@@ -420,11 +458,7 @@ impl Room {
 
     pub(super) fn reconcile(&mut self, now: Instant) {
         self.elect();
-        let suspended = !self.has_online();
-        if let Some(clock) = &mut self.clock {
-            clock.pause(suspended, now);
-        }
-        self.sync_countdown(now);
+        self.sync_clock(now);
         if let Err(e) = self.deal_if_ready() {
             eprintln!("Could not start the next deal: {e}");
         }
@@ -585,6 +619,7 @@ mod tests {
         r.disconnected(0, start + Duration::from_secs(3));
         let room = Arc::new(Mutex::new(r));
         let s = Server {
+            store: None,
             rooms: Default::default(),
             clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),
@@ -666,6 +701,7 @@ mod tests {
             ..Command::default()
         };
         let s = Server {
+            store: None,
             rooms: Default::default(),
             clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),

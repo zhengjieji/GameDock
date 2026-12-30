@@ -7,7 +7,7 @@ use guandanlab::{
 };
 use serde::Serialize;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, serde::Deserialize)]
 pub(super) struct Line {
     #[serde(flatten)]
     pub advice: Advice,

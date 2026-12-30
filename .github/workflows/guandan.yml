@@ -39,6 +39,8 @@ jobs:
         run: node tests/session.mjs "$BIN"
       - name: Check account-bound seats and room management
         run: node tests/platform.mjs "$BIN"
+      - name: Recover private seats and a deal after restart
+        run: node tests/recovery.mjs "$BIN"
       - name: Check table layout, gestures, play and review
         if: runner.os == 'Linux'
         run: |

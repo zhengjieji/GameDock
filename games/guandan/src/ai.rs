@@ -25,7 +25,7 @@ pub struct View<'a> {
     pub history: &'a [crate::game::Event],
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct Advice {
     pub play: Option<Play>,
     pub reason: String,
@@ -34,9 +34,9 @@ pub struct Advice {
 
 /// One disjoint partition of the cards still held after the action.
 /// Controls are estimated. Only secure groups rule out all opposing replies.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Outlook {
-    pub role: &'static str,
+    pub role: std::borrow::Cow<'static, str>,
     pub turns: u8,
     pub controls: u8,
     pub secure: u8,
@@ -85,7 +85,8 @@ impl Table {
             return None;
         }
         let tail = left.turns == 1;
-        let regain = left.recover(p) || left.bombs > 0;
+        let cover = self.recover(p, left);
+        let regain = cover || left.bombs > 0;
         let cheap = top.high <= 10
             && p.high <= 12
             && left.controls >= before.controls
@@ -103,17 +104,21 @@ impl Table {
         let offer = self.open_lead() && top.high <= 10;
         // Do not consume a teammate's finishing control or interfere with
         // a short partner's own run just to shed a few cards.
-        if mate <= 5 && !(tail && ahead && offer) {
+        // Count turns, not just cards. Six cards can be a five-card
+        // response and one last single. Don't always yield to a longer
+        // route simply because four or five physical cards remain there.
+        let relay = tail && cheap && p.cards.len() >= 3 && mate >= 4 && offer;
+        if mate <= 5 && !(tail && ahead && offer || relay) {
             return None;
         }
         let shed = cheap && (left.weak < before.weak || p.cards.len() >= 2);
-        let chance = offer && (ahead || left.recover(p)) && left.turns <= left.controls + 2;
+        let chance = offer && (ahead || cover) && left.turns <= left.controls + 2;
         let reason = if tail && (cheap || (ahead && top.high <= 11 && self.ceiling(p))) {
             "接上对家这手牌，手里就只剩最后一手了。"
         } else if cheap && running {
             "趁现在出掉小牌，再用大牌争取先走。"
         } else if chance && shed {
-            if left.recover(p) {
+            if cover {
                 "先接对家的小牌，手里还有更大的同类牌能接回来。"
             } else {
                 "接对家这手小牌，能少打一手，还能留住大牌。"
@@ -128,7 +133,7 @@ impl Table {
         let gain = (before.debt - left.debt).clamp(0, 60) + 10 * i32::from(left.controls)
             - 10 * i32::from(left.turns)
             - i32::from(p.high - top.high)
-            + 14 * i32::from(left.recover(p))
+            + 14 * i32::from(cover)
             + 36 * i32::from(tail);
         Some((baseline + gain, reason.into(), "run"))
     }
@@ -236,7 +241,11 @@ impl Table {
                 "先连走几手对手压不住的牌，最后一手就不用怕被压了。".into()
             };
             return (
-                600 - 10 * i32::from(left.turns) + score.clamp(-4, 4),
+                // For equally short uninterrupted runs, show the larger
+                // groups first. A lone big joker can still recover a trick
+                // if our partner changes the planned continuation.
+                600 - 12 * i32::from(left.turns) + score.clamp(-2, 2)
+                    - 5 * i32::from(n == 1 && high == 17 && !tail),
                 reason,
                 "run",
             );
@@ -287,7 +296,7 @@ impl Table {
             let mate_signal = self.affinity(self.partner, p);
             let opponents = self.opponents.map(|s| self.affinity(s, p));
             let pressure = opponents[0] + opponents[1];
-            let reclaim = left.recover(p);
+            let reclaim = self.recover(p, left);
             let cheap = high <= 11 && !bomb && !split && !same_control;
 
             if self.partner_first
@@ -626,9 +635,9 @@ impl Choice {
 }
 
 impl Plan {
-    fn outlook(self, role: &'static str, endgame: bool) -> Outlook {
+    fn outlook(self, role: impl Into<std::borrow::Cow<'static, str>>, endgame: bool) -> Outlook {
         Outlook {
-            role,
+            role: role.into(),
             turns: self.turns,
             controls: self.controls,
             secure: self.secure,
@@ -646,7 +655,7 @@ pub fn from_groups(plan: &mut Outlook, groups: &[Play], view: &View<'_>) {
     *plan = groups
         .iter()
         .fold(Plan::default(), |p, g| p.with(Plan::group(g, &t)))
-        .outlook(plan.role, plan.endgame);
+        .outlook(plan.role.clone(), plan.endgame);
 }
 
 /// Evaluate the cards remaining after a declaration in a replay.
@@ -1542,7 +1551,7 @@ mod tests {
         v.counts = [10, 22, 22, 19];
         let pick = &suggest(&v)[0];
         assert_eq!(pick.play.as_ref().unwrap().cards, [36, 37, 38, 92]);
-        assert_eq!((pick.plan.turns, pick.plan.role), (1, "run"));
+        assert_eq!((pick.plan.turns, pick.plan.role.as_ref()), (1, "run"));
         v.counts[2] = 2;
         assert!(suggest(&v)[0].play.is_none());
     }
@@ -1801,6 +1810,45 @@ mod tests {
     }
 
     #[test]
+    fn a_single_exposed_joker_cannot_pair_with_the_other_seats_joker() {
+        let mut v = table(&[52, 106, 4]);
+        let mut reveal = event(1, &[]);
+        reveal.action = "resist".into();
+        reveal.jokers = Some([1, 3]);
+        let rest = [53, 107, 8, 16, 24, 32, 40, 48, 12, 17, 21, 25, 29];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !v.hand.contains(id) && !rest.contains(id))
+            .collect();
+        v.played = &played;
+        v.counts = [3, 1, 9, 3];
+        v.history = std::slice::from_ref(&reveal);
+        let pair = resolve(&[52, 106], v.level).remove(0);
+        let t = Table::new(&v);
+        assert!(t.pool.complete);
+        assert!(t.secure(&pair));
+        assert_eq!(best(&v).kind, "pair");
+        v.history = &[];
+        assert!(!Table::new(&v).secure(&pair));
+    }
+
+    #[test]
+    fn recovery_requires_an_intermediate_reply_not_just_a_higher_card() {
+        let mut v = table(&[4, 52, 53]);
+        let t = Table::new(&v);
+        let single = |id| resolve(&[id], 2).remove(0);
+        let reserve = Plan::group(&single(53), &t);
+        assert!(t.recover(&single(4), reserve));
+        assert!(!t.recover(&single(52), reserve));
+        let played: Vec<_> = (0..108)
+            .filter(|id| !v.hand.contains(id) && ![5, 6, 7, 107].contains(id))
+            .collect();
+        v.played = &played;
+        v.counts = [3, 1, 2, 1];
+        let t = Table::new(&v);
+        assert!(!t.recover(&single(4), reserve));
+    }
+
+    #[test]
     fn only_yield_a_possible_finish_if_partner_still_has_a_turn() {
         let mut v = table(&[16, 28, 40, 53]);
         let top = resolve(&[4], 2).remove(0);
@@ -1994,6 +2042,32 @@ mod tests {
         let high = [event(1, &[36, 39]), event(2, &[])];
         v.history = &high;
         assert_eq!(best(&v).kind, "pair");
+    }
+
+    #[test]
+    fn take_a_five_card_offer_when_six_cards_are_actually_two_turns() {
+        let history = [event(2, &[5, 9, 13, 18, 21]), event(3, &[])];
+        let mut v = table(&[8, 12, 17, 20, 24, 36]);
+        v.history = &history;
+        v.leader = 2;
+        v.top = history[0].play.as_ref();
+        v.counts = [6, 10, 4, 10];
+        let (play, rest) = delegated_play(&v).unwrap();
+        assert_eq!(play.kind, "straight");
+        assert_eq!(rest.len(), 1);
+        assert_eq!(rest[0].cards, [36]);
+        // A short partner can retain this trick to finish.
+        v.counts[2] = 2;
+        assert!(suggest(&v)[0].play.is_none());
+    }
+
+    #[test]
+    fn keep_the_big_joker_when_the_pair_is_equally_secure() {
+        let mut v = table(&[53, 8, 9, 4]);
+        v.counts = [4, 1, 8, 1];
+        let (play, rest) = delegated_play(&v).unwrap();
+        assert_eq!(play.kind, "pair");
+        assert!(rest.iter().any(|p| p.cards == [53]));
     }
 
     #[test]

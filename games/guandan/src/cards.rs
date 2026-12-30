@@ -33,7 +33,7 @@ pub fn strength(id: u8, level: u8) -> u8 {
 /// `high` is the comparison strength, not the rank printed on a level card.
 /// In a run, the level is its ordinary rank and a low ace counts as 1.
 /// Each entry in `wild_as` corresponds to the next wild in `cards`.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Play {
     pub cards: Vec<u8>,
     pub kind: String,

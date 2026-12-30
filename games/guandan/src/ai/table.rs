@@ -1,6 +1,7 @@
 //! Public evidence for the next trick and the feasible pool for each seat.
 use super::{power, Play, View};
-use crate::cards::{beats, rank, resolve, strength, wild};
+use crate::arrange::Replies;
+use crate::cards::{beats, resolve, strength, wild};
 use crate::game::Event;
 
 pub(super) fn mask(ids: &[u8]) -> u128 {
@@ -283,25 +284,7 @@ pub(super) struct Table {
     // Exact last plays inferred from exposed transfers and exhausted cards.
     // Some(empty) means we know the hand cannot go out in one play.
     finishes: [Option<Vec<Play>>; 4],
-    max_foe: usize,
-    highest: [u8; KINDS.len()],
-    bombs: [u8; 11],
-    flush: u8,
-    kings: bool,
-}
-
-// Straights use printed ranks, including the low ace. Missing spots must
-// be paid for by different wild cards. The union is an upper bound only.
-fn run_ceiling(ranks: &[u8; 17], wilds: u8, units: u8, copies: u8) -> u8 {
-    (units..=14)
-        .rev()
-        .find(|&high| {
-            (high + 1 - units..=high)
-                .map(|r| copies.saturating_sub(ranks[if r == 1 { 14 } else { r as usize }]))
-                .sum::<u8>()
-                <= wilds
-        })
-        .unwrap_or_default()
+    replies: [Replies; 2],
 }
 
 impl Table {
@@ -309,38 +292,22 @@ impl Table {
         let partner = (v.seat + 2) % 4;
         let opponents = [(v.seat + 1) % 4, (v.seat + 3) % 4];
         let pool = Pool::new(v);
-        let foe_pool = pool.possible[opponents[0]] | pool.possible[opponents[1]];
-        let mut count = [0u8; 18];
-        let mut ranks = [0u8; 17];
-        let mut suited = [[0u8; 17]; 4];
-        let mut wilds = 0;
-        for id in cards(foe_pool) {
-            if wild(id, v.level) {
-                wilds += 1;
-            } else {
-                let r = rank(id) as usize;
-                count[strength(id, v.level) as usize] += 1;
-                ranks[r] += 1;
-                suited[(id % 54 % 4) as usize][r] += 1;
-            }
-        }
-        let same_rank = |size: u8, full: bool| {
-            (2..=17)
-                .rev()
-                .find(|&r| {
-                    let missing = size.saturating_sub(count[r]);
-                    if missing > wilds || (r > 15 && missing > 0) || (count[r] == 0 && r != 15) {
-                        return false;
-                    }
-                    !full
-                        || (2..=17).any(|s| {
-                            s != r && count[s] + if s <= 15 { wilds - missing } else { 0 } >= 2
-                        })
-                })
-                .unwrap_or(0) as u8
+        let exit_high = std::array::from_fn(|s| pool.exit_high(v, s));
+        // A reply must fit one seat. Pooling two seats can fabricate a
+        // joker pair, a straight flush or a counter-bomb neither can hold.
+        let key = |s: usize| (pool.possible[s], v.counts[s].min(10), exit_high[s]);
+        let ranges = opponents.map(key);
+        let answers = |(range, capacity, cap): (u128, usize, u8)| {
+            Replies::limited(!range, v.level, capacity, cap)
+        };
+        let first = answers(ranges[0]);
+        let second = if ranges[0] == ranges[1] {
+            first
+        } else {
+            answers(ranges[1])
         };
         let mut t = Self {
-            exit_high: std::array::from_fn(|s| pool.exit_high(v, s)),
+            exit_high,
             finishes: std::array::from_fn(|s| {
                 let n = v.counts[s];
                 let range = pool.possible[s];
@@ -353,39 +320,12 @@ impl Table {
             partner_leads: v.top.is_some() && v.leader == partner,
             partner_first: v.counts[opponents[0]] == 0,
             opponents,
-            max_foe: v.counts[opponents[0]].max(v.counts[opponents[1]]),
+            replies: [first, second],
             block: false,
             urgent: false,
             closing: false,
             reads: Reads::from_events(v.history),
-            highest: [
-                same_rank(1, false),
-                same_rank(2, false),
-                same_rank(3, false),
-                same_rank(3, true),
-                run_ceiling(&ranks, wilds, 5, 1),
-                run_ceiling(&ranks, wilds, 3, 2),
-                run_ceiling(&ranks, wilds, 2, 3),
-            ],
-            bombs: std::array::from_fn(|n| same_rank(n as u8, false)),
-            flush: suited
-                .iter()
-                .map(|s| run_ceiling(s, wilds, 5, 1))
-                .max()
-                .unwrap(),
-            kings: count[16] + count[17] == 4,
         };
-        // When beating this shape would empty an opponent's hand, each
-        // opponent must form it alone. In particular two big jokers shown
-        // by different seats at resistance can never make a pair.
-        if (1..=3).contains(&t.max_foe) {
-            t.highest[t.max_foe - 1] = opponents
-                .iter()
-                .filter(|&&s| v.counts[s] == t.max_foe)
-                .map(|&s| t.exit_high[s])
-                .max()
-                .unwrap_or_default();
-        }
         if let Some(top) = v.top {
             // If we pass, only players *before* the leader can still act.
             t.block = (1..4)
@@ -396,7 +336,7 @@ impl Table {
             // six a tube or a plate. A player cashing in a trump or high
             // control with that exact count is often clearing a last lead.
             let left = v.counts[v.leader];
-            t.closing = !t.partner_leads
+            t.closing = opponents.contains(&v.leader)
                 && (matches!(left, 1 | 2)
                     || t.finishes[v.leader].is_some()
                     || (left == 3
@@ -422,7 +362,7 @@ impl Table {
     }
 
     pub fn secure(&self, p: &Play) -> bool {
-        !self.can_beat(self.max_foe, p)
+        self.replies.iter().all(|r| r.secure(p))
     }
 
     fn finish_shape(&self, v: &View<'_>, seat: usize) -> bool {
@@ -432,8 +372,11 @@ impl Table {
         }
         match n {
             1..=3 => self.exit_high[seat] > 0,
-            5 => self.highest[3] > 0 || self.highest[4] > 0,
-            6 => self.highest[5] > 0 || self.highest[6] > 0,
+            5 | 6 => {
+                let replies = self.foe(seat);
+                let i = if n == 5 { 3 } else { 5 };
+                replies.higher(i, 0) || replies.higher(i + 1, 0)
+            }
             _ => false,
         }
     }
@@ -457,7 +400,7 @@ impl Table {
         if v.counts[seat] <= 3 && v.counts[seat] == p.cards.len() {
             return self.can_exit(v, seat, p);
         }
-        self.can_beat(v.counts[seat], p)
+        !self.foe(seat).secure(p)
     }
 
     pub fn passed_pair(&self) -> bool {
@@ -479,27 +422,20 @@ impl Table {
     }
 
     pub fn ceiling(&self, p: &Play) -> bool {
-        kind(p).is_some_and(|i| self.highest[i] <= p.high)
+        kind(p).is_some_and(|i| self.replies.iter().all(|r| !r.higher(i, p.high)))
     }
 
-    /// Can the entire unseen pool produce a higher play for this seat?
-    /// Failure proves safety. Success gives no guarantee of co-location.
-    pub fn can_beat(&self, n: usize, p: &Play) -> bool {
-        if n >= p.cards.len() && !power(p) && !self.ceiling(p) {
-            return true;
-        }
-        if n < 4 || p.kind == "kings" {
-            return false;
-        }
-        if self.kings {
-            return true;
-        }
-        let size = if p.kind == "bomb" { p.cards.len() } else { 0 };
-        if n >= 5 && size < 6 && self.flush > if p.kind == "flush" { p.high } else { 0 } {
-            return true;
-        }
-        let min = if p.kind == "flush" { 6 } else { size.max(4) };
-        (min..=n.min(10)).any(|k| self.bombs[k] > if k == size { p.high } else { 0 })
+    fn foe(&self, seat: usize) -> &Replies {
+        debug_assert!(self.opponents.contains(&seat));
+        &self.replies[usize::from(self.opponents[1] == seat)]
+    }
+
+    pub fn recover(&self, p: &Play, plan: super::Plan) -> bool {
+        kind(p).is_some_and(|i| {
+            self.replies
+                .iter()
+                .any(|r| r.recover(i, p.high, plan.returns[i]))
+        })
     }
 
     pub fn danger(&self, v: &View<'_>, seat: usize, p: &Play) -> bool {
@@ -512,9 +448,10 @@ impl Table {
         n == p.cards.len()
             && self.can_exit(v, seat, p)
             && if power(p) {
-                self.can_beat(n, p)
+                !self.foe(seat).secure(p)
             } else {
-                !self.ceiling(p) && (n <= 3 || self.affinity(seat, p) > 0)
+                kind(p).is_some_and(|i| self.foe(seat).higher(i, p.high))
+                    && (n <= 3 || self.affinity(seat, p) > 0)
             }
     }
 
@@ -533,9 +470,9 @@ impl Table {
     // even when this opponent hasn't shown that shape yet.
     pub fn can_follow_out(&self, v: &View<'_>, s: usize, p: &Play) -> bool {
         self.danger(v, s, p)
-            || (matches!(p.kind.as_str(), "straight" | "tube" | "plate")
+            || (matches!(p.kind.as_str(), "straight" | "full" | "tube" | "plate")
                 && v.counts[s] == p.cards.len()
-                && !self.ceiling(p)
+                && self.foe(s).higher(kind(p).unwrap(), p.high)
                 && !self.earlier_chance(s, p)
                 && self.can_exit(v, s, p))
     }
@@ -565,7 +502,8 @@ impl Table {
                 .any(|q| beats(q, top));
         }
         if n >= 4 {
-            return top.kind != "kings";
+            return !Replies::limited(!self.pool.possible[self.partner], v.level, n, 17)
+                .secure(top);
         }
         if power(top) || n < top.cards.len() || top.high == 17 {
             return false;

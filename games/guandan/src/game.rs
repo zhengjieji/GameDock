@@ -4,7 +4,7 @@
 use crate::cards::{beats, rank, resolve, strength, wild, Play};
 use serde::Serialize;
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Event {
     pub seat: usize,
     pub action: String,
@@ -18,14 +18,14 @@ pub struct Event {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<usize>,
     /// Set by the room when it had to act for an expired human seat.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub timeout: bool,
     /// The human seat explicitly delegated this action to the AI.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub autoplay: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 struct Transfer {
     from: usize,
     to: usize,
@@ -42,7 +42,7 @@ impl Transfer {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Game {
     pub hands: [Vec<u8>; 4],
     /// Rank in force throughout this deal, including the last play.

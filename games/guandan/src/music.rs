@@ -152,6 +152,7 @@ mod tests {
     #[tokio::test]
     async fn local_track_is_optional_validated_once_and_served_only_to_authorized_clients() {
         let mut s = Server {
+            store: None,
             clients: Default::default(),
             music: Default::default(),
             rooms: Default::default(),

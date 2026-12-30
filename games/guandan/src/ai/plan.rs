@@ -77,10 +77,6 @@ impl Plan {
         }
         self
     }
-
-    pub fn recover(&self, p: &Play) -> bool {
-        super::table::kind(p).is_some_and(|i| self.returns[i] > p.high)
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -111,6 +107,8 @@ pub(super) struct Planner {
     flushes: Vec<(u8, u128)>,
     routes: Vec<Route>,
     cache: HashMap<u128, usize>,
+    finishes: HashMap<(u128, bool), Option<usize>>,
+    finish_budget: usize,
     seeded: bool,
     budget: usize,
 }
@@ -218,6 +216,8 @@ impl Planner {
                 ..Route::default()
             }],
             cache: HashMap::from([(0, 0)]),
+            finishes: HashMap::new(),
+            finish_budget: 0,
             seeded: false,
             budget: if hand.len() <= 12 { 300_000 } else { 9_000 },
         };
@@ -239,7 +239,14 @@ impl Planner {
                 });
                 groups.len() - 1
             });
-            if plan.debt < groups[i].plan.debt {
+            // The same physical wild can declare either end of a run.
+            // When both are controls, take the one the opponents cannot
+            // beat rather than whichever the generator happened to emit.
+            let priority =
+                |plan: Plan, high: u8| (plan.debt, std::cmp::Reverse((plan.secure, high)));
+            if priority(plan, p.high)
+                < priority(groups[i].plan, actions[groups[i].declaration].high)
+            {
                 groups[i].plan = plan;
                 groups[i].declaration = declaration;
             }
@@ -254,6 +261,9 @@ impl Planner {
                     .filter_map(|(i, g)| (g.need & key != 0).then_some(i))
                     .collect(),
             ));
+        }
+        if hand.len() <= 16 && groups.iter().any(|g| g.plan.secure > 0) {
+            planner.finish_budget = 12_000;
         }
         planner.groups = groups;
         // Anchor natural bombs before enumerating all the ways to split
@@ -296,7 +306,68 @@ impl Planner {
             }
         }
         let route = self.search(cards, true);
-        self.routes[route].plan
+        let plan = self.routes[route].plan;
+        if self.finish_budget > 0 && (plan.turns > 2 || plan.turns > plan.secure + 1) {
+            self.finish(cards, true);
+        }
+        self.routes[self.selected(cards)].plan
+    }
+
+    // A low-debt cover can still require winning the lead back twice.
+    // As in balanced arrangement, seek a route where every play except
+    // the last is provably secure. Keep those routes separate from the
+    // cheap covers that are still useful for other candidate replies.
+    fn finish(&mut self, cards: u128, spare: bool) -> Option<usize> {
+        if cards == 0 {
+            return Some(0);
+        }
+        if let Some(&route) = self.finishes.get(&(cards, spare)) {
+            return route;
+        }
+        let row = self.rows.iter().position(|(mask, _)| mask & cards != 0)?;
+        let mut best: Option<Route> = None;
+        for i in 0..self.rows[row].1.len() {
+            if self.finish_budget == 0 {
+                break;
+            }
+            self.finish_budget -= 1;
+            let group = self.rows[row].1[i];
+            let g = self.groups[group];
+            if (!spare && g.plan.secure == 0)
+                || ((cards | self.guards) - g.need) & self.guards != self.guards
+            {
+                continue;
+            }
+            let Some(tail) = self.finish(cards - g.need, spare && g.plan.secure != 0) else {
+                continue;
+            };
+            let plan = self.routes[tail].plan.with(g.plan);
+            if best.is_none_or(|r| (plan.turns, plan.debt) < (r.plan.turns, r.plan.debt)) {
+                best = Some(Route {
+                    plan,
+                    group,
+                    tail,
+                    ..Route::default()
+                });
+            }
+        }
+        let index = best.map(|route| {
+            self.routes.push(route);
+            self.routes.len() - 1
+        });
+        self.finishes.insert((cards, spare), index);
+        index
+    }
+
+    fn selected(&self, cards: u128) -> usize {
+        let regular = self.cache[&cards];
+        if let Some(&Some(i)) = self.finishes.get(&(cards, true)) {
+            let prior = self.routes[regular].plan;
+            if prior.secure + 1 < prior.turns || self.routes[i].plan.turns < prior.turns {
+                return i;
+            }
+        }
+        regular
     }
 
     // Any group from the initial cover can go first. Removing one group
@@ -454,7 +525,7 @@ impl Planner {
             .copied()
             .filter(|id| !spent.contains(id))
             .collect();
-        let mut left = self.cache[&self.key(&free)];
+        let mut left = self.selected(self.key(&free));
         let mut result = Vec::new();
         while left != 0 {
             let route = self.routes[left];
@@ -517,6 +588,45 @@ mod tests {
         groups
             .iter()
             .fold(Plan::default(), |plan, p| plan.with(Plan::group(p, table)))
+    }
+
+    #[test]
+    fn a_secure_cover_matches_the_independent_balanced_arranger() {
+        use crate::arrange::arrange_with_context;
+        use rand::{rngs::StdRng, seq::SliceRandom, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(34104);
+        let mut checked = 0;
+        for level in 2..=14 {
+            let mut deck: Vec<_> = (0..108u8).filter(|&id| !wild(id, level)).collect();
+            for n in 2..=9 {
+                deck.shuffle(&mut rng);
+                let wild = 4 * (level - 2) + 2;
+                let mut hand = deck[..7].to_vec();
+                hand.extend([wild, wild + 54]);
+                let played = &deck[7 + n..];
+                let v = View {
+                    counts: [9, n, 0, 0],
+                    played,
+                    level,
+                    levels: [level; 2],
+                    ..opening(&hand)
+                };
+                let table = Table::new(&v);
+                let balanced = arrange_with_context(&hand, level, "balanced", played, &[]);
+                if balanced.groups.iter().filter(|g| !table.secure(g)).count() > 1 {
+                    continue;
+                }
+                let actions = moves(&hand, level);
+                let mut planner = Planner::new(&hand, level, &actions, &table);
+                let plan = planner.solve(planner.all);
+                let layout = planner.layout(&hand, &actions, &[]);
+                assert_eq!(summarize(&layout, &table), plan);
+                assert!(plan.secure + 1 >= plan.turns, "{hand:?} {level} {layout:?}");
+                assert!(layout.len() <= balanced.groups.len());
+                checked += 1;
+            }
+        }
+        assert!(checked >= 10);
     }
 
     #[test]

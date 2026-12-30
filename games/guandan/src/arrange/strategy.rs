@@ -34,13 +34,21 @@ impl Group {
 
 // Number of distinct comparison strengths that can still answer each lead.
 // A full house needs a disjoint pair; a run can spend each outside wild once.
-struct Replies {
+#[derive(Clone, Copy)]
+pub(crate) struct Replies {
     above: [[u8; 18]; ORDINARY],
     power: (u8, u8),
 }
 
 impl Replies {
     fn new(known: u128, level: u8) -> Self {
+        Self::limited(known, level, 10, 17)
+    }
+
+    // At the table the outside pool and maximum playable size are
+    // seat-specific. For a final single, pair or triple an exposed transfer
+    // can further restrict which ranks fit all the remaining cards.
+    pub(crate) fn limited(known: u128, level: u8, capacity: usize, exit_high: u8) -> Self {
         let mut ranks = [0_u8; 17];
         let mut suits = [0_u8; 17];
         let mut wilds = 0;
@@ -58,7 +66,7 @@ impl Replies {
         }
         // Power follows the same ordering as cards::beats. Each wildcard
         // can fill at most one missing face in a straight flush.
-        let mut power = if ranks[15] == 2 && ranks[16] == 2 {
+        let mut power = if capacity >= 4 && ranks[15] == 2 && ranks[16] == 2 {
             (u8::MAX, 17)
         } else {
             (0, 0)
@@ -71,7 +79,7 @@ impl Replies {
                 _ => r,
             };
             let extra = if r <= 14 { wilds } else { 0 };
-            let size = ranks[r] + extra;
+            let size = (ranks[r] + extra).min(capacity.min(10) as u8);
             if size >= 4 {
                 power = power.max((2 * size, high as u8));
             }
@@ -84,6 +92,9 @@ impl Replies {
                     .any(|k| k != r && ranks[k] + if k <= 14 { wilds - need } else { 0 } >= 2);
         }
         for (family, length, copies) in [(4, 5, 1_u8), (5, 3, 2), (6, 2, 3)] {
+            if capacity < length * usize::from(copies) {
+                continue;
+            }
             for high in length..=14 {
                 let mut need = 0;
                 let mut colors = 0_u8;
@@ -107,15 +118,35 @@ impl Replies {
             }
         }
         let mut above = [[0; 18]; ORDINARY];
-        for (row, available) in above.iter_mut().zip(possible) {
+        for (i, (row, available)) in above.iter_mut().zip(possible).enumerate() {
+            let size = [1, 2, 3, 5, 5, 6, 6][i];
+            if size > capacity {
+                continue;
+            }
+            let cap = if size == capacity && size <= 3 {
+                exit_high
+            } else {
+                17
+            };
             for h in (0..17).rev() {
-                row[h] = row[h + 1] + u8::from(available[h + 1]);
+                row[h] = row[h + 1] + u8::from(h < usize::from(cap) && available[h + 1]);
             }
         }
         Self { above, power }
     }
 
-    fn secure(&self, p: &Play) -> bool {
+    pub(crate) fn higher(&self, family: usize, high: u8) -> bool {
+        self.above[family][usize::from(high)] != 0
+    }
+
+    pub(crate) fn recover(&self, family: usize, lead: u8, reply: u8) -> bool {
+        // Match the rack's half-coverage rule. A rank tied with our
+        // planned reply prevents recapture just like a higher one.
+        let possible = self.above[family][usize::from(lead)];
+        reply > lead && possible > 0 && possible >= 2 * self.above[family][usize::from(reply - 1)]
+    }
+
+    pub(crate) fn secure(&self, p: &Play) -> bool {
         let tier = match p.kind.as_str() {
             "kings" => u8::MAX,
             "bomb" => 2 * p.cards.len() as u8,

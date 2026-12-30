@@ -12,8 +12,8 @@ For mobile play, test selection, cancellation, fullscreen, rotation and reconnec
 
 ## Internet rooms
 
-Before hosting public games, add encrypted connections, expiring invitations, recoverable seats, rate limits and room recovery after restarts. Test a full match with interrupted connections across networks. The current server is intended for loopback or a trusted LAN.
+GameDock provides account and guest access, public room search and seat recovery. [Encrypted room storage](API.md#room-storage) also supports service restarts. Test a full match across networks with interrupted connections, including during a double tribute and between deals. Keep standalone HTTP on loopback or a trusted LAN.
 
 ## Shared game library
 
-A small launcher could list GuanDanLab and PokerLab, show which tables are running and reopen an existing session. Each game would keep its own release cycle, rules, strategy engine and private review data. A third game should only need to register its name, icon, launch command and health check.
+The [GameDock catalog](https://github.com/zhengjieji/GameDock/blob/main/platform/EXTENDING.md) lists the games, their services and their capabilities. Keep room discovery and history consistent as more games join the lobby.

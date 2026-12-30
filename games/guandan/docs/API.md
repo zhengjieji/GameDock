@@ -183,7 +183,7 @@ On resistance, `events[0].jokers` gives the two seat indices holding cards 53 an
 
 Connect to `ws://127.0.0.1:8877/ws`. Within five seconds send one text frame with the JSON `code` and `token` object, using the exact code returned by the server. The stream sends full seat snapshots. Keep sending commands over HTTP. Browser clients should use the same origin as the table.
 
-On **409**, refresh with `state` and reconsider the action against the new sequence. Invalid game commands return **400** with an `error` string. Rooms live in memory and a restart clears them.
+On **409**, refresh with `state` and reconsider the action against the new sequence. Invalid game commands return **400** with an `error` string.
 
 ## Disconnects and recovery
 
@@ -200,6 +200,21 @@ Friend rooms track each human seat from its last authenticated request or heartb
 Reconnect with the original credentials before release. Temporary bot control ends on return. Manual `autoplay` survives reconnection. Host transfers persist. A solo seat expires after six hours without contact.
 
 After 28 minutes without lobby actions, `lobby_expiring` turns true. The room closes after 30 minutes of inactivity with WebSocket close code 4410. Heartbeats and state reads do not extend the wait.
+
+## Room storage
+
+Rooms live in memory by default. To keep them across restarts, set both environment variables before launching the first game.
+
+| Variable | Value |
+| --- | --- |
+| `GUANDANLAB_STATE` | Path to a dedicated SQLite file in a private, writable directory, for example `var/gd.db`. |
+| `GUANDANLAB_STATE_KEY_FILE` | Path to a private file containing 32 random bytes written as 64 hex digits. Use a separate key from the account gateway. |
+
+Use one server process per database. Keep the key outside the repository and back it up separately. The service encrypts room and result records with XChaCha20-Poly1305. A missing key, an account mode mismatch or an invalid record prevents startup. A failed room write stops play and returns **503**. Fix storage and restart with the original key.
+
+The last connected browser closing pauses the turn or next deal. After restart all seats begin offline. Reconnect with the original credentials to resume the same hands, exchanges, score, AI controls and review. A solo game paused by its player stays paused. Time spent with the server stopped does not count toward a turn or a seat timeout. The server records the shared clock once per second while tables are open.
+
+GameDock settlements and their pending results commit together. Acknowledgements remove the pending results. If upgrading from `GUANDANLAB_RESULTS_DIR`, keep it configured until the gateway has acknowledged the older JSON files.
 
 ## Optional account gateway
 

@@ -57,6 +57,7 @@ pub(super) struct Outbox {
     records: Arc<SyncMutex<VecDeque<Record>>>,
     slots: Arc<Semaphore>,
     dir: Option<PathBuf>,
+    store: Option<Arc<store::Store>>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -75,6 +76,7 @@ impl Outbox {
             records: Default::default(),
             slots: Arc::new(Semaphore::new(CAPACITY)),
             dir,
+            store: None,
         };
         if let Some(dir) = &queue.dir {
             fs::create_dir_all(dir)?;
@@ -112,6 +114,25 @@ impl Outbox {
             }
         }
         Ok(queue)
+    }
+    pub(super) fn restore(&mut self, store: Arc<store::Store>) -> io::Result<()> {
+        let mut records = self.records.lock().unwrap();
+        for (id, encoded) in store.results()? {
+            if !valid_id(&id) || records.iter().any(|r| r.id == id) {
+                return Err(io::Error::other("Invalid or duplicate pending result"));
+            }
+            records.push_back(Record {
+                id,
+                encoded: encoded.into(),
+                _permit: self
+                    .slots
+                    .clone()
+                    .try_acquire_owned()
+                    .map_err(|_| io::Error::other("Too many pending deals"))?,
+            });
+        }
+        self.store = Some(store);
+        Ok(())
     }
     fn save(&self, id: String, data: Value, permit: OwnedSemaphorePermit) {
         let encoded: Arc<str> = data.to_string().into();
@@ -165,6 +186,11 @@ impl Outbox {
             let Some(at) = records.iter().position(|record| record.id == *id) else {
                 continue;
             };
+            // The gateway may still be draining legacy JSON files from
+            // before encrypted room storage was enabled.
+            if let Some(store) = &self.store {
+                store.acknowledge(id)?;
+            }
             if let Some(dir) = &self.dir {
                 if let Err(e) = fs::remove_file(dir.join(format!("{id}.json"))) {
                     if e.kind() != io::ErrorKind::NotFound {
@@ -179,17 +205,42 @@ impl Outbox {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct Entrant {
     uid: String,
     name: String,
     bot: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Reporter {
+    #[serde(skip)]
     pub(super) queue: Option<Outbox>,
+    #[serde(skip)]
     permit: Option<OwnedSemaphorePermit>,
+    #[serde(skip)]
+    pending: Option<Record>,
     entrants: Option<[Entrant; 4]>,
+}
+
+impl Reporter {
+    pub(super) fn pending(&self) -> Option<(&str, &str)> {
+        self.pending
+            .as_ref()
+            .map(|r| (r.id.as_str(), r.encoded.as_ref()))
+    }
+
+    pub(super) fn publish(&mut self) {
+        if let Some(record) = self.pending.take() {
+            self.queue
+                .as_ref()
+                .unwrap()
+                .records
+                .lock()
+                .unwrap()
+                .push_back(record);
+        }
+    }
 }
 
 impl Room {
@@ -268,7 +319,17 @@ impl Room {
         let data = json!({"id":id,"room":self.code,"room_id":self.instance,"round":g.round,"level":g.level,"levels":g.levels,
             "mountain":g.mountain,"level_team":g.level_team,
             "solo":self.solo,"ended":ended,"players":players,"replay":replay});
-        self.report.queue.as_ref().unwrap().save(id, data, permit);
+        if self.store.is_some() {
+            // Make the result visible only after its settlement and the
+            // encrypted outbox entry have committed together.
+            self.report.pending = Some(Record {
+                id,
+                encoded: data.to_string().into(),
+                _permit: permit,
+            });
+        } else {
+            self.report.queue.as_ref().unwrap().save(id, data, permit);
+        }
     }
     fn listing(&self) -> Value {
         let phase = match self.game.as_ref().map(|g| g.phase.as_str()) {

@@ -207,6 +207,9 @@ pub(super) async fn watch_lobby(
         if publish {
             let data = {
                 let mut r = room.lock().await;
+                if r.store.as_ref().is_some_and(|s| s.failed()) {
+                    break;
+                }
                 r.check_preview(&peer)
                     .and_then(|()| r.check_listing(&peer, listing.as_deref()))
                     .map(|()| {
@@ -268,6 +271,7 @@ mod tests {
     #[test]
     fn observing_a_lobby_cannot_take_a_seat_or_extend_its_lifetime() {
         let server = Server {
+            store: None,
             rooms: Default::default(),
             clients: Default::default(),
             workers: Arc::new(Semaphore::new(1)),

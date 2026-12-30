@@ -104,45 +104,34 @@ impl Recipient {
 
     // Hypergeometric probabilities under a uniform draw from eligible
     // unseen cards. These are local estimates, not win probabilities.
-    fn none(&self, n: usize) -> f64 {
-        if self.pool - self.draws < n {
-            return 0.0;
+    // Probability of drawing one specific subset of the marked cards,
+    // excluding every other marked card. Draws outside the set are free.
+    fn subset(&self, marked: usize, selected: usize) -> f64 {
+        if self.draws < selected || self.pool - self.draws < marked - selected {
+            return 0.;
         }
-        (0..n).fold(1.0, |p, i| {
-            p * (self.pool - self.draws - i) as f64 / (self.pool - i) as f64
+        (0..marked).fold(1., |p, i| {
+            let available = if i < selected {
+                self.draws - i
+            } else {
+                self.pool - self.draws - (i - selected)
+            };
+            p * available as f64 / (self.pool - i) as f64
         })
     }
+
     fn bomb(&self, n: usize) -> f64 {
         if n < 3 {
-            return 0.0;
+            return 0.;
         }
-        // Probability of at least three matching cards or wilds.
-        let min = n.saturating_sub(self.pool - self.draws);
-        if min >= 3 {
-            return 1.0;
-        }
-        let mut p = 0.0;
-        for k in min..=2.min(self.draws) {
-            let choose = if k == 0 {
-                1
-            } else if k == 1 {
-                n
-            } else {
-                n * (n - 1) / 2
-            };
-            let mut term = choose as f64;
-            for i in 0..n {
-                let count = if i < k {
-                    self.draws - i
-                } else {
-                    self.pool - self.draws - (i - k)
-                };
-                term *= count as f64 / (self.pool - i) as f64;
-            }
-            p += term;
-        }
-        (1.0 - p).clamp(0., 1.)
+        // Three or more matching cards or wilds let the gift form or
+        // strengthen a bomb. Wilds cannot represent either joker.
+        (1. - self.subset(n, 0)
+            - n as f64 * self.subset(n, 1)
+            - (n * (n - 1) / 2) as f64 * self.subset(n, 2))
+        .clamp(0., 1.)
     }
+
     fn flush(&self, id: u8) -> f64 {
         let k = usize::from(rank(id));
         if k > 14 {
@@ -150,35 +139,44 @@ impl Recipient {
         }
         let suited = &self.suits[usize::from(id % 54 % 4)];
         let mut risk = 0.;
-        // Count newly completed natural windows, including A2345. A second
-        // copy of the offered face cannot complete a run that already exists.
+        // Count only newly completed windows. The recipient must lack the
+        // offered face and have exactly enough wilds to fill the *other*
+        // gaps. One more wild means the flush already existed.
         for low in 1..=10 {
             let window: [usize; 5] =
                 std::array::from_fn(|i| if low + i == 1 { 14 } else { low + i });
             if !window.contains(&k) {
                 continue;
             }
-            let mut counts = [0; 4];
-            for (n, r) in window.into_iter().filter(|&r| r != k).enumerate() {
-                counts[n] = suited[r];
+            let marked = self.wilds + window.iter().map(|&r| suited[r]).sum::<usize>();
+            // Number of physical subsets by missing ranks and drawn cards.
+            // Four ranks have at most eight copies and two gaps can be paid.
+            let mut ways = [[0usize; 9]; 3];
+            ways[0][0] = 1;
+            for r in window.into_iter().filter(|&r| r != k) {
+                let mut next = [[0; 9]; 3];
+                for (gaps, counts) in ways.iter().enumerate() {
+                    for (drawn, &n) in counts.iter().enumerate().filter(|(_, n)| **n > 0) {
+                        if gaps < self.wilds {
+                            next[gaps + 1][drawn] += n;
+                        }
+                        // Either natural copy can supply this rank.
+                        next[gaps][drawn + 1] += suited[r] * n;
+                        if suited[r] == 2 {
+                            next[gaps][drawn + 2] += n;
+                        }
+                    }
+                }
+                ways = next;
             }
-            if counts.contains(&0) {
-                continue;
-            }
-            // Inclusion/exclusion keeps duplicate faces and finite-deck
-            // dependence, which multiplying four marginal odds loses.
-            for mask in 0..16usize {
-                let absent = counts
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| mask & (1 << i) != 0)
-                    .map(|(_, c)| *c)
-                    .sum::<usize>();
-                let p = self.none(suited[k] + absent);
-                risk += if mask.count_ones() % 2 == 0 { p } else { -p };
+            for (gaps, counts) in ways.iter().enumerate() {
+                let wild_choices = if gaps == 1 { self.wilds } else { 1 };
+                for (drawn, &n) in counts.iter().enumerate().filter(|(_, n)| **n > 0) {
+                    risk += (n * wild_choices) as f64 * self.subset(marked, drawn + gaps);
+                }
             }
         }
-        risk.max(0.0)
+        risk
     }
     fn gift(&self, id: u8) -> i32 {
         let r = usize::from(rank(id));
@@ -228,7 +226,7 @@ fn select(v: &View<'_>, options: &[u8]) -> u8 {
                 .filter(|g| {
                     g.high < 11
                         && matches!(g.kind.as_str(), "single" | "pair" | "straight" | "full")
-                        && !plan.recover(g)
+                        && !table.recover(g, plan)
                 })
                 .count() as i32;
             let cost = plan.debt + 5 * i32::from(plan.turns) - 30 * i32::from(plan.bombs)
@@ -295,9 +293,9 @@ mod tests {
 
     #[test]
     fn same_ace_choice_reverses_when_the_single_tribute_goes_to_a_partner() {
-        // Neither ace can complete our own flush. We hold every club two
-        // and ten, so a recipient cannot finish A2345 or TJQKA with AC.
-        // Both diamond windows remain open, with the same bomb risk.
+        // Both club twos and tens are in our hand. Completing a club
+        // window requires at least one wild. The diamond windows can be
+        // natural, with the same bomb risk as the club ace.
         let deck = seat_one([
             48, 49, 0, 54, 32, 86, 6, 7, 60, 61, 10, 11, 64, 65, 14, 15, 68, 69, 18, 19, 72, 73,
             22, 23, 76, 77, 26,
@@ -307,8 +305,8 @@ mod tests {
             assert_eq!(g.exchange_options(), [48, 49]);
             let r = receiver(&g);
             assert_eq!(r.partner, partner);
-            assert_eq!(r.flush(48), 0.);
-            assert!(r.flush(49) > 0.);
+            assert!(r.flush(48) > 0.);
+            assert!(r.flush(49) > r.flush(48));
             assert!(r.gift(expected) < r.gift(if partner { 48 } else { 49 }));
             assert_eq!(commit(&mut g), expected);
             assert_eq!(g.turn, finish[0]);
@@ -317,6 +315,50 @@ mod tests {
             commit(&mut g);
             assert_eq!(g.events[1].to, Some(1));
             assert_eq!(g.turn, 1);
+        }
+    }
+
+    #[test]
+    fn flush_risk_matches_all_draws_with_duplicate_aces_and_wilds() {
+        // Offer AC. Count the A2345 and TJQKA windows independently.
+        // A duplicate ace or a spare wild can already complete a window.
+        let pool = [102u8, 0, 54, 4, 8, 12, 32, 36, 40, 44, 30, 84];
+        let mut r = Recipient {
+            partner: false,
+            first: false,
+            draws: 0,
+            pool: pool.len(),
+            ranks: [0; 17],
+            suits: [[0; 15]; 4],
+            wilds: 2,
+        };
+        for &id in &pool[..10] {
+            r.suits[0][rank(id) as usize] += 1;
+        }
+        let mut draws = [0usize; 13];
+        let mut total = [0usize; 13];
+        for subset in 0..(1usize << pool.len()) {
+            let hand: Vec<_> = pool
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &id)| (subset & (1 << i) != 0).then_some(id))
+                .collect();
+            let n = hand.len();
+            draws[n] += 1;
+            let contains = |face| hand.iter().any(|id| id % 54 == face);
+            if contains(48) {
+                continue;
+            }
+            let wilds = hand.iter().filter(|&&id| wild(id, 9)).count();
+            for window in [[0, 4, 8, 12], [32, 36, 40, 44]] {
+                let missing = window.into_iter().filter(|&id| !contains(id)).count();
+                total[n] += usize::from(missing == wilds);
+            }
+        }
+        for n in 0..=pool.len() {
+            r.draws = n;
+            let expected = total[n] as f64 / draws[n] as f64;
+            assert!((r.flush(48) - expected).abs() < 1e-10, "draw {n}");
         }
     }
 

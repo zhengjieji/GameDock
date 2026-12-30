@@ -255,11 +255,12 @@ pub(super) async fn released(
 
 // A choice belongs to the seated player, so reconnecting retains it and
 // replacing the player (even at the same seat) cannot transfer consent.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Choice {
     Confirm,
     Later,
 }
+#[derive(Serialize, Deserialize)]
 pub(super) struct Client {
     build: String,
     target: String,
@@ -282,6 +283,28 @@ impl Client {
     }
 }
 impl Room {
+    pub(super) fn rebind_release(&mut self, clients: &Clients, dir: Option<&std::path::Path>) {
+        let id = self.client.build.clone();
+        let current = clients.current();
+        if id != BASE && id != current && clients.file(&id, "index.html").is_none() {
+            if let Some(bundle) = dir.and_then(|dir| read(dir, &id).ok()) {
+                clients
+                    .0
+                    .write()
+                    .unwrap()
+                    .releases
+                    .insert(id, Arc::new(bundle));
+            } else {
+                // An operator may have retired the previous client directory.
+                self.client = Client::new(current.clone());
+                for p in self.players.iter_mut().flatten() {
+                    p.release_choice = None;
+                }
+            }
+        }
+        self.offer_release(&current);
+    }
+
     fn offer_release(&mut self, target: &str) {
         if self.client.target == target {
             return;
