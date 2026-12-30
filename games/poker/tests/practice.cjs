@@ -120,6 +120,8 @@ const path=require('node:path');
         const result=page.locator(`[data-result="${i}"]`);
         const values=await result.locator(':scope > *').allInnerTexts();
         assert.equal((await result.getAttribute('class')).includes('is-best'),ev===top);
+        assert.equal(values[0].includes('最高'),ev===top);
+        assert.equal(values[0].includes('你选的'),i===choice);
         assert.ok(Math.abs(+values[1].replace(/[<>%]/g,'')-row.strategy[i]*100)<.011);
         assert.ok(Math.abs(+values[2]-(ev+paid))<.000051);
         assert.ok(Math.abs(+values[3]-(top-ev))<.000051);
@@ -234,6 +236,16 @@ const path=require('node:path');
     assert.equal(await lab.getAttribute('.pr-table','data-hand'),'3c4c');
     await answer({node:mixed,row:mixed.combos.find(c=>c.combo==='3c4c')},false,lab);
     assert.match(await lab.innerText('.pr-summary'),/混合策略/);
+    await lab.click('#close');
+    // Four aces win the existing pot either way when IP always checks
+    // back or folds. Both rows are best, only one is the player's choice.
+    const tied=await solveLab({...model,oop:['AsAd'],locks:mixed.actions.map(a=>({
+      node:a.child,combo:'KsKh',strategy:[1,0]
+    }))});
+    assert.deepEqual(tied.combos[0].action_ev,[model.pot,model.pot]);
+    await lab.click('#test-here');
+    await answer({node:tied,row:tied.combos[0]},0,lab);
+    assert.equal(await lab.locator('[data-result].is-best').count(),2);
     await lab.click('#close');
     // With 200 rounds the global gap is already small, but the two material
     // actions of this particular bluff are still separated by >0.5% pot.

@@ -618,7 +618,7 @@
     const rows=n.actions.map((a,i)=>{
       const v=c.action_ev[i],best=g.best.includes(i),selected=i===g.chosen;
       return `<div class="pr-result ${best?'is-best':''} ${selected?'is-choice':''}" data-result="${i}">
-        <span>${action(a)}${selected?'<small>你选的</small>':best?'<small>最高</small>':''}${prior===i?'<small>牌谱原行动</small>':''}</span>
+        <span>${action(a)}${selected?'<small>你选的</small>':''}${best?'<small>最高</small>':''}${prior===i?'<small>牌谱原行动</small>':''}</span>
         <span${selected?' data-choice-share':''}${i===main?' data-policy-main':''}>${pct(c.strategy[i])}<i style="--fill:${Math.min(1,c.strategy[i])*100}%"></i></span>
         <b></b><span>${number(g.top-v)}</span>
       </div>`;
