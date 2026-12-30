@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const {randomBytes}=require('node:crypto');
 const domain=process.env.QA_DOMAIN;
 assert.match(domain,/^superuoji\.test:\d+$/);
 const home='https://'+domain;
@@ -123,10 +124,42 @@ async function fourSeatLayout(p){
   await p.goto(home);
 }
 async function testLandlord(p){
+  const registration=await api(p,'/_hub/codes',{});
   await p.click('a.game.ddz');
+  await p.click(act('create'));
   await p.click('#setup button[type=submit]');
-  await p.waitForSelector('.hand');
-  const {code}=await api(p,'/api/platform/resume');
+  await p.waitForSelector(act('start'));
+  const {code,id}=await api(p,'/api/platform/resume');
+  const member=await client(),guest=await client();
+  await member.goto(home+'/#register='+registration.code);
+  await member.fill('#field-name','小乔');
+  await member.fill('#field-username','cards_member');
+  await member.fill('#field-password',randomBytes(16).toString('hex'));
+  await member.click('form[data-action=register] button[type=submit]');
+  await member.waitForSelector('a.game.ddz');
+  await member.click('#navigation a[href$="/rooms"]');
+  await member.click('[data-join-room="'+code+'"]');
+  await member.waitForSelector('input[name=code]');
+  const [join]=await Promise.all([member.waitForResponse(r=>r.url().endsWith('/api/join')),member.click('#setup button[type=submit]')]);
+  assert.equal(join.request().postDataJSON().listing,id);
+  await member.waitForSelector('.list');
+  const {url}=await api(p,'/_hub/invite',{room:code});
+  await guest.goto(url);
+  await guest.click('form[data-action=guest] button[type=submit]');
+  await guest.click('#setup button[type=submit]');
+  await guest.waitForSelector('.list');
+  await p.click(act('start'));
+  const players=[p,member,guest];
+  await Promise.all(players.map(q=>q.waitForSelector('.hand')));
+  const views=await Promise.all(players.map(q=>api(q,'/api/state',{code})));
+  assert.equal(new Set(views.flatMap(v=>v.round.hand)).size,51);
+  for(const v of views){
+    assert.equal(v.round.hands,undefined);
+    assert.equal(v.round.bottom,undefined);
+    assert.equal(v.round.hand.length,17);
+    assert.ok(v.players.every(player=>!player.bot));
+  }
+  await Promise.all([guest,member].map(q=>q.click(act('auto'))));
   await p.reload();await p.waitForSelector('.hand');
   await measure(p,'ddz-deal');
   await p.waitForSelector(act('bid-3')+':enabled, '+act('hint')+':enabled');
@@ -161,6 +194,13 @@ async function testLandlord(p){
   assert.equal(result.score.reduce((a,b)=>a+b),0);
   assert.equal(result.round.hands.flat().length+result.round.events.flatMap(e=>e.cards||[]).length,54);
   await p.click(act('prev'));await measure(p,'ddz-review');
+  await Promise.all([member,guest].map(async q=>{
+    await q.waitForSelector('.results');
+    const view=await api(q,'/api/state',{code});
+    assert.deepEqual(view.score,result.score);
+    assert.deepEqual(view.round.events,result.round.events);
+    await q.close();
+  }));
   await p.click(act('next'));await closeTable(p);
 }
 (async()=>{
