@@ -92,12 +92,27 @@ function checkSettlement(){
     }
   }finally{probe.remove();}
 }
+function checkPlayMotion(){
+  const move=document.createElement('div');
+  move.className='move south';
+  move.style.visibility='hidden';
+  move.innerHTML=describe({cards:[32,33,34,35],kind:'炸弹'});
+  document.querySelector('.trick').append(move);
+  try{
+    const gap=()=>move.querySelector('small').getBoundingClientRect().top-
+      move.querySelector('.played').getBoundingClientRect().bottom;
+    const start=gap();
+    for(const animation of move.getAnimations({subtree:true}))animation.finish();
+    if(start<=0||Math.abs(start-gap())>.1)throw Error('The play and its caption moved apart');
+  }finally{move.remove();}
+}
 async function measure(p,game){
   const views=[[844,390],[1366,768]];
   if(['sss-hand','ddz-deal','sss-four-result'].includes(game))views.unshift([667,375],[1920,1080]);
   for(const [width,height] of views){
     await p.setViewportSize({width,height});
     if(game==='sss-hand'||game==='ddz-deal')await p.evaluate(checkHand);
+    if(game==='ddz-deal')await p.evaluate(checkPlayMotion);
     if(game==='sss-four-result')await p.evaluate(checkSettlement);
     const ok=await p.evaluate(()=>{
       const fit=el=>{
