@@ -37,7 +37,7 @@ dialog {padding:26px;width:min(90vw,446px);max-height:85dvh}
 dialog p,details,.breakdown {margin-top:16px;line-height:1.7}
 dialog input {width:100%;margin-top:16px}
 .witness {display:grid;justify-items:center;gap:8px;margin-top:18px;--size:min(12vw,7vh,56px)}
-.witness .pile {--step:calc(var(--size) + 4px)}
+.witness .pile {gap:4px}
 dialog::backdrop {background:#020e2080}
 #notice,.offline::after {position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;color:white;background:#0e1729ed;z-index:10;pointer-events:none}
 .offline::after {content:"正在重连…"}
@@ -59,30 +59,28 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .rail span,.seat span,#table small,.hand>span {color:var(--muted)}
 #table .gold,#clock.low {color:var(--gold)}
 .commands,.hand,.foot,.frame,.opponents {justify-content:center;position:absolute;left:0;right:0}
-.commands {bottom:17.8cqw;height:4.9cqw}
+.commands {bottom:15cqw;height:4.9cqw}
 #clock {min-width:5cqw;text-align:center;font-weight:600}
 .commands #clock {position:absolute;left:4cqw}
 #table .commands button {min-height:4.4cqw;font-size:1.72cqw;min-width:10.5cqw}
-.hand {bottom:1.9cqw;height:13.1cqw}
+.hand {bottom:2.65cqw;height:9.5cqw}
 .pile,.slots,.backs {display:flex;align-items:center;justify-content:center}
-.pile,.slots,.backs,.card,.slot {--w:var(--size,7.9cqw)}
-.pile {--expose:var(--step,4.35cqw)}
-.card,.slot,.backs i {position:relative;flex:none;width:var(--w);height:calc(var(--w)*1.415);border:1px solid #13283c24;border-radius:calc(var(--w)*.084)}
-.card {display:block;padding:0;background:linear-gradient(165deg,#fff 65%,#f0f4fa);color:#162034;font:700 calc(var(--w)*.287)/1.02 Arial,sans-serif;box-shadow:0 .2cqw .4cqw #0213232a;touch-action:none}
+.pile,.slots,.backs {--w:var(--size)}
+.card,.slot,.backs i {position:relative;flex:none;width:var(--w);height:var(--height,calc(var(--w)*1.415));border:1px solid #13283c24;border-radius:calc(var(--w)*.095)}
+.card {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.24em;padding:0;background:linear-gradient(165deg,#fff 65%,#f3f6fa);color:#162034;font:700 calc(var(--w)*.46)/1 Arial,sans-serif;box-shadow:0 .14cqw .27cqw #02132321;touch-action:none}
 .card>* {pointer-events:none}
-.card b {position:absolute;left:7%;top:6%;font-weight:700;text-align:left;letter-spacing:-.045em}
-.card b i {display:block;font:normal 1.09em/1 Georgia,serif}
-.card span {position:absolute;bottom:10%;left:50%;transform:translateX(-50%);font:normal 1.68em/1 Georgia,serif}
-.pile .card:not(:last-child) span {left:calc(var(--expose) / 2);font-size:min(1.65em,var(--expose) * .8)}
-.pile .joker:not(:last-child) svg {width:calc(var(--expose) * .78)}
+.card b {font-weight:700;letter-spacing:-.04em;text-indent:.04em}
+.card svg {display:block;width:1em;height:1em;fill:currentColor}
 .card.red {color:#ce2241}
-.card.joker b {writing-mode:vertical-rl;font-size:.82em;letter-spacing:.04em}
-.card svg {width:calc(var(--w)*.57);display:block}
-.pile .card+.card {margin-left:calc(var(--expose) - var(--w))}
-.own {--size:9cqw;--step:min(6.6cqw,82cqw / max(1,var(--count) - 1))}
+.card.joker b {writing-mode:vertical-rl;font-size:.68em;letter-spacing:0;text-indent:0}
+.card.joker svg {width:1.15em;height:1.15em}
+/* Each seat has a fixed pitch for its largest deal. Only the group moves. */
+.own {--size:6.6cqw;gap:.45cqw}
+[data-game=ddz] .own {--size:4.44cqw;--height:9.5cqw;gap:.27cqw}
+[data-game=ddz] :is(.own,.played,.mini) .card {font-size:calc(var(--w)*.62);gap:.32em}
 .card[aria-pressed=true] {transform:translateY(-1.2cqw);background:#d3ebff;box-shadow:inset 0 0 0 .22cqw #46a8ff,0 .3cqw 1cqw #081d3533}
 .seat {gap:.85cqw}
-.felt {position:absolute;inset:8.2cqw 2.6cqw 10cqw;border:1px solid #b4daf126;border-radius:14cqw;background:radial-gradient(ellipse,#81b0d012,#6ca0be08)}
+.felt {position:absolute;inset:12.2cqw 2cqw 14cqw;border:1px solid #b4daf126;border-radius:7cqw;background:radial-gradient(ellipse,#81b0d012,#6ca0be08)}
 .fan {position:relative;width:4.75cqw;height:4.8cqw}
 .fan i {position:absolute;width:3.25cqw;height:4.4cqw;transform:rotate(-10deg);border:.16cqw solid #edf7ff;border-radius:.45cqw;background:repeating-linear-gradient(45deg,#537ca4 0 .14cqw,#487096 .14cqw .32cqw);box-shadow:0 .2cqw .4cqw #1526386b}
 .fan i+i {left:1cqw;transform:rotate(9deg)}
@@ -96,17 +94,22 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .seat b {font-size:1.38cqw}
 .seat.acting::before {content:"";background:var(--gold);border-radius:50%;width:.72cqw;height:.72cqw}
 .seat.west,.seat.east,.seat.south {position:absolute;top:6.4cqw}
-.west {left:4cqw}
-.east {right:4cqw}
-.seat.south {top:34.9cqw;right:4cqw}
-.bottom {position:absolute;top:1.45cqw;left:50%;transform:translateX(-50%);text-align:center;--size:4.25cqw;--step:4.65cqw}
+.seat.west {left:4cqw}
+.seat.east {right:4cqw}
+.seat.south {bottom:17.45cqw;transform:translateY(50%);right:4cqw}
+.bottom {position:absolute;top:1.45cqw;left:50%;transform:translateX(-50%);text-align:center;--size:4.25cqw}
+.bottom .pile {gap:.4cqw}
 .bottom>div+div {margin-top:.55cqw;font-size:1.35cqw;color:var(--muted)}
 .backs {gap:.4cqw}
 .backs i {border:.22cqw solid #eff8ffdc;background:repeating-linear-gradient(45deg,#537ca4 0 .14cqw,#487096 .14cqw .32cqw)}
-.move {position:absolute;top:12.2cqw;flex-direction:column;gap:.35cqw;min-width:4cqw}
-.move.south {top:22.6cqw;left:50%;transform:translateX(-50%)}
+/* Two long plays can use separate rows. The cards of one play stay together. */
+.trick {position:absolute;inset:14cqw 5cqw auto;display:flex;flex-wrap:wrap;gap:2cqw;align-items:start}
+.move {flex-direction:column;gap:.5cqw;min-width:4cqw}
+.move:empty {display:none}
+.move.east {margin-left:auto}
+.move.south {position:absolute;top:11.2cqw;left:50%;transform:translateX(-50%)}
 .move.lead small {color:var(--gold)}
-.played {--size:5.4cqw;--step:min(3.4cqw,39cqw / max(1,var(--count) - 1));animation:place .2s ease-out}
+.played {--size:3.45cqw;--height:7.38cqw;gap:.22cqw;animation:place .2s ease-out}
 @keyframes place {from{transform:translateY(.55cqw);opacity:.5}}
 .opponents {top:6.45cqw;gap:5cqw}
 .lanes {position:absolute;top:11.4cqw;display:flex;justify-content:center;gap:2.5cqw;left:0;right:0}
@@ -119,7 +122,7 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .lane .card[aria-pressed=true] {transform:translateY(-.4cqw)}
 .lane.target,.hand.target {background:#f0ffff19}
 [data-game=sss] .commands {bottom:23.1cqw}
-[data-game=sss] .hand {bottom:5cqw}
+[data-game=sss] .hand {bottom:5cqw;height:13.1cqw}
 .foul {position:absolute;top:25.1cqw;left:0;right:0;text-align:center;color:var(--gold)}
 .alternatives {display:flex;gap:1.35cqw}
 #table .alternatives button {width:21.7cqw;padding:1.2cqw 1.5cqw;line-height:2.7cqw;color:#e5f1f2}
@@ -129,15 +132,17 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .alternatives b {font-size:1.58cqw;letter-spacing:.025em}
 .swap {position:absolute;top:calc(100% + .35cqw)}
 #table .swap button {min-height:3.1cqw;padding:.4cqw 1.5cqw}
-.results {position:absolute;inset:6.4cqw 12cqw 6.55cqw;display:flex;flex-direction:column;justify-content:center}
-.result-line {display:grid;grid-template-columns:18cqw 15cqw 20cqw 20cqw;justify-items:center;align-items:center;gap:1cqw;border-bottom:1px solid #ebfdff22;padding:.6cqw 0;text-align:center}
+.results {position:absolute;inset:6.4cqw 8cqw 6.55cqw;display:flex;flex-direction:column;justify-content:center}
+.result-line {display:grid;grid-template-columns:17cqw auto auto auto;justify-items:center;align-items:center;gap:.32cqw 2cqw;border-bottom:1px solid #ebfdff22;padding:.85cqw 0;text-align:center}
 .result-line:last-child {border:0}
 .player-name {display:grid;justify-items:start;justify-self:start;gap:.35cqw}
-.result-line small {display:block;margin-top:.2cqw}
-.mini {--size:4.72cqw;--step:3.15cqw}
+.results:not(.ddz) .player-name {grid-row:span 2}
+.hand-label {line-height:1.4}
+#table .hand-label.special {grid-column:3;color:var(--gold)}
+.mini {--size:4.4cqw;gap:.32cqw}
 .results.ddz {inset:6.5cqw 8cqw 19cqw}
-.ddz .result-line {grid-template-columns:14cqw 5cqw 63cqw}
-.ddz .mini {--size:5.3cqw;--step:min(3.85cqw,56cqw / max(1,var(--count) - 1))}
+.ddz .result-line {grid-template-columns:14cqw 5cqw 63cqw;gap:1cqw}
+.ddz .mini {--size:2.9cqw;--height:6.2cqw;gap:.23cqw}
 .frame {bottom:7cqw;height:9cqw}
 .foot {bottom:1.55cqw}
 @media (orientation:portrait) {

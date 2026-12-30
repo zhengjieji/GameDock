@@ -31,9 +31,74 @@ async function api(p,url,data,status=200){
   assert.equal(res.status,status,url+' '+(res.value.error||''));
   return res.value;
 }
+// Exercise every hand size in the live table's coordinate system without
+// depending on the deal, the sequence of plays, or a particular screen size.
+function checkHand(){
+  const hand=document.querySelector('.hand').cloneNode(false);
+  hand.style.visibility='hidden';
+  document.querySelector('#table').append(hand);
+  try{
+    const cards=Array.from({length:ddz?20:13},(_,i)=>(ddz?53:44)-i);
+    const area=hand.getBoundingClientRect();
+    let first,step;
+    for(let n=cards.length;n>0;n--){
+      hand.innerHTML=pile(cards.slice(-n),'own',true);
+      const faces=[...hand.querySelectorAll('.card')];
+      const boxes=faces.map(el=>el.getBoundingClientRect());
+      first??=boxes[0];
+      if(n===cards.length)step=boxes[1].left-first.left;
+      const left=boxes[0].left,right=boxes.at(-1).right;
+      const fail=why=>{throw Error(game+' '+innerWidth+'px, '+n+' cards: '+why);};
+      if(left<area.left-1||right>area.right+1||Math.abs(left+right-area.left-area.right)>1)fail('off center');
+      boxes.forEach((b,i)=>{
+        if(Math.abs(b.left-left-i*step)>1||step<b.width)fail('spacing changed or cards overlap');
+        if(b.width!==first.width||b.height!==first.height||b.top!==first.top)fail('card resized or shifted');
+        const el=faces[i];
+        if(!el.matches('.joker')&&(el.querySelectorAll('.suit').length!==1||
+          /[♠♥♣♦]/.test(el.textContent)))fail('missing or duplicate suit');
+      });
+    }
+  }finally{hand.remove();}
+}
+function checkSettlement(){
+  const v=structuredClone(state);
+  // Guarantee both caption styles, even if no one declared a special hand.
+  const regular=v.round.layouts[0];
+  regular.special=null;
+  regular.labels=regular.rows.map(row=>strength(row).name);
+  v.round.layouts[1]={rows:[[45,47,1],[33,35,27,25,0],[43,40,17,16,14]],special:'六对半'};
+  const temp=document.createElement('div');
+  temp.innerHTML=finished(v);
+  const probe=temp.querySelector('.results');
+  probe.style.visibility='hidden';
+  document.querySelector('#table').append(probe);
+  try{
+    if(probe.querySelectorAll('.result-line:first-child .hand-label').length!==3||
+      probe.querySelector('.result-line:nth-child(2) .hand-label.special')?.textContent!=='六对半')
+      throw Error('Missing settlement labels');
+    let captionOffset;
+    for(const line of document.querySelectorAll('.results .result-line')){
+      const groups=[...line.querySelectorAll('.mini')].map(el=>el.getBoundingClientRect());
+      if(groups.length!==3||groups.some(g=>Math.abs(g.top-groups[0].top)>.5||Math.abs(g.bottom-groups[0].bottom)>.5))
+        throw Error('Misaligned settlement at '+innerWidth+'px: '+line.textContent);
+      for(const [i,label] of [...line.querySelectorAll('.hand-label')].entries()){
+        const box=label.getBoundingClientRect();
+        const group=groups[label.matches('.special')?1:i];
+        const offset=box.top-group.bottom;
+        captionOffset??=offset;
+        if(offset<0||Math.abs(offset-captionOffset)>.5||Math.abs(box.left+box.right-group.left-group.right)>1)
+          throw Error('Misaligned caption: '+label.textContent);
+      }
+    }
+  }finally{probe.remove();}
+}
 async function measure(p,game){
-  for(const [width,height] of [[844,390],[1366,768]]){
+  const views=[[844,390],[1366,768]];
+  if(['sss-hand','ddz-deal','sss-four-result'].includes(game))views.unshift([667,375],[1920,1080]);
+  for(const [width,height] of views){
     await p.setViewportSize({width,height});
+    if(game==='sss-hand'||game==='ddz-deal')await p.evaluate(checkHand);
+    if(game==='sss-four-result')await p.evaluate(checkSettlement);
     const ok=await p.evaluate(()=>{
       const fit=el=>{
         const b=el.getBoundingClientRect();

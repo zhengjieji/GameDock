@@ -162,14 +162,22 @@ window.addEventListener('online',poll);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
 const rank=c=>c===53?'大王':c===52?'小王':['2','3','4','5','6','7','8','9','10','J','Q','K','A'][Math.floor(c/4)];
 const suit=c=>c>=52?'':['♠','♥','♣','♦'][c%4];
+// Use the same outlines and optical centre on all platforms, including mobile.
+const pips=[
+  'M16 1C13 6 2 12 2 19a7 7 0 0 0 12 5q0 4-4 7h12q-4-3-4-7a7 7 0 0 0 12-5C30 12 19 6 16 1Z',
+  'M16 30C12 26 1 18 1 11a8 8 0 0 1 15-4 8 8 0 0 1 15 4c0 7-11 15-15 19Z',
+  'M16 1a7.5 7.5 0 0 1 5.5 12.5A7.5 7.5 0 1 1 18 25q0 3 4 6H10q4-3 4-6a7.5 7.5 0 1 1-3.5-11.5A7.5 7.5 0 0 1 16 1Z',
+  'M16 0 28 16 16 32 4 16Z'
+];
 function card(c,active=false){
   const joker=c>=52,red=joker?c===53:c%2;
-  const face=joker?`<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M6 11Q17 10 22 24Q24 12 38 11L34 30H10Z" fill="currentColor"/><path d="M13 33H31" stroke-width="4" stroke-linecap="round" stroke="currentColor"/><g fill="currentColor"><circle cx="5" cy="9" r="3"/><circle cx="39" cy="9" r="3"/><path d="M22 4L29 13L22 20L15 13Z"/></g></svg>`:suit(c);
+  const face=joker?`<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M6 11Q17 10 22 24Q24 12 38 11L34 30H10Z"/><path d="M13 33H31" stroke-width="4" stroke-linecap="round" stroke="currentColor"/><circle cx="5" cy="9" r="3"/><circle cx="39" cy="9" r="3"/><path d="M22 4L29 13L22 20L15 13Z"/></svg>`
+    :`<svg class="suit" viewBox="0 0 32 32" role="img" aria-label="${suit(c)}"><path d="${pips[c%4]}"/></svg>`;
   const tag=active?'button':'div';
-  return `<${tag} ${active?`data-card="${c}" aria-label="${rank(c)+suit(c)}" aria-pressed="${selected.has(c)}"`:''} class="card ${red?'red':''} ${joker?'joker':''}"><b>${rank(c)}<i>${suit(c)}</i></b><span>${face}</span></${tag}>`;
+  return `<${tag} ${active?`data-card="${c}" aria-label="${rank(c)+suit(c)}" aria-pressed="${selected.has(c)}"`:''} class="card ${red?'red':''} ${joker?'joker':''}"><b>${rank(c)}</b>${face}</${tag}>`;
 }
 function pile(cards,cls='',active=false){
-  return `<div class="pile ${cls}" style="--count:${cards.length}">${cards.map(c=>card(c,active)).join('')}</div>`;
+  return `<div class="pile ${cls}">${cards.map(c=>card(c,active)).join('')}</div>`;
 }
 function tools(){
   const v=state;
@@ -268,16 +276,19 @@ function arrange(){
     <div class="hand" data-row="-1">${free.length?pile(free,'own',!locked):!locked?alternatives(r.choices,active):''}
     ${!locked&&[...selected].some(c=>locationOf(c)>=0)?`<div class="swap">${button('take','收回')}${button('swap','互换','',selected.size!==2||new Set([...selected].map(locationOf)).size!==2)}</div>`:''}</div>`;
 }
-function scoreLine(i){
-  const v=state;
+function scoreLine(v,i){
   return `<div class="player-name"><strong>${esc(v.names[i])}${i===v.me?'（我）':''}</strong>
     <span class="${v.score[i]>0?'gold':''}">${sign(v.score[i])}${ddz?' 分':' 水'}</span>${v.totals?`<small>累计 ${sign(v.totals[i])}</small>`:''}</div>`;
 }
-function finished(){
-  const v=state,r=v.round,i=v.me;
+function finished(v=state){
+  const r=v.round;
   const next=remote?'':`<div id="clock"></div>`;
   if(!ddz){
-    const rows=r.layouts.map((l,j)=>`<div class="result-line">${scoreLine(j)}${l.rows.map((row,k)=>`<div>${pile(row,'mini')}<small>${l.special?(k===1?l.special:''):l.labels[k]}</small></div>`).join('')}</div>`).join('');
+    const rows=r.layouts.map((layout,j)=>{
+      const labels=layout.special?`<small class="hand-label special">${esc(layout.special)}</small>`
+        :layout.labels.map(label=>`<small class="hand-label">${esc(label)}</small>`).join('');
+      return `<div class="result-line">${scoreLine(v,j)}${layout.rows.map(row=>pile(row,'mini')).join('')}${labels}</div>`;
+    }).join('');
     return `<div class="results">${rows}</div><div class="foot">${button('details','计分明细')}${next}</div>`;
   }
   if(cursor<0)cursor=r.events.length;
@@ -287,7 +298,7 @@ function finished(){
   const e=r.events[cursor-1];
   const ending=cursor===r.events.length;
   const outcome=(r.winner===r.lord?'地主胜':'农民胜')+(r.spring?(r.winner===r.lord?' · 春天':' · 反春'):'');
-  const line=hands.map((h,j)=>`<div class="result-line">${scoreLine(j)}
+  const line=hands.map((h,j)=>`<div class="result-line">${scoreLine(v,j)}
     <div><small>${j===r.lord?'地主':'农民'}</small></div>
     ${h.length?pile(h.sort((a,b)=>(b<4?60:b)-(a<4?60:a)),'mini'):'<strong>已出完</strong>'}</div>`).join('');
   return `<div class="results ddz">${line}</div>
