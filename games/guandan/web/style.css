@@ -345,6 +345,7 @@ button.brand {
   background: #091c22;
 }
 body.playing {
+  --rack-height: 15.8125rem;
   --header: 3.5rem;
   --bar-height: 2.75rem;
   --paper: #f6fbfb;
@@ -1057,6 +1058,7 @@ main.at-table {
   -webkit-touch-callout: none;
   --index: calc(var(--cw) * 0.255);
 }
+.felt + .desk .rack { min-height: max(var(--need), var(--rack-height)); }
 .group {
   flex: none;
   isolation: isolate;

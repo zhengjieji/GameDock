@@ -850,7 +850,7 @@ function seatLabel(i, r) {
   const finish = r.finish.indexOf(i);
   const report = r.reports?.[i];
   const status =
-    finish >= 0 ? places[finish] : pos === 0 ? r.hand.length + ' 张' : report ? '报 ' + report : '';
+    r.phase === 'ritual' ? '' : finish >= 0 ? places[finish] : pos === 0 ? r.hand.length + ' 张' : report ? '报 ' + report : '';
   return (
     '<div class="seat-meta"><strong>' +
     (disconnected(r, i) ? '<small class="disconnected">离线</small>' :
@@ -864,7 +864,7 @@ function seatLabel(i, r) {
     '</div>'
   );
 }
-function seatInfo(i, r, hero = false) {
+function seatInfo(i, r, hero = false, cue = '') {
   const active = !isEnd(r) && i === r.turn;
   const pos = (i + 4 - r.me) % 4,
     n = r.finish.indexOf(i);
@@ -880,7 +880,7 @@ function seatInfo(i, r, hero = false) {
         (n >= 0 ? ' out-of-play' : '') +
         '" aria-hidden="true"><i></i><i></i>' +
         (r.autoplay?.[i] && n < 0 ? '<b class="auto-seat">AI</b>' : '') + '</div>') +
-    (hero ? '' : seatLabel(i, r)) +
+    (hero ? '' : seatLabel(i, r)) + cue +
     (active
       ? '<div class="timing">' + clockFace(r) + (r.humans[i] && !r.autoplay?.[i] ? '<b id="clock-value"></b>' : '') + '</div>'
       : '') +

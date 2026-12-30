@@ -52,14 +52,25 @@ async function observeIntro(page) {
         if (!pieces.length || opening.animated.at(-1) === name) continue;
         const valid = pieces.every(p => {
           const seat = Number(p.dataset.seat);
-          if (p.querySelector('strong').textContent !== (seat === room.me ? '我' : room.names[seat])) return false;
+          const pos = (seat + 4 - room.me) % 4;
+          const anchor = pos ? p.closest('.player.p' + pos) : p.closest('.desk');
+          const label = anchor?.querySelector('.seat-meta strong');
+          if (!label?.textContent.includes(room.names[seat]) || !p.getAttribute('aria-label')?.includes(room.names[seat])) return false;
+          const frame = document.querySelector('#game').getBoundingClientRect();
+          const cue = p.getBoundingClientRect();
+          const name = label.getBoundingClientRect();
+          if (cue.width > frame.width * .1 || cue.height > frame.height * .15 ||
+              cue.left < frame.left || cue.right > frame.right ||
+              cue.top < frame.top || cue.bottom > frame.bottom ||
+              (cue.left < name.right && cue.right > name.left && cue.top < name.bottom && cue.bottom > name.top)) return false;
+          if (el.querySelector('h2') || el.querySelectorAll('.felt .player').length !== 3) return false;
           return p.getAnimations({ subtree: true }).some(animation => {
             const frames = animation.effect.getKeyframes();
             return animation.effect.getTiming().duration > 0 &&
               new Set(frames.map(frame => frame.transform).filter(Boolean)).size > 1;
           });
         });
-        opening.animated.push(valid ? name : name + ' missing name or animation');
+        opening.animated.push(valid ? name : name + ' incorrect size, seat, name or animation');
       }
     }).observe(document.getElementById('game'), { childList: true, subtree: true, attributeFilter: ['hidden'] });
   });

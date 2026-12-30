@@ -106,17 +106,24 @@ const dealRituals = (() => {
   // Two independent, face-down packets. No card identities are used here.
   const packet = '<i class="packet"><span></span></i>';
   function scene(r) {
-    const { wash, cut } = r.intro;
-    const player = (i) => '<strong>' + (i === r.me ? '我' : esc(r.intro.names?.[i] ?? r.names[i])) + '</strong>';
-    const order = [0, 1, 2, 3].map(offset => (r.me + offset) % 4).filter(i => cut.includes(i));
-    return '<section id="deal-intro" aria-live="polite">' +
-      wash.map(i => '<div class="wash-scene" data-seat="' + i + '"><h2>沐手</h2>' +
-        palms + player(i) + '</div>').join('') +
-      (cut.length ? '<div class="cut-scene"><h2>切牌</h2><div class="cut-row">' +
-        order.map(i => '<div class="cut-pack" data-seat="' + i + '">' +
-          '<div class="cut-pile" aria-hidden="true">' + packet + packet + '</div>' +
-          player(i) + '</div>').join('') + '</div></div>' : '') +
-      '</section>';
+    const { wash, cut, names } = r.intro;
+    const table = { ...r, finish: [], names: r.names.map((name,i) => names?.[i] ?? name) };
+    const cue = i => {
+      const effect = (kind, action, art) =>
+        '<div hidden class="seat-cue ' + kind + '" data-seat="' + i +
+        '" role="img" aria-label="' + esc(table.names[i]) + ' ' + action + '">' + art + '</div>';
+      return (wash.includes(i) ? effect('wash-scene', '沐手', palms) : '') +
+        (cut.includes(i) ? effect('cut-pack', '切牌',
+          '<div class="cut-pile" aria-hidden="true">' + packet + packet + '</div>') : '');
+    };
+    // Keep the same seats and hand area as the first playable frame.
+    return '<section id="deal-intro" aria-label="发牌前">' +
+      '<section class="felt" aria-label="牌桌">' + [1, 2, 3].map(offset => {
+        const i = (r.me + offset) % 4;
+        return seatInfo(i, table, false, cue(i));
+      }).join('') + '</section>' +
+      '<section class="desk"><div class="decision"></div><div class="awaiting-hand">' +
+        cue(r.me) + '</div><div class="dock">' + seatLabel(r.me, table) + '</div></section></section>';
   }
   let transition;
   function play(r) {
@@ -125,23 +132,22 @@ const dealRituals = (() => {
     const elapsed = Math.max(0, duration_ms - remaining_ms +
       (clockState === r ? performance.now() - clockStart : 0));
     const wash = main.querySelector('.wash-scene');
-    const cut = main.querySelector('.cut-scene');
+    const cuts = [...main.querySelectorAll('.cut-pack')];
     const switchAt = wash ? 1550 : 0;
     const start = (el, offset) => {
       el.style.setProperty('--elapsed', -Math.max(0, offset) + 'ms');
       el.hidden = false;
     };
-    if (wash) start(wash, elapsed);
-    if (!cut) return;
+    if (wash && elapsed < switchAt) start(wash, elapsed);
+    if (!cuts.length) return;
     const next = () => {
       if (wash) wash.hidden = true;
-      start(cut, elapsed - switchAt);
+      const offset = performance.now() - startTime + elapsed - switchAt;
+      for (const pack of cuts) start(pack, offset);
     };
+    const startTime = performance.now();
     if (elapsed >= switchAt) next();
-    else {
-      cut.hidden = true;
-      transition = setTimeout(next, switchAt - elapsed);
-    }
+    else transition = setTimeout(next, switchAt - elapsed);
   }
   return { toggle, buttons, reconcile, scene, play };
 })();
