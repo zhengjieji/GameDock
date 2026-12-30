@@ -150,6 +150,67 @@ async function background(page, withReport) {
   const next = await expectStarts(page, 3, true);
   assert.ok(next.loop && next.duration === normal.duration, 'new deal returns to the normal loop');
   console.log('PASS background to report crossfade ('+overlap.toFixed(2)+' s), end of deal and return to background');
+  return {normal:normal.duration, report:report.duration};
+}
+
+async function mountain(page, url, durations) {
+  const errors = [];
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', e => errors.push(e.name));
+  await page.addInitScript(observePlayback);
+  await page.goto(url.href);
+  await page.selectOption('#level','14');
+  await page.click('[data-do=solo]');
+  await page.waitForSelector('#rack [data-card]');
+  assert.equal(await page.evaluate(() => {
+    closeFeed();
+    window.initialTable = room;
+    return activeMountain(room);
+  }), 1);
+  const opening = await expectStarts(page, 1, true);
+  assert.ok(opening.loop && opening.duration === durations.report, 'starting at A loops the endgame music immediately');
+  await show(page, 1, four);
+  await expectStarts(page, 1, true);
+  await settle(page);
+  await expectStarts(page, 1);
+
+  // Each viewer joins at a different point in the same kind of A deal.
+  // Include both the team attempting A and the defending team.
+  const phases = ['ritual','tribute','return','play'];
+  for (const me of [0,1,2,3]) {
+    const round = me + 2;
+    for (const phase of phases.slice(me)) {
+      await page.evaluate(({me,round,phase}) => {
+        const team = me < 2 ? 0 : 1;
+        room = {...initialTable, solo:false, me, round, phase, turn:(me+1)%4, level_team:team,
+          levels:team ? [8,14] : [14,8], mountain:team ? [0,3] : [2,0]};
+        if (phase === 'ritual') {
+          room.intro = {wash:[], cut:[me], duration_ms:1450, remaining_ms:1450};
+          room.hand = [];
+          room.turn = null;
+          delete room.reports;
+        }
+        render();
+      }, {me,round,phase});
+      const track = await expectStarts(page, round, true);
+      assert.ok(track.loop && track.duration === durations.report, phase + ' for seat ' + me);
+    }
+    await page.evaluate(reports => {
+      room = {...room, reports, counts:reports, hand:room.hand.slice(0,reports[room.me])};
+      render();
+    }, four);
+    await expectStarts(page, round, true);
+    await settle(page);
+    await expectStarts(page, round);
+  }
+  await page.evaluate(() => {
+    room = {...initialTable, round:6, level:8, level_team:1, levels:[14,8], mountain:[2,0]};
+    render();
+  });
+  const paused = await expectStarts(page, 6, true);
+  assert.ok(paused.loop && paused.duration === durations.normal, 'a suspended A attempt keeps normal music');
+  assert.deepEqual(errors, []);
+  console.log('PASS live A opening, all four seats, pre-deal, tribute, return, no report restart and paused A');
 }
 
 async function exercise(page, url, withReport, withTable) {
@@ -200,12 +261,12 @@ async function exercise(page, url, withReport, withTable) {
   }
   assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'false');
   if (withTable) {
-    await background(page,withReport);
+    const durations = await background(page,withReport);
     assert.ok(media.some(([name]) => name === '/media/table.mp3'));
     assert.equal(media.some(([name]) => name === '/media/report.mp3'), withReport);
     assert.ok(media.every(([,code,type]) => code === 200 && type === 'audio/mpeg'));
     assert.deepEqual(errors, []);
-    return;
+    return durations;
   }
   for (const [width,height] of [[844,390],[1366,768]]) {
     await page.setViewportSize({width,height});
@@ -281,8 +342,14 @@ async function exercise(page, url, withReport, withTable) {
     for (const [reportFile,tableFile] of scenarios) {
       const env = {GUANDANLAB_REPORT_MUSIC:reportFile, GUANDANLAB_TABLE_MUSIC:tableFile};
       await withServer(binary, env, async url => {
-        const page = await browser.newPage({viewport:{width:1366,height:768}, reducedMotion:'reduce'});
-        try { await exercise(page, url, !!reportFile, !!tableFile); } finally { await page.close(); }
+        const options = {viewport:{width:1366,height:768}, reducedMotion:'reduce'};
+        const page = await browser.newPage(options);
+        let durations;
+        try { durations = await exercise(page, url, !!reportFile, !!tableFile); } finally { await page.close(); }
+        if (reportFile && tableFile) {
+          const ace = await browser.newPage(options);
+          try { await mountain(ace, url, durations); } finally { await ace.close(); }
+        }
       });
     }
   } finally { await browser.close(); }

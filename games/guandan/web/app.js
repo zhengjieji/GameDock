@@ -2798,13 +2798,13 @@ const tableMusic = (() => {
       .catch(() => { entry.retry = Date.now() + 30000; });
   }
 
-  function play(name, buffer) {
+  function play(name, buffer, mountain) {
     const now = context.currentTime;
     const source = context.createBufferSource();
     const gain = context.createGain();
     const voice = { name, source, gain };
     source.buffer = buffer;
-    source.loop = name === 'table';
+    source.loop = name === 'table' || mountain;
     source.connect(gain).connect(context.destination);
     source.onended = () => {
       if (current === voice) current = null;
@@ -2822,7 +2822,7 @@ const tableMusic = (() => {
       fading.source.stop(now + fade);
     }
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(source.loop ? 0.2 : 0.4, now + (fading ? fade : 0.15));
+    gain.gain.linearRampToValueAtTime(name === 'table' ? 0.2 : 0.4, now + (fading ? fade : 0.15));
     source.start(now);
     current = voice;
     if (!source.loop) {
@@ -2857,6 +2857,9 @@ const tableMusic = (() => {
     }
     const settled = isEnd(room);
     if (settled && current?.name === 'report') stop();
+    // Use the same active attempt as the scoreboard. A team waiting at A
+    // while the other side plays a lower grade does not trigger this track.
+    const mountain = !!room.report_music && activeMountain(room) > 0;
     const reports = room.reports;
     const playing = room.report_music && room.phase === 'play' && !room.finish?.length;
     if (playing && reports?.length === 4 && reports.every(reported)) eligible = true;
@@ -2866,14 +2869,15 @@ const tableMusic = (() => {
     }
     // A regular intermission leaves the loop playing without rewinding it.
     if (settled && !current) return;
-    if (played === deal && !current) return;
-    if (!open() || settled || played === deal) return;
-    if (playing && reports?.filter(reported).length >= 2) prepare('report');
-    const name = eligible ? 'report' : room.table_music ? 'table' : null;
+    const finishedTrack = !mountain && played === deal;
+    if (finishedTrack && !current) return;
+    if (!open() || settled || finishedTrack) return;
+    if (!mountain && playing && reports?.filter(reported).length >= 2) prepare('report');
+    const name = mountain || eligible ? 'report' : room.table_music ? 'table' : null;
     if (!name || current?.name === name) return;
     // Keep the table loop audible until the second track is actually decoded.
     const buffer = prepare(name);
-    if (buffer && context.state === 'running') play(name, buffer);
+    if (buffer && context.state === 'running') play(name, buffer, mountain);
   }
 
   // A real touch or keypress can unlock audio on browsers that block autoplay.
