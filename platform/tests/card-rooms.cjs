@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {randomBytes}=require('node:crypto');
+const {once}=require('node:events');
 const domain=process.env.QA_DOMAIN;
 assert.match(domain,/^superuoji\.test:\d+$/);
 const home='https://'+domain;
@@ -40,7 +41,8 @@ async function measure(p,game){
       };
       const hand=document.querySelector('.hand');
       const commands=document.querySelector('.commands');
-      return [...document.querySelectorAll('#table button,.seat,.card,.lane')].every(fit) &&
+      return [...document.querySelectorAll('#table button,.seat,.card,.lane,.foul')].every(fit) &&
+        [...document.querySelectorAll('.alternatives span')].every(el=>el.scrollWidth<=el.clientWidth+1) &&
         (!commands || !hand || commands.getBoundingClientRect().bottom<=hand.getBoundingClientRect().top);
     });
     await shot(p,game+'-'+width);
@@ -48,6 +50,26 @@ async function measure(p,game){
   }
 }
 const act=key=>'[data-do="'+key+'"]';
+async function restartDuringPlay(p,code){
+  const cycle=async op=>{
+    const reply=once(process,'message');
+    process.send(op);
+    assert.equal((await reply)[0],'ok');
+  };
+  const cards=()=>p.locator('[data-card]').evaluateAll(els=>els.map(el=>el.dataset.card));
+  const before=await api(p,'/api/state',{code}),visible=await cards();
+  await cycle('stop');
+  await p.waitForSelector('body.offline');
+  await cycle('restart');
+  await p.waitForSelector('body:not(.offline)');
+  const after=await api(p,'/api/state',{code});
+  for(const k of ['id','code','me','round','totals','step','number'])assert.deepEqual(after[k],before[k],k);
+  assert.ok(after.remaining<=before.remaining+2000,'countdown was reset');
+  assert.deepEqual(await cards(),visible);
+  await p.reload();await p.waitForSelector('.hand');
+  assert.deepEqual(await cards(),visible);
+  console.log('Recovered after gateway restart, timer change in ms',after.remaining-before.remaining);
+}
 async function closeTable(p){
   await p.click(act('leave'));await p.click(act('quit'));await p.waitForSelector('#setup');
 }
@@ -77,16 +99,60 @@ async function testThirteen(p){
   assert.equal(new Set(first.round.hand.concat(other.round.hand)).size,26);
   assert.equal(other.round.layouts,undefined);
   await measure(p,'sss-hand');
+  const anchors=()=>p.evaluate(()=>[...document.querySelectorAll('.slots,.commands button,#clock')].map(el=>{
+    const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height];
+  }));
+  const empty=await anchors();
+  assert.deepEqual(await p.evaluate(()=>{
+    const value=cards=>strength(cards).value;
+    return [
+      value([48,1,6,11,12])<value([1,6,11,12,17]),
+      value([48,49,50])>value([44,45,46,40,36]),
+      value([48,49,44])<value([48,49,44,40,36]),
+      value([48,45,40,37,8])>value([49,44,41,36,4]),
+      strength([48,0,4]).name,strength([48,0,4,8,12]).name
+    ];
+  }),[true,true,true,true,'高牌','同花顺']);
   await p.locator('.hand .card').first().click();
   await p.click('.lane[data-row="0"] .slots');
   assert.equal(await p.locator('.lane .card').count(),1);
   await p.click(act('undo'));assert.equal(await p.locator('.hand .card').count(),13);
   await p.locator('.hand .card').first().dragTo(p.locator('.lane[data-row="0"] .slots'));
-  await p.reload();
+  await restartDuringPlay(p,code);
   await p.waitForSelector('.lane[data-row="0"] .card');
   assert.equal(await p.locator('.hand .card').count(),12);
   await p.click(act('reset'));
   await p.click(act('arrange'));await measure(p,'sss-arranged');
+  assert.deepEqual(await anchors(),empty,'arranging must not move slots, controls or timer');
+  const choices=first.round.choices;
+  const layout=()=>p.locator('.lane').evaluateAll(els=>els.map(el=>[...el.querySelectorAll('[data-card]')].map(c=>Number(c.dataset.card))));
+  assert.deepEqual(await layout(),choices[0]);
+  for(let i=choices.length-1;i>=0&&choices.length>1;i--){
+    await p.tap(act('choice-'+i));
+    assert.deepEqual(await layout(),choices[i]);
+    assert.equal(await p.isEnabled(act('submit')),true);
+    assert.equal(await p.getAttribute(act('choice-'+i),'aria-pressed'),'true');
+  }
+  if(choices.length>1){
+    await p.click(act('arrange'));assert.deepEqual(await layout(),choices[1]);
+    await p.click(act('undo'));assert.deepEqual(await layout(),choices[0]);
+  }
+  // Swap the middle and back rows using only the table controls.
+  const [,middle,back]=choices[0];
+  for(let i=0;i<5;i++){
+    await p.click('[data-card="'+middle[i]+'"]');
+    await p.click('[data-card="'+back[i]+'"]');
+    await p.click(act('swap'));
+  }
+  const unequal=await p.evaluate(([a,b])=>strength(a).value!==strength(b).value,[middle,back]);
+  if(unequal){
+    assert.equal(await p.isEnabled(act('submit')),false);
+    assert.match(await p.textContent('.foul'),/中墩大于尾墩/);
+    await measure(p,'sss-invalid');
+  }
+  for(let i=0;i<5;i++)await p.click(act('undo'));
+  assert.deepEqual(await layout(),choices[0]);
+  assert.deepEqual(await anchors(),empty);
   const head=p.locator('.lane[data-row="0"] .card').first();
   const mid=p.locator('.lane[data-row="1"] .card').first();
   const before=await head.getAttribute('data-card');
@@ -159,6 +225,7 @@ async function testLandlord(p){
     assert.equal(v.round.hand.length,17);
     assert.ok(v.players.every(player=>!player.bot));
   }
+  await restartDuringPlay(p,code);
   await Promise.all([guest,member].map(q=>q.click(act('auto'))));
   await p.reload();await p.waitForSelector('.hand');
   await measure(p,'ddz-deal');

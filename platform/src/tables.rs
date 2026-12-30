@@ -127,7 +127,9 @@ impl Store {
         Ok(())
     }
     fn tick(&mut self, time: u64) -> Result<()> {
-        if !self.rooms.is_empty() && time >= self.checkpoint + 3000 {
+        // Record one timestamp per game, regardless of the number of tables.
+        // Waiting rooms, suspended tables and untimed turns need no writes.
+        if time >= self.checkpoint + 1_000 && self.rooms.values().any(Room::running_clock) {
             self.db
                 .execute("INSERT OR REPLACE INTO clock VALUES(1,?)", [time])?;
             self.checkpoint = time;

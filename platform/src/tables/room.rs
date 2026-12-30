@@ -133,6 +133,9 @@ impl Room {
     pub fn paused(&self) -> bool {
         self.paused_at.is_some()
     }
+    pub fn running_clock(&self) -> bool {
+        self.due_at != 0 && !self.paused()
+    }
     pub fn restore(&mut self, time: u64, saved: u64) {
         if self.round.is_some() && !self.paused() {
             self.paused_at = Some(saved.max(self.updated).min(time));

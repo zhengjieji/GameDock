@@ -637,6 +637,31 @@ fn silent_handovers_end_on_return_but_promotion_and_manual_delegation_persist() 
 }
 
 #[test]
+fn only_running_countdowns_write_a_shared_second_tick() -> Result<()> {
+    for (game, seats) in [(Game::Thirteen, 2), (Game::Landlord, 3)] {
+        let dir = tempfile::tempdir()?;
+        let mut db = Store::open(&dir.path().join("table.db"), game)?;
+        let t = db.checkpoint;
+        let table = start(&mut db, game, seats, 30, t)?;
+        db.tick(t + 999)?;
+        assert_eq!(db.checkpoint, t);
+        db.tick(t + 1_000)?;
+        let saved: u64 = db.db.query_row("SELECT at FROM clock", [], |r| r.get(0))?;
+        assert_eq!(saved, t + 1_000);
+        let key = table["code"].as_str().unwrap();
+        db.rooms.get_mut(key).unwrap().restore(t + 10_000, saved);
+        db.tick(t + 12_000)?;
+        assert_eq!(db.checkpoint, saved);
+        let room = db.rooms.get_mut(key).unwrap();
+        room.heartbeat(0, t + 12_000);
+        assert_eq!(room.view(0, t + 12_000)["remaining"], 29_000);
+        db.tick(t + 13_000)?;
+        assert_eq!(db.checkpoint, t + 13_000);
+    }
+    Ok(())
+}
+
+#[test]
 fn restoration_charges_only_time_spent_playing() -> Result<()> {
     let game = Game::Landlord;
     let dir = tempfile::tempdir()?;

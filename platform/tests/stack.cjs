@@ -15,8 +15,10 @@ const clean = Object.fromEntries(Object.entries(process.env)
   .filter(([key]) => !/^(POKERLAB_|GUANDANLAB_|GAMEDOCK_|QA_)/i.test(key)));
 const children = new Set();
 const sockets = new Set();
-function start(bin, args, cwd, env = clean) {
-  const p = spawn(bin, args, {cwd, env, windowsHide:true, stdio:['ignore','inherit','inherit']});
+function start(bin, args, cwd, env = clean, ipc = false) {
+  const stdio=['ignore','inherit','inherit'];
+  if(ipc)stdio.push('ipc');
+  const p = spawn(bin, args, {cwd, env, windowsHide:true, stdio});
   children.add(p);
   p.on('exit', () => children.delete(p));
   return p;
@@ -83,11 +85,31 @@ async function main(folder) {
     const binary=process.env.GAMEDOCK_BIN||path.resolve(__dirname,'../target/release/gamedock'+(process.platform==='win32'?'.exe':''));
     const localHub=path.join(folder,path.basename(binary));
     fs.copyFileSync(binary,localHub);
-    const hub=start(localHub,['--port',String(n),'--domain',domain,'--private',folder,
+    const boot=()=>start(localHub,['--port',String(n),'--domain',domain,'--private',folder,
       '--import-players',folder,'--gd',String(ports.GUANDANLAB),'--poker',String(ports.POKERLAB)],folder);
+    let hub=boot();
     await ready(hub,n);
+    const restartable=script==='card-rooms.cjs';
     const test=start(process.execPath,[path.join(__dirname,script),...args],process.cwd(),
-      {...clean,QA_OWNER:owner,QA_DOMAIN:domain});
+      {...clean,QA_OWNER:owner,QA_DOMAIN:domain},restartable);
+    // Only the local test child has an IPC channel. Reuse the database,
+    // domain and port so existing browser sessions must recover in place.
+    if(restartable)test.on('message',async message=>{
+      try{
+        if(message==='stop'){
+          const stopped=once(hub,'exit');
+          hub.kill('SIGKILL');
+          await stopped;
+        }else if(message==='restart'){
+          hub=boot();
+          await ready(hub,n);
+        }else throw Error('Unknown fixture request');
+        test.send('ok');
+      }catch(error){
+        console.error(error);
+        test.kill();
+      }
+    });
     const [code]=await once(test,'exit');
     process.exitCode=code??1;
   } finally {
