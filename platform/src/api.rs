@@ -231,7 +231,7 @@ impl Hub {
             "admin" => self.update(s, &body).await?,
             "find" => {
                 self.rate("find", uid, 15)?;
-                self.find(&body).await?
+                self.find(uid, &body).await?
             }
             "password" => {
                 self.rate("password", uid, 6)?;

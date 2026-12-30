@@ -326,6 +326,18 @@ async fn join(
         return Err(err(StatusCode::GONE, "房间已关闭"));
     }
     let token = room.update(&rooms, &mut r, |r| {
+        // Directory selections identify one public table, even if a later
+        // table reuses the same short code. Direct invitations stay separate.
+        if input
+            .listing
+            .as_deref()
+            .is_some_and(|id| user.room.is_some() || !r.listed() || id != r.instance())
+        {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "房间已关闭或不再公开，请返回大厅重新选择",
+            ));
+        }
         r.join_as(&input.name, input.buy_in, user.username)
             .map_err(invalid)
     })?;

@@ -44,6 +44,12 @@ pub struct Create {
     pub max_buy_in: u64,
     pub buy_in: u64,
     pub bots: usize,
+    // Older snapshots and clients inferred solo play from the roster.
+    // Newly created friend tables can have bots before anyone else joins.
+    #[serde(default)]
+    solo: Option<bool>,
+    #[serde(default)]
+    listed: bool,
     #[serde(default)]
     bot_kind: Option<String>,
     #[serde(default)]
@@ -161,6 +167,7 @@ pub struct Join {
     pub room: String,
     pub name: String,
     pub buy_in: u64,
+    pub listing: Option<String>,
 }
 #[derive(Deserialize)]
 pub struct Command {
@@ -171,6 +178,7 @@ pub struct Command {
     pub buy_in: Option<u64>,
     pub rebuy_revision: Option<u64>,
     pub kind: Option<String>,
+    pub listed: Option<bool>,
     #[serde(default)]
     pub review: bool,
 }
@@ -400,6 +408,25 @@ impl Room {
     pub fn account(&self, seat: usize) -> Option<&str> {
         self.players.get(seat)?.account.as_deref()
     }
+    fn solo_table(&self) -> bool {
+        self.rules
+            .solo
+            .unwrap_or_else(|| !self.multiplayer() && self.players.len() > 1)
+    }
+    fn can_list(&self) -> bool {
+        // GameDock reserves the g prefix for room-scoped guest IDs.
+        self.platform
+            && !self.solo_table()
+            && self
+                .account(self.owner)
+                .is_some_and(|uid| !uid.starts_with('g'))
+    }
+    pub fn listed(&self) -> bool {
+        self.rules.listed && self.can_list()
+    }
+    fn can_join(&self) -> bool {
+        !self.running() && !self.tournament_started() && self.players.len() < self.rules.capacity
+    }
     pub fn resume(&self, user: &str) -> Option<Value> {
         if self.expired() || !self.platform {
             return None;
@@ -413,7 +440,7 @@ impl Room {
         Some(json!({
             "active":true,"name":seat.name,"room":self.code,"id":self.instance,"token":presence.ticket,
             "seq":self.seq,"host":self.owner==i,"buy_in":self.rules.buy_in,
-            "can_join": !self.running() && !self.tournament_started() && self.players.len()<self.rules.capacity,
+            "can_join": self.can_join(),
             "running":self.running(),"lobby":self.number==0
         }))
     }
@@ -1104,6 +1131,10 @@ impl Room {
                 self.seq += 1;
             }
             _ if me != self.owner => return Err("仅房主可执行此操作".into()),
+            "set_listing" if self.can_list() => {
+                self.rules.listed = cmd.listed.ok_or("请选择是否在大厅公开")?;
+                self.seq += 1;
+            }
             "add_bot" => self.add_bot(
                 cmd.kind.as_deref().unwrap_or("steady"),
                 cmd.buy_in.unwrap_or(self.rules.buy_in),
@@ -1211,6 +1242,9 @@ impl Room {
         }
         if self.platform {
             state["owner"] = json!(self.owner);
+            if me == self.owner && self.can_list() && !self.tournament_started() {
+                state["listed"] = json!(self.rules.listed);
+            }
             for (i, p) in self.players.iter().enumerate() {
                 if p.token.is_some() {
                     state["players"][i]["online"] = json!(p.online());
@@ -1236,6 +1270,8 @@ mod tests {
             name: "Alice".into(),
             capacity: 3,
             bots: 0,
+            solo: None,
+            listed: false,
             bot_kind: None,
             sb: 1,
             bb: 2,
@@ -1262,6 +1298,7 @@ mod tests {
                 seat: None,
                 buy_in: None,
                 rebuy_revision: None,
+                listed: None,
                 kind: None,
                 review: false,
             },
@@ -1350,6 +1387,19 @@ mod tests {
         r.enable_platform(&token).unwrap();
         r.join_as("Guest 1", 200, Some("guest".into())).unwrap();
         r
+    }
+
+    #[test]
+    fn old_room_snapshots_do_not_appear_in_the_public_directory() {
+        let mut archive = serde_json::to_value(hosted(table().rules)).unwrap();
+        let rules = archive["rules"].as_object_mut().unwrap();
+        rules.remove("solo");
+        rules.remove("listed");
+        let room: Room = serde_json::from_value(archive).unwrap();
+        assert!(!room.listed());
+        assert_eq!(room.view(0)["listed"], false);
+        assert!(room.view(1).get("listed").is_none());
+        assert!(room.can_join());
     }
 
     #[test]

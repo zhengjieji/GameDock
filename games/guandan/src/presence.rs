@@ -51,6 +51,9 @@ pub(super) struct Peer {
 }
 
 impl Peer {
+    pub(super) fn member(&self) -> bool {
+        self.id.is_some() && self.scope.is_none()
+    }
     pub(super) fn permits(&self, code: &str) -> bool {
         self.scope.as_deref().is_none_or(|s| s == code)
     }
@@ -315,6 +318,18 @@ impl Room {
         }
     }
 
+    pub(super) fn set_owner(&mut self, i: usize) {
+        self.owner = i;
+        // An invited guest can take the host seat but cannot advertise a table.
+        if self.players[i]
+            .as_ref()
+            .and_then(|p| p.id.as_deref())
+            .is_none_or(|id| id.starts_with('g'))
+        {
+            self.listed = false;
+        }
+    }
+
     fn elect(&mut self) {
         if self.players[self.owner]
             .as_ref()
@@ -328,7 +343,7 @@ impl Room {
             .position(|p| p.as_ref().is_some_and(|p| p.status == Status::Online))
             .or_else(|| self.players.iter().position(Option::is_some))
         {
-            self.owner = i;
+            self.set_owner(i);
         }
     }
 

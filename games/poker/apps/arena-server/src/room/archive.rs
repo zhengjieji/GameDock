@@ -93,8 +93,8 @@ impl Room {
         };
         let (_, stakes, _) = self.rules.level(self.number);
         json!({"code":self.code,"id":self.instance,"phase":phase,"capacity":self.rules.capacity,
-            "mode":self.rules.mode,"solo":!self.multiplayer()&&players.len()>1,
-            "can_join":!self.running()&&!self.tournament_started()&&players.len()<self.rules.capacity,
+            "mode":self.rules.mode,"solo":self.solo_table(),"listed":self.listed(),
+            "can_join":self.can_join(),"blocked":self.blocked,
             "buy_in":self.rules.buy_in,"min_buy_in":self.rules.min_buy_in,"max_buy_in":self.rules.max_buy_in,
             "sb":stakes.sb,"bb":stakes.bb,"ante":stakes.ante,"hand_no":self.number,"players":players})
     }

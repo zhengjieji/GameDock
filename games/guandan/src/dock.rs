@@ -288,6 +288,7 @@ impl Room {
             })
             .collect::<Vec<_>>();
         json!({"code":self.code,"id":self.instance,"phase":phase,"capacity":4,
+            "listed":self.listed,"blocked":self.banned,
             "solo":self.solo,"can_join":!self.solo && self.game.is_none() && players.len()<4,
             "round":self.game.as_ref().map_or(0,|g|g.round),"level":self.game.as_ref().map_or(self.level,|g|g.level),
             "seconds":self.seconds,"paused":self.paused(),"players":players})

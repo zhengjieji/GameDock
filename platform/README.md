@@ -4,6 +4,12 @@ English · [简体中文](README.zh-CN.md)
 
 One sign-in covers the lobby, GuanDanLab and PokerLab. A registered player can host a room. Friends can use a private room link without creating accounts.
 
+## Find a table
+
+Signed-in members can search open tables by room code or host nickname and filter by game. Select **加入** to choose a seat in GuanDanLab or confirm a buy-in in PokerLab.
+
+New multiplayer rooms appear in the lobby by default. Hosts can turn off **在大厅公开** when creating the room or in the room itself. Members who know the room code can still join. Guests need an invitation link. Solo games never appear in search.
+
 ## Profile and navigation
 
 Select your name or avatar to edit your nickname or change your password. Your sign-in name stays the same. New seats use your latest nickname. Seats in play keep their original names until you leave.

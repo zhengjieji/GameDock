@@ -224,6 +224,10 @@ struct Room {
     capacity: u64,
     solo: bool,
     can_join: bool,
+    #[serde(default)]
+    listed: bool,
+    #[serde(default, skip_serializing)]
+    blocked: HashSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     buy_in: Option<u64>,
     #[serde(skip_deserializing)]
@@ -251,6 +255,26 @@ impl Room {
     }
     fn player(&self, uid: &str) -> Option<&Player> {
         self.players.iter().find(|p| p.uid == uid)
+    }
+
+    // The public projection is deliberately narrower than either an owner's
+    // room or the trusted directory. Older games must opt in to discovery.
+    fn listing(&self, uid: &str) -> Option<Value> {
+        if !self.listed
+            || self.solo
+            || !self.can_join
+            || self.players.len() as u64 >= self.capacity
+            || self.player(uid).is_some()
+            || self.blocked.contains(uid)
+        {
+            return None;
+        }
+        let host = self.players.iter().find(|p| p.host && !p.bot && p.online)?;
+        Some(json!({
+            "game":self.game, "id":self.id, "code":self.code, "host":host.name,
+            "humans":self.humans, "bots":self.bots, "capacity":self.capacity,
+            "buy_in":self.buy_in
+        }))
     }
 }
 
@@ -551,6 +575,7 @@ impl Hub {
     pub async fn lobby(&self, user: &Session) -> Result<Value> {
         let directory = self.directory().await;
         let mut mine = Vec::new();
+        let mut public = Vec::new();
         for r in &directory.rooms {
             if !user.game.is_empty() && (user.game != r.game || user.room != r.code) {
                 continue;
@@ -563,22 +588,48 @@ impl Hub {
                 item["host"] = json!(p.host);
                 item["url"] = json!(self.catalog.room_link(&r.game, &r.code, r.buy_in));
                 mine.push(item);
+            } else if user.game.is_empty() {
+                if let Some(item) = r.listing(&user.uid) {
+                    public.push(item);
+                }
             }
         }
-        Ok(json!({"games":self.catalog.public,"rooms":mine,
-            "maintenance":self.ops.limits()?.maintenance,"unavailable":directory.unavailable}))
+        Ok(
+            json!({"games":self.catalog.public,"rooms":mine,"publicRooms":public,
+            "maintenance":self.ops.limits()?.maintenance,"unavailable":directory.unavailable}),
+        )
     }
 
-    pub async fn find(&self, body: &Value) -> Result<Value> {
+    pub async fn find(&self, uid: &str, body: &Value) -> Result<Value> {
         let code = text(body, "code")?.trim().to_ascii_uppercase();
         if !valid_code(&code) {
             return Err(Error::new(400, "请输入 6 位房间号"));
         }
         let directory = self.directory().await;
+        if body.get("listing").is_some() || body.get("game").is_some() {
+            let game = text(body, "game")?;
+            let id = text(body, "listing")?;
+            if directory.unavailable.iter().any(|key| key == game) {
+                return Err(Error::new(503, "暂时无法查询房间，请稍后再试"));
+            }
+            let room = directory
+                .rooms
+                .iter()
+                .find(|r| {
+                    r.game == game && r.code == code && r.id == id && r.listing(uid).is_some()
+                })
+                .ok_or_else(|| Error::new(409, "该房间已不可加入，请选择其他房间"))?;
+            let mut url = self.catalog.room_link(game, &code, room.buy_in);
+            url.push('&');
+            url.push_str(
+                &serde_urlencoded::to_string([("listing", id)]).map_err(|_| Error::internal())?,
+            );
+            return Ok(json!({"matches":[{"game":game,"url":url}],"unavailable":[]}));
+        }
         let matches: Vec<_> = directory
             .rooms
             .iter()
-            .filter(|r| r.code == code && r.can_join)
+            .filter(|r| r.code == code && r.can_join && !r.solo && !r.blocked.contains(uid))
             .map(|r| json!({"game":r.game,"url":self.catalog.room_link(&r.game,&r.code,r.buy_in)}))
             .collect();
         Ok(json!({"matches":matches,"unavailable":directory.unavailable}))
@@ -767,6 +818,37 @@ mod tests {
             rooms: vec![room],
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn room_discovery_requires_an_open_seat_and_reveals_only_the_host() -> Result<()> {
+        let mut d = directory()?;
+        let r = &mut d.rooms[0];
+        assert!(r.listing("guest").is_none());
+        r.listed = true;
+        r.blocked.insert("removed".into());
+        assert_eq!(
+            r.listing("other"),
+            Some(json!({
+                "id":"instance","code":"ABCDEF","game":"gd","capacity":4,
+                "host":"Anna","humans":1,"bots":0,"buy_in":null
+            }))
+        );
+        assert!(r.listing("owner").is_none());
+        assert!(r.listing("removed").is_none());
+        assert!(!serde_json::to_string(&r)?.contains("removed"));
+        r.solo = true;
+        assert!(r.listing("other").is_none());
+        r.solo = false;
+        r.can_join = false;
+        assert!(r.listing("other").is_none());
+        r.can_join = true;
+        r.players[0].online = false;
+        assert!(r.listing("other").is_none());
+        r.players[0].online = true;
+        r.capacity = 1;
+        assert!(r.listing("other").is_none());
+        Ok(())
     }
 
     #[test]

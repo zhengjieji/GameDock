@@ -45,6 +45,8 @@
 | GET `/api/platform/results` | 分批返回 `results`。结果 ID 稳定，结束时间用 Unix 秒，保留开局时实际参加者的身份。 |
 | POST `/api/platform/ack` | 确认 `ids` 已入库，允许重复确认。入库成功前保留待收结果。 |
 
+公开房间在内部房间接口返回 `listed:true`，可用 `blocked` 数组列出已移出的账号 ID。省略公开标志的旧房间保持隐藏。只有注册账号担任的房主可以更改公开状态。大厅链接的地址片段会带上 `listing=<实例 ID>`，游戏入座请求需携带该值，在分配座位时一并核验实例、公开状态和剩余座位。
+
 房间阶段统一为 `waiting`、`playing`、`between` 和 `finished`。每席提供 `uid`、`name`、`seat`、`online`、`bot`、`host`。房间目录不应包含任何隐藏牌面或棋局隐私。
 
 战绩包含 `id`、`room`、`ended` 和 `players`。每位玩家提供身份、座位、昵称、是否电脑、胜负、净变化和可选的队伍及名次。需要回放时，服务端先按权限生成各自视角，以用户 ID 为键写入 `replays`。[history.rs](src/history.rs) 在读取时再次检查归属。

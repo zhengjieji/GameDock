@@ -22,6 +22,9 @@ function entryControls(){
   el('quick-coach-option').hidden=mode!=='solo';
   el('quick-coach').disabled=busy||mode!=='solo';
   el('quick-coach').checked=tableSettings.coach;
+  const hosting=gameHub&&!gameHub.guest&&mode==='host';
+  el('list-room-option').hidden=!hosting;
+  el('list-room').disabled=busy||!hosting;
 }
 window.addEventListener('pokerlab-account-reset',()=>{
   cancelAllIn();
@@ -507,7 +510,10 @@ el('entry').addEventListener('keydown',e=>{
   if(button){closePresets();button.focus();}
 });
 el('entry').addEventListener('input',ev => {
-  if(ev.target.id==='code')resetEntryName();
+  if(ev.target.id==='code'){
+    invitation.delete('listing');
+    resetEntryName();
+  }
   if(ev.target.id==='quick-coach'){
     if(!ev.target.disabled&&ev.target.checked!==tableSettings.coach)toggleTableSetting('coach');
     return;
@@ -579,6 +585,14 @@ async function enterRoom(deal) {
       {name,capacity:value('capacity'),sb,bb,ante,buy_in,min_buy_in,max_buy_in,bots:value('bots'),
         bot_kind:value('bots')&&el('bot-kind').value || undefined,
         mode:el('game-mode').value,levels,rake_bps:tourney?0:Math.round(value('rake')*100),rake_cap:tourney?0:value('rake-cap')};
+    if(gameHub&&!gameHub.guest){
+      if(!join){
+        data.solo=mode==='solo';
+        data.listed=mode==='host'&&el('list-room').checked;
+      }else if(invitation.get('join')===room&&invitation.has('listing')){
+        data.listing=invitation.get('listing');
+      }
+    }
     const seat = await request(join?'join':'create',data);
     if(!entryReady)return;
     if(!seat.room||!seat.token)throw Error('未能确认入座，请检查网络连接。');
@@ -1190,7 +1204,10 @@ function render() {
   if(h?.street==='finished'&&!settling)
     window.riverShowdown?.mount(el('below').querySelector('.hand-actions'),h,state.me);
   updateTurnClock();
-  const room=`<div class="room-title"><h2>${tournament?'锦标赛 · 第 '+state.level+' 级':'我的房间'}</h2><span class="eyebrow">${state.capacity} 人桌</span></div>
+  const visibility=gameHub&&!gameHub.guest&&state.host&&typeof state.listed==='boolean'?
+    `<label class="list-room">在大厅公开<input type="checkbox" data-list-room role="switch"${state.listed?' checked':''}${connected?'':' disabled'}></label>`:
+    `<span class="eyebrow">${state.capacity} 人桌</span>`;
+  const room=`<div class="room-title"><h2>${tournament?'锦标赛 · 第 '+state.level+' 级':'我的房间'}</h2><small class="compact-seats">入座 ${state.players.length} / ${state.capacity}</small>${visibility}</div>
     ${tournament?`<small>前注 ${fmt(state.ante)} · ${state.hands_left_in_level==null?'末级盲注固定':state.hands_left_in_level?'本级剩余 '+fmt(state.hands_left_in_level)+' 手':'下一手升盲'} · ${state.tournament_started?'席位已锁定':'开赛后锁定席位'}</small>`:
       state.ante||state.rake_bps?`<small>前注 ${fmt(state.ante)} · 抽水 ${state.rake_bps/100}% · 封顶 ${fmt(state.rake_cap)}</small>`:''}
     <div class="room-details"><div><small>小盲 / 大盲</small><b>${fmt(state.sb)} / ${fmt(state.bb)}</b></div><div><small>买入范围</small>
@@ -1456,6 +1473,21 @@ el('help').onclick=()=>modal('使用说明',gameHub?`
   <p><b>重新连接</b>　连接中断时，请刷新原标签页。</p>
   <p><b>退出登录</b>　常规桌请先离桌再退出登录。锦标赛请等比赛结束。</p>`);
 el('dismiss').onclick=()=>el('dialog').close();
+el('room-panel').addEventListener('change',async e=>{
+  const toggle=e.target;
+  if(!toggle.matches('[data-list-room]'))return;
+  const seat=ticket,expanded=!!toggle.closest('.manage[open]');
+  toggle.disabled=true;
+  await command('set_listing',{listed:toggle.checked});
+  if(seat!==ticket)return;
+  const current=el('room-panel').querySelector('[data-list-room]');
+  if(!current)return;
+  current.checked=state.listed;
+  current.disabled=!connected;
+  const details=current.closest('.manage');
+  if(expanded&&details)details.open=true;
+  current.focus({preventScroll:true});
+});
 document.addEventListener('click',ev=>{
   const button=ev.target.closest('button');
   if (!button || button.disabled || working) return;

@@ -199,11 +199,37 @@ async function fits(page) {
     assert.equal(await host.getAttribute('body', 'data-profile-open'), 'true');
     await fits(host);
     await shot(host, 'create');
+    const listed = host.locator('#list-room');
+    assert.ok(await listed.isChecked());
+    await listed.uncheck();
+    await host.click('[data-entry=join]');
+    await host.click('[data-entry=create]');
+    assert.ok(!await listed.isChecked(), 'switching tabs preserves a private-room draft');
+    await listed.check();
     await host.selectOption('#friend-seconds', '0');
     await click(host, 'create');
     // The gateway sends the canonical name even if this tab has a stale display name.
     assert.equal(await host.innerText('.waiting .c0 strong'),people.owner.name);
     const code = await host.innerText('.invite strong');
+    const listing = host.locator('[data-list-room]');
+    const [advert] = (await dock('rooms')).rooms;
+    assert.ok(advert.listed && advert.code === code && await listing.isChecked());
+    for (const [width,height] of [[1366,768],[568,320],[667,375]]) {
+      await host.setViewportSize({width,height});
+      await fits(host);
+      await shot(host, 'listed-' + width);
+    }
+    const browse = await user('player2','/#join='+code+'&listing='+advert.id);
+    await browse.getByText(people.owner.name,{exact:true}).waitFor();
+    await listing.uncheck();
+    await browse.locator('.launch[data-do=home]').waitFor();
+    await browse.fill('#code','');
+    await browse.fill('#code',code);
+    await browse.getByText(people.owner.name,{exact:true}).waitFor();
+    assert.ok(!browse.url().includes('listing='));
+    await browse.close();
+    await listing.check();
+    await host.waitForFunction(() => room.listed);
     await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await click(host, 'copy');
     await host.waitForSelector('#toast:not([hidden])');
@@ -232,6 +258,7 @@ async function fits(page) {
       sameAccount:() => user('player1', '/#join=' + code),
     });
     assert.equal(await guest.locator('[data-do=copy]').count(), 0);
+    assert.equal(await guest.locator('[data-list-room]').count(), 0);
     await host.getByText('同桌', { exact: true }).waitFor();
     await fits(host);
     await shot(host, 'lobby');

@@ -45,6 +45,8 @@ The gateway supplies the trusted platform key, user ID, role, percent-encoded di
 | GET `/api/platform/results` | Return a bounded `results` batch with stable IDs and end times in Unix seconds. Preserve each participant's original identity. |
 | POST `/api/platform/ack` | Remove acknowledged `ids`. Accept retries. Retain results until the hub commits the transaction. |
 
+For public rooms, report `listed:true` and an optional `blocked` array of user IDs on the trusted rooms endpoint. Omitted flags keep older rooms private. Restrict listing changes to the registered host. A link from the lobby includes `listing=<instance ID>` in its fragment. Forward that value to the join request and verify the instance, visibility and seat availability together before seating the player.
+
 Use `waiting`, `playing`, `between` and `finished` for public phases. Each occupied seat reports `uid`, `name`, `seat`, `online`, `bot` and `host`. Never put hidden game state in the room directory.
 
 Each result supplies `id`, `room`, `ended`, and `players` with seat, identity, name, bot, win and signed delta. Include rank and team where appropriate. A game can provide `replays` indexed by user ID. Exports must already be filtered for that player. [history.rs](src/history.rs) verifies ownership again on read.

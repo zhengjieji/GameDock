@@ -296,6 +296,7 @@ struct Room {
     autoplay_groups: [Vec<Play>; 4],
     trick: usize,
     solo: bool,
+    listed: bool,
     seq: u64,
     changed: watch::Sender<u64>,
     partner_updates: [watch::Sender<u64>; 4],
@@ -345,6 +346,7 @@ impl Room {
             autoplay_groups: Default::default(),
             trick: 0,
             solo: req.solo,
+            listed: false,
             seq: 1,
             changed: watch::channel(1).0,
             partner_updates: std::array::from_fn(|_| watch::channel(0).0),
@@ -372,6 +374,7 @@ impl Room {
         r
     }
     fn start(&mut self) {
+        self.listed = false;
         self.fill_bots();
         self.remember_entrants();
         self.control_revision = [self.seq + u64::from(!self.solo); 4];
@@ -686,6 +689,7 @@ impl Room {
         self.client.describe(&mut v);
         v["rituals"] = self.rituals(me);
         if self.game.is_none() {
+            v["listed"] = json!(self.listed);
             v["selecting"] = json!(self.preview.counts());
             v["selection_seq"] = json!(self.preview.revision);
         }
@@ -918,6 +922,8 @@ struct Command {
     enabled: Option<bool>,
     name: String,
     solo: bool,
+    listed: Option<bool>,
+    listing: Option<String>,
     level: u8,
     seat: Option<usize>,
     offset: Option<usize>,
@@ -1212,6 +1218,7 @@ async fn api(
         let mut r = Room::new(key.clone(), &req, seconds);
         r.client = updates::Client::new(s.clients.current());
         r.players[0] = Some(peer.player(&req, &[])?);
+        r.listed = !r.solo && peer.member() && req.listed == Some(true);
         r.report.queue = s.outbox.clone();
         if r.solo {
             r.reserve_result()?;
@@ -1262,6 +1269,11 @@ async fn api(
         }
         if r.solo || r.game.is_some() {
             return Err(err("牌局已经开始"));
+        }
+        r.check_listing(&peer, req.listing.as_deref())
+            .map_err(err)?;
+        if r.players.iter().all(Option::is_some) {
+            return Err(err("房间已满"));
         }
         if req.offset.is_some() && req.preview_owner.is_some_and(|owner| owner != r.owner) {
             return Err(err("房主已变更，请重新选座"));
@@ -1333,6 +1345,9 @@ async fn api(
         }
         match path.as_str() {
             "extend" if r.game.is_none() && r.lobby_expiring => {}
+            "listing" if me == r.owner && peer.member() && !r.solo && r.game.is_none() => {
+                r.listed = req.listed.ok_or_else(|| err("请选择是否在大厅公开"))?;
+            }
             "kick" | "transfer" if r.owner == me && !r.solo => {
                 let seat = req
                     .seat
@@ -1343,7 +1358,7 @@ async fn api(
                     if player.status != Status::Online {
                         return Err(err("只能将房主转让给在线玩家"));
                     }
-                    r.owner = seat;
+                    r.set_owner(seat);
                 } else {
                     if r.game.as_ref().is_some_and(|g| g.phase != "round_end") {
                         return Err(err("只能在开局前或两副之间移出玩家"));

@@ -219,6 +219,7 @@ async function journey(game,account){
   step(game+' / create private room');
   await h.goto(origin);
   await h.click(gd?'[data-entry=create]':'[data-mode=host]');
+  await h.uncheck('#list-room');
   if(gd) await h.selectOption('#friend-seconds','0');
   else {
     await h.selectOption('#capacity','2');
@@ -228,6 +229,7 @@ async function journey(game,account){
   await h.click(gd?'[data-do=create]':'#enter');
   const wait=gd?'.invite strong':'.roster-item';
   await h.waitForSelector(wait);
+  assert.equal(await h.isChecked('[data-list-room]'),false);
   const hostSeat=await resume(h);
   assert.ok(hostSeat.active && hostSeat.host);
   const link=await invite(h,gd);

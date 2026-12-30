@@ -30,8 +30,16 @@
 .waiting .form-rows:has(.before-deal) > * {
   height: 48px;
 }
+.hosted .waiting .form-rows:has(.before-deal) {
+  grid-auto-rows: 1fr;
+}
 .hosted .waiting .form-rows:has(.before-deal) > * {
-  height: calc(var(--setup-row) + var(--setup-gap) / 4);
+  height: auto;
+  min-height: 0;
+}
+.hosted .waiting .form-rows button.quiet {
+  min-height: 0;
+  height: min(100%, 36px);
 }
 @media (max-height: 540px), (max-width: 760px) {
   .waiting .form-rows:has(.before-deal) > * {

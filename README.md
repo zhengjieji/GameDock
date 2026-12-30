@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-GameDock is a self-hosted multiplayer lobby for friends. Sign in once, invite someone to a private room, or return to a seat from another device. Open your match history to replay a deal from your seat.
+GameDock is a self-hosted multiplayer lobby for friends. Find an open table by game, room code or host nickname. Start a room and share an invitation with friends, who can join as guests. Sign in on another device to return to your seat or replay a deal from your match history.
 
 | Game | Players | Features |
 | --- | --- | --- |

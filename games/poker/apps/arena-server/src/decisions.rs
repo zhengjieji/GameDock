@@ -339,6 +339,7 @@ pub async fn apply(
         seat: None,
         buy_in: None,
         rebuy_revision: None,
+        listed: None,
         review: false,
     };
     table.update(&rooms, &mut room, |room| {

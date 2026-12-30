@@ -66,6 +66,19 @@ impl Preview {
 }
 
 impl Room {
+    // Only a lobby search binds the join to a specific listed instance.
+    // Direct invitations and typed codes continue to work for private tables.
+    pub(super) fn check_listing(
+        &self,
+        peer: &Peer,
+        listing: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if listing.is_some_and(|id| !peer.member() || !self.listed || self.instance != id) {
+            return Err("房间已关闭或不再公开，请返回大厅重新选择");
+        }
+        Ok(())
+    }
+
     fn check_preview(&self, peer: &Peer) -> Result<(), &'static str> {
         if self.solo
             || self.closed_by_admin
@@ -148,8 +161,14 @@ async fn fail(sock: &mut WebSocket, why: &str) {
     send(sock, Message::Text(json!({"error":why}).to_string().into())).await;
 }
 
-pub(super) async fn watch_lobby(mut sock: WebSocket, server: &Server, peer: Peer, auth: Command) {
+pub(super) async fn watch_lobby(
+    mut sock: WebSocket,
+    server: &Server,
+    peer: Peer,
+    mut auth: Command,
+) {
     let code = auth.code.to_ascii_uppercase();
+    let listing = auth.listing.take();
     if !peer.permits(&code) {
         fail(&mut sock, "游客只能加入邀请链接中的房间").await;
         return;
@@ -163,6 +182,7 @@ pub(super) async fn watch_lobby(mut sock: WebSocket, server: &Server, peer: Peer
         let mut r = room.lock().await;
         let owner = r.owner;
         r.check_preview(&peer)
+            .and_then(|()| r.check_listing(&peer, listing.as_deref()))
             .and_then(|()| {
                 r.preview
                     .open(owner, &peer)
@@ -187,13 +207,15 @@ pub(super) async fn watch_lobby(mut sock: WebSocket, server: &Server, peer: Peer
         if publish {
             let data = {
                 let mut r = room.lock().await;
-                r.check_preview(&peer).map(|()| {
-                    if let Some(cmd) = pending.take() {
-                        r.pick(key, &peer, &cmd);
-                    }
-                    changes.borrow_and_update();
-                    r.preview_view(key)
-                })
+                r.check_preview(&peer)
+                    .and_then(|()| r.check_listing(&peer, listing.as_deref()))
+                    .map(|()| {
+                        if let Some(cmd) = pending.take() {
+                            r.pick(key, &peer, &cmd);
+                        }
+                        changes.borrow_and_update();
+                        r.preview_view(key)
+                    })
             };
             let data = match data {
                 Ok(data) => data,

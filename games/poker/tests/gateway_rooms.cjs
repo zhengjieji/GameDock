@@ -121,6 +121,43 @@ async function instanceClose(s){
   assert.notEqual((await s.rooms())[0].id,room.id);
 }
 
+async function lobbyListings(s){
+  const host=await s.call('create',s.member,{...TABLE,solo:false,bots:1,listed:true});
+  const [room]=await s.rooms();
+  assert.ok(room.listed&&!room.solo&&room.can_join);
+  const join={room:room.code,name:'Bob',buy_in:200,listing:room.id};
+  const toggle=(user,seat,seq,listed,status)=>s.call('command',user,{action:'set_listing',seq,listed},seat,status);
+  await s.call('join',s.friend,{...join,listing:'old-instance'},null,403);
+  const guest=s.identity('g'+'3'.repeat(20),host.room);
+  await s.call('join',guest,join,null,403);
+  const hidden=await toggle(s.member,host,(await s.resume(s.member)).seq,false);
+  assert.equal(hidden.listed,false);
+  await s.restart();
+  assert.equal((await s.rooms())[0].listed,false);
+  await s.call('join',s.friend,join,null,403);
+  const visitor=await s.call('join',guest,{room:host.room,name:'Guest 1',buy_in:200});
+  const state=await s.call('state',guest,null,visitor);
+  assert.ok(!Object.hasOwn(state,'listed'));
+  await toggle(guest,visitor,state.seq,true,409);
+  const shown=await toggle(s.member,host,state.seq,true);
+  const friend=await s.call('join',s.friend,join);
+  const full=(await s.rooms())[0];
+  assert.ok(full.listed&&!full.can_join);
+  const current=await s.call('state',s.friend,null,friend);
+  await toggle(s.friend,friend,current.seq,false,409);
+  assert.ok(current.seq>shown.seq);
+  const handoff=await s.call('command',s.member,{action:'transfer',seat:2,seq:current.seq},host);
+  await toggle(guest,visitor,handoff.seq,true,409);
+  assert.equal((await s.rooms())[0].listed,false);
+  await s.closeRoom(room);
+
+  const single=await s.call('create',s.member,{...TABLE,solo:true,bots:1,listed:true});
+  const [solo]=await s.rooms();
+  assert.ok(solo.solo&&!solo.listed);
+  await toggle(s.member,single,(await s.resume(s.member)).seq,true,409);
+  await s.call('join',s.friend,{...join,room:solo.code,listing:solo.id},null,403);
+}
+
 async function durableResults(s){
   const first=await s.call('create',s.member,TABLE);
   const second=await s.call('join',s.friend,{room:first.room,name:'Bob',buy_in:200});
@@ -273,7 +310,7 @@ async function heartbeat(s){
 }
 
 async function main(){
-  for(const test of [serviceIsolation,volatileResults,sharedWorker,instanceClose,durableResults,identity,hostTransfer,heartbeat]){
+  for(const test of [serviceIsolation,volatileResults,sharedWorker,instanceClose,lobbyListings,durableResults,identity,hostTransfer,heartbeat]){
     await withServer(test,Gateway);
     console.log('PASS',test.name);
   }

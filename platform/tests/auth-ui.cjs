@@ -79,7 +79,7 @@ async function mock(route) {
       return json({error:'账号已切换',code:'replaced'},401);
     }
     if (req.method() === 'GET') {
-      if (api === 'lobby') return json({games,rooms:fixture.rooms,maintenance:fixture.maintenance,unavailable:fixture.unavailable});
+      if (api === 'lobby') return json({games,rooms:fixture.rooms,publicRooms:fixture.publicRooms,maintenance:fixture.maintenance,unavailable:fixture.unavailable});
       if (api === 'admin') return json(admin);
       if (api === 'history') {
         const selected = url.searchParams.get('game');
@@ -266,6 +266,24 @@ async function run() {
     await wait('.games');
     await check('lobby');
     assert.deepEqual(await get('.games a').evaluateAll(nodes=>nodes.map(el=>el.href)),games.map(game=>game.url));
+    fixture.publicRooms = [
+      {id:'table1',code:'SAME22',game:'gd',host:'秋水',humans:2,bots:0,capacity:4},
+      {id:'table2',code:'SAME22',game:'poker',host:'春江花月夜',humans:3,bots:2,capacity:6,buy_in:2000}
+    ];
+    await get('#refresh-rooms').click();
+    await wait('.public-room');
+    await check('room-browser',true);
+    await get('#room-search').fill('same');
+    assert.equal(await get('[data-join-room]').count(),2);
+    await get('#room-search').fill('秋水');
+    assert.equal(await get('[data-join-room]').count(),1);
+    await get('#room-game').selectOption('poker');
+    assert.equal(await get('[data-join-room]').count(),0);
+    await get('#room-game').selectOption('');
+    await get('#room-search').fill('');
+    fixture.publicRooms = [];
+    await get('#refresh-rooms').click();
+    await get('.public-room').first().waitFor({state:'detached'});
     fixture.failCodes = true;
     await press('codes');
     await wait('dialog [role=alert]');

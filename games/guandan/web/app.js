@@ -1113,6 +1113,11 @@ function paceSelect(id, value) {
     '</select>'
   );
 }
+function listingControl(r) {
+  if (!hub || hub.guest || (r && r.me !== r.owner)) return '';
+  return '<label class="listing-control">在大厅公开<input type="checkbox" role="switch" ' +
+    (r ? 'data-list-room' : 'id="list-room"') + (!r || r.listed ? ' checked' : '') + '></label>';
+}
 function lobbyForm(mode, code = '', name = displayName(), inDialog = false) {
   const join = mode === 'join';
   const soloMode = mode === 'solo';
@@ -1139,7 +1144,7 @@ function lobbyForm(mode, code = '', name = displayName(), inDialog = false) {
           levelSelect(2) +
           '</label><label>出牌时限' +
           clockSelect(get('friend-seconds', 30), 'friend-seconds') +
-          '</label>');
+          '</label>' + listingControl());
   return (
     (join && inDialog ? '<div class="seat-map" id="setup-table">' + joinMap() + '</div>' : '') +
     '<div class="form-rows">' +
@@ -1253,9 +1258,12 @@ function paintSeats(preview) {
   }
   map.querySelector('.map-level').setAttribute('aria-pressed', String(!select.value && !invalid));
   const join = form.querySelector('.launch');
-  join.disabled = !!(invalid || error || !navigator.onLine ||
+  const full = state?.names?.every(Boolean);
+  const stale = error && preview.listing != null;
+  join.dataset.do = stale ? 'home' : 'join';
+  join.disabled = !stale && !!(invalid || error || full || !navigator.onLine ||
     (preview.valid && preview.offset && !preview.connected));
-  join.textContent = error || '加入房间';
+  join.textContent = stale ? '返回大厅重新选择' : error || (full ? '房间已满' : '加入房间');
 }
 
 // Watching a lobby never changes the live game socket, even when the invite
@@ -1276,13 +1284,14 @@ function connectSeats(p) {
   const socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws');
   p.socket = socket;
   socket.onopen = () => socket.send(JSON.stringify({
-    action: 'preview', code: p.code, offset: p.offset, preview_owner: p.form.previewOwner,
+    action: 'preview', code: p.code, listing: p.listing, offset: p.offset, preview_owner: p.form.previewOwner,
   }));
   socket.onmessage = (event) => {
     if (p !== seatPreview || event.data === 'pong') return;
     const state = JSON.parse(event.data);
     if (state.error) {
       p.error = state.error;
+      if (p.listing != null) toast(state.error);
       p.state = null;
       paintSeats(p);
       socket.close();
@@ -1324,7 +1333,7 @@ function watchSeats(form) {
   const offset = Number(select.value) || null;
   if (seatPreview?.form !== form || seatPreview.code !== code) {
     stopSeatPreview();
-    seatPreview = { form, code, valid, offset, retries: 0 };
+    seatPreview = { form, code, valid, listing: requestedListing(code), offset, retries: 0 };
     if (valid) connectSeats(seatPreview);
   } else if (offset !== seatPreview.offset) {
     seatPreview.offset = offset;
@@ -1372,13 +1381,15 @@ function switchEntry(b) {
   const fields = pane.querySelector('.entry-form');
   const saved = (pane.drafts ??= {});
   saved[prev.dataset.entry] = Object.fromEntries(
-    Array.from(fields.querySelectorAll('select,input'), (el) => [el.id, el.value])
+    Array.from(fields.querySelectorAll('select,input'), (el) => [el.id, el.type === 'checkbox' ? el.checked : el.value])
   );
   if (!hub && fields.querySelector('#nickname')) saved.name = fields.querySelector('#nickname').value;
   if (pane !== dialog) entryMode = mode;
   for (const opt of pane.querySelectorAll('[data-entry]'))
     opt.setAttribute('aria-pressed', String(opt === b));
   fields.innerHTML = lobbyForm(mode, saved.join?.code, saved.name, pane === dialog);
+  const listing = fields.querySelector('#list-room');
+  if (listing) listing.checked = saved.create?.['list-room'] ?? true;
   for (const el of fields.querySelectorAll('select'))
     if (saved[mode]?.[el.id] != null) el.value = saved[mode][el.id];
   drawMap();
@@ -1399,6 +1410,7 @@ document.addEventListener('paste', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'code') {
     e.target.value = cleanCode(e.target.value);
+    if (e.target.value !== requestedRoom()) clearJoinLink();
     if (hub) $('nickname')?.closest('label').remove();
   }
   if (e.target.id === 'nickname') e.target.removeAttribute('aria-invalid');
@@ -1406,7 +1418,7 @@ document.addEventListener('input', (e) => {
       (e.target.closest('.portal') && ['nickname', 'level'].includes(e.target.id))) drawMap();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.isComposing || e.key !== 'Enter' || e.repeat || !e.target.matches('.entry-form input')) return;
+  if (e.isComposing || e.key !== 'Enter' || e.repeat || !e.target.matches('.entry-form input:not([type=checkbox])')) return;
   e.preventDefault();
   e.target.closest('.entry-form').querySelector('.launch')?.click();
 });
@@ -1452,6 +1464,7 @@ function waiting(r) {
     '<label>出牌时限' +
     (host ? clockSelect(r.seconds) : '<b>' + (r.seconds ? '倒计时 ' + r.seconds + ' 秒' : '不限时') + '</b>') +
     '</label>' +
+    listingControl(r) +
     (r.rituals ? '<div class="before-deal">发牌前' + dealRituals.buttons(r) + '</div>' : '') +
     '<div class="room-line">' +
     btn('friends', host ? '管理房间' : '房间成员', 'quiet') +
@@ -2423,8 +2436,9 @@ async function run(op, b) {
       if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入 6 位房间号');
       const fields =
         op === 'join'
-          ? { code, offset: place ? Number(place) : null, preview_owner: form.previewOwner }
+          ? { code, listing: requestedListing(code), offset: place ? Number(place) : null, preview_owner: form.previewOwner }
           : {
+              listed: form.querySelector('#list-room')?.checked,
               level: Number(form.querySelector('#level').value),
               seconds: Number(form.querySelector('#friend-seconds').value),
             };
@@ -2585,6 +2599,15 @@ function bindTable() {
     else if (e.target.closest('.felt,.desk') && !e.target.closest('#rack')) clearSelection();
   });
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-list-room]')) {
+      const input = e.target;
+      input.disabled = true;
+      command('listing', { listed: input.checked }).catch(fail).finally(() => {
+        if (!input.isConnected) return;
+        input.checked = !!room?.listed;
+        input.disabled = false;
+      });
+    }
     if (e.target.id === 'pace') {
       save('pace', Number(e.target.value));
       command('pace', { pace: Number(e.target.value) }).catch(fail);
@@ -2641,7 +2664,11 @@ async function platformReplay(id) {
   }
 }
 function requestedRoom() {
-  return hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})$/i)?.[1]?.toUpperCase();
+  return hub?.room || location.hash.match(/^#join=([A-Z2-9]{6})(?:&|$)/i)?.[1]?.toUpperCase();
+}
+function requestedListing(code) {
+  if (hub && !hub.guest && code && code === requestedRoom())
+    return new URLSearchParams(location.hash.slice(1)).get('listing') ?? undefined;
 }
 function clearJoinLink() {
   if (location.hash.startsWith('#join=')) window.history.replaceState(null, '', location.pathname + location.search);
