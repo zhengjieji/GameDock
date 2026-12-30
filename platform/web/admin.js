@@ -31,7 +31,10 @@ function adminPage({request,catalog,user}) {
       if (!body.isConnected) return;
       const notes = [];
       if (data.unavailable?.length) notes.push(data.unavailable.map(title).join('、')+'暂时无法连接');
-      if (data.usage.pressure) notes.push('服务器负载较高');
+      if (data.usage.pressure) {
+        const reason = {cpu:'CPU 持续繁忙',memory:'可用内存不足',disk:'磁盘空间不足'}[data.usage.pressure_reason];
+        notes.push((reason || '服务器繁忙')+'，已暂停新开房和新求解任务');
+      }
       if (data.limits.maintenance) notes.push('维护模式已开启');
       service.innerHTML = notes.map(text=>`<p class="service-note">${html(text)}</p>`).join('');
       render();

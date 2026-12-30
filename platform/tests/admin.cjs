@@ -64,8 +64,10 @@ async function denyMember(page) {
 async function reloadAdmin(admin) {
   const refreshed = response(admin, '/_hub/admin', 'GET');
   await admin.click('#refresh');
-  assert.equal((await refreshed).status(), 200);
+  const res = await refreshed;
+  assert.equal(res.status(), 200);
   await admin.waitForSelector('#refresh:enabled');
+  return res.json();
 }
 
 async function save(admin, submit, expected) {
@@ -110,6 +112,61 @@ async function limits(admin, rooms, bots, maintenance) {
   assert.equal(await admin.inputValue('#limits [name=rooms]'), String(rooms));
   assert.equal(await admin.inputValue('#limits [name=bots]'), String(bots));
   assert.equal(await admin.isChecked('#limits [name=maintenance]'), maintenance);
+}
+
+async function delegationQuota(admin, member, defaults) {
+  const code = await member.innerText('.invite strong');
+  const toggle = '[data-do=autoplay]';
+  async function checkSeats(active) {
+    await member.waitForSelector(toggle + '[aria-pressed=' + active + ']');
+    const { rooms, usage } = await reloadAdmin(admin);
+    assert.equal(rooms.length, 1);
+    const [table] = rooms;
+    assert.equal(table.code, code);
+    assert.equal(table.phase, 'playing');
+    assert.deepEqual([table.humans, table.bots, table.delegated], [1, 3, Number(active)]);
+    assert.equal(usage.bots, active ? 4 : 3);
+  }
+  step = 'three bots fill the room, manual play still works at the quota';
+  await limits(admin, defaults[0], 3, false);
+  await clickFor(member, '[data-do=start]', '/api/start', 200);
+  await clickFor(member, toggle, '/api/autoplay', 429, 'bots_full');
+  await checkSeats(false);
+  const [hint] = await clickFor(member, '[data-do=hint]', '/api/hint', 200);
+  const action = response(member, '/api/act');
+  await member.click(hint.play ? '[data-do=play]:enabled' : '[data-do=pass]:enabled');
+  const preferred = 'dialog[open] [data-do=declare].preferred';
+  if (await member.isVisible(preferred)) await member.click(preferred);
+  assert.equal((await action).status(), 200);
+
+  step = 'retries of the same delegation do not allocate another bot';
+  await limits(admin, defaults[0], 4, false);
+  const enabled = response(member, '/api/autoplay');
+  await member.click(toggle);
+  const res = await enabled;
+  assert.equal(res.status(), 200);
+  await checkSeats(true);
+  // Replay the accepted request verbatim, even if a bot already acted.
+  const retry = () => member.evaluate(async body => {
+    const reply = await fetch('/api/autoplay', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    });
+    return reply.status;
+  }, res.request().postData());
+  assert.equal(await retry(), 200);
+  await checkSeats(true);
+  await limits(admin, defaults[0], 3, false);
+  assert.equal(await retry(), 200);
+  await checkSeats(true);
+
+  step = 'cancelling delegation frees its slot and a new request checks the quota again';
+  await clickFor(member, toggle, '/api/autoplay', 200);
+  await checkSeats(false);
+  await clickFor(member, toggle, '/api/autoplay', 429, 'bots_full');
+  await checkSeats(false);
+  await limits(admin, ...defaults, false);
+  await clickFor(member, toggle, '/api/autoplay', 200);
+  await checkSeats(true);
 }
 
 (async () => {
@@ -232,10 +289,14 @@ async function limits(admin, rooms, bots, maintenance) {
     await member.click('a.game.gd');
     await member.click('[data-entry=create]');
     await clickFor(member, '[data-do=create]', '/api/create', 200);
-    await member.waitForSelector('.invite strong');
-    await member.click('[data-do=leave]');
+    await delegationQuota(admin, member, defaults);
+    await member.click('[data-do=settings]');
+    await member.click('dialog [data-do=leave]');
     await member.click('dialog [data-do=quit]');
     await member.waitForSelector('[data-entry=create]');
+    const afterLeave = await reloadAdmin(admin);
+    assert.equal(afterLeave.usage.rooms, 0);
+    assert.equal(afterLeave.usage.bots, 0);
 
     step = 'verify the action trail and reasons';
     await admin.click(section('audit'));
@@ -246,10 +307,11 @@ async function limits(admin, rooms, bots, maintenance) {
       assert.equal(await record.count(), 1, op);
       assert.ok((await record.innerText()).includes(['revoke','close'].includes(op) ? room : username));
     }
-    assert.equal(await entries.filter({ hasText: '更新服务设置' }).count(), 3);
+    // Three room and maintenance changes, then four delegation limits.
+    assert.equal(await entries.filter({ hasText: '更新服务设置' }).count(), 7);
     assert.equal(await entries.filter({ hasText: '暂停创建房间' }).count(), 1);
     assert.deepEqual(errors, []);
-    console.log('PASS admin authorization, room roster, revoked invitation, forced close, quotas, maintenance, logout, account suspension, recovery and audit');
+    console.log('PASS admin authorization, room roster, revoked invitation, forced close, quotas, delegation retries and release, maintenance, logout, account suspension, recovery and audit');
   } finally {
     await browser.close();
   }

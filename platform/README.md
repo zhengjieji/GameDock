@@ -58,7 +58,9 @@ The hub keeps accounts and invitations in SQLite. Each game owns its live matche
 
 Sign in as `owner` and open **管理**. Limits apply across the catalog. Start with 32 occupied human seats, eight rooms and 16 computer seats, including delegated seats. A player may host one room at a time. Lowering a limit blocks new allocations and preserves current seats. Offline takeovers can temporarily exceed the bot quota. Existing players can reconnect during maintenance.
 
-PokerLab's heavy calculations share one worker permit. New calculations can be paused independently of room creation. Low free memory or disk space, or CPU usage above 75% for 30 seconds, stops new rooms and heavy work. On Windows, pass the three running service process objects to [Limit-GameDock.ps1](Limit-GameDock.ps1) to cap their combined committed memory at 8 GiB and CPU time at six logical processors' share. Verify with the same arguments plus `-VerifyOnly`.
+PokerLab's heavy calculations share one worker permit. New calculations can be paused independently of room creation. Low free memory or disk space, or CPU usage above 75% for 30 seconds, pauses new rooms and heavy work (`503 server_busy`). The admin page shows the cause. Existing tables can still add bots or enable autoplay within the site-wide bot limit (`429 bots_full`). Retrying an active delegation takes no extra seat.
+
+On Windows, pass the three running service process objects to [Limit-GameDock.ps1](Limit-GameDock.ps1) to cap their combined committed memory at 8 GiB and CPU time at six logical processors' share. Verify with the same arguments plus `-VerifyOnly`.
 
 The gateway accepts uploads up to 64 MiB. Requests over 1 MiB and those without a known size share two upload slots. Ordinary seat actions can continue while both slots are in use.
 

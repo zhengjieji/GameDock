@@ -105,12 +105,31 @@ fn gib(bytes: u64) -> f64 {
     (10.0 * bytes as f64 / GIB as f64).round() / 10.0
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Pressure {
+    Cpu,
+    Memory,
+    Disk,
+}
+
+impl Pressure {
+    fn refuse(self, action: &str) -> Error {
+        let why = match self {
+            Self::Cpu => "服务器繁忙",
+            Self::Memory => "服务器可用内存不足",
+            Self::Disk => "服务器存储空间不足",
+        };
+        Error::new(503, format!("{why}，暂时无法{action}")).code("server_busy")
+    }
+}
+
 #[derive(Default, Clone, Copy, Serialize)]
 struct Reading {
     cpu: f32,
     free_memory: f64,
     free_disk: Option<f64>,
-    pressure: bool,
+    pressure_reason: Option<Pressure>,
 }
 
 #[derive(Default)]
@@ -137,7 +156,13 @@ impl Load {
             cpu: (10.0 * cpu).round() / 10.0,
             free_memory: gib(memory.0),
             free_disk: disk.map(|d| gib(d.0)),
-            pressure: busy || low(memory, 15) || disk.is_some_and(|d| low(d, 4)),
+            pressure_reason: if disk.is_some_and(|d| low(d, 4)) {
+                Some(Pressure::Disk)
+            } else if low(memory, 15) {
+                Some(Pressure::Memory)
+            } else {
+                busy.then_some(Pressure::Cpu)
+            },
         }
     }
 }
@@ -257,7 +282,7 @@ impl Directory {
         game: &str,
         uid: &str,
         limits: Limits,
-        pressure: bool,
+        pressure: Option<Pressure>,
     ) -> Result<()> {
         if !self.unavailable.is_empty() {
             return Err(Error::new(503, "正在恢复房间，请稍后再试").code("directory_unavailable"));
@@ -265,9 +290,12 @@ impl Directory {
         let lookup = |code: &str| self.rooms.iter().find(|r| r.game == game && r.code == code);
         let extra = match change {
             Change::Create(bots) => {
-                if limits.maintenance || pressure {
+                if limits.maintenance {
                     return Err(Error::new(503, "维护期间暂停创建房间，已有对局可以继续")
                         .code("maintenance"));
+                }
+                if let Some(reason) = pressure {
+                    return Err(reason.refuse("创建房间"));
                 }
                 if self
                     .rooms
@@ -307,10 +335,15 @@ impl Directory {
         if matches!(change, Change::Create(_) | Change::Join(_)) && self.humans() >= limits.humans {
             return Err(Error::new(429, "在线人数已达上限，请稍后再试").code("seats_full"));
         }
-        if extra > 0 && (self.bots().saturating_add(extra) > limits.bots || pressure) {
-            return Err(
-                Error::new(429, "电脑玩家数量已达上限，请减少人数或稍后再试").code("bots_full"),
-            );
+        // Pressure stops new rooms and solves. Existing tables can keep
+        // playing, including delegation, within the configured seat cap.
+        if extra > 0 && self.bots().saturating_add(extra) > limits.bots {
+            let message = match change {
+                Change::Delegate(_) => "全站电脑席位已满，暂时无法开启托管",
+                Change::Fill(_) => "电脑席位不足，请邀请好友入座或稍后再试",
+                _ => "全站电脑席位不足，请稍后再试",
+            };
+            return Err(Error::new(429, message).code("bots_full"));
         }
         Ok(())
     }
@@ -491,9 +524,13 @@ impl Hub {
         if method != Method::POST {
             return Ok(None);
         }
-        if HEAVY.is_match(path) && (self.ops.limits()?.pause_solves || self.ops.sample()?.pressure)
-        {
-            return Err(Error::new(503, "暂时无法开始新的求解任务").code("solves_paused"));
+        if HEAVY.is_match(path) {
+            if self.ops.limits()?.pause_solves {
+                return Err(Error::new(503, "管理员已暂停新求解任务").code("solves_paused"));
+            }
+            if let Some(reason) = self.ops.sample()?.pressure_reason {
+                return Err(reason.refuse("开始新的求解任务"));
+            }
         }
         let Some(change) = self.catalog.admission(game, path, headers, body)? else {
             return Ok(None);
@@ -506,7 +543,7 @@ impl Hub {
             game,
             &session.uid,
             self.ops.limits()?,
-            self.ops.sample()?.pressure,
+            self.ops.sample()?.pressure_reason,
         )?;
         Ok(Some(gate))
     }
@@ -551,7 +588,9 @@ impl Hub {
         let directory = self.directory().await;
         let users = members(&*self.store.db()?, &directory)?;
         let audit = audit_log(&*self.store.db()?)?;
-        let mut usage = serde_json::to_value(self.ops.sample()?)?;
+        let reading = self.ops.sample()?;
+        let mut usage = serde_json::to_value(reading)?;
+        usage["pressure"] = json!(reading.pressure_reason.is_some());
         usage["humans"] = json!(directory.humans());
         usage["bots"] = json!(directory.bots());
         usage["rooms"] = json!(directory.rooms.len());
@@ -735,32 +774,47 @@ mod tests {
         let mut d = directory()?;
         let base = Limits::default();
         assert_eq!(
-            d.check(&Change::Create(0), "poker", "owner", base, false)
+            d.check(&Change::Create(0), "poker", "owner", base, None)
                 .unwrap_err()
                 .data["code"],
             "already_host"
         );
         assert_eq!(
-            d.check(&Change::Create(0), "poker", "another", base, true)
-                .unwrap_err()
-                .data["code"],
+            d.check(
+                &Change::Create(0),
+                "poker",
+                "another",
+                Limits {
+                    maintenance: true,
+                    ..base
+                },
+                Some(Pressure::Disk)
+            )
+            .unwrap_err()
+            .data["code"],
             "maintenance"
         );
         let limits = base.amended(&json!({"limits":{"humans":1,"bots":2}}))?;
         assert_eq!(
-            d.check(&Change::Fill("ABCDEF".into()), "gd", "owner", limits, false)
+            d.check(&Change::Fill("ABCDEF".into()), "gd", "owner", limits, None)
                 .unwrap_err()
                 .data["code"],
             "bots_full"
         );
-        d.check(&Change::Join("ABCDEF".into()), "gd", "owner", limits, true)?;
+        d.check(
+            &Change::Join("ABCDEF".into()),
+            "gd",
+            "owner",
+            limits,
+            Some(Pressure::Disk),
+        )?;
         assert_eq!(
             d.check(
                 &Change::Join("ABCDEF".into()),
                 "gd",
                 "another",
                 limits,
-                false
+                None
             )
             .unwrap_err()
             .data["code"],
@@ -772,15 +826,15 @@ mod tests {
                 "poker",
                 "owner",
                 limits,
-                false
+                None
             )
             .is_err());
         assert!(d
-            .check(&Change::Create(u64::MAX), "poker", "another", base, false)
+            .check(&Change::Create(u64::MAX), "poker", "another", base, None)
             .is_err());
         d.unavailable.push("poker".into());
         assert_eq!(
-            d.check(&Change::Create(0), "gd", "another", base, false)
+            d.check(&Change::Create(0), "gd", "another", base, None)
                 .unwrap_err()
                 .data["code"],
             "directory_unavailable"
@@ -811,10 +865,10 @@ mod tests {
             "gd",
             "owner",
             capped,
-            false,
+            None,
         )?;
         assert!(d
-            .check(&Change::AddBot, "poker", "another", capped, false)
+            .check(&Change::AddBot, "poker", "another", capped, None)
             .is_err());
         assert!(d
             .check(
@@ -822,9 +876,51 @@ mod tests {
                 "gd",
                 "another",
                 capped,
-                false
+                None
             )
             .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn pressure_blocks_new_rooms_but_not_existing_table_controls() -> Result<()> {
+        let d = directory()?;
+        let limits = Limits::default();
+        for cause in [Pressure::Disk, Pressure::Memory, Pressure::Cpu] {
+            let reason = Some(cause);
+            let err = d
+                .check(&Change::Create(0), "gd", "new", limits, reason)
+                .unwrap_err();
+            assert_eq!(err.status, 503);
+            assert_eq!(err.data["code"], "server_busy");
+            d.check(
+                &Change::Delegate("ABCDEF".into()),
+                "gd",
+                "owner",
+                limits,
+                reason,
+            )?;
+            d.check(
+                &Change::Fill("ABCDEF".into()),
+                "gd",
+                "owner",
+                limits,
+                reason,
+            )?;
+            d.check(&Change::AddBot, "poker", "owner", limits, reason)?;
+            let full = Limits { bots: 0, ..limits };
+            let err = d
+                .check(
+                    &Change::Delegate("ABCDEF".into()),
+                    "gd",
+                    "owner",
+                    full,
+                    reason,
+                )
+                .unwrap_err();
+            assert_eq!(err.status, 429);
+            assert_eq!(err.data["code"], "bots_full");
+        }
         Ok(())
     }
 
@@ -834,11 +930,11 @@ mod tests {
         let mut load = Load::default();
         let enough = (16 * GIB, 64 * GIB);
         for (second, cpu, expected) in [
-            (0, 81.0, false),
-            (29, 81.0, false),
-            (30, 81.0, true),
-            (31, 73.0, false),
-            (32, 90.0, false),
+            (0, 81.0, None),
+            (29, 81.0, None),
+            (30, 81.0, Some(Pressure::Cpu)),
+            (31, 73.0, None),
+            (32, 90.0, None),
         ] {
             assert_eq!(
                 load.read(
@@ -847,22 +943,29 @@ mod tests {
                     enough,
                     Some(enough)
                 )
-                .pressure,
+                .pressure_reason,
                 expected
             );
         }
-        assert!(
+        assert_eq!(
             load.read(start, 0.0, (GIB, 16 * GIB), Some(enough))
-                .pressure
+                .pressure_reason,
+            Some(Pressure::Memory)
         );
-        assert!(
-            load.read(start, 0.0, enough, Some((GIB, 512 * GIB)))
-                .pressure
+        assert_eq!(
+            load.read(start, 0.0, enough, Some((8 * GIB - 1, 512 * GIB)))
+                .pressure_reason,
+            Some(Pressure::Disk)
         );
-        assert!(
-            !load
-                .read(start, 0.0, (GIB, 4 * GIB), Some((GIB, 16 * GIB)))
-                .pressure
+        assert_eq!(
+            load.read(start, 0.0, enough, Some((8 * GIB, 512 * GIB)))
+                .pressure_reason,
+            None
+        );
+        assert_eq!(
+            load.read(start, 0.0, (GIB, 4 * GIB), Some((GIB, 16 * GIB)))
+                .pressure_reason,
+            None
         );
     }
 }
