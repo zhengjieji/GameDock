@@ -21,6 +21,13 @@ function el(id){
   }
   return controls.get(id);
 }
+for(const id of ['backend','resume-backend']){
+  const cuda={value:'cuda',disabled:false};
+  el(id).querySelector=selector=>selector==='[value=cuda]'?cuda:null;
+}
+for(const id of ['rake-rate','rake-cap']){
+  Object.defineProperty(el(id),'valueAsNumber',{get(){return this.value===''?NaN:Number(this.value);}});
+}
 let frame,link,packet,listener,reviewOpens=0;
 class Channel {
   constructor(key){this.key=key;}
@@ -270,4 +277,15 @@ require('node:test')('Replay transfer and exact-action comparison',async()=>{
     stack:90,pot:20,min_bet:2,bookIssue:'missing'});
   assert.equal(el('raw-range').value,'');
   assert.equal(el('board').value,'2c 3c 8h');
+  const backend=el('backend'),cuda=backend.querySelector('[value=cuda]');
+  assert.equal(cuda.disabled,false);
+  backend.value='cuda';
+  context.setRake({rake_bps:250,rake_cap:4});
+  assert.equal(backend.value,'cpu');
+  assert.equal(cuda.disabled,true);
+  assert.equal(el('rake-rate').valueAsNumber,2.5);
+  assert.equal(el('rake-cap').required,true);
+  context.setRake({});
+  assert.equal(cuda.disabled,false);
+  assert.equal(el('rake-cap').disabled,true);
 });
