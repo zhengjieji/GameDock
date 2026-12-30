@@ -117,6 +117,9 @@ pub(crate) fn measure(
         let row = &mut plan.streets[board.cards.len()];
         row.boards += 1;
         row.showdown += board.show_cost as u64;
+        if cfg.rake_bps != 0 {
+            row.showdown += (board.order[0].len() + board.order[1].len()) as u64;
+        }
         if cfg.export_runout.is_none() || projected.contains(&id) {
             row.exported += 1;
             row.rows[0] += board.order[0].len();

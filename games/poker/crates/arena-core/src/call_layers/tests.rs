@@ -147,8 +147,9 @@ fn pending_blinds_can_contest_only_up_to_their_capacity_without_future_money() {
     let p = h.call_layers(1).unwrap();
     assert_eq!(p.gross, 20 + 20 + 20 + 2);
     assert_eq!(p.net, [0, 0, 0, 59, 0, 0, 0, 0, 0]);
-    // Preserve the existing single-field heuristic even with a raked pot.
-    assert_eq!(p.equity(3, |n| 0.1 * n as f64), 0.1 * 3.);
+    // A single field also pays the fee. Gross odds are 19/62, so
+    // a player expecting a third of the prize earns only 59/3.
+    assert_eq!(p.equity(3, |n| 0.1 * n as f64), 59. * (0.1 * 3.) / 62.);
 }
 
 #[test]

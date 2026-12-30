@@ -213,9 +213,9 @@ const {replay,me}=require('../docs/examples/multiway.json');
 
     await p.goto(base+'/#replay');
     await p.setInputFiles('#history-file','docs/examples/multiway.json');
-    // This fit yields a smaller validation gap after changing the wager,
-    // and a larger one when replaying the original wager. Only the seed is
-    // fixed. Both API calls must train and evaluate all six policies.
+    // Both wager menus use the same deal seed. The raked continuation
+    // changes the two validation gaps independently. Both API calls must
+    // train and evaluate all six policies.
     await wait('#rr-amount');
     await p.evaluate(()=>{
       const random=crypto.getRandomValues.bind(crypto);
@@ -295,7 +295,7 @@ const {replay,me}=require('../docs/examples/multiway.json');
     assert.notDeepEqual(same.q.include_to,answer.q.include_to);
     await checkBranch(same);
     assert.match(await text(deep),/与原行动一致/);
-    assert.match(await text('.rr-model-result'),/扩大/);
+    assert.match(await text('.rr-model-result'),/缩小[\s\S]*2\.023 BB → 新方案 0\.570 BB/);
 
     // A real late response to the previous decision must not populate a
     // different frame, even if the original request was already accepted.

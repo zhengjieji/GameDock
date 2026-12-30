@@ -2,7 +2,15 @@
 
 English · [简体中文](SOLVER.zh-CN.md)
 
-PokerLab solves a no-rake game for two weighted ranges, an effective stack and a fixed set of bet sizes. Starting on the flop or turn, it evaluates every legal runout. The default is CFR+ on the CPU. Set `algorithm` to `"dcfr"` for discounted CFR.
+PokerLab solves a heads-up game for two weighted ranges, an effective stack and a fixed set of bet sizes. Starting on the flop or turn, it evaluates every legal runout. The default is CFR+ on the CPU. Set `algorithm` to `"dcfr"` for discounted CFR.
+
+## Cash game rake
+
+In **双人牌局**, click **无抽水** to set a percentage and a per-hand cap. For 5% capped at 10 chips, send `"rake_bps": 500, "rake_cap": 10` with your solve. Use `cpu` or `auto`. Omitting both fields keeps rake off.
+
+The solver returns uncalled chips, then deducts the fee once from the matched pot, rounding down before applying the cap. If the pot is 100 and a bet of 100 wins uncontested, the winner earns 95. A called bet makes the pot 300 and the fee 10. Ties split the net pot equally, including fractional chips. Actual tables award an odd chip by seat order.
+
+With rake, the returned `expected_rake` plus both root EVs equals the starting pot, up to floating-point error. The fee can vary by action. Check `gap` for the gains from unilateral best responses to the actual strategies. Convergence guarantees for a zero-sum game do not carry over to variable rake.
 
 ## Edit a range
 

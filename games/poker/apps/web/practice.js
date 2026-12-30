@@ -318,7 +318,7 @@
     const extra=bets[other(n.actor)]-bets[n.actor];
     return `<div class="pr-caption">
         <strong>${streets[n.board.length]}${idx?' <span>· '+idx+'</span>':''}</strong>
-        <small>${pre?pre.stakes:'双人无限注 · 筹码'}</small></div>
+        <small>${pre?pre.stakes:'双人无限注 · 筹码'}${doc.request.rake_bps?' · 抽水 '+number(doc.request.rake_bps/100)+'% · 封顶 '+number(doc.request.rake_cap):''}</small></div>
       ${pre?`<div class="pr-line-context">${pre.title}</div>`:''}
       <div class="pr-table" data-node="${n.id}" data-hand="${esc(c.combo)}">
         <div class="pr-felt"></div>
@@ -361,7 +361,7 @@
       ${pre?`<div>百分比表示该位置持这手牌时采取上述翻前行动的概率。计算时不假设已知其他玩家的弃牌。</div>`:''}
       ${pre?.reduced||q.doc.sample?'<div>× 表示抽中组合所代表的范围权重，可以大于 1。</div>':''}
       ${['oop','ip'].map(p=>`<b>${p.toUpperCase()} · ${p===q.n.actor?'你':'对手'}${pre?' · '+pre.positions[p]+' · '+pre.full[p].length+' 个原始组合':''}</b><div class="${pre?'pr-line-weights':''}">${list(p)}</div>`).join('')}
-      <small>实际范围随行动和阻断牌变化。仅按给定范围和下注树求解，无抽水。</small></details>`;
+      <small>实际范围随行动和阻断牌变化。按给定范围和下注树求解，${request.rake_bps?'抽水 '+number(request.rake_bps/100)+'%，封顶 '+number(request.rake_cap)+' 筹码':'无抽水'}。</small></details>`;
   }
   // Use the exported tree, including capped and merged all-in amounts. Never
   // infer a legal price from the nominal percentages or from strategy mass.
@@ -486,6 +486,12 @@
     return `<details class="pr-note pr-posterior"><summary>对手范围 · ${hands.length}</summary>
       <p>已排除公共牌和你手牌阻挡的组合，再按对手先前各步的行动频率加权。</p>${rows}</details>`;
   }
+  // All training pots are in integer chips. Gross is at most 3e9,
+  // so basis-point multiplication stays below Number.MAX_SAFE_INTEGER.
+  function rake(q,gross){
+    const {rake_bps=0,rake_cap=0}=q.doc.request;
+    return Math.min(rake_cap,Math.floor(gross*rake_bps/10000));
+  }
   function explanation(q,g){
     const {n,c}=q,ev=c.action_ev;
     const f=n.actions.findIndex(fold),k=n.actions.findIndex(call);
@@ -500,8 +506,12 @@
       const edge=ev[k]-ev[f];
       if(n.board.length===5||q.context.left[n.actor]===due){
         // Fold includes any sunk chips from earlier actions at the same root.
-        const equity=(edge+due)/finalPot;
-        sentences.push(`跟注保本需要 ${pct(due/finalPot)} 的权益，你有 ${pct(Math.min(1,Math.max(0,equity)))}。`);
+        const fee=rake(q,finalPot),net=finalPot-fee;
+        if(net<due)sentences.push('扣除抽水后，赢下整个底池也无法收回跟注。');
+        else{
+          const equity=(edge+due)/net;
+          sentences.push((fee?'扣除 '+fee+' 筹码抽水后，':'')+`跟注保本需要 ${pct(due/net)} 的权益，你有 ${pct(Math.min(1,Math.max(0,equity)))}。`);
+        }
       }else{
         sentences.push(`跟注 ${due} 后，底池增至 ${finalPot}。`);
       }
@@ -521,7 +531,8 @@
         if(folds!==null){
           sentences.push(`${action(bet)} 后，对手弃牌率为 ${pct(folds)}。`);
           if(n.board.length===5&&n.actor==='ip'&&Math.abs(ev[checkIndex]+q.doc.request.stack-q.context.left[n.actor])<.0001){
-            sentences.push(`过牌摊牌几乎没有胜算。纯诈唬需要对手弃牌 ${pct(bet.to/(bet.to+n.pot))} 才能保本。`);
+            const net=n.pot-rake(q,n.pot);
+            if(net>0)sentences.push(`纯诈唬需要对手弃牌 ${pct(bet.to/(bet.to+net))} 才能保本。`);
           }
         }
         if(n.board.length<5){
@@ -534,7 +545,7 @@
         if(!sentences.length)sentences.push(comparison);
       }
     }
-    if(g.chop)sentences.unshift('无论对手持有什么牌，摊牌时都会平分底池。过牌和下注的 EV 差来自后续弃牌，本题不计分。');
+    if(g.chop)sentences.unshift('无论对手持有什么牌，摊牌时都会平分底池。此题不计分。');
     else if(qualityReason(g))sentences.unshift(qualityReason(g)+'本题所有选项均不计分。');
     else if(g.poor)sentences.unshift('求解精度有限，仅展示当前策略的比较，不计分。');
     else if(g.rare)sentences.unshift('这组行动极少出现，策略频率不够可靠，本题不计分。');
@@ -2149,12 +2160,14 @@
       if(refund<0)throw Error('未跟注金额无效。');
       const matched=bets[actor];
       s.pot-=refund;
+      const fee=rake(q,s.pot);
+      s.pot-=fee;
       left[winner]+=refund+s.pot;
       bets.oop=bets.ip=0;
       context.folded=actor;
       context.line.push({actor,move:action(a)});
       const message=actor===hero?'你已弃牌，对手赢得底池 ':'对手弃牌，你赢得底池 ';
-      s.end=message+s.pot+'。'+(refund?'未跟注的 '+refund+' 已退回。':'');
+      s.end=message+s.pot+'。'+(fee?'抽水 '+fee+'。':'')+(refund?'未跟注的 '+refund+' 已退回。':'');
       const m=drawState(q,s,actor===hero?'你已弃牌':'对手弃牌',null,true);
       fly(m.table,before.wager[winner],m[winner],refund);
       for(const p of ['oop','ip'])fly(m.table,before.wager[p],m.pot,matched);
@@ -2280,7 +2293,8 @@
     return draw;
   }
   async function settleShowdown(q,s,hero,hand,villain){
-    const {board,pot,context}=s;
+    const {board,context}=s;
+    const fee=rake(q,s.pot),pot=s.pot-fee;
     const {outcome,reason,share}=showdown(board,hand,villain,pot);
     // Match the arena's clockwise odd-chip rule. The solver's EV continues
     // to use a half-pot tie in expectation and never uses this sampled result.
@@ -2294,9 +2308,10 @@
       fly(m.table,m.pot,m[seat],awards[seat]);
     }
     await pauseMotion(335);
+    s.pot=pot;
     drawState(q,s,outcome,villain,true);
     const split=share===.5?'，你分得 '+awards[hero]+'，对手分得 '+awards[other(hero)]:'';
-    return {end:'摊牌 · '+outcome+split+' · '+reason};
+    return {end:'摊牌 · '+outcome+split+(fee?' · 抽水 '+fee:'')+' · '+reason};
   }
 
   async function play(q,s,progress){

@@ -84,6 +84,63 @@ fn every_prefix_matches_independent_rank_comparisons_and_single_field_rng() {
 }
 
 #[test]
+fn ordinary_and_short_all_in_calls_use_the_same_capped_rake_in_search_and_live_play() {
+    for (stacks, response, wager, gross, fee) in [
+        (vec![200, 200], None, 40, 120, 6),
+        (vec![200, 200, 200], Some("fold"), 40, 140, 7),
+        (vec![200, 200, 200], Some("call"), 40, 180, 8),
+        (vec![80, 200, 200], Some("fold"), 180, 180, 8),
+        (vec![80, 200, 200], Some("call"), 180, 240, 8),
+    ] {
+        let mut line = if stacks.len() == 2 {
+            vec![(0, "call", 0), (1, "check", 0)]
+        } else {
+            vec![(0, "call", 0), (1, "call", 0), (2, "check", 0)]
+        };
+        line.push((1, "raise_to", wager));
+        if let Some(action) = response {
+            line.push((2, action, 0));
+        }
+        let history = line
+            .into_iter()
+            .map(|(seat, action, to)| StudyAction {
+                seat,
+                action: action.into(),
+                to,
+            })
+            .collect::<Vec<_>>();
+        let hand = Hand::from_study(
+            stacks,
+            0,
+            Stakes {
+                sb: 10,
+                bb: 20,
+                rake_bps: 500,
+                rake_cap: 8,
+                ..Default::default()
+            },
+            0,
+            HOLE,
+            &BOARD[..3],
+            &history,
+        )
+        .unwrap();
+        let d = hand.decision(0).unwrap();
+        let price = Price::hand(&hand, 0, d, true);
+        assert_eq!(price, Price::view(&hand.policy_view(0), 0, d.opponents));
+        assert_eq!(price.odds, Some(d.call as f64 / gross as f64));
+        let expected = (gross - fee) as f64 / gross as f64;
+        assert_eq!(price.equity(d.opponents, |_| 1.), expected);
+        let mut rng = StdRng::seed_from_u64(101);
+        let raw = estimate(HOLE, d.board, d.opponents, 72, &mut rng.clone()).unwrap();
+        assert_eq!(
+            price.estimate(HOLE, d.board, d.opponents, 72, &mut rng),
+            Some(raw * expected)
+        );
+    }
+}
+
+#[test]
 fn public_bot_prices_the_side_pot_without_reading_an_opponents_cards() {
     let hand = river(BOARD, HOLE, 160);
     let mut view = hand.policy_view(2);

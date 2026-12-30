@@ -35,7 +35,7 @@ async function example(name,indices){
       const query={viewer,button,sb,bb,ante,rake_bps,rake_cap,stacks,board:h.board,hole:h.seats[viewer].cards,
         history:history.slice(),include_to:raise&&!e.all_in?[to]:[]};
       const original=raise&&e.all_in?{action:'all_in',to:0}:{action,to};
-      spots.push({i,h,query,original,drill:h.street!=='preflop'&&!rake_bps&&stacks.length===2});
+      spots.push({i,h,query,original,drill:h.street!=='preflop'&&stacks.length===2});
     }
     history.push({seat:e.seat,street:e.street,action,to});
   }
@@ -161,6 +161,11 @@ function label(a,h){
       assert.deepEqual(await spotPanel.locator('.hr-board .face').allTextContents(),query.board.map(face));
       const detail=p.locator(frame(spot.i)+' details[data-hand-more]');
       assert.ok(await detail.evaluate(e=>e.open));
+      const expectation=detail.locator('[data-hand-expectation]');
+      if(result.adaptive)chips(await expectation.locator('b').innerText(),actions.reduce((sum,a)=>sum+a.frequency*a.ev,0));
+      else assert.equal(await expectation.count(),0);
+      const left=spot.h.seats.filter(s=>s.state!=='folded').length;
+      if(left>2)assert.match(await detail.locator('.hr-model').innerText(),new RegExp(left+' 人在池'));
       assert.ok(await detail.locator('[data-original=true]').isVisible());
       assert.ok(await detail.locator('[data-best=true]').isVisible());
       const gap=best.ev-original.ev,flag=await spotPanel.locator('.hr-flag b').innerText();

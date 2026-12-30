@@ -477,11 +477,64 @@ function treeKey(q){
     }),
     ...['oop','ip'].map(p=>q[p].map(row=>typeof row==='string'?[row,1]:[row.combo,row.weight]))]);
 }
+function validRake(q){
+  return integer(q.rake_bps===undefined?0:q.rake_bps,0,10000)&&
+    integer(q.rake_cap===undefined?0:q.rake_cap,q.rake_bps?1:0,1e9);
+}
+function sameRake(a,b){
+  return (a.rake_bps||0)===(b.rake_bps||0)&&(!a.rake_bps||a.rake_cap===b.rake_cap);
+}
+function rakeLabel(q){
+  return q.rake_bps?'抽水 '+q.rake_bps/100+'% · 封顶 '+q.rake_cap:'无抽水';
+}
+function readRake(){
+  const rate=$('rake-rate'),cap=$('rake-cap');
+  if(!rate.checkValidity())fail('抽水比例为 0 至 100%，最多两位小数。');
+  if(!rate.valueAsNumber)return {};
+  const fee={rake_bps:Math.round(rate.valueAsNumber*100),rake_cap:cap.valueAsNumber};
+  if(!validRake(fee))fail('请填写每手抽水上限。');
+  return fee;
+}
+function showRake(open){
+  $('rake-toggle').setAttribute('aria-expanded',String(open));
+  $('rake-fields').hidden=!open;
+}
+function updateRake(){
+  const active=$('rake-rate').valueAsNumber>0,cap=$('rake-cap');
+  cap.disabled=!active;
+  cap.required=active;
+  const backend=$('backend');
+  backend.querySelector('[value=cuda]').disabled=active;
+  if(active&&backend.value==='cuda')backend.value='cpu';
+  $('rake-toggle').textContent=$('rake-fields').hidden?
+    rakeLabel({rake_bps:Math.round(($('rake-rate').valueAsNumber||0)*100),rake_cap:cap.valueAsNumber}):'完成';
+  backend.onchange();
+}
+function setRake(q){
+  $('rake-rate').value=(q.rake_bps||0)/100;
+  $('rake-cap').value=q.rake_cap||'';
+  showRake(!!q.rake_bps);
+  updateRake();
+}
+$('rake-toggle').onclick=()=>{
+  const open=$('rake-fields').hidden;
+  if(!open&&!$('rake-fields').querySelector(':invalid')){
+    showRake(false);
+    updateRake();
+    return;
+  }
+  showRake(true);
+  updateRake();
+  const target=$('rake-fields').querySelector(':invalid')||$('rake-rate');
+  target.focus();target.select();target.reportValidity();
+};
+$('rake-fields').oninput=updateRake;
 function validateConfig(raw){
   const q={min_bet:1,max_raises:0,raises:[],threads:1,algorithm:'cfr_plus',backend:'cpu',locks:[],...raw};
   if(!validBoard(q.board)||!integer(q.stack,1,1e9)||!integer(q.pot,1,1e9)||!integer(q.min_bet,1,1e9)||
     !integer(q.max_raises,0,8)||!integer(q.threads,1,8)||!integer(q.iterations,1,20000)||
     !['cfr_plus','dcfr'].includes(q.algorithm)||!['cpu','cuda','auto'].includes(q.backend)||
+    !validRake(q)||(q.rake_bps&&q.backend==='cuda')||
     ('export_runout' in q&&(!Array.isArray(q.export_runout)||q.root_only||!validBoard(q.board.concat(q.export_runout))))||
     (q.target_gap!=null&&(!Number.isFinite(q.target_gap)||q.target_gap<0))||
     ['allow_all_in','root_only','collect_curve','save_checkpoint','large_tree'].some(k=>k in q&&typeof q[k]!=='boolean')||
@@ -583,7 +636,7 @@ function settings(request,retainReview=false,sample=null){
   }
   $('algorithm').value=request.algorithm;
   $('backend').value=request.backend;
-  $('backend').onchange();
+  setRake(request);
   $('save-checkpoint').checked=!!request.save_checkpoint;
   $('save-checkpoint').onchange();
   $('board').value=request.board.join(' ');
@@ -641,7 +694,7 @@ function build(){
   capture();
   const board=readBoard();
   boardRefresh();
-  const req={board,algorithm:$('algorithm').value,allow_all_in:$('all_in').checked,root_only:$('root_only').checked};
+  const req={board,algorithm:$('algorithm').value,allow_all_in:$('all_in').checked,root_only:$('root_only').checked,...readRake()};
   if(board.length<5&&$('by-street').checked&&!req.root_only)req.export_runout=selectedLine;
   req.collect_curve=$('collect_curve').checked;
   req.backend=$('backend').value;
@@ -735,7 +788,7 @@ $('board-apply').onclick=()=>{
   $('board-picker').close();
 };
 $('backend').onchange=()=>{
-  $('backend-note').textContent={
+  $('backend-note').textContent=$('rake-rate').valueAsNumber>0?'有抽水的牌局使用 CPU。':{
     cpu:'翻牌或转牌可并行，河牌使用单线程。',
     auto:'由求解服务器选择可用后端，结果中显示实际使用的设备。',
     cuda:'需要服务器支持 NVIDIA CUDA。设备不可用时会报错，可切换至自动选择。'
@@ -931,7 +984,7 @@ const backendName=b=>b==='auto'?'自动选择':b==='cuda'?'CUDA':'CPU';
 // Compare training inputs rather than the preview's display settings.
 function resumeShape(raw){
   const q=validateConfig(raw);
-  return [treeKey(q),q.algorithm,q.threads,!!q.large_tree,q.collect_curve,q.target_gap,
+  return [treeKey(q),q.algorithm,q.threads,!!q.large_tree,q.collect_curve,q.target_gap,q.rake_bps||0,q.rake_cap||0,
     q.locks.map(v=>[v.node,v.combo,v.strategy])];
 }
 async function resumeJob({source,backend,targetGap},iterations){
@@ -1374,7 +1427,9 @@ function canRefine(source){
 function resumeDevice(){
   const choice=$('resume-backend'),note=$('resume-device-note');
   const backend=choice.value||pendingResume?.source.request.backend;
-  note.textContent=backend==='cuda'?'需要求解服务器支持 NVIDIA CUDA。没有可用显卡时可改选 CPU。':
+  const raked=!!pendingResume?.source.request.rake_bps;
+  choice.querySelector('[value=cuda]').disabled=raked;
+  note.textContent=raked?'有抽水的牌局使用 CPU。':backend==='cuda'?'需要求解服务器支持 NVIDIA CUDA。没有可用显卡时可改选 CPU。':
     backend==='auto'?'由服务器按任务和可用设备选择，完成后可查看实际设备。':'';
   note.hidden=choice.disabled||!note.textContent;
 }
@@ -1638,6 +1693,8 @@ function validateResult(doc){
   if(doc.sample!==undefined&&(!['oop','ip'].every(p=>integer(doc.sample?.[p],q[p].length,1326))||
      !['oop','ip'].some(p=>doc.sample[p]>q[p].length)))fail('原范围与抽样组合数不符。');
   if(!r||![r.oop_ev,r.ip_ev,r.gap].every(Number.isFinite)||r.gap<0||!integer(r.iterations,1,q.iterations)||
+    !sameRake(q,r)||(q.rake_bps&&(!Number.isFinite(r.expected_rake)||r.expected_rake<0||r.expected_rake>q.rake_cap||
+      Math.abs(q.pot-r.oop_ev-r.ip_ev-r.expected_rake)>1e-7*(q.pot+q.stack)))||
     (r.backend!==undefined&&!['cpu','cuda'].includes(r.backend))||
     (r.algorithm!==undefined&&r.algorithm!==q.algorithm)||(r.threads!==undefined&&!integer(r.threads,1,8))||
     (r.lock_count!==undefined&&r.lock_count!==q.locks.length))fail('求解结果摘要无效。');
@@ -1716,6 +1773,7 @@ function showResult(doc,id=null,checkpoint=null){
   $('result-label').textContent=[id?'求解完成':readOnly?'多街练习包 · 只读':checkpoint?.archive?'本机题库 · 按需读取':checkpoint?'检查点浏览':'只读快照',r.iterations+' 轮','平均可利用度 / 底池 '+gap(50*r.gap/doc.request.pot)+'%',...(count?['锁定 '+count+' 项']:[])].join(' · ');
   $('solver-info').textContent=[...(doc.request.large_tree?[readOnly?'完整范围':'大树 · 本机工作站']:[]),algorithmName(r.algorithm??doc.request.algorithm),device,
     (r.threads||1)+' 线程',count?'锁定 '+count+' 项 · 增益在锁定约束下计算':'自由策略',
+    ...(doc.request.rake_bps?[rakeLabel(doc.request),'平均抽水 '+num(r.expected_rake)]:[]),
     ...(Number.isSafeInteger(r.accumulator_bytes)?['策略累计量 '+fileSize(r.accumulator_bytes)]:[]),
     ...(Number.isSafeInteger(r.gpu?.score_bytes)?['GPU 胜负表 '+fileSize(r.gpu.score_bytes)]:[])].join('　·　');
   const originalId=id||checkpoint?.path?.slice(1);
@@ -2205,7 +2263,7 @@ function replayPlan(s){
 }
 function replayRoot(s,q){
   const root=s.prior?.length&&q.board.length===3?flopStart(s):s;
-  if(!same(root.board,q.board)||['pot','stack','min_bet'].some(k=>root[k]!==q[k]))
+  if(!same(root.board,q.board)||!sameRake(s,q)||['pot','stack','min_bet'].some(k=>root[k]!==q[k]))
     fail('局面参数已更改，无法对照。');
   return root;
 }
@@ -2312,7 +2370,8 @@ function returnReplay(reportKey,doc,links,n,combo,original){
         verdict:grades[j].title}))};
   });
   const reply=new BroadcastChannel('pokerlab-solved-'+reportKey);
-  try{reply.postMessage({combo,side:n.actor,iterations:doc.result.iterations,spots});}
+  const {rake_bps=0,rake_cap=0}=doc.request;
+  try{reply.postMessage({combo,side:n.actor,iterations:doc.result.iterations,spots,rake_bps,rake_cap});}
   finally{reply.close();}
 }
 function practiceFirst(doc,id,checkpoint,reportKey){
@@ -2396,7 +2455,7 @@ function replayCover(s){
 }
 function replayMenu(s){
   const orig=s.original,rows=[],path=[];
-  if(!validBoard(s.board)||!['oop','ip'].includes(s.side)||!Array.isArray(s.path)||s.path.length>10||
+  if(!validBoard(s.board)||!validRake(s)||!['oop','ip'].includes(s.side)||!Array.isArray(s.path)||s.path.length>10||
     ![s.pot,s.stack,s.min_bet].every(n=>integer(n,1,1e9))||comboParts(sortHand(s.hero)).some(k=>s.board.includes(k))||
     (orig&&s.side!==(s.path.length%2?'ip':'oop')))fail('这一步的牌面、位置或金额不符合求解条件。');
   let price=0,last=s.min_bet;
@@ -2459,7 +2518,7 @@ function reviewManualNote(s){
     history:'前序记录与牌局状态不符，无法自动还原。'}[s.bookIssue];
   $('review-source').textContent=(issue||'')+'从'+streetLabels[streets[s.board.length-3]]+'起算 · 请填写对手范围，也可扩大你的起始范围。';
   $('review-help').textContent=(s.prior?.length?'想按前几轮的行动更新双方范围，可改从翻牌起算。':s.book?'可按翻前策略库估计双方范围。':'')+
-    '按有效筹码求解，忽略抽水与奖金。'+s.help;
+    '按有效筹码计算筹码 EV，'+rakeLabel(s)+'。'+s.help;
   $('review-manual').hidden=true;
   $('review-book').hidden=!s.book;
   $('review-book').textContent=reviewBookLabel(s);
@@ -2470,8 +2529,8 @@ function prepareReviewSwitch(s){
   issue(null);reviewError();
   if(draftLocks.length)fail('切换范围前请解除节点锁定。');
   capture();
-  if(!same(readBoard(),s.board)||['pot','stack','min_bet'].some(k=>$(k).valueAsNumber!==s[k]))
-    fail('请先恢复牌谱的公共牌、底池、有效筹码和最小下注。');
+  if(!sameRake(s,readRake())||!same(readBoard(),s.board)||['pot','stack','min_bet'].some(k=>$(k).valueAsNumber!==s[k]))
+    fail('请先恢复牌谱的公共牌、底池、有效筹码、最小下注和抽水。');
   return s.prior?.length?replayPlan(s):null;
 }
 // A draft may still have an empty opponent range or partially entered menu.
@@ -2561,7 +2620,7 @@ async function loadReviewBook(){
       (highMemory?'请核对是否需要大树求解并检查资源。':workstation?'已勾选大树求解，开始前请检查资源。':'完整范围可能需本机工作站。');
     $('review-projection').hidden=false;
     $('review-method').textContent='翻前按自己的每次行动概率相乘，排除公共牌阻断。仅估计两位留在底池中的玩家，不推断实际底牌。'+
-      (request.stacks?'各座位按实际起始筹码重放。':'')+'按有效筹码求解，忽略抽水和奖金。可自行调整范围。';
+      (request.stacks?'各座位按实际起始筹码重放。':'')+'按有效筹码计算，'+rakeLabel(s)+'。可自行调整范围。';
     if(workstation&&!highMemory)$('large_tree').checked=true;
     boardRefresh();
     return {full,notes,supported};
@@ -2618,7 +2677,7 @@ async function preparePractice(s,reportKey=null){
     const loaded=await loadReviewBook();
     if(!loaded)fail($('review-error').textContent||'无法还原翻前范围，可改用手动范围。');
     const {full,notes,supported}=loaded;
-    $('quick-note').textContent=notes+'按双人、无抽水计算筹码 EV。作答后显示原行动、策略频率和 EV 差。'+
+    $('quick-note').textContent=notes+'双人筹码 EV · '+rakeLabel(s)+'。作答后显示原行动、策略频率和 EV 差。'+
       (reportKey?'请保留原回放页。作答后可回到该页，查看每一步的求解结果。':'');
     if(!supported)fail('你的手牌在翻前策略库中权重为零。可调整范围后再求解。');
     $('iterations').value=100;
@@ -2671,7 +2730,7 @@ function receiveReplay(key,practice=false){
       const opening=integer(ratio,1,10000)&&Math.round(ratio*s.pot/100)===bet?ratio:50;
       const flop=s.board.length===3;
       $('algorithm').value='dcfr';
-      $('backend').value='auto';$('backend').onchange();
+      $('backend').value='auto';setRake(s);
       $('board').value=s.board.join(' ');
       const opts={pot:s.pot,stack:s.stack,min_bet:s.min_bet,threads:flop?4:1,max_raises:0,iterations:[20,250,600][s.board.length-3]};
       for(const k of fields)$(k).value=opts[k]??'';

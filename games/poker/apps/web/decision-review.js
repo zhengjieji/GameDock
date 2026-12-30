@@ -99,15 +99,26 @@ window.PokerDecisions=(()=>{
       if(loss(a)<1e-10)return '最高 EV';
       return (a.board.length&&ratio(a)<=.005?'容差内 · 差 ':'损失 ')+gap(loss(a))+' · '+pct(ratio(a));
     }
+    function updateExpand(){
+      const button=dialog.querySelector('[data-dv-expand]');
+      if(!button)return;
+      const rows=dialog.querySelectorAll('.dv-row');
+      button.hidden=rows.length<2;
+      const expanded=rows.length>0&&Array.from(rows).every(r=>r.open);
+      button.textContent=expanded?'收起明细':'展开明细';
+      button.setAttribute('aria-expanded',String(expanded));
+    }
     function render(){
       const all=available(),body=dialog.querySelector('.dv-list');
       const rows=all.filter(a=>!street||a.board.length===Number(street));
       if(sort==='loss')rows.sort((a,b)=>Number(!!a.uncertain)-Number(!!b.uncertain)||
         (a.uncertain?0:ratio(b)-ratio(a)));
+      if(sort==='first')rows.reverse();
       body.innerHTML=rows.map((a,i)=>'<details class="dv-row"'+(!i?' open':'')+'><summary>'+
         heading(a)+'<strong class="'+(!a.uncertain&&ratio(a)>.005?'dv-loss':'')+'">'+verdict(a)+'</strong>'+
         pair(a)+'</summary>'+context(a)+breakdown(a)+(a.note?'<small>'+esc(a.note)+'</small>':'')+
         '<button data-repeat="'+i+'">重练这一步</button></details>').join('');
+      updateExpand();
       body.onclick=e=>{
         const redo=e.target.closest('[data-repeat]');
         if(redo)repeat(rows[+redo.dataset.repeat]);
@@ -119,12 +130,19 @@ window.PokerDecisions=(()=>{
       const options=Object.keys(streets).filter(v=>available().some(a=>a.board.length===+v));
       if(!options.includes(street))street='';
       retry=null;
-      dialog.innerHTML='<div class="dv-head"><h2 id="dv-title">练习复盘</h2><button data-close aria-label="关闭复盘">×</button></div>'+
-        '<div class="dv-tools"><span>此刻 EV · 筹码</span>'+
+      dialog.innerHTML='<div class="dv-head"><h2 id="dv-title">练习复盘</h2><button data-dv-expand aria-controls="dv-list"></button><button data-close aria-label="关闭复盘">×</button></div>'+
+        '<div class="dv-tools"><span>决策 EV · 筹码</span>'+
         (options.length>1?'<select aria-label="按牌街筛选"><option value="">全部牌街</option>'+
           options.map(v=>'<option value="'+v+'">'+streets[v]+'</option>').join('')+'</select>':'')+
-        '<select aria-label="复盘顺序"><option value="loss">损失占比从高到低</option><option value="recent">最近作答优先</option></select></div>'+
-        '<div class="dv-list"></div><small>本标签页 · 最近 '+limit+' 次作答</small>';
+        '<select aria-label="复盘顺序"><option value="loss">损失占比从高到低</option><option value="recent">最近作答优先</option><option value="first">按作答顺序</option></select></div>'+
+        '<div id="dv-list" class="dv-list"></div><small>本标签页 · 最近 '+limit+' 次作答</small>';
+      dialog.querySelector('[data-dv-expand]').onclick=event=>{
+        const open=event.currentTarget.getAttribute('aria-expanded')!=='true';
+        for(const row of dialog.querySelectorAll('.dv-row'))row.open=open;
+        updateExpand();
+        dialog.scrollTop=0;
+      };
+      dialog.querySelector('.dv-list').addEventListener('toggle',updateExpand,true);
       const [order,filter]=[...dialog.querySelectorAll('select')].reverse();
       order.value=sort;
       order.onchange=()=>{sort=order.value;render();};

@@ -31,7 +31,7 @@ Choose **高损失优先** when reviewing mistakes to retry the most costly deci
 
 ## Review decisions
 
-Choose **复盘** in a preflop or postflop drill. The list opens on the largest reliable EV loss relative to the pot. Select **最近作答** for the latest decisions or filter by street. Expand a decision to see every action, strategy frequency and EV. **策略 EV** weights the action EVs by the reference frequencies. **重练这一步** hides the answer and compares your new EV with the original.
+Choose **复盘** in a preflop or postflop drill. The list opens on the largest reliable EV loss relative to the pot. Choose **按作答顺序** and **展开明细** to see every decision in play order, including action frequencies, EV and loss. **策略 EV** weights action EVs by their reference frequencies. **重练这一步** hides the answer and compares your new EV with the original.
 
 Each page keeps its latest 100 decisions in the current tab when session storage is available. **清空记录** clears that page’s history. In a set, **本组成绩** shows the opening decision and each continuation. Only the opening answer counts toward the set score.
 
@@ -41,7 +41,9 @@ For example, if you have already put in 33 and face a raise, folding now costs z
 
 Select **范围分析** and choose AKs in the grid. Switch to **EV** to compare A♠ K♠ with the other suited combinations, or use **行动 EV 差** to see how the gap between two actions changes with the suits.
 
-For hands you played, use [hand review](http://127.0.0.1:8787/#hand-review). Multiway estimates depend on the simulated opponents and sample size. Check the uncertainty before drawing conclusions from a small EV difference.
+For hands you played, use [hand review](http://127.0.0.1:8787/#hand-review). Choose **分析本手** to compare each decision. Multiway estimates depend on the simulated opponents and sample size. The standard error measures sampling uncertainty. For a supported heads-up line choose **用求解器重练** to see strategy frequencies and EVs after answering. The postflop solve uses the table’s recorded rake. Opening ranges still come from the preflop book.
+
+When calling ends all betting, the review shows your share needed to break even. Suppose your call costs 70 and the final pot is 390. If 120 goes into a side pot you cannot win and the main pot pays 10 in rake, you can win 260. You need to receive 70 / 260, or **26.92%**, on average. Open **跟注值得吗？** to compare opponent ranges and see the payout for each pot.
 
 At the table, choose normal speed, double speed or no animation. In the replayer, set the speed from 0.5× to 2× and turn on **轮到我时暂停** to stop at your own decisions. Step with the arrow keys or use Home and End to jump to the first and last frames.
 

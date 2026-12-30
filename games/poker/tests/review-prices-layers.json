@@ -2,6 +2,28 @@
   "source": "docs/benchmarks/review-0140.json",
   "baseline_binary": "856d44237ad3efeba428706057022c486405a8b205ebdbf8acdb1fd65348ae1d",
   "layered_binary": "8409d01b2097559a1b691ed0dda8f188a8b39311a067ddd9a7cf938db06f2e0c",
+  "net": {
+    "equal_200_v040": {
+      "actions_sha256": "f1bbb3ee04e33ef8aaedcc80bcc0762818b3d7e8f00cb963a33dfef0b9f7322e",
+      "explanation_sha256": "c834ddcd690e8652f5d4cf3efd90843c46c32c8ba069063779d014568a13609c",
+      "max_absolute_errors": {
+        "ev": 7.520499999999849,
+        "se": 0.23416305284665562,
+        "difference_se": 0.23795897835302515,
+        "difference_loo": 7.524262131065534
+      }
+    },
+    "short_v041": {
+      "actions_sha256": "bd44b38c0e827c465df1ec432866cda413f2150f32fa64ea77bae10e1b5773f8",
+      "explanation_sha256": "88667f98f774e77c1d0b191275d1e81dc02423be975e3e588297af0f41563583",
+      "max_absolute_errors": {
+        "ev": 0.7657499999999793,
+        "se": 0.03541683656817507,
+        "difference_se": 0.053647124257374834,
+        "difference_loo": 0.7843921960980502
+      }
+    }
+  },
   "equal_200_v040": {
     "actions": [
       {

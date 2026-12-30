@@ -152,7 +152,7 @@ impl<'a> Trial<'a> {
         if let Some(river) = self.river {
             match price.split.as_ref() {
                 Some(pots) => pots.equity(d.opponents, |k| river.layered_equity(d.hole, k)),
-                None => river.equity(d.hole, d.opponents),
+                None => price.equity(d.opponents, |k| river.equity(d.hole, k)),
             }
         } else {
             // Different sizes can leave exactly the same opponents, yet put

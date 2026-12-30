@@ -122,7 +122,9 @@ impl<'a> Runner<'a> {
             [&self.root[0], &self.root[1]],
             &mut self.buffers,
             &mut values,
-            false,
+            // Raked gap checks need both profile and response values even
+            // when no nodes are being exported during training.
+            self.deck.rake_bps != 0 && matches!(pass, Pass::Profile),
         );
         self.root_value(seat, &values)
     }
@@ -147,9 +149,19 @@ impl<'a> Runner<'a> {
             best[seat] = self.root_value(seat, &self.buffers[0].response.values);
             self.deck.half + value
         });
-        (ev, (best[0] + best[1]).max(0.))
+        let gap = if self.deck.rake_bps == 0 {
+            best[0] + best[1]
+        } else {
+            // The profiles no longer sum to the initial pot. Each player
+            // can switch unilaterally while the opponent stays fixed.
+            (self.deck.half + best[0] - ev[0]).max(0.) + (self.deck.half + best[1] - ev[1]).max(0.)
+        };
+        (ev, gap.max(0.))
     }
     pub fn gap(&mut self, node: &mut Node) -> f64 {
+        if self.deck.rake_bps != 0 {
+            return self.complete_profile(node).1;
+        }
         // Zero-sum, centered EVs cancel when summing unilateral gains.
         (self.run(node, 0, Pass::Best) + self.run(node, 1, Pass::Best)).max(0.0)
     }
@@ -451,14 +463,30 @@ impl Walk<'_> {
             match &mut act.next {
                 Next::Fold(winner, unit) => {
                     self.deck.compatible(board, s, branch[1 - s], child);
-                    let multiplier = if s == *winner { *unit } else { -*unit };
+                    let multiplier = if s == *winner {
+                        *unit - self.deck.fee(*unit)
+                    } else {
+                        -*unit
+                    };
                     for v in child.iter_mut() {
                         *v *= multiplier;
                     }
                 }
                 Next::Show(unit) => {
-                    child.fill(0.0);
-                    self.deck.showdown(board, s, branch[1 - s], *unit, child);
+                    // A net-pot win pays stake - fee, a split pays -fee/2,
+                    // and a loss pays -stake, all relative to half the pot.
+                    // One blocker-aware offset covers every legal runout.
+                    let half_fee = self.deck.fee(*unit) / 2.;
+                    if half_fee == 0. {
+                        child.fill(0.);
+                    } else {
+                        self.deck.compatible(board, s, branch[1 - s], child);
+                        for v in child.iter_mut() {
+                            *v *= -half_fee;
+                        }
+                    }
+                    self.deck
+                        .showdown(board, s, branch[1 - s], *unit - half_fee, child);
                 }
                 Next::Same(next) => self.visit(next, branch, below, child, inspect),
                 Next::Deal(turns) => {

@@ -9,7 +9,7 @@ function trainingHint() {
   const account=window.riverAccount,identity=account.username;
   const hero=hand.seats[hand.actor],bb=state.bb;
   if(hero?.roster_index!==state.me)return;
-  const hu=account.canStudy&&hand.seats.length===2&&!state.rake_bps&&
+  const hu=account.canStudy&&hand.seats.length===2&&
     ['flop','turn','river'].includes(hand.street)&&hero.cards?.length===2;
   const actor=hand.actor===hand.button?'ip':'oop';
   const current=()=>ticket===owner&&identity===account.username&&state?.seq===version&&
@@ -17,6 +17,7 @@ function trainingHint() {
   const quote=callQuote(hand);
   const amount=n=>money(n,bb), unit=tableSettings.bb?'BB':'筹码';
   const passive=quote.title+(quote.add?' '+amount(quote.add):'');
+  const closingPrice=window.callEquity?.closingPrice(hand,amount);
   const live=hand.seats.some(p=>p.bet>0);
   function label(a){
     if(a.action==='fold')return '弃牌';
@@ -32,8 +33,9 @@ function trainingHint() {
     (n<0?'−':'')+inBigBlinds(Math.abs(n),bb).replace(/ BB$/,'');
   modal('训练提示',`<form id="suggest-form">
     <p id="hint-price">第 ${state.hand_no} 手 · ${esc(street[hand.street])} · 总底池 ${esc(amount(hand.pot))}${tableSettings.bb?'':' 筹码'}
-      <br><strong class="accent">${esc(passive)}</strong>${quote.capped?` · 跟注后可争底池 <b>${esc(amount(quote.gross))}</b>
-        <br>含本次跟注 · 按当前投入${state.rake_bps?' · 抽水前':''}`:''}</p>
+      <br><strong class="accent">${esc(passive)}</strong>
+      ${quote.capped&&(!closingPrice||state.rake_bps)?`<br>跟注后可争底池 <b>${esc(amount(quote.gross))}</b>${closingPrice?'':' · 按当前投入'}${state.rake_bps?' · 抽水前':''}`:''}
+      ${closingPrice?'<br><span data-closing-price>'+esc(closingPrice)+'</span>':''}</p>
     ${hu?`<div class="hint-tabs" role="radiogroup" aria-label="提示来源">
       <label><input type="radio" name="source" value="sample" checked><span>模拟搜索</span></label>
       <label><input type="radio" name="source" value="study"><span>我的求解</span></label>
@@ -176,9 +178,9 @@ function trainingHint() {
     const warning=study?caution(study,actions)||(compare.behind?'这次抽取的 EV 偏低。':''):'';
     const note=study?(unmatched?'对手多投的 '+amount(unmatched)+' 会退回，不计入求解底池。':'')+
       (study.lock_count&&!study.locked?'部分行动的频率已锁定。':'')+(warning?'':'模型估值仅供参考。'):
-      '频率和 EV 来自本次模拟。';
+      answer.fallback?'已采用电脑的基础策略。':'选择概率来自电脑策略，EV 由模拟估算。';
     result.innerHTML=`<p class="row"><strong>${esc(source)}</strong><small>${fmt(answer.server_ms)} ms</small></p>
-      <div class="hint-line"><small>行动</small><small>频率</small><small>EV（${unit}）</small></div>
+      <div class="hint-line"><small>行动</small><small>${study?'策略频率':'选择概率'}</small><small>EV（${unit}）</small></div>
       ${actions.map((a,i)=>`<div class="hint-line ${i===answer.selected?(warning?'hint-caution':'accent'):''}"><span>${esc(label(a))}</span><span>${fmt(100*a.frequency)}%</span><span>${esc(ev(a.ev))}</span></div>`).join('')}
       ${study?`<div class="hint-base"><small id="hint-basis"></small>${study.invested?'<button id="hint-origin" type="button" class="plain"></button>':''}</div>`:''}
       <p>${compare?.html||''}${warning?'<strong class="hint-caution">'+esc(warning)+'仅供比较。</strong> ':''}${esc(note)}</p>

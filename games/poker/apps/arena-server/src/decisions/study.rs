@@ -116,9 +116,9 @@ impl<'a> Spot<'a> {
         let current = hand.decision(seat).ok_or_else(unavailable)?;
         let line = hand.observations().ok_or_else(mismatch)?;
         let first = line.first().ok_or_else(mismatch)?;
-        if first.seats.len() != 2 || first.stakes.rake_bps != 0 || current.board.len() < 3 {
+        if first.seats.len() != 2 || current.board.len() < 3 {
             return Err(invalid(
-                "仅支持从发牌时就只有两人的无抽水牌局，且须在翻牌后匹配求解结果".into(),
+                "仅支持从发牌时就只有两人的牌局，且须在翻牌后匹配求解结果".into(),
             ));
         }
         let view = hand.policy_view(seat);
@@ -140,6 +140,12 @@ impl<'a> Spot<'a> {
     }
     fn bind<'b>(&self, job: &'b jobs::Study) -> Result<Bound<'b>, Failure> {
         let result = &job.result;
+        let stakes = self.line[0].stakes;
+        if result["rake_bps"].as_u64().unwrap_or(0) != stakes.rake_bps
+            || (stakes.rake_bps != 0 && result["rake_cap"] != stakes.rake_cap)
+        {
+            return Err(invalid("求解时的抽水比例或封顶与牌桌不同".into()));
+        }
         let nodes = result["nodes"].as_array().ok_or_else(mismatch)?;
         let root = nodes.first().ok_or_else(mismatch)?;
         let len = root["board"].as_array().ok_or_else(mismatch)?.len();

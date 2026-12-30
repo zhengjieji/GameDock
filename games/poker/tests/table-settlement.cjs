@@ -87,7 +87,7 @@ const path=require('node:path');
     assert.equal(ids.length,3);
     assert.deepEqual(await loser.locator('#hand-report [data-frame]').evaluateAll(nodes=>
       nodes.map(n=>Number(n.dataset.frame))),ids);
-    assert.equal(await loser.locator('#hand-report [data-hand-drill]').count(),0,'raked table');
+    assert.equal(await loser.locator('#hand-report [data-hand-drill]').count(),2,'raked heads-up flop after BB folds');
     assert.equal(reviews.length,0);
     await loser.click('#hand-report-run');
     await loser.waitForFunction(()=>document.querySelectorAll('#hand-report [data-hand-more]').length===3,

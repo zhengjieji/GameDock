@@ -30,9 +30,9 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
       assert.ok(r.ok(),route+' '+r.status()+' '+(r.ok()?'':await r.text()));
       return r.json();
     }
-    async function hand(stacks,moves){
+    async function hand(stacks,moves,fee={}){
       const host=await api('create',{name:'Button',capacity:stacks.length,bots:0,sb:10,bb:20,
-        min_buy_in:60,max_buy_in:120,buy_in:stacks[0]});
+        min_buy_in:60,max_buy_in:120,buy_in:stacks[0],...fee});
       const people=[host];
       for(const buy_in of stacks.slice(1))people.push(await api('join',{room:host.room,name:'Blind'+people.length,buy_in}));
       const state=i=>api('state',undefined,people[i]);
@@ -69,6 +69,13 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
       const frame=view.replay[index],hero=frame.seats[view.me].cards.join('');
       const p=await enter(view,index);
       const model=await p.evaluate(()=>fromReplay);
+      if(frame.rake_bps){
+        assert.equal(model.rake_bps,frame.rake_bps);
+        assert.equal(model.rake_cap,frame.rake_cap);
+        assert.equal(await p.inputValue('#rake-rate'),String(frame.rake_bps/100));
+        assert.equal(await p.inputValue('#rake-cap'),String(frame.rake_cap));
+        assert.equal(await p.locator('#backend option[value=cuda]').evaluate(option=>option.disabled),true);
+      }
       assert.equal(model.stack,cap);
       assert.equal(model.pot,40);
       assert.deepEqual(model.path,prefix);
@@ -108,6 +115,13 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
       assert.equal(job.status,'done');
       assert.equal(q.stack,cap);
       assert.equal(q.pot,40);
+      if(frame.rake_bps){
+        assert.equal(q.rake_bps,frame.rake_bps);
+        assert.equal(q.rake_cap,frame.rake_cap);
+        const {oop_ev,ip_ev,expected_rake}=job.result;
+        assert.ok(expected_rake>0&&expected_rake<=frame.rake_cap);
+        assert.ok(Math.abs(oop_ev+ip_ev+expected_rake-40)<1e-6);
+      }else assert.ok(!Object.hasOwn(q,'rake_bps'));
       assert.ok(!Object.hasOwn(q,'cover')&&!Object.hasOwn(q,'original'));
       const line=caller?prefix:[...prefix,cap];
       assert.deepEqual(q.exact_actions,line.map((to,i)=>({
@@ -132,6 +146,11 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
         assert.doesNotMatch(await p.innerText('#drill'),/原下注|原加注|退回/);
         await p.click('[data-answer="'+i+'"]');
         await p.waitForSelector('#pr-original');
+        if(frame.rake_bps&&caller){
+          const feedback=await p.innerText('#drill');
+          assert.match(feedback,/扣除 4 筹码抽水后/);
+          assert.match(feedback,/跟注保本需要 17\.24%/);
+        }
         assert.match(await p.innerText('#pr-original'),note);
         assert.match(await p.innerText('#pr-original'),/本次选择相同/);
         assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320);
@@ -158,7 +177,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     assert.equal(first[0].replay[at+2].events.find(e=>e.kind==='return').amount,60);
     await exercise(first[0],at+1,{path:[40],raw:100,cap:40,expected:'Call 40',caller:true});
     await exercise(first[1],at,{path:[],raw:100,cap:40,expected:'All-in 40',blind:true});
-    const second=await hand([120,60],[...river,[1,20],[0,'all_in'],[1,'call']]);
+    const second=await hand([120,60],[...river,[1,20],[0,'all_in'],[1,'call']],{rake_bps:525,rake_cap:4});
     const b=second[1].replay.findIndex(h=>h.street==='river');
     assert.equal(second[1].replay[b+2].legal.call_add,20);
     await exercise(second[1],b+2,{path:[20,40],raw:100,cap:40,expected:'Call 20',caller:true,blind:true});
@@ -171,7 +190,7 @@ const bin=process.env.POKERLAB_BIN||'target/release/pokerlab'+(process.platform=
     // Tamper independently with each component of the raw replay.
     for(const change of [
       h=>h.pot--,h=>h.seats[1].stack++,h=>h.seats[1].bet--,h=>h.seats[1].paid--,
-      h=>h.events[0].amount--,h=>h.events[0].all_in=false
+      h=>h.events[0].amount--,h=>h.events[0].all_in=false,h=>h.rake_bps=505,h=>h.rake_cap=50
     ]){
       const bad=structuredClone(first[0]);
       change(bad.replay[at+1]);

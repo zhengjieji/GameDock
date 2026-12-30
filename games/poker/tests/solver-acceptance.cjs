@@ -56,6 +56,7 @@ function showdown(combo,board) {
 // which opposing hand reached the node, even in the best-response pass.
 function checkRiver(config,result) {
   const pot=config.pot;
+  const fee=matched=>Math.min(config.rake_cap||0,Math.floor((pot+2*matched)*(config.rake_bps||0)/10000));
   const tree = new Map(result.nodes.map(n=>[n.id,n]));
   const rows = new Map(result.nodes.map(n=>[n.id,new Map(n.combos.map(c=>[c.combo,c]))]));
   const weights = new Map(result.nodes.map(n=>[n.id,new Map()]));
@@ -81,11 +82,12 @@ function checkRiver(config,result) {
             const frequency = actor===me ? hands.get(mine).strategy[k] : 1;
             return walk(action.child,after,put,mineReach*frequency);
           }
-          if (action.label==='Fold') return mass(after)*(actor===me ? -put[me] : pot+put[actor]);
+          if (action.label==='Fold') return mass(after)*(actor===me ? -put[me] : pot+put[actor]-fee(put[actor]));
           assert.equal(put[0],put[1]);
+          const prize=pot+put[0]+put[1]-fee(put[0]);
           return sum(after.map(([c,v])=>{
             const cmp = ranks.get(mine)-ranks.get(c);
-            return v*(cmp>0 ? pot+put[me] : cmp<0 ? -put[me] : pot/2);
+            return v*(prize*(cmp>0 ? 1 : cmp<0 ? 0 : 0.5)-put[me]);
           }));
         });
         if (actor!==me) return sum(scores);
@@ -105,14 +107,19 @@ function checkRiver(config,result) {
     return total/deals;
   }
   const oop=utility(0,false), ip=utility(1,false);
-  near(oop+ip,pot,1e-7);
+  if(config.rake_bps){
+    assert.equal(result.rake_bps,config.rake_bps);
+    assert.equal(result.rake_cap,config.rake_cap);
+    near(result.expected_rake,pot-oop-ip,1e-7);
+  }else near(oop+ip,pot,1e-7);
   for (const [id,combos] of weights) {
     const total=sum([...combos.values()]);
     for (const [hand,row] of rows.get(id)) near(row.reach,total ? combos.get(hand)/total : 0,1e-8);
   }
   near(oop,result.oop_ev);
-  near(utility(0,true)+utility(1,true)-pot,result.gap);
-  near(result.oop_ev+result.ip_ev,pot);
+  near(ip,result.ip_ev);
+  near(utility(0,true)-oop+utility(1,true)-ip,result.gap);
+  near(result.oop_ev+result.ip_ev+(result.expected_rake||0),pot);
 }
 
 async function submit(api,config) {
@@ -130,6 +137,15 @@ async function solve(api,config,timeout=20000) {
 }
 
 async function rivers(api) {
+  // Include a split against the other two aces, a blocked Qd and both
+  // capped and uncapped terminals on the same tree. Re-price every action
+  // and both best responses directly from public strategy frequencies.
+  for(const [algorithm,rake_bps,rake_cap] of [['cfr_plus',375,7],['dcfr',550,31],['dcfr',10000,2000]]){
+    const q={...river,ip:[...river.ip,'AhAc'],pot:101,algorithm,rake_bps,rake_cap};
+    const [,done]=await solve(api,q);
+    assert.equal(done.status,'done',done.error);
+    checkRiver(q,done.result);
+  }
   // Deterministic spread of pot and stack sizes, paired with all raise caps.
   let seed=471;
   function draw(limit) {

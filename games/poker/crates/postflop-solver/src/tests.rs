@@ -2,6 +2,7 @@ use super::*;
 
 mod exact_streets;
 mod incremental;
+mod rake;
 mod showdown;
 
 // Exercise the full, unindexed reference path even without an external file.

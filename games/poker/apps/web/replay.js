@@ -29,7 +29,7 @@
   }
   function sameTable(root,h){
     return h.seats.length===root.seats.length&&h.button===root.button&&
-      ['sb','bb','ante'].every(k=>h[k]===root[k])&&
+      ['sb','bb','ante','rake_bps','rake_cap'].every(k=>h[k]===root[k])&&
       h.seats.every((s,i)=>s.roster_index===root.seats[i].roster_index);
   }
   // The engine moves only live bets to the centre. A checked-through
@@ -203,6 +203,9 @@
     let start=index;
     while(start&&history[start-1].street===h.street)start--;
     const root=history[start],n=root.seats.length;
+    const {rake_bps=0,rake_cap=0}=root;
+    if(!chip(rake_bps)||rake_bps>10000||!chip(rake_cap,rake_bps?1:0)||
+      !sameTable(root,h))return null;
     const heroSeat=root.seats.findIndex(s=>s.roster_index===me);
     const heroCards=root.seats[heroSeat]?.cards;
     const active=root.seats.map((s,i)=>s.state==='active'?i:-1).filter(i=>i>=0);
@@ -234,6 +237,7 @@
     }
     const result={board:root.board.slice(),hero:heroCards.join(''),side:heroSeat===oop?'oop':'ip',
       path,original,pot:root.pot,stack:cap,min_bet:root.bb};
+    if(rake_bps)Object.assign(result,{rake_bps,rake_cap});
     if(cover)result.cover={...cover,pot:h.pot};
     try{
       check(prefix.structured,'missing');
@@ -631,7 +635,7 @@
     });
     open();
   }
-  function canDrill(h,source){return !!(source?.book&&source.original&&!h.rake_bps);}
+  function canDrill(h,source){return !!(source?.book&&source.original&&(h.rake_bps||0)===(source.rake_bps||0));}
   function canRetry(h){return !!h.legal && h.seats[h.actor]?.roster_index===hero;}
   function nextDecision(){
     for(let i=pos+1;i<frames.length;i++)if(canRetry(frames[i]))return i;
@@ -711,7 +715,7 @@
     }
     if(data&&window.riverReview?.mount(h,data,previewChoice,stop)){
       el('study-unavailable').hidden=true;
-      if(source&&h.rake_bps)el('study-note').textContent='模拟沿用原牌桌的抽水规则，双人求解按无抽水计算。';
+      if(source&&h.rake_bps)el('study-note').textContent='模拟与求解均按原桌抽水 '+h.rake_bps/100+'%，封顶 '+h.rake_cap+' 筹码。';
     }else if(!source){
       el('study-unavailable').hidden=false;
       if(authorized)el('study-unavailable').textContent='行动记录、座位或筹码无法核对，这手牌只能回放。练习需要包含公开行动的完整牌谱。';
@@ -787,7 +791,7 @@
     }
     if(e.target.closest('[data-ui="retry-hand"]:enabled')){
       const start=lastOwnDecision(state);
-      if(start>=0)load(state,start);
+      if(start>=0)load(state,start,false,true);
       return;
     }
     if(e.target.closest('[data-ui="replay"]')&&state?.replay?.length)load(state);

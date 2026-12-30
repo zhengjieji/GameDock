@@ -400,6 +400,9 @@ impl Builder<'_> {
         let board = &deck.boards[state.board];
         if board.next.is_empty() || committed == self.cfg.stack {
             self.budget.work += board.show_cost;
+            if self.cfg.rake_bps != 0 {
+                self.budget.work += board.order[0].len() + board.order[1].len();
+            }
             self.check_budget()?;
             return Ok(Next::Show(self.cfg.pot as f64 * 0.5 + committed as f64));
         }

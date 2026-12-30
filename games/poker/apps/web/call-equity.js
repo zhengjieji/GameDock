@@ -38,6 +38,26 @@
     });
     return {pots,refund,pot:total,rake,available};
   }
+  function closesOnCall(h){
+    const hero=h.seats[h.actor],call=h.legal.call_add;
+    if(!call)return false;
+    // A short caller can still leave another player facing a bet. If
+    // the BB was posted short, the call itself may set the final price.
+    const price=Math.max(hero.bet+call,...h.seats.map(s=>s.bet));
+    const others=h.seats.filter((s,i)=>i!==h.actor&&s.state==='active');
+    return others.every(s=>s.bet===price)&&
+      (h.street==='river'||others.length+Number(hero.stack>call)<=1);
+  }
+  // Only a closing call fixes the pot and the price. Limit the denominator
+  // to the layers the caller can win, after any refund and cumulative rake.
+  function closingPrice(h,amount=fmt){
+    if(!closesOnCall(h))return '';
+    const seats=h.seats.map(s=>({paid:s.paid,folded:s.state==='folded'}));
+    const cost=h.legal.call_add;
+    const {available}=ledger(seats,h.actor,cost,h.rake_bps||0,h.rake_cap||0);
+    const share=available<cost?'赢下全部也无法回本':'回本需分得 '+pct(cost/available);
+    return '跟注后净可争 '+amount(available)+' · '+share;
+  }
   function valid(r,q,seats,viewer,add){
     const s=q.scenario||q.position;
     const {pots,available,refund,pot,rake}=ledger(seats,viewer,add,s.rake_bps||0,s.rake_cap||0);
@@ -239,5 +259,5 @@
     if(opts.auto)calculate(32768);
     return cleanup;
   }
-  window.callEquity={mount};
+  window.callEquity={mount,closesOnCall,closingPrice};
 })();

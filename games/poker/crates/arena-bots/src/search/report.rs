@@ -47,6 +47,7 @@ fn report_multi_layers() {
         let flat = Price {
             odds: real.odds,
             split: None,
+            scale: 1.,
         };
         let layers = real.split.unwrap();
         assert_eq!((base.call, base.stack, layers.gross), (160, 160, 420));
@@ -95,6 +96,7 @@ fn time_multi_layers() {
     let flat = Price {
         odds: layered.odds,
         split: None,
+        scale: 1.,
     };
     let mut times = [[0u128; 9]; 4];
     for i in 0..9 {

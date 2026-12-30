@@ -132,7 +132,17 @@ run(async ({api,state,send,base})=>{
     const {who,s,cfg}=await river(n,rake);
     const {job,result}=await solve(cfg);
     const q={seq:s.seq,decision_id:'study',job};
-    if(rake||n===3){await decision(who,q,409);continue;}
+    if(n===3){await decision(who,q,409);continue;}
+    if(rake){
+      await decision(who,q,409);
+      for(const [bps,cap] of [[501,15],[500,16],[500,15]]){
+        const solved=await solve({...cfg,rake_bps:bps,rake_cap:cap});
+        const expected=bps===500&&cap===15;
+        const action=await decision(who,{...q,decision_id:'rake_'+bps+'_'+cap,job:solved.job},expected?200:409);
+        if(expected)assert.equal(action.source,'study');
+      }
+      continue;
+    }
     await decision(who,{seq:s.seq,decision_id:'late',range_model:'conditioned_v3'},409);
     for(const include_to of [5,37]){
       const reply=await decision(who,{seq:s.seq,decision_id:'bet_'+include_to,include_to,max_samples:16,budget_ms:1000});
@@ -143,7 +153,7 @@ run(async ({api,state,send,base})=>{
     await decision(who,{...q,include_to:s.hand.pot},409);
     const v=await decision(who,q);
     assert(v.action==='raise_to'&&v.to===s.hand.pot&&v.source==='study'&&v.lock_count===1);
-    for(const change of [{pot:11},{min_bet:1},{stack:321},{board:cfg.board.toReversed()},{ip:cfg.oop,oop:cfg.ip,locks:[]}]){
+    for(const change of [{pot:11},{min_bet:1},{stack:321},{rake_bps:500,rake_cap:15},{board:cfg.board.toReversed()},{ip:cfg.oop,oop:cfg.ip,locks:[]}]){
       const bad=await solve({...cfg,...change});
       await decision(who,{...q,job:bad.job,decision_id:'miss'},409);
     }

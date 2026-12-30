@@ -9,6 +9,9 @@
 #decisions h2 { font-size:19px; margin:0; font-weight:620 }
 #decisions :is(button,select) { font-size:13px; padding:6px 10px; min-height:34px }
 #decisions [data-close] { margin-left:auto; border:none; border-radius:50%; width:34px; background:#f2f2f5; font-size:20px; line-height:1 }
+#decisions [data-dv-expand] { margin-left:auto; padding-inline:6px; color:var(--accent); background:none; border:0 }
+#decisions [data-dv-expand]+[data-close] { margin-left:0 }
+#decisions [data-dv-expand][hidden]+[data-close] { margin-left:auto }
 .dv-tools { padding:0 0 12px; font-size:13px; color:var(--muted) }
 .dv-tools>span { margin-right:auto }
 #decisions .dv-tools select { width:auto; margin:0 }

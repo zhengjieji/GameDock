@@ -54,6 +54,8 @@ main:has(#quick-prepare:not([hidden])) .title { display:none }
 .panel { padding:18px 20px;border-radius:12px }
 .config,.ranges { display:grid;align-content:start;gap:12px;min-width:0 }
 .config>.row:first-child,.range-heading { min-height:30px }
+#rake-toggle { padding:4px 0;font-size:13px;min-height:30px }
+#rake-fields { grid-column:1/-1 }
 @media(min-width:861px) {
   .config,.ranges { display:flex;flex-direction:column }
   .config>#batch,.ranges>.entry { margin-top:auto }

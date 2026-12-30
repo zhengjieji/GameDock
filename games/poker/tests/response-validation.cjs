@@ -68,8 +68,11 @@ async function exactRiver(review) {
   assert.equal(doc.position.pot,10);
   let baseline;
   profiles(doc).forEach((rows,k)=>{
-    const gross=profiles(free)[k],extract=r=>[key(r),r.replies];
-    assert.deepEqual(rows.map(extract),gross.map(extract));
+    const gross=profiles(free)[k];
+    assert.deepEqual(rows.map(key),gross.map(key));
+    // Matched samples and public action prices. Withdrawing rake from
+    // the available prize must discourage some marginal calls.
+    assert(rows.some((r,i)=>r.replies.fold>gross[i].replies.fold));
     const id=Object.fromEntries(rows.map((r,i)=>[r.action==='all_in'?95:r.to,i]));
     assert.equal(rows[id[0]].replies.none,n);
     const values={0:Array(n).fill(10)},c={};
@@ -82,13 +85,22 @@ async function exactRiver(review) {
       const m=Math.min(x,30),net=10+m-Math.min(4,Math.floor((10+2*m)*500/10000));
       values[x]=[...Array(j).fill(37),...Array(call).fill(net),...Array(fold).fill(10)];
       c[x]=call+j;
-      close(gross[id[x]].ev,10+(30*j+m*call)/n);
+      const freeReply=gross[id[x]].replies;
+      assert.equal(freeReply.raise,j);
+      assert(freeReply.fold<=fold&&freeReply.call>=call);
+      close(gross[id[x]].ev,10+(30*j+m*freeReply.call)/n);
     }
     counts.push(c);
     assert.deepEqual(Object.values(c),Object.values(c).sort((a,b)=>b-a));
     assert.equal(new Set([30,31,86,95].map(x=>c[x])).size,1);
-    if(k===1)assert(c[10]>c[13]&&c[13]===c[14]&&c[14]===c[15]&&c[15]>c[16]&&c[16]===c[25]&&c[25]>c[30]);
-    else assert.equal(c[25],c[30]);
+    if(k===1){
+      // These two jumps straddle the new net-price thresholds. The
+      // same probes put both thresholds at higher sizes without fees.
+      assert(c[10]===c[13]&&c[13]>c[14]&&c[14]===c[15]&&c[15]===c[16]&&c[16]>c[25]);
+      const calls=x=>gross[id[x]].replies.call+gross[id[x]].replies.raise;
+      assert(calls(10)>calls(13)&&calls(13)===calls(14)&&calls(14)===calls(15)&&calls(15)>calls(16)&&calls(16)===calls(25)&&calls(25)>calls(30));
+    }
+    assert.equal(c[25],c[30]);
     baseline??=values;
     for(const [x,deals] of Object.entries(values)) {
       const row=rows[id[x]],delta=subtract(deals,baseline[x]);

@@ -122,6 +122,8 @@ pub struct Board {
 }
 pub struct Deck {
     pub half: f64,
+    pub rake_bps: u64,
+    rake_cap: u64,
     pub hands: [Vec<Combo>; 2],
     pub boards: Vec<Board>,
     // Representative board for each distinct set of public cards.
@@ -185,6 +187,16 @@ impl Pool {
 }
 
 impl Deck {
+    // The two terminal stakes include half the starting pot apiece.
+    // An unmatched bet has already been returned by the tree builder.
+    pub fn fee(&self, stake: f64) -> f64 {
+        if self.rake_bps == 0 {
+            return 0.;
+        }
+        let gross = (2. * stake) as u64;
+        (gross * self.rake_bps / 10_000).min(self.rake_cap) as f64
+    }
+
     pub fn find_hand(&self, board: usize, actor: usize, label: &str) -> Option<usize> {
         if label.len() != 4 {
             return None;
@@ -280,6 +292,8 @@ impl Deck {
         }
         let mut deck = Self {
             half: cfg.pot as f64 * 0.5,
+            rake_bps: cfg.rake_bps,
+            rake_cap: cfg.rake_cap,
             hands: ranges,
             boards: Vec::with_capacity(max_boards),
             representatives: Vec::with_capacity(max_scores),

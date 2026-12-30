@@ -887,6 +887,7 @@ function confirmWager(action,to,send){
   const calling=h.legal.call_add===actor.stack;
   if(!(action==='all_in'||action==='call'&&calling||action==='raise_to'&&to===total))return send();
   const quote=callQuote(h);
+  const closingPrice=calling&&window.callEquity?.closingPrice(h);
   const dialog=document.createElement('dialog');
   dialog.id='all-in-preview';
   dialog.setAttribute('aria-labelledby','all-in-title');
@@ -899,6 +900,7 @@ function confirmWager(action,to,send){
       <strong>${fmt(actor.stack)} 筹码</strong> <span>${esc(inBigBlinds(actor.stack,previous.bb))}</span>
       ${actor.bet?`<div>本街已投 ${fmt(actor.bet)} · 合计 ${fmt(total)} 筹码</div>`:''}
       ${calling&&quote.capped?`<div>跟注后可争底池 ${fmt(quote.gross)} 筹码${previous.rake_bps?'（抽水前）':''}</div>`:''}
+      ${closingPrice?'<div data-closing-price>'+esc(closingPrice)+'</div>':''}
     </div>
     <div class="all-in-actions">
       <button id="cancel-all-in" type="button" autofocus>取消</button>
@@ -1023,6 +1025,16 @@ function preActions(actor) {
   return `<div class="action-dock pre-actions"><div class="waiting" role="status">${waiting}</div>
     <div role="group" aria-label="预选行动"><small>预选</small>${choices}</div></div>`;
 }
+function actionContext(h){
+  const l=h.legal, actor=h.seats[h.actor];
+  if(l.check){
+    if(h.street==='preflop')return l.min_raise_to!=null?'大盲可过牌或加注':'大盲可过牌';
+    return street[h.street]+' · 可过牌';
+  }
+  if(l.call_add===actor.stack)return '跟注需全压';
+  if(!l.all_in)return h.seats.some((s,i)=>i!==h.actor&&s.state==='active')?'未达再加注条件':'对手已全压';
+  return canSizeRaise(l)?'跟注需 '+wagerMoney(l.call_add):'加注需全压';
+}
 function dock(h) {
   if(h.street==='finished')return settlement(h);
   const actor=h.seats[h.actor];
@@ -1043,7 +1055,7 @@ function dock(h) {
   const live=h.seats.some(p=>p.bet>0);
   return `<div class="action-dock">
     <div class="your-turn"><h3>轮到你了</h3>
-      <small>${l.check?(h.street==='preflop'?'大盲可过牌':street[h.street]+' · 可过牌'):'跟注需 '+wagerMoney(l.call_add)}</small>
+      <small>${actionContext(h)}</small>
       ${raise?`<small id="raise-bb">${esc(wagerPreview(l.min_raise_to,live))}</small>`:''}
     </div>
     ${contestableAfterCall(quote)}

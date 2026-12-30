@@ -40,6 +40,7 @@
 .hr-context {min-width:160px}
 .hr-context strong {font-size:15px}
 .hr-context small {display:block}
+.hr-price {display:block;margin-top:8px;font-variant-numeric:tabular-nums}
 .hr-buttons {gap:6px;flex-wrap:wrap}
 #hand-report [data-hand-retry] {color:var(--mint);border-color:#b4d4f6;background:var(--selection)}
 #hand-report button:hover:not(:disabled):not(.primary) {border-color:var(--accent)}
@@ -58,6 +59,9 @@
 #hand-report [open] .hr-comparison {display:none}
 #hand-report [data-secondary]:not([open]) :is(.hr-comparison,.hr-flag) {display:none}
 #hand-report li summary .hr-flag {margin-left:auto}
+#hand-report li summary .hr-policy {font-variant-numeric:tabular-nums;white-space:nowrap}
+#hand-report li summary .hr-policy b {color:var(--ink);font-weight:550}
+#hand-report li details:not([open]) .hr-policy {display:none}
 #hand-report .revisit .hr-flag,#hand-report .revisit [data-original=true] td:last-child {color:var(--sand)}
 #hand-report .ahead .hr-flag {color:var(--mint)}
 #hand-report table {width:100%;border-collapse:collapse;color:var(--ink);text-align:right;table-layout:fixed}
@@ -87,7 +91,7 @@
   #history-title {font-size:18px}
   #hand-report-open {font-size:13px;margin-inline:2px;padding:7px}
   #hand-report header,.hr-spot {gap:8px}
-  #hand-report header {padding-right:40px;flex-wrap:wrap}
+  #hand-report header {padding-right:40px;display:grid;grid-template-columns:auto minmax(0,1fr) auto}
   #hand-report button {min-height:38px;padding-inline:9px;font-size:13px}
   .hr-hole {--card:26px}
   .hr-board {--card:25px}

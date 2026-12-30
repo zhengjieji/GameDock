@@ -45,6 +45,7 @@
   function fragment(row){
     const {i,h,n,data,drill}=row;
     const call=data&&h.legal.call_add;
+    const price=call&&window.callEquity?.closingPrice(h);
     return `<li data-frame="${i}">
       <div class="hr-spot"><span class="hr-count">${n}</span>
         <div class="hr-context"><strong>${street[h.street]}</strong>
@@ -56,6 +57,7 @@
           ${drill?'<button data-hand-drill title="根据公开行动估算双方范围，在新标签页重练">用求解器重练 ↗</button>':''}
         </div>
       </div>
+      ${price?'<small class="hr-price" data-closing-price>'+esc(price)+'</small>':''}
       <div class="hr-return" role="status"></div><div class="hr-solve"></div>
       <div class="hr-result">${data?'':'无法核对原行动或筹码，只能回放。'}</div>
     </li>`;
@@ -193,6 +195,7 @@
       const hole=state.mine.cards;
       const error=()=>{source.node.querySelector('.hr-return').textContent='未能核对求解结果，请到求解页查看。';};
       if(!data||![hole.join(''),hole[1]+hole[0]].includes(data.combo)||!Number.isSafeInteger(paid)||
+        (data.rake_bps??0)!==(source.h.rake_bps??0)||(data.rake_bps&&data.rake_cap!==source.h.rake_cap)||
         !Number.isSafeInteger(data.iterations)||data.iterations<1||!Array.isArray(data.spots)||
         expected.length!==data.spots.length||!data.spots.at(-1)||!expected.every((row,i)=>
           data.spots[i]===null||matching(row,data.spots[i],data.side,paid)))return error();
@@ -221,6 +224,8 @@
     const picked=rows[index],top=rows[best],behind=gap>0;
     const secondary=!policy&&row.solved;
     const trained=!policy&&Number.isFinite(picked.frequency);
+    const players=row.h.seats.filter(s=>s.state!=='folded').length;
+    const policyEV=(policy||trained)?rows.reduce((sum,a)=>sum+a.ev*a.frequency,0):null;
     const flag=policy?result.grade:!confirmed?'差距不明显':behind?'建议重练':'原行动领先';
     const css=!confirmed?'uncertain':revisit(result)?'revisit':'ahead';
     const items=rows.map((a,i)=>({a,i}));
@@ -253,7 +258,8 @@
     return `<details ${policy?'data-hand-solved':'data-hand-more'} data-loss="${gap}"
         ${secondary?'data-secondary':'data-primary'} ${expand&&!secondary?'open':''} class="${css}">
       <summary>
-        <span class="hr-model">${secondary?'对照：':''}${esc(model)}</span>
+        <span class="hr-model">${secondary?'对照 · ':''}${!policy&&players>2?players+' 人在池 · ':''}${esc(model)}</span>
+        ${policyEV===null?'':'<span class="hr-policy" data-hand-expectation="'+policyEV+'">策略 EV <b>'+amount(policyEV)+'</b></span>'}
         <span class="hr-comparison">${compact('原行动',picked)}${behind?compact(confirmed?'最高 EV':'估值最高',top):''}</span>
         <span class="hr-flag"><b>${esc(secondary?'模拟对照':flag)}</b>${behind?' · 差 '+amount(gap):''}</span>
       </summary>
@@ -395,7 +401,7 @@
     <ol>${list.map(fragment).join('')}</ol>
     <details class="hr-info"><summary>如何看懂 EV 和策略频率？</summary>
       <p>EV 是从这一步开始计算的预期净收益。EV 差等于最高 EV 减去该行动的 EV。不同步骤的差值不能相加。</p>
-      <p>翻前训练频率来自自我对弈。模拟根据你的手牌和当时的公开信息估算 EV，不提供策略频率。标准误反映抽样误差。</p>
+      <p>策略 EV 按各行动的频率加权计算。翻前训练频率来自自我对弈。翻后模拟只估算收益，标准误反映抽样误差。</p>
       <p>「仅供比较」或「差距不明显」的决策不列入重练建议。优先重练 EV 差最大的决策。</p>
       <p>翻牌后只剩两人时，可选「用求解器重练」。在新标签页作答后，回到这里查看策略和 EV。</p>
     </details>`;

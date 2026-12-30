@@ -668,16 +668,7 @@
     prior?.events.abort();
     return !!prior?.answered;
   }
-  function closesOnCall(h){
-    const hero=h.seats[h.actor],call=h.legal.call_add;
-    if(!call)return false;
-    // A short caller can still leave another player facing a bet. If
-    // the BB was posted short, the call itself may set the final price.
-    const price=Math.max(hero.bet+call,...h.seats.map(s=>s.bet));
-    const others=h.seats.filter((s,i)=>i!==h.actor&&s.state==='active');
-    return others.every(s=>s.bet===price)&&
-      (h.street==='river'||others.length+Number(hero.stack>call)<=1);
-  }
+  const closesOnCall=h=>window.callEquity?.closesOnCall(h)??false;
   function reviewFrame(h,data){
     const seat=h.seats[h.actor],l=h.legal;
     const preflop=h.street==='preflop';
@@ -943,6 +934,7 @@
           if(!current(state))return;
           controller.signal.throwIfAborted();
           const p=result.position;
+          const closingPrice=window.callEquity?.closingPrice(h);
           const responses=query.response_check?responseReview(result):null;
           const {order,first,best,gap,notice}=ranking;
           const merged=trained&&order.length!==actions.length;
@@ -1038,6 +1030,7 @@
               <span class="rr-pocket">我 ${holding(params.hole)}</span>
               <span class="rr-public">${holding(h.board)||'翻前'}</span>
               <span>决策前底池 <b>${fmt(h.pot)}</b>${call?' · 需跟 <b>'+fmt(call)+'</b>':''}</span>
+              ${closingPrice?'<span data-closing-price>'+esc(closingPrice)+'</span>':''}
             </div>
             ${decision?'<p class="rc-note" role="status">'+decision.note+'</p>':''}
             ${decision?.reason?'<small class="rc-reason">'+decision.reason+'</small>':''}

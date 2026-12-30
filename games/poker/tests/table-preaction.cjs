@@ -92,6 +92,8 @@ async function headsUp([button, big]) {
   await options(big, ['check', 'check-fold']);
   await act(button, 'call');
   await turn(big, 'check');
+  assert.equal(await big.locator('.your-turn small').first().innerText(), '大盲可过牌或加注');
+  assert.ok(await big.isEnabled(cmd('raise_to')));
   await options(button, ['fold']);
   assert.equal(await button.innerText(pre('fold')), '遇加注弃牌');
   assert.deepEqual(big.actions, []);

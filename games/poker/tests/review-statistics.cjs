@@ -226,16 +226,20 @@ async function priceSearch(post) {
   let short;
   for(const [name,stacks] of [['equal_200_v040',Array(4).fill(200)],['short_v041',[200,30,180,150]]]) {
     const control=controls[name],got=await post({...q,stacks});
-    assert(compare(control,got).exact);
-    assert.deepEqual(control.actions,got.actions);
-    const archived=fingerprint(got.explanation,control.range_weights??weights,control.explanation_sha256);
+    // The older price deducted rake only when a short seat split the pot.
+    // Keep those fixtures as controls. Pin every action, error estimate and
+    // response in the net-price policy, and measure the change on the same deals.
+    const net=controls.net[name];
+    assert.deepEqual(compare(control,got),{exact:false,max_absolute_errors:net.max_absolute_errors});
+    assert.equal(createHash('sha256').update(canonical(got.actions)).digest('hex'),net.actions_sha256);
+    const archived=fingerprint(got.explanation,control.range_weights??weights,net.explanation_sha256);
     if(name==='short_v041') {
       short=got;
       assert.deepEqual(archived,original);
       const shifted=delta=>{
         const ranges=structuredClone(archived);
         ranges[0].combos[0][1]+=delta;ranges[0].combos[1][1]-=delta;
-        fingerprint({...got.explanation,ranges},weights,control.explanation_sha256);
+        fingerprint({...got.explanation,ranges},weights,net.explanation_sha256);
       };
       shifted(Number.EPSILON/2);assert.throws(()=>shifted(1e-12),/probability drift/);
     }
@@ -247,7 +251,12 @@ async function priceSearch(post) {
     before.by_class.forEach((b,j)=>{
       const cur=after.by_class[j];
       assert.equal(b.seat,cur.seat);assert.deepEqual(b.counts.map(sum),cur.counts.map(sum));
-      if(b.seat===0&&['fold','call'].includes(a.action))assert.deepEqual(b,cur);
+      if(b.seat===0&&['fold','call'].includes(a.action)){
+        // Calling to 22 and folding both leave a single raked field.
+        // Seat 0 now folds more often facing the same price and cards.
+        const folds=[b,cur].map(x=>sum(x.counts.map(row=>row[0])));
+        assert.deepEqual(folds,a.action==='fold'?[715,843]:[760,1003]);
+      }
     });
     if(a.action==='raise_to'&&a.to===44)assert.deepEqual([before,after].map(x=>x.seats.find(y=>y.seat===0).call),[809,897]);
   }

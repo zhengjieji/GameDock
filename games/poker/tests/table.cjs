@@ -450,6 +450,7 @@ const path=require('node:path');
    await capped.click('[data-cmd=call]');
    assert.equal(await capped.innerText('#confirm-all-in'),'确认全压跟注');
    assert.match(await capped.innerText('#all-in-cost'),/477 筹码.*23\.85 BB.*本街已投 20.*合计 497 筹码.*1,023 筹码.*抽水前/s);
+   assert.equal(await capped.innerText('#all-in-cost [data-closing-price]'),'跟注后净可争 1,013 · 回本需分得 47.09%');
    await shot(capped,'table-call-confirm-small');
    await capped.click('#cancel-all-in');
    assert.equal((await api('state',undefined,bb)).seq,jam.seq+1);

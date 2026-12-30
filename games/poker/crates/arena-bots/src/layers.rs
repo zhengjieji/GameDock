@@ -9,44 +9,58 @@ use serde_json::Value;
 pub(crate) struct Price {
     pub odds: Option<f64>,
     pub split: Option<CallLayers>,
+    // Single-field payouts can reuse the raw equity probes. Split pots
+    // instead use the exact net amount from each layer, once.
+    pub scale: f64,
 }
 
 impl Price {
+    fn postflop(layers: CallLayers, call: u64, opponents: usize) -> Self {
+        let split = layers.has_short_opponents().then_some(layers);
+        Self {
+            odds: (call > 0).then(|| call as f64 / layers.gross as f64),
+            split,
+            scale: if split.is_some() {
+                1.
+            } else {
+                layers.equity(opponents, |_| 1.)
+            },
+        }
+    }
+
     pub fn hand(h: &Hand, seat: usize, d: Decision<'_>, integrated: bool) -> Self {
-        if !d.board.is_empty() && d.opponents > 1 {
+        if !d.board.is_empty() {
             let layers = h.call_layers(seat).expect("acting seat");
-            return Self {
-                odds: (d.call > 0).then(|| d.call as f64 / layers.gross as f64),
-                split: layers.has_short_opponents().then_some(layers),
-            };
+            return Self::postflop(layers, d.call, d.opponents);
         }
         // Only integrated policies use a preflop exposure adjustment.
-        let odds = if d.call > 0 && (integrated || !d.board.is_empty()) {
+        let odds = if d.call > 0 && integrated {
             h.call_odds(seat)
         } else {
             None
         };
-        Self { odds, split: None }
+        Self {
+            odds,
+            split: None,
+            scale: 1.,
+        }
     }
 
     pub fn view(v: &Value, seat: usize, opponents: usize) -> Self {
-        let layers = if opponents > 1 && v["street"] != "preflop" {
-            CallLayers::from_view(v, seat)
-        } else {
-            None
-        };
         let call = v["legal"]["call_add"].as_u64().unwrap_or(0);
-        let odds = (call > 0).then(|| {
-            if let Some(pots) = layers {
-                call as f64 / pots.gross as f64
-            } else {
-                let pot = v["pot"].as_u64().unwrap_or(0).saturating_add(call);
-                super::public_call_odds(v, seat, call, pot)
+        if v["street"] != "preflop" {
+            if let Some(layers) = CallLayers::from_view(v, seat) {
+                return Self::postflop(layers, call, opponents);
             }
+        }
+        let odds = (call > 0).then(|| {
+            let pot = v["pot"].as_u64().unwrap_or(0).saturating_add(call);
+            super::public_call_odds(v, seat, call, pot)
         });
         Self {
             odds,
-            split: layers.filter(CallLayers::has_short_opponents),
+            split: None,
+            scale: 1.,
         }
     }
 
@@ -59,7 +73,7 @@ impl Price {
     pub fn equity(&self, opponents: usize, mut share: impl FnMut(usize) -> f64) -> f64 {
         match self.split.as_ref() {
             Some(p) => p.equity(opponents, share),
-            None => share(opponents),
+            None => self.scale * share(opponents),
         }
     }
 
@@ -75,7 +89,7 @@ impl Price {
             let shares = super::shares::<true>(hole, board, opponents, samples, rng)?;
             Some(pots.equity(opponents, |k| shares[k]))
         } else {
-            super::estimate(hole, board, opponents, samples, rng)
+            super::estimate(hole, board, opponents, samples, rng).map(|share| self.scale * share)
         }
     }
 }

@@ -96,18 +96,18 @@ impl CallLayers {
         }
     }
 
-    /// Adjust a policy's equity for short opponents. Supply the number of
+    /// Adjust a policy's equity for rake and short opponents. Supply the number of
     /// live opponents from the decision and a showdown share against k of
     /// them. The callback is never invoked for k = 0.
     ///
-    /// For a single field this preserves the policy's original equity and
-    /// rake convention. For a split field we price the net layers against
-    /// gross call odds. To price rake even on unsplit pots use `net` directly.
+    /// The policy compares net expected chips to gross call odds. Charging
+    /// the fee only when a short player is present would overvalue calls
+    /// at the same table as soon as the short player folds.
     pub fn equity(&self, opponents: usize, mut share: impl FnMut(usize) -> f64) -> f64 {
         if self.gross == 0 || opponents == 0 {
             return 1.;
         }
-        if !self.split {
+        if !self.split && self.net.get(opponents) == Some(&self.gross) {
             return share(opponents);
         }
         let mut chips = self.net[0] as f64;

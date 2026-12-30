@@ -43,7 +43,7 @@ The optional [game hub](https://github.com/zhengjieji/GameDock/blob/main/platfor
 | [Practice](http://127.0.0.1:8787/practice#flops) | Pick from 120 built-in flop spots. Choose an action or enter a mix, then compare frequencies and expected value (EV). |
 | [Range analysis](http://127.0.0.1:8787/lab#ranges) | Compare two ranges on J♠ 8♥ 4♣. Select a hand in the 13×13 grid to inspect individual suit combinations. |
 
-The postflop solver studies heads-up, no-rake games with the ranges and bet sizes you specify. Multiway hand reviews use simulations and report uncertainty. See [how to read the results](docs/PRACTICE.md).
+The postflop solver studies heads-up play with your ranges, bet sizes and optional capped rake. Multiway hand reviews use simulations and report uncertainty. See [how to read the results](docs/PRACTICE.md).
 
 ## Build with PokerLab
 

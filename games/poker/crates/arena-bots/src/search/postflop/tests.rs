@@ -254,7 +254,8 @@ fn policy_thresholds_match_conditioned_continuations_for_identical_draws() {
                 1,
                 &crate::layers::Price {
                     odds: Some(odds),
-                    split: None
+                    split: None,
+                    scale: 1.,
                 }
             )
         );
@@ -525,7 +526,7 @@ fn call_threshold_uses_net_layer_weights_but_keeps_the_gross_price() {
 }
 
 #[test]
-fn no_side_pot_keeps_the_original_decision_including_raked_hands() {
+fn single_field_probes_price_net_winnings_against_gross_odds() {
     let mut rng = StdRng::seed_from_u64(10);
     for (n, bps) in [(2, 0), (3, 500), (6, 1000), (9, 0)] {
         let mut h = Hand::with_stakes_rng(
@@ -564,19 +565,25 @@ fn no_side_pot_keeps_the_original_decision_including_raked_hands() {
                 Some(d.call as f64 / layers.gross as f64)
             );
             assert_eq!(layers.fair_share(d.opponents), 1. / n as f64);
+            let net = layers.gross - (layers.gross * bps / 10000).min(10);
             for seed in 0..64 {
-                let old =
-                    Draw::new(seed, i, 0).action(d, &layers, Probe::default().equity(seed, i, d));
+                let share = Probe::default().equity(seed, i, d);
+                let expected = if net == layers.gross {
+                    share
+                } else {
+                    share * net as f64 / layers.gross as f64
+                };
+                let expected_action = Draw::new(seed, i, 0).action(d, &layers, expected);
                 let next = PostflopRollout::new(seed)
                     .choose(&branch, d, i, i, 0)
                     .unwrap();
-                assert_eq!(old, next);
+                assert_eq!(expected_action, next);
                 assert_eq!(
                     PostflopRollout::new(seed)
                         .with_layer_fairness(u16::MAX)
                         .choose(&branch, d, i, i, 0)
                         .unwrap(),
-                    old
+                    expected_action
                 );
             }
         }

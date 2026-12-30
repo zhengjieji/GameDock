@@ -1,4 +1,4 @@
-//! Heads-up no-limit hold'em, one fixed postflop betting tree, no rake.
+//! Heads-up no-limit hold'em, one fixed postflop betting tree, optional capped rake.
 //! Alternating CFR+ or DCFR with full public-card traversal.
 mod cards;
 pub mod checkpoint;
@@ -134,6 +134,10 @@ struct Config {
     ip: Vec<Entry>,
     pot: u64,
     stack: u64,
+    #[serde(default)]
+    rake_bps: u64,
+    #[serde(default)]
+    rake_cap: u64,
     bets: Vec<u64>,
     #[serde(default)]
     raises: Vec<u64>,
@@ -203,6 +207,15 @@ impl Config {
             if !(1..=1_000_000_000).contains(&n) {
                 return Err("Pot, stack and min_bet must be 1 to 1 billion chips".into());
             }
+        }
+        if self.rake_bps > 10_000
+            || self.rake_cap > 1_000_000_000
+            || (self.rake_bps != 0 && self.rake_cap == 0)
+        {
+            return Err("Rake must be 0 to 10000 bps with a positive cap up to 1 billion chips when enabled".into());
+        }
+        if self.rake_bps != 0 && self.backend == Backend::Cuda {
+            return Err("Capped rake requires CPU or auto".into());
         }
         let mut seen = [false; 6];
         if self.exact_actions.len() > 32 {
@@ -463,7 +476,12 @@ fn run(
                 return Err("Checkpoint already reached the requested target".into());
             }
         }
-        let mut gpu = cuda::Trainer::start(&deck, &root, cfg.backend, cfg.profile())?;
+        let backend = if cfg.rake_bps != 0 {
+            Backend::Cpu
+        } else {
+            cfg.backend
+        };
+        let mut gpu = cuda::Trainer::start(&deck, &root, backend, cfg.profile())?;
         let mut gpu_report = Value::Null;
         let mut gap = 0.0;
         while iterations < cfg.iterations {
@@ -552,6 +570,12 @@ fn run(
             "stop_reason":if cfg.scheduled(iterations) && cfg.target_gap.is_some_and(|goal|gap<=goal) {"target"} else {"iterations"}
         });
         runner.finish_report(&mut report);
+        if cfg.rake_bps != 0 {
+            report["rake_bps"] = json!(cfg.rake_bps);
+            report["rake_cap"] = json!(cfg.rake_cap);
+            report["expected_rake"] =
+                json!((cfg.pot as f64 - oop_ev - ip_ev).clamp(0.0, cfg.rake_cap as f64));
+        }
         report["strategy_cells"] = json!(budget.cells);
         report["accumulator_bytes"] = json!(budget.cells * std::mem::size_of::<tree::Cell>());
         report["exported_nodes"] = json!(budget.exported_nodes);

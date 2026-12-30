@@ -278,6 +278,15 @@ function reply(spot,bet,kind,exclude=[]){
       }
     };
     await checkRows();
+    const expand=history.locator('[data-dv-expand]');
+    await expand.click();
+    assert.equal(await history.locator('.dv-row[open]').count(),3);
+    await expand.click();
+    assert.equal(await history.locator('.dv-row[open]').count(),0);
+    await history.locator('[aria-label="复盘顺序"]').selectOption('first');
+    close(await history.locator('summary [data-your-ev]').last().innerText(),0);
+    await history.locator('[aria-label="复盘顺序"]').selectOption('recent');
+    await checkRows();
     for(const width of [320,390,768,1360]){
       await p.setViewportSize({width,height:width<500?820:900});
       if(width!==768)await shot('review-'+width);

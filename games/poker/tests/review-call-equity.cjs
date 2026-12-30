@@ -71,6 +71,11 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
       await page.setInputFiles('#history-file',{name:'hand.json',mimeType:'application/json',
         buffer:Buffer.from(JSON.stringify({me,replay}))});
       await page.waitForFunction(()=>document.getElementById('seek')?.value==='0');
+      await page.click('#hand-report-open');
+      const price=page.locator('#hand-report [data-frame="'+i+'"] [data-closing-price]');
+      assert.equal(await price.count(),Number(closed));
+      const quoted=closed?await price.innerText():null;
+      await page.click('#hand-report-close');
       await page.locator('#seek').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},i);
       const before=calls.length;
       assert.equal(await page.locator('.ce-case').count(),0);
@@ -88,8 +93,10 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
       assert.equal(resp.status(),200,await resp.text());
       await page.waitForSelector('.rr-answer,#rr-repeat');
       assert.equal(await page.locator('.ce-case').count(),Number(closed),await page.innerText('#review'));
+      assert.equal(await page.locator('.rr-context [data-closing-price]').count(),Number(closed));
       assert.equal(calls.length,before);
       if(closed){
+        assert.equal(await page.innerText('.rr-context [data-closing-price]'),quoted);
         // The range audit has its own assumptions. Its reference must keep
         // the original call row from the displayed review model, even when
         // the player folded or later edited the opponents' ranges.
@@ -103,7 +110,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
         close(chips(await page.innerText('#rr-values [data-eval="call"] strong')),ev);
         reference={name,ev};
       }
-      return {frame,query:resp.request().postDataJSON()};
+      return {frame,quoted,query:resp.request().postDataJSON()};
     }
     async function solve(choice='.ce-case>summary',want=200){
       const wait=page.waitForResponse(endpoint);
@@ -147,6 +154,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
     verifyPrefix(pre,preRead.q);
     assert.equal(preRead.r.refund,40);
     assert.equal(preRead.r.contestable,156);
+    assert.equal(pre.quoted,'跟注后净可争 156 · 回本需分得 38.46%');
     assert.equal(preRead.r.call_add,60);
     assert.equal(preRead.r.method,'sampled');
     assert.equal(preRead.r.samples,32768);
@@ -163,6 +171,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
     assert.equal(first.r.pot,390);
     assert.equal(first.r.rake,10);
     assert.equal(first.r.contestable,260);
+    assert.equal(ready.quoted,'跟注后净可争 260 · 回本需分得 26.92%');
     assert.equal(first.r.call_add,70);
     assert.deepEqual(first.r.pots.map(p=>p.eligible),[[0,1,2],[1,2]]);
     assert.equal(first.r.pots[1].payout,0);
@@ -219,6 +228,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.000501,x+' differs from '+y);
     assert.equal(priced.r.boards,990);
     assert.equal(priced.r.call_add,40);
     assert.equal(priced.r.pot,160);
+    assert.equal(onRiver.quoted,'跟注后净可争 160 · 回本需分得 25%');
     await shot('river-390');
     await page.click('[data-replay="retry"]');
     assert.ok(await page.isVisible('[data-move="call"]'));
