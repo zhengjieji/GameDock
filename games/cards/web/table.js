@@ -94,7 +94,11 @@ function clean(){
 function accept(v){
   if(!v.active){
     state=null;lastRender=null;code='';listing=null;clean();modal.close();
-    if(hub.guest)return hub.account();
+    if(hub.guest){
+      // Clear the cards and clock before the account page starts loading.
+      area(false);
+      return hub.account();
+    }
     return setup('solo');
   }
   const key=JSON.stringify([v.id,v.number,v.step,v.players,v.score,v.listed,!!v.round]);

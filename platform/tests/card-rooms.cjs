@@ -238,6 +238,17 @@ async function testThirteen(p){
   assert.equal(result.score.reduce((a,b)=>a+b),0);
   await p.waitForSelector('.lanes',{timeout:20000});
   assert.equal((await api(p,'/api/state',{code})).number,2);
+  // Keep the page alive for a timer tick while the account page loads.
+  await q.waitForSelector('.lanes');
+  await q.evaluate(()=>addEventListener('pagehide',()=>{
+    sessionStorage.setItem('table-cleared',String(document.querySelector('#table').hidden&&!document.querySelector('#clock')));
+  },{once:true}));
+  await q.route('**/account',async route=>{
+    await new Promise(resolve=>setTimeout(resolve,350));
+    await route.continue();
+  });
+  await q.click(act('leave'));await q.click(act('quit'));await q.waitForURL('**/account');
+  assert.equal(await q.evaluate(()=>sessionStorage.getItem('table-cleared')),'true');
   await q.close();await closeTable(p);
   await p.goto(home);
 }
