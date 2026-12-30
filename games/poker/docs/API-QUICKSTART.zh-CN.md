@@ -45,6 +45,12 @@ await client.command(view.seq, 'leave')
 
 如果服务器启用了账号，先向 `POST /api/auth/session` 提交登录请求。将返回的会话令牌放入 HTTP 请求头 `X-Session`，连接 WebSocket 时在首条消息中加入 `session` 字段。远程连接请使用 HTTPS 和 WSS，妥善保管会话令牌与座位令牌。
 
+## GameDock 房间可见性
+
+GameDock 网页创建好友房时默认发送 `solo: false, listed: true`。省略 `listed` 时，房间不会出现在大厅。单人局始终隐藏。房主的座位状态包含 `listed` 时，可在开局前或常规桌两手之间发送 `{"action":"set_listing","seq":12,"listed":false}` 关闭公开。请将 `12` 换成最新的 `seq`。
+
+从大厅加入时，在请求的 `listing` 字段中传入房间实例 ID。若房间已关闭或不再公开，请返回大厅重新选择。通过邀请链接或手动输入房间号加入时，省略 `listing`。
+
 ## 预选行动
 
 等待他人行动时，`hand.pre_action.call_add` 表示跟注还需投入的筹码，最多为本人剩余筹码。金额为零时，只有 `hand.pre_action.check` 为真才可预选过牌。如果为假，说明本街已经行动过，此时只能预选遇下注或加注弃牌。

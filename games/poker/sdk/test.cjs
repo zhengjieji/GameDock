@@ -15,7 +15,11 @@ run(async ({base})=>{
   const hand=await play(client);
   assert(hand!=null);
   const {room,token}=await client.create({...require('./examples/table.json'),bots:0});
-  const guest=new Client(base);await guest.join(room,'Guest',140);
+  const guest=new Client(base);
+  assert.throws(()=>guest.join(room,'Guest',140,''),/Invalid identifier/);
+  await assert.rejects(guest.join(room,'Guest',140,'0'.repeat(32)),e=>e instanceof ApiError&&e.status===403);
+  assert.throws(()=>guest.ticket());
+  await guest.join(room,'Guest',140);
   const start=await client.command((await client.state()).seq,'start');
   assert.equal(start.hand.pot,3);
   assert.equal((await guest.state()).hand.seats[0].cards.length,0);

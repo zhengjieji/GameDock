@@ -45,6 +45,12 @@ For live updates, connect to `ws://127.0.0.1:8787/api/ws`. Send `room` and `toke
 
 On servers with accounts, sign in at `POST /api/auth/session`. Pass the returned session in the `X-Session` header and include `session` in the first WebSocket message. Use HTTPS and WSS for remote connections. Keep session and seat tokens private.
 
+## GameDock room visibility
+
+The GameDock web client creates friend tables with `solo: false, listed: true`. Omit `listed` to keep the table off the lobby list. Solo tables stay hidden. When the host sees `listed` in the seat snapshot, they can send `{"action":"set_listing","seq":12,"listed":false}` before play or between cash hands. Replace `12` with the latest `seq`.
+
+When joining from the GameDock lobby, pass the room instance ID as `listing` in the join request. If the table disappears, return to the lobby and choose again. Omit `listing` for a direct invitation or a manually entered room code.
+
 ## Preselect an action
 
 While another player acts, `hand.pre_action.call_add` gives the chips needed to call, capped at your stack. If the price is zero, check `hand.pre_action.check`. A value of `true` lets you preselect a check. A value of `false` means you have already acted and can preselect a fold against a new bet or raise.

@@ -102,7 +102,10 @@ class Client {
     return this.ticket();
   }
   create(config){return this.#enter('create',config);}
-  join(room,name,buy_in){return this.#enter('join',{room,name,buy_in});}
+  join(room,name,buy_in,listing){
+    if(listing!==undefined)id(listing);
+    return this.#enter('join',{room,name,buy_in,listing});
+  }
   checkBuyIn(config){return this.#call('POST','buy-ins/check',config);}
   state(){return this.#call('GET','state',undefined,{seat:true});}
   async command(seq,action,fields={}){

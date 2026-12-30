@@ -288,6 +288,12 @@ function tableContracts() {
   eq(resolve(props('State').next_hand),schemas.NextHand);
   same(schemas.NextHand.required,['deadline_ms','paused','can_pause']);
   contains(props('Command').action.enum,'pause_next resume_next');
+  const setup=props('NewTable'),listing=props('Join').listing;
+  eq(setup.solo.type,'boolean');
+  eq([setup.listed.type,setup.listed.default],['boolean',false]);
+  eq([listing.type,listing.pattern],['string','^[0-9a-f]{32}$']);
+  eq(props('State').listed.type,'boolean');
+  assert(!schemas.State.required.includes('listed'));
   eq(schemas.State.if.properties.mode.const,'cash');
   eq(schemas.State.then.required,['top_up']);
   eq(schemas.State.else.properties.top_up,false);
@@ -301,6 +307,9 @@ function tableContracts() {
   for(const field of [cmd.rebuy_revision,top.revision])eq([field.type,field.minimum],['integer',0]);
   contains(cmd.action.enum,'reserve_rebuy rebuy');
   const rule=action=>schemas.Command.allOf.find(x=>x.if.properties.action.const===action);
+  contains(cmd.action.enum,'set_listing');
+  eq(cmd.listed.type,'boolean');
+  eq(rule('set_listing').then.required,['listed']);
   eq(rule('rebuy').then.required,['buy_in']);
   const reserve=rule('reserve_rebuy');
   same(reserve.then.required,['buy_in','rebuy_revision']);
@@ -390,6 +399,9 @@ module.exports={offline};
 async function liveTable({api,state,send}) {
   const config={name:'Dealer',capacity:3,bots:0,sb:2,bb:5,min_buy_in:100,max_buy_in:1500,buy_in:500};
   const dealer=await api('create',config);
+  assert(!('listed' in await state(dealer)));
+  await send(dealer,'set_listing',409,{listed:true});
+  await api('join',{name:'Visitor',room:dealer.room,buy_in:500,listing:'0'.repeat(32)},null,403);
   const join=name=>api('join',{name,room:dealer.room,buy_in:500});
   const small=await join('Small'),big=await join('Big');
   const example=(seat,k,seq,status=200,args={})=>

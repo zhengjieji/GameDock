@@ -44,7 +44,7 @@ async function execute(args){
   if(entering){
     if(!v.seat)throw Error('Choose a new --seat file');
     const q=load(a);
-    const ticket=op==='create'?await client.create(q):await client.join(q.room,q.name,q.buy_in);
+    const ticket=op==='create'?await client.create(q):await client.join(q.room,q.name,q.buy_in,q.listing);
     save(v.seat,{origin,ticket});
     return {room:ticket.room};
   }

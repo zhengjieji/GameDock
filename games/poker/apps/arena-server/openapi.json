@@ -109,6 +109,8 @@
           "max_buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000},
           "capacity": {"type": "integer", "minimum": 2, "maximum": 9},
           "bots": {"type": "integer", "minimum": 0, "maximum": 8},
+          "solo": {"type": "boolean", "description": "GameDock 单人局传 true，好友房传 false。省略时按旧版规则根据当前座位判断。"},
+          "listed": {"type": "boolean", "default": false, "description": "GameDock 好友房是否在大厅公开。建房界面默认传 true，单人局不公开。"},
           "bot_kind": {
             "type": "string",
             "enum": ["steady", "tight", "loose", "search", "book", "hybrid"],
@@ -134,6 +136,7 @@
         "type": "object",
         "properties": {
           "room": {"type": "string", "description": "六位房间码，忽略大小写和首尾空白。"},
+          "listing": {"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "从 GameDock 大厅加入时传房间实例 ID。房间不再公开或房间号被复用时拒绝加入。通过房间号或邀请链接加入时省略。"},
           "name": {"type": "string", "minLength": 1, "maxLength": 18, "description": "去除首尾空白后，须为同桌唯一且不含控制字符的昵称。"},
           "buy_in": {"type": "integer", "minimum": 1, "maximum": 1000000000}
         },
@@ -157,6 +160,7 @@
               "resume_review",
               "rebuy",
               "reserve_rebuy",
+              "set_listing",
               "leave",
               "add_bot",
               "replace_bots",
@@ -167,6 +171,7 @@
           "seq": {"type": "integer", "minimum": 0},
           "to": {"type": ["integer", "null"], "minimum": 0},
           "review": {"type":"boolean","default":false,"description":"仅单人人机桌。提交本人合法行动后，如本手还未结束则暂停到 resume_review。"},
+          "listed": {"type": "boolean", "description": "仅限 GameDock 好友房的非游客房主。等待开局或常规桌手间使用 set_listing 更新大厅可见性。"},
           "seat": {"type": ["integer", "null"], "minimum": 0, "maximum": 8, "description": "房间 players 的零基下标。replace_bots 省略或传 null 时选择全部零筹码 AI。"},
           "kind": {
             "type": ["string", "null"],
@@ -191,6 +196,7 @@
             "else": {"properties": {"buy_in": {"minimum": 1}}}
           },
           {"if": {"properties": {"action": {"const": "add_bot"}}}, "then": {"properties": {"kind": {"default": "steady"}}}},
+          {"if": {"properties": {"action": {"const": "set_listing"}}}, "then": {"required": ["listed"], "properties": {"review": {"const": false}}}},
           {
             "if": {"properties": {"action": {"const": "replace_bots"}}},
             "then": {
@@ -215,6 +221,7 @@
           "seq": {"type": "integer", "minimum": 0},
           "me": {"type": "integer", "minimum": 0, "maximum": 8},
           "host": {"type": "boolean"},
+          "listed": {"type": "boolean", "description": "仅在 GameDock 向可管理大厅可见性的房主返回。满座或正在打牌时暂不展示。"},
           "players": {"type": "array", "items": {"$ref": "#/components/schemas/Player"}, "minItems": 1, "maxItems": 9},
           "mode": {"type": "string", "enum": ["cash", "tournament"], "default": "cash"},
           "sb": {"type": "integer", "minimum": 1, "maximum": 1000000000},
