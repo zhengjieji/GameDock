@@ -9,6 +9,8 @@ license = "MIT"
 description = "Shared game lobby, identity, rooms and results service"
 
 [dependencies]
+chacha20poly1305 = "0.10.1"
+dock-cards = { path = "../games/cards" }
 argon2 = "0.5"
 axum = "0.8"
 base64 = "0.22"

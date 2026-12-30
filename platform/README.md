@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-One sign-in covers the lobby, GuanDanLab and PokerLab. A registered player can host a room. Friends can use a private room link without creating accounts.
+One sign-in covers all four games. A registered player can host a room. Friends can use a private room link without creating accounts.
 
 ## Find a table
 
@@ -50,15 +50,15 @@ cargo build --release --locked --manifest-path games/poker/Cargo.toml -p pokerla
 platform/target/release/gamedock init --private /srv/games/private
 ```
 
-Start both current game builds on loopback. Set `GUANDANLAB_PLATFORM_KEY_FILE` and `POKERLAB_PLATFORM_KEY_FILE` for their respective processes to the absolute path of the generated `gateway.key`. Use ports 8892 and 8891 respectively. Keep PokerLab state and its encryption key separate from the gateway key.
+Start GuanDanLab and PokerLab on loopback. Dou Dizhu and Chinese Poker start automatically with the gateway. Set `GUANDANLAB_PLATFORM_KEY_FILE` and `POKERLAB_PLATFORM_KEY_FILE` for their respective processes to the absolute path of the generated `gateway.key`. Use ports 8892 and 8891 respectively. Keep PokerLab state and its encryption key separate from the gateway key.
 
 ```sh
 platform/target/release/gamedock --private /srv/games/private --domain games.example.org
 ```
 
-Forward HTTPS and WebSocket connections for the base host and its `gd` and `poker` subdomains to 127.0.0.1:8894. Preserve Host and Origin. Trust only operator-controlled subdomains because the session cookie covers this domain. Accept client address headers only from a trusted proxy. Block direct external access to the game servers.
+Forward HTTPS and WebSocket connections for the base host and its `gd`, `poker`, `ddz` and `sss` subdomains to 127.0.0.1:8894. Preserve Host and Origin. Trust only operator-controlled subdomains because the session cookie covers this domain. Accept client address headers only from a trusted proxy. Block direct external access to the game servers.
 
-The hub keeps accounts and invitations in SQLite. Each game owns its live matches. Restarting GuanDanLab drops live rooms. PokerLab needs its own persistent state configuration to recover hands after a restart. Protect the database, its journal and backups. See the OWASP guides to [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [WebSocket logout](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
+The hub keeps accounts and invitations in SQLite. Each game owns its live matches. GuanDanLab runs in memory unless you set both `GUANDANLAB_STATE` to a dedicated SQLite path and `GUANDANLAB_STATE_KEY_FILE` to a separate private file containing 32 random bytes encoded as 64 hex digits. See [room storage](../games/guandan/docs/API.md). PokerLab needs its own persistent state configuration to recover hands after a restart. Protect the database, its journal and backups. See the OWASP guides to [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [WebSocket logout](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
 
 ## Operations
 
@@ -72,7 +72,9 @@ The gateway accepts uploads up to 64 MiB. Requests over 1 MiB and those without 
 
 The admin console records changes and requires a reason before closing a room, withdrawing invitations, signing a user out or changing access. The operator has no special replay permission. A player can filter personal records by game and opponent type, export an individual result or open an authorized replay. Replay payloads expire after 30 days or earlier when their combined compressed size exceeds 2 GiB. Summary records remain.
 
-Set `GUANDANLAB_RESULTS_DIR` to a private writable directory for pending results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `platform/target/release/gamedock restore SNAPSHOT.db NEW.db`. This invalidates old sessions and invitations. Stop the hub before switching files.
+The gateway creates `ddz.db` and `sss.db` in the private directory. Keep their separate `.db.key` files safe. Back up these databases with the gateway stopped, including the SQLite journal files. Losing a key makes live tables and pending results unreadable.
+
+With persistence enabled, GuanDanLab commits results and room state together. Retain `GUANDANLAB_RESULTS_DIR` until the hub has accepted all earlier results. PokerLab uses its encrypted room store. The hub acknowledges a batch only after committing scores and private views. Keep the database, game stores and keys protected. To create a consistent snapshot, run `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db`. Restore to a fresh file with `platform/target/release/gamedock restore SNAPSHOT.db NEW.db`. This invalidates old sessions and invitations. Stop the hub before switching files.
 
 ## Verify
 
@@ -85,6 +87,7 @@ export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
 node platform/tests/stack.cjs
 node platform/tests/stack.cjs --script navigation.cjs
+node platform/tests/stack.cjs --script card-rooms.cjs
 node platform/tests/stack.cjs --script admin.cjs
 node platform/tests/stack.cjs --script guandan-history.cjs
 node platform/tests/stack.cjs --script poker-history.cjs

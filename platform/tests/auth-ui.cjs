@@ -17,10 +17,8 @@ const join = game => `${host(game)}/invite#invite=${ticket}`;
 const secret = 'not-a-real-password';
 const problems = [];
 const post = [];
-const games = [
-  {id:'gd',name:'掼蛋',title:'GuanDanLab',art:'gd',url:host('gd')+'/',min:1,max:4,capabilities:['rooms','history','replay']},
-  {id:'poker',name:'德州扑克',title:'PokerLab',art:'poker',url:host('poker')+'/',min:1,max:9,capabilities:['rooms','history','replay']}
-];
+const games = require('../catalog.json').map(({id,name,title,art,min,max,capabilities}) =>
+  ({id,name,title,art:art||id,url:host(id)+'/',min,max,capabilities}));
 const sampleRoom = {id:'r1',code:'ROOM42',game:'gd',phase:'playing',capacity:4,humans:3,bots:1,
   host:true,can_join:false,solo:false,url:host('gd')+'/#resume',
   players:[{name:'青禾',uid:'a',host:true,online:true},{name:'秋水',uid:'b',online:false},
@@ -196,7 +194,7 @@ async function run() {
           return {
             width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,
             clip:clip.map(el=>el.outerHTML.slice(0,60)),collisions,
-            aligned:!labels.length || labels[0].width===labels[1].width && Math.abs(labels[0].height-labels[1].height) < .1
+            aligned:labels.every(l=>Math.abs(l.width-labels[0].width)<.1 && Math.abs(l.height-labels[0].height)<.1)
           };
         });
         const label = `${name}-${width}x${height}`;
@@ -571,7 +569,7 @@ async function run() {
     fixture.matches = games.map(game=>({game:game.id,url:game.url+'#join=ROOM42'}));
     await submit();
     await wait('#matches a');
-    assert.equal(await get('#matches a').count(),2);
+    assert.equal(await get('#matches a').count(),games.length);
     await press('close');
     fixture.matches = fixture.matches.slice(0,1);
     await get('#join-room').click();

@@ -12,6 +12,7 @@ enum Adapter {
     Standard,
     Guandan,
     Holdem,
+    Cards,
 }
 
 fn default_socket() -> String {
@@ -61,6 +62,11 @@ fn valid_key(k: &str) -> bool {
 }
 
 impl Catalog {
+    pub(crate) fn built_in(&self, key: &str) -> bool {
+        self.specs
+            .get(key)
+            .is_some_and(|s| matches!(s.adapter, Adapter::Cards))
+    }
     pub fn load(
         domain: &str,
         gd: Option<u16>,
@@ -96,7 +102,9 @@ impl Catalog {
                 || catalog.specs.contains_key(key)
                 || spec.name.trim().is_empty()
                 || spec.title.trim().is_empty()
-                || port == 0
+                || (port == 0 && !matches!(spec.adapter, Adapter::Cards))
+                || (matches!(spec.adapter, Adapter::Cards)
+                    && !matches!(key.as_str(), "ddz" | "sss"))
                 || spec.min == 0
                 || spec.max < spec.min
                 || !spec.socket.starts_with('/')
@@ -157,7 +165,10 @@ impl Catalog {
         if !matches!(
             (adapter, path),
             (_, "/api/create" | "/api/join")
-                | (Adapter::Guandan, "/api/start" | "/api/autoplay")
+                | (
+                    Adapter::Guandan | Adapter::Cards,
+                    "/api/start" | "/api/autoplay"
+                )
                 | (Adapter::Holdem, "/api/command")
         ) {
             return Ok(None);
@@ -189,8 +200,8 @@ impl Catalog {
                 None => 0,
             }),
             (_, "/api/join") => Change::Join(code),
-            (Adapter::Guandan, "/api/start") => Change::Fill(code),
-            (Adapter::Guandan, "/api/autoplay") if data["enabled"] == true => {
+            (Adapter::Guandan | Adapter::Cards, "/api/start") => Change::Fill(code),
+            (Adapter::Guandan | Adapter::Cards, "/api/autoplay") if data["enabled"] == true => {
                 Change::Delegate(code)
             }
             (Adapter::Holdem, "/api/command") if data["action"] == "add_bot" => Change::AddBot,

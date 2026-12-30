@@ -12,5 +12,17 @@
     "capabilities": ["rooms", "history", "replay", "training", "bots"],
     "adapter": "holdem", "socket": "/api/ws", "port": 8891,
     "storagePrefixes": ["pokerlab."]
+  },
+  {
+    "id":"ddz", "name":"斗地主", "title":"Dou Dizhu",
+    "min":1, "max":3, "adapter":"cards", "port":0,
+    "capabilities":["rooms","history","replay","teams","bots"],
+    "storagePrefixes":["ddz."]
+  },
+  {
+    "id":"sss", "name":"十三水", "title":"Chinese Poker",
+    "min":1, "max":4, "adapter":"cards", "port":0,
+    "capabilities":["rooms","history","replay","bots"],
+    "storagePrefixes":["sss."]
   }
 ]

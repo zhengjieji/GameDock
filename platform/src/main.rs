@@ -6,6 +6,7 @@ mod gateway;
 mod history;
 mod operations;
 mod proxy;
+mod tables;
 
 use axum::{
     response::{IntoResponse, Response},
@@ -164,7 +165,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     {
         return Err("Invalid gateway.key".into());
     }
-    let catalog = catalog::Catalog::load(&domain, args.gd, args.poker, args.catalog.as_deref())?;
+    let mut catalog =
+        catalog::Catalog::load(&domain, args.gd, args.poker, args.catalog.as_deref())?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", args.port)).await?;
     let store = auth::Store::open(&private.join("accounts.db"))?;
     if let Some(players) = args.import_players {
@@ -173,6 +175,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if !store.has_owner()? {
         return Err("Initialize an owner before starting GameDock".into());
     }
+    tables::mount(&mut catalog, &private, &secret).await?;
     let hub = Hub::new(store, catalog, domain, secret)?;
     hub.start_tasks();
     let app = Router::new().fallback(gateway::handle).with_state(hub);

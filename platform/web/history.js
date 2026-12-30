@@ -22,6 +22,16 @@ const metrics = {
     result: p => signed(p.delta),
     detail: (p,game) => game.bb > 0 && Number.isFinite(p.delta) ? `${signed(p.delta/game.bb)} BB` : ''
   },
+  ddz: {
+    summary: s => [Number.isFinite(s.upgrades) && `${signed(s.upgrades)} 分`],
+    result: p => p.win ? '胜' : '负',
+    detail: p => `${signed(p.delta)} 分`
+  },
+  sss: {
+    summary: s => [Number.isFinite(s.upgrades) && `${signed(s.upgrades)} 水`],
+    result: p => `${signed(p.delta)} 水`,
+    detail: p => Number.isFinite(p.rank) ? `第 ${number(p.rank)} 名` : ''
+  },
   generic: {
     summary: () => [],
     result: p => Number.isFinite(p.rank) ? `第 ${number(p.rank)} 名` : p.win === true ? '胜' : p.win === false ? '负' : '—',

@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-大厅、掼蛋和德州共用一个账号。注册玩家可以建房，朋友打开邀请链接后可以登录，也可以选择「游客加入」。
+大厅和四款游戏共用一个账号。注册玩家可以建房，朋友打开邀请链接后可以登录，也可以选择「游客加入」。
 
 ## 查找房间
 
@@ -50,15 +50,15 @@ cargo build --release --locked --manifest-path games/poker/Cargo.toml -p pokerla
 platform/target/release/gamedock init --private /srv/games/private
 ```
 
-分别启动两款支持平台模式的游戏。将 `GUANDANLAB_PLATFORM_KEY_FILE` 和 `POKERLAB_PLATFORM_KEY_FILE` 设为生成的 `gateway.key` 绝对路径。掼蛋和德州分别监听本机回环地址的 8892 和 8891 端口。德州存档密钥与网关密钥分开保存。
+分别启动掼蛋和德州服务。斗地主和十三水随网关启动。将 `GUANDANLAB_PLATFORM_KEY_FILE` 和 `POKERLAB_PLATFORM_KEY_FILE` 设为生成的 `gateway.key` 绝对路径。掼蛋和德州分别监听本机回环地址的 8892 和 8891 端口。德州存档密钥与网关密钥分开保存。
 
 ```sh
 platform/target/release/gamedock --private /srv/games/private --domain games.example.org
 ```
 
-将主域及其 `gd`、`poker` 子域的 HTTPS 和 WebSocket 请求转发到 127.0.0.1:8894，保留 Host 和 Origin。会话 Cookie 覆盖该域名，只在所有子域均可信时启用。只接受可信代理提供的客户端地址，禁止从外网直连游戏后端。
+将主域及其 `gd`、`poker`、`ddz`、`sss` 子域的 HTTPS 和 WebSocket 请求转发到 127.0.0.1:8894，保留 Host 和 Origin。会话 Cookie 覆盖该域名，只在所有子域均可信时启用。只接受可信代理提供的客户端地址，禁止从外网直连游戏后端。
 
-账号与邀请保存在 SQLite，实时对局由各游戏服务维护。掼蛋进程重启会清空牌桌。德州需另外配置持久化存档才能在重启后恢复。数据库、日志文件和备份均应妥善保管。登录与连接管理参见 OWASP 的[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)与 [WebSocket 登出处理](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)。
+账号与邀请保存在 SQLite，实时对局由各游戏服务维护。要在掼蛋服务重启后恢复对局，请用 `GUANDANLAB_STATE` 指定专用 SQLite 文件，并用 `GUANDANLAB_STATE_KEY_FILE` 指定独立密钥文件。将 32 个随机字节写成 64 位十六进制文本。未配置时，掼蛋仅在内存中保存牌局。详见[房间存储](../games/guandan/docs/API.zh-CN.md#房间存储)。德州需另外配置持久化存档才能在重启后恢复。数据库、日志文件和备份均应妥善保管。登录与连接管理参见 OWASP 的[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)与 [WebSocket 登出处理](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)。
 
 ## 管理与恢复
 
@@ -72,7 +72,9 @@ platform/target/release/gamedock --private /srv/games/private --domain games.exa
 
 关闭房间、撤销房间邀请、强制下线和停用账号均需填写原因。所有管理变更都记录在操作记录中。管理员没有查看他人回放的特权。玩家可按游戏和对手类型筛选个人战绩、导出单局结果或打开自己的回放。回放保留 30 天，压缩数据总量超过 2 GiB 时优先清理旧回放，保留战绩摘要。
 
-把 `GUANDANLAB_RESULTS_DIR` 设为可写的私有目录，保存未确认的掼蛋结算。德州使用加密房间存档。网关写入战绩和各玩家的回放后才向游戏服务确认。用 `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db` 创建一致的数据库快照。用 `platform/target/release/gamedock restore SNAPSHOT.db NEW.db` 恢复到新文件，旧登录状态和邀请会失效。切换文件前先停止网关，并分别保管游戏存档与密钥。
+网关在私有目录内创建 `ddz.db`、`sss.db` 和对应的 `.db.key` 密钥文件。停服后备份两个数据库及其 SQLite 日志，另行保管密钥。丢失密钥将无法恢复对局和待同步的战绩。
+
+开启存储后，掼蛋的战绩和房间状态会在同一事务里保存。请保留 `GUANDANLAB_RESULTS_DIR` 配置，直到早期的战绩文件全部同步完成。德州使用加密房间存档。网关写入战绩和各玩家的回放后才向游戏服务确认。用 `platform/target/release/gamedock backup SOURCE.db SNAPSHOT.db` 创建一致的数据库快照。用 `platform/target/release/gamedock restore SNAPSHOT.db NEW.db` 恢复到新文件，旧登录状态和邀请会失效。切换文件前先停止网关，并分别保管游戏存档与密钥。
 
 ## 测试
 
@@ -85,6 +87,7 @@ export GUANDANLAB_BIN=games/guandan/target/release/guandanlab
 node platform/tests/auth-ui.cjs
 node platform/tests/stack.cjs
 node platform/tests/stack.cjs --script navigation.cjs
+node platform/tests/stack.cjs --script card-rooms.cjs
 node platform/tests/stack.cjs --script admin.cjs
 node platform/tests/stack.cjs --script guandan-history.cjs
 node platform/tests/stack.cjs --script poker-history.cjs

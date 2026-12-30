@@ -31,6 +31,9 @@ jobs:
       - name: Check gateway
         run: |
           cargo fmt --manifest-path platform/Cargo.toml --all --check
+          cargo fmt --manifest-path games/cards/Cargo.toml --all --check
+          cargo clippy --release --locked --manifest-path games/cards/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path games/cards/Cargo.toml
           cargo clippy --release --locked --manifest-path platform/Cargo.toml --all-targets -- -D warnings
       - name: Accounts, login, sockets, quotas, results and recovery
         run: cargo test --locked --release --manifest-path platform/Cargo.toml
@@ -59,6 +62,7 @@ jobs:
           node platform/tests/auth-ui.cjs
           node platform/tests/stack.cjs --script navigation.cjs
           node platform/tests/stack.cjs --script public-rooms.cjs
+          node platform/tests/stack.cjs --script card-rooms.cjs
           node platform/tests/stack.cjs
           node platform/tests/stack.cjs --script guandan-history.cjs
           node platform/tests/stack.cjs --script poker-history.cjs
