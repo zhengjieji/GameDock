@@ -35,6 +35,8 @@ impl Player {
             name,
             token: secret(),
             id,
+            rituals: Default::default(),
+            shared_layout: None,
             seen: Instant::now(),
             status: Status::Online,
             feeds: None,
@@ -299,13 +301,16 @@ impl Room {
 
     pub(super) fn remove(&mut self, i: usize) {
         self.players[i] = None;
+        if let Some(partner) = &mut self.players[(i + 2) % 4] {
+            partner.shared_layout = None;
+        }
         self.ready[i] = false;
         self.autoplay[i] = false;
         self.autoplay_groups[i].clear();
         if self.game.is_some() {
             self.fill_bots();
         }
-        if self.game.as_ref().is_some_and(|g| g.turn == i) {
+        if self.intro.is_none() && self.game.as_ref().is_some_and(|g| g.turn == i) {
             self.begin_turn();
         }
     }

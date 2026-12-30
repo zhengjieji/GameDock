@@ -8,6 +8,7 @@ const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
 const ico = {
+  watch: '<path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/>',
   solo: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1a7.5 6 0 0 1 15 0v1"/>',
   enter: '<path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6M3 12h13m-5-5 5 5-5 5"/>',
   expand: '<path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/>',
@@ -219,7 +220,7 @@ async function api(path, req = {}) {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 409) sync();
+    if (response.status === 409 && path !== 'partner-layout') sync();
     throw Object.assign(Error(data.error || '操作失败，请重试'), { status: response.status, code: data.code });
   }
   return data;
@@ -283,7 +284,7 @@ const modeName = { balanced: '均衡', fewest: '手数优先', control: '保留�
 const state = () => (tab === 'table' ? room : replay);
 const level = () => state().level;
 const entrusted = (r) => Boolean(r?.autoplay?.[r.me]);
-const canDelegate = (r) => ['tribute', 'return', 'play', 'round_end'].includes(r?.phase);
+const canDelegate = (r) => !r?.partner_view && ['tribute', 'return', 'play', 'round_end'].includes(r?.phase);
 const own = () => room && room.turn === room.me && !entrusted(room);
 const exchanging = (r) => r?.phase === 'tribute' || r?.phase === 'return';
 const pickingGift = () => tab === 'table' && exchanging(room) && !manual;
@@ -497,6 +498,13 @@ async function command(route, fields = {}) {
 function receive(data) {
   if (!auth || auth.code !== data.code || room?.seq > data.seq) return;
   if (tableUpdates.follow(data)) return;
+  dealRituals.reconcile(data);
+  if (room?.seq === data.seq && room.partner_view &&
+      data.partner_view?.revision > (room.partner_view.revision || 0)) {
+    room.partner_view = data.partner_view;
+    if (tab === 'table') showObservedCards();
+    return;
+  }
   syncClock(data);
   if (room?.seq === data.seq) {
     // Preview activity must not invalidate a host action or reset the clock selector.
@@ -571,7 +579,8 @@ function receive(data) {
   if (
     dialog.open &&
     (expiredDialog(old, room) ||
-      (delegationChanged && dialog.matches('.declare,.plan-sheet')) ||
+      (delegationChanged && dialog.matches('.declare,.plan-sheet,.flush-picker')) ||
+      (dialog.classList.contains('flush-picker') && !eqCards(old.hand, room.hand)) ||
       (dialog.classList.contains('plan-sheet') &&
         (old?.round !== room.round ||
           old?.phase !== room.phase ||
@@ -583,7 +592,9 @@ function receive(data) {
     generation++;
     dialog.close();
   }
-  if (old?.round !== room.round || old?.phase === 'lobby' || (delegationChanged && entrusted(room))) {
+  if (old?.round !== room.round || old?.phase === 'lobby' || old?.phase === 'ritual' ||
+      (room.partner_view && !old?.partner_view) ||
+      (delegationChanged && entrusted(room))) {
     resetCards();
   } else if (delegationChanged) {
     // Reclaim the current hand as shown, without restoring pre-delegation edits.
@@ -626,7 +637,7 @@ function receive(data) {
   // overwrite an arrangement made while the other players were choosing.
   const firstHand =
     (room.phase === 'play' || exchanging(room)) &&
-    (old?.round !== room.round || old?.phase === 'lobby') &&
+    (old?.round !== room.round || old?.phase === 'lobby' || old?.phase === 'ritual') &&
     room.hand.length >= 26 &&
     !room.events.some((e) => e.action === 'play');
   const initial = get('deal-mode', 'rank');
@@ -827,6 +838,7 @@ function refreshSlot(id, html) {
   slot.lastMarkup = html;
 }
 function mark() {
+  if (tab === 'table' && room?.partner_view) return;
   reflectSelection(gesture?.preview ?? selected);
   if ($('hand-tools')) refreshSlot('hand-tools', tools());
   if ($('controls')) refreshSlot('controls', controls());
@@ -841,8 +853,9 @@ function seatLabel(i, r) {
     finish >= 0 ? places[finish] : pos === 0 ? r.hand.length + ' 张' : report ? '报 ' + report : '';
   return (
     '<div class="seat-meta"><strong>' +
-    (disconnected(r, i) ? '<small class="disconnected">离线</small>' : pos === 2 ? '<small>对家</small>' : '') +
-    esc(r.names[i]) +
+    (disconnected(r, i) ? '<small class="disconnected">离线</small>' :
+      (r.partner_view ? pos === 0 : pos === 2) ? '<small>对家</small>' : '') +
+    (r.partner_view && pos === 2 ? '我' : esc(r.names[i])) +
     '</strong>' +
     (pos === 0 && r.autoplay?.[i] && !isEnd(r) && finish < 0 ? '<small class="delegated">托管</small>' : '') +
     (status
@@ -943,10 +956,11 @@ function stage(r, old) {
       );
     })
     .join('');
-  const t = r.turn === r.me ? (entrusted(r) ? 'AI 代你' : '你') : esc(r.names[r.turn]);
+  const leading = r.turn === r.me && !r.partner_view;
+  const t = leading ? (entrusted(r) ? 'AI 代你' : '你') : esc(r.names[r.turn]);
   const title = r.phase === 'tribute' ? '进贡' : r.phase === 'return' ? '还贡' : !r.top ? '领出' : '';
   const last = r.events.at(-1);
-  const lead = r.turn === r.me && !entrusted(r) ? '请你先出' : t + '领出';
+  const lead = leading && !entrusted(r) ? '请你先出' : t + '领出';
   const empty = !hands || !r.top;
   return (
     '<section class="felt" aria-label="牌桌">' +
@@ -1053,23 +1067,28 @@ function table() {
   const r = room;
   if (!r) return lobby();
   if (r.phase === 'lobby') return waiting(r);
+  const intro = r.phase === 'ritual';
   const h =
     '<div class="bar gamebar">' +
     scoreboard(r) +
     '<div class="inline">' +
+    dealRituals.buttons(r) +
     (canDelegate(r)
       ? btn('autoplay', entrusted(r) ? '取消托管' : 'AI 托管', 'auto-toggle', r.paused,
           'aria-pressed="' + entrusted(r) + '"')
       : '') +
-    (r.owner === r.me && !isEnd(r) ? paceSelect('pace', r.pace) : '') +
-    (r.solo && r.phase !== 'match_end'
+    (r.owner === r.me && !isEnd(r) && !intro ? paceSelect('pace', r.pace) : '') +
+    (r.solo && !intro && r.phase !== 'match_end'
       ? ib('pause', r.paused ? 'resume' : 'pause', r.paused ? '继续对局' : '暂停对局')
       : '') +
-    ib('actions', 'list', '出牌记录') +
+    (intro ? '' : ib('actions', 'list', '出牌记录')) +
     fullscreenButton() +
     ib('settings', 'menu', '牌桌设置') +
     '</div></div>';
-  $('live-bar').innerHTML = h;
+  const bar = $('live-bar');
+  if (!bar.querySelector('.gamebar')) bar.lastMarkup = null;
+  refreshSlot('live-bar', h);
+  if (intro) return dealRituals.scene(r);
   if (isEnd(r)) return settled(r);
   return '';
 }
@@ -1432,7 +1451,9 @@ function waiting(r) {
     (r.lobby_expiring ? '<div class="idle-warning">房间即将关闭' + btn('extend', '继续等待', 'quiet') + '</div>' : '') +
     '<label>出牌时限' +
     (host ? clockSelect(r.seconds) : '<b>' + (r.seconds ? '倒计时 ' + r.seconds + ' 秒' : '不限时') + '</b>') +
-    '</label><div class="room-line">' +
+    '</label>' +
+    (r.rituals ? '<div class="before-deal">发牌前' + dealRituals.buttons(r) + '</div>' : '') +
+    '<div class="room-line">' +
     btn('friends', host ? '管理房间' : '房间成员', 'quiet') +
     btn('leave', '离开房间', 'quiet danger') +
     '</div></div>' +
@@ -1546,6 +1567,46 @@ function settled(r) {
     '</div></section>'
   );
 }
+// Change only the camera. The viewer keeps their own token, room actions,
+// team, score and replay. No watched card enters their editable layout.
+function showObservedCards(previous = []) {
+  const rack = $('rack');
+  const { hand, layout: order, groups: plan } = room.partner_view;
+  let layout;
+  if (coversHand(plan, hand)) layout = order ? plan : positionedGroups(plan, previous);
+  else if (order) layout = order.map(cards => ({ ...freeGroup(cards), locked: false }));
+  else if (previous.length && hand.every(id => previous.some(p => p.cards.includes(id)))) {
+    // Keep intact piles in place while the other client commits the new order.
+    layout = previous.flatMap(p => {
+      const kept = p.cards.filter(id => hand.includes(id));
+      return kept.length === p.cards.length ? p : natural(kept, room.level);
+    });
+  } else layout = natural(hand, room.level);
+  rack.observed = layout;
+  rack.innerHTML = layout.map((g, i) => pileMarkup(g, i, true)).join('');
+  layoutHand();
+}
+function watchPartner(old, previousField) {
+  const { seat, hand } = room.partner_view;
+  const view = { ...room, me: seat, hand };
+  const previous = $('rack')?.observed || [];
+  const watch = '<span class="watching" role="status">' + icon('watch') + '观战中</span>';
+  main.innerHTML = stage(view, old) +
+    '<section class="desk watching-partner" data-seat="' + seat + '">' +
+    '<div class="decision">' + seatInfo(seat, view, true) +
+    '<div class="controlbar">' + watch + '</div></div>' +
+    '<div id="rack" class="rack" role="group" aria-label="对家手牌"></div>' +
+    '<div class="dock">' + seatLabel(seat, view) + '</div></section>' +
+    (room.paused ? pauseCover() : '');
+  showObservedCards(previous);
+  refreshClock();
+  if (!room.paused && !instant()) animateTurn(old, old?.partner_view ? previousField : null, seat);
+}
+function pauseCover() {
+  return '<div class="pause-cover"><strong>已暂停</strong>' +
+    btn('pause', icon('resume') + '继续对局', 'primary') +
+    (canDelegate(room) && entrusted(room) ? btn('autoplay', '取消托管') : '') + '</div>';
+}
 function render(old) {
   if (tableUpdates.follow(room)) return;
   if (seatPreview && !seatPreview.form.closest('dialog')) stopSeatPreview();
@@ -1583,13 +1644,20 @@ function render(old) {
     return;
   }
   let content = tab === 'review' ? reviewTop() : table();
+  if (tab === 'table' && room?.phase === 'ritual') {
+    main.innerHTML = content;
+    dealRituals.play(room);
+    return;
+  }
   if (tab === 'table' && (!room || room.phase === 'lobby' || isEnd(room))) {
     main.innerHTML = content;
     if (!room && main.querySelector('#seat')) drawMap();
     tableUpdates.present();
     return;
   }
+  if (tab === 'table' && room.partner_view) return watchPartner(old, previousField);
   syncHand(old);
+  if (tab === 'table') shareLayout();
   if (tab === 'table') content += stage(room, old);
   content +=
     '<section class="desk"><div class="decision">' +
@@ -1604,12 +1672,7 @@ function render(old) {
     tools() +
     '</div></div></section>';
 
-  if (tab === 'table' && room.paused)
-    content +=
-      '<div class="pause-cover"><strong>已暂停</strong>' +
-      btn('pause', icon('resume') + '继续对局', 'primary') +
-      (entrusted(room) ? btn('autoplay', '取消托管') : '') +
-      '</div>';
+  if (tab === 'table' && room.paused) content += pauseCover();
   if (keepRack) {
     const next = document.createElement('template');
     next.innerHTML = content;
@@ -1647,12 +1710,13 @@ function revealResistance(field) {
 }
 // No input is queued behind motion. Even at the fastest speed a play settles
 // before the next AI seat can act.
-function animateTurn(old, previousField) {
+function animateTurn(old, previousField, bottom = room.me) {
   const field = main.querySelector('.felt');
-  if (!old || old.round !== room.round) {
+  if (!old || old.round !== room.round || old.phase === 'ritual') {
     if (room.events.some((e) => e.action === 'play')) return;
     if (room.events[0]?.action === 'resist') {
-      if (!old || old.code !== room.code || old.phase !== 'round_end' || old.round + 1 !== room.round) return;
+      if (!old || old.code !== room.code ||
+          (old.phase !== 'ritual' && (old.phase !== 'round_end' || old.round + 1 !== room.round))) return;
       revealResistance(field);
     }
     $('rack')
@@ -1679,7 +1743,7 @@ function animateTurn(old, previousField) {
   };
   for (const el of field.querySelectorAll('.fresh')) {
     const seat = Number(el.dataset.out);
-    const pos = (seat - room.me + 4) % 4;
+    const pos = (seat - bottom + 4) % 4;
     const source = pos ? field.querySelector('.p' + pos) : $('rack');
     const pass = el.querySelector('.pass');
     el.animate(
@@ -1721,7 +1785,7 @@ function animateTurn(old, previousField) {
     });
   }
   for (const i of [1, 2, 3]) {
-    const k = (room.me + i) % 4;
+    const k = (bottom + i) % 4;
     if (
       (room.reports?.[k] && room.reports[k] !== old.reports?.[k]) ||
       (room.finish.includes(k) && !old.finish.includes(k))
@@ -2139,6 +2203,12 @@ async function pauseForReview() {
 }
 async function run(op, b) {
   switch (op) {
+    case 'extract-flush':
+    case 'select-flush':
+      return suitFlush.click(op, b);
+    case 'cut':
+    case 'wash':
+      return dealRituals.toggle(op);
     case 'open-update':
       return tableUpdates.present(true);
     case 'confirm-update':
@@ -2251,6 +2321,7 @@ async function run(op, b) {
       }
       break;
     case 'review':
+      if (room?.phase === 'ritual') return;
       if (replay?.entry?.remote) return hub.history();
       if (!await pauseForReview()) return;
       if (tab === 'table' && room && !isEnd(room) && room.phase !== 'lobby') {

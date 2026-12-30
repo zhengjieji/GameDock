@@ -155,6 +155,11 @@ async function fits(page) {
       return p;
     }
     const click = (page, op) => page.locator('[data-do="' + op + '"]:visible').last().click();
+    const tableFixture = { user, click, people, dock, fits, shot };
+    if (!process.argv.includes('--partner-only')) await require('./ritual.cjs')(tableFixture);
+    if (!process.argv.includes('--ritual-only')) await require('./partner.cjs')(tableFixture);
+    assert.deepEqual(errors, []);
+    if (process.argv.includes('--ritual-only') || process.argv.includes('--partner-only')) return;
     const host = await user('owner');
     await host.click('#hub-home');
     assert.equal(await host.getAttribute('body', 'data-at-home'), 'true');

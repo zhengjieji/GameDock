@@ -13,13 +13,68 @@ function tidyInput() {
   manual = false;
   redoStack = [];
 }
+// Publish committed groups only once a partner has gone out. Never send a
+// preview, a selection, drag coordinates or the player's next intended move.
+const shareLayout = (() => {
+  let sent = '', queued = null, seat = null, sending = false;
+  function allowed() {
+    if (!auth || tab !== 'table' || room?.phase !== 'play' || !room.hand.length || entrusted(room))
+      return false;
+    const partner = (room.me + 2) % 4;
+    return room.finish.includes(partner) && room.humans[partner] && room.online?.[partner];
+  }
+  async function flush() {
+    if (sending) return;
+    sending = true;
+    try {
+      while (queued && allowed() && seat === auth) {
+        const payload = queued;
+        queued = null;
+        try {
+          await api('partner-layout', payload);
+        } catch {
+          // Winning a trick or leaving the table can retire this hand in flight.
+          // A later live snapshot will publish the current layout if needed.
+          if (!queued) sent = '';
+        }
+      }
+    } finally {
+      sending = false;
+    }
+  }
+  return () => {
+    if (!allowed() || !coversHand(groups, room.hand)) {
+      sent = '';
+      queued = null;
+      return;
+    }
+    const { locked: layout, declarations } = pinFields(groups);
+    const signature = JSON.stringify([room.round, layout, declarations]);
+    if (seat === auth && sent === signature) return;
+    sent = signature;
+    seat = auth;
+    queued = authData({ round: room.round, layout, declarations });
+    flush();
+  };
+})();
 function groupMarkup(g, i) {
+  return pileMarkup(g, i, false);
+}
+function pileMarkup(g, i, observing) {
   const wilds = (g.wild_as || []).map(wildName).filter((v) => v !== levels[level()]);
   const label =
     g.kind === 'rank'
       ? { 1: '单张', 2: '对子', 3: '三张' }[g.cards.length] || '炸弹'
       : types[g.kind] || '自选';
   const title = wilds.length ? label + ' · 配' + wilds.join('·') : label;
+  if (observing) {
+    let w = 0;
+    const cards = g.cards.map(c =>
+      face(c, level(), wild(c, level()) ? g.wild_as?.[w++] : '', false, true)).join('');
+    return '<div class="group"><div class="pile">' + cards +
+      '</div><div class="group-foot"><span class="group-label">' +
+      (g.cards.length === 1 ? '' : label) + '</span></div></div>';
+  }
   return (
     '<div class="group' +
     (g.locked ? ' fixed' : '') +
@@ -67,22 +122,25 @@ function rack() {
 function sizes(layout = groups) {
   const a = $('rack');
   if (!a) return;
+  if (a.observed) layout = a.observed;
   // The table is 80 rem wide, with a 1.625 rem inset on each side.
   // Keep the rack in the same coordinates even before resize callbacks fire.
-  const w = 78;
-  const advance = Math.min(82, (1228 - w) / Math.max(1, layout.length - 1));
+  const live = tab === 'table';
+  const w = live ? 70 : 78;
+  const h = live ? 94 : 104;
+  const advance = Math.min(w + 4, (1228 - w) / Math.max(1, layout.length - 1));
   const depth = Math.max(1, ...layout.map((g) => g.cards.length + Number(!!g.locked)));
   // Reserve four full steps for normal play. Up to eight rows share the
   // same button baseline. Extra-deep piles still expose a full rank per row.
-  const rise = tab === 'table' ? Math.max(144, 20 * (depth - 1)) : 210;
-  const foot = tab === 'table' ? 30 : 36;
-  const step = Math.min(36, rise / Math.max(1, depth - 1));
+  const rise = live ? Math.max(128, 19 * (depth - 1)) : 210;
+  const foot = live ? 30 : 36;
+  const step = Math.min(live ? 32 : 36, rise / Math.max(1, depth - 1));
   for (const [name, value] of Object.entries({
     cw: w,
-    oh: 104,
+    oh: h,
     step,
     foot,
-    need: 104 + foot + rise + 1,
+    need: h + foot + rise + 1,
     gap: advance - w,
     exposed: Math.min(advance, w),
   }))
@@ -151,6 +209,7 @@ function paintRack() {
   finishMotion?.();
   swipe = selectionUndo = null;
   storeHandLayout();
+  shareLayout();
   const before = new Map();
   if (!instant())
     for (const c of a.querySelectorAll('[data-card]'))
@@ -305,6 +364,7 @@ function reflectSelection(ids) {
   }
 }
 function clearSelection() {
+  if (tab === 'table' && room?.partner_view) return;
   cancelGesture();
   choose([]).catch(fail);
 }
@@ -601,7 +661,7 @@ document.addEventListener('pointerdown', (e) => {
     !a ||
     dialog.open ||
     e.button !== 0 ||
-    (tab === 'table' && (room.paused || entrusted(room))) ||
+    (tab === 'table' && (room.paused || room.partner_view || entrusted(room))) ||
     target.closest('[data-do]')
   )
     return;
@@ -679,7 +739,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (dialog.open || e.altKey || e.target.closest('input,select,textarea')) return;
-  if (tab === 'table' && (room?.paused || entrusted(room))) return;
+  if (tab === 'table' && (room?.paused || room?.partner_view || entrusted(room))) return;
   swipe = null;
   finishMotion?.();
   if (e.key === 'Escape') {
@@ -699,7 +759,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !manual) document.querySelector('[data-do="play"]:enabled')?.click();
 });
 function tools() {
-  if (tab === 'table' && entrusted(room)) return '';
+  if (tab === 'table' && (entrusted(room) || room?.partner_view)) return '';
   const rest = residualLayout();
   const flush = rest && residualFlush();
   if (rest)
@@ -742,6 +802,7 @@ function tools() {
       ? btn('restore-selection', '保留原选牌', 'quiet mini', false, 'title="选中刚才滑过的所有牌"')
       : '') +
     (any || manual ? clear + (pickingGift() ? '' : lock) : '') +
+    (tab === 'table' ? suitFlush.buttons() : '') +
     undo +
     ib('redo', 'redo', '重做理牌', !redoStack.length) +
     reset +

@@ -1,7 +1,9 @@
 mod dock;
+mod partner;
 mod presence;
 mod preview;
 mod review;
+mod ritual;
 mod updates;
 use axum::{
     extract::{
@@ -54,6 +56,8 @@ struct Player {
     name: String,
     token: String,
     id: Option<String>,
+    rituals: ritual::Requests,
+    shared_layout: Option<partner::Layout>,
     seen: Instant,
     status: Status,
     // HTTP-only seats use the heartbeat timeout. Once subscribed we also
@@ -177,6 +181,17 @@ fn private_counts(game: &Game, me: usize) -> [Option<usize>; 4] {
     counts[me] = Some(game.hands[me].len());
     counts
 }
+fn covers_hand(groups: &[Play], hand: &[u8]) -> bool {
+    let mut held = hand.iter().fold(0u128, |mask, id| mask | (1u128 << id));
+    for id in groups.iter().flat_map(|p| &p.cards) {
+        let card = 1u128 << id;
+        if held & card == 0 {
+            return false;
+        }
+        held ^= card;
+    }
+    held == 0
+}
 fn deck() -> Vec<u8> {
     let mut cards: Vec<u8> = (0..108).collect();
     cards.shuffle(&mut rand::rng());
@@ -283,6 +298,7 @@ struct Room {
     solo: bool,
     seq: u64,
     changed: watch::Sender<u64>,
+    partner_updates: [watch::Sender<u64>; 4],
     preview: preview::Preview,
     touched: Instant,
     lobby_expiring: bool,
@@ -290,6 +306,7 @@ struct Room {
     seconds: u64,
     clock: Option<TurnClock>,
     next_deal: Option<TurnClock>,
+    intro: Option<ritual::Intro>,
     // Reconnecting must not undo an explicit pause during solo review.
     review_paused: bool,
     ready: [bool; 4],
@@ -330,6 +347,7 @@ impl Room {
             solo: req.solo,
             seq: 1,
             changed: watch::channel(1).0,
+            partner_updates: std::array::from_fn(|_| watch::channel(0).0),
             preview: Default::default(),
             touched: Instant::now(),
             lobby_expiring: false,
@@ -337,6 +355,7 @@ impl Room {
             seconds,
             clock: None,
             next_deal: None,
+            intro: None,
             review_paused: false,
             ready: [false; 4],
             ready_since: 0,
@@ -365,7 +384,7 @@ impl Room {
                 rand::rng().random_range(0..4)
             },
         ));
-        self.begin_turn();
+        self.open_deal();
     }
     fn fill_bots(&mut self) {
         for i in 0..4 {
@@ -465,15 +484,17 @@ impl Room {
     fn regroup_delegated(&mut self) {
         let Some(g) = self.game.as_ref() else { return };
         for (seat, groups) in self.autoplay_groups.iter_mut().enumerate() {
-            if !self.autoplay[seat] || g.phase.ends_with("_end") {
+            if g.phase.ends_with("_end") || (!self.autoplay[seat] && self.players[seat].is_some()) {
                 groups.clear();
                 continue;
             }
             let hand = &g.hands[seat];
-            let ids = |id: &u8| 1u128 << id;
-            if groups.iter().flat_map(|p| &p.cards).map(ids).sum::<u128>()
-                == hand.iter().map(ids).sum::<u128>()
-            {
+            if covers_hand(groups, hand) {
+                continue;
+            }
+            if !self.autoplay[seat] {
+                // A bot has no rack until its first actual decision.
+                groups.clear();
                 continue;
             }
             let played = played_cards(&g.events);
@@ -541,13 +562,18 @@ impl Room {
             return Err(conflict());
         }
         self.autoplay[me] = enabled;
+        if let Some(player) = &mut self.players[me] {
+            player.shared_layout = None;
+        }
         self.control_revision[me] = self.seq + 1;
-        if g.phase != "round_end" && g.turn == me {
+        if self.intro.is_none() && g.phase != "round_end" && g.turn == me {
             let delay = self.automatic_delay();
             let clock = self.clock.as_mut().expect("active turn");
             clock.delegated = enabled.then(|| (clock.elapsed(now), delay));
         }
-        self.regroup_delegated();
+        if self.intro.is_none() {
+            self.regroup_delegated();
+        }
         Ok(true)
     }
     fn update(&mut self) {
@@ -628,8 +654,7 @@ impl Room {
         self.pending_timeout = [false; 4];
         self.pending_autoplay = [false; 4];
         self.trick = 0;
-        self.regroup_delegated();
-        self.begin_turn();
+        self.open_deal();
         Ok(())
     }
     fn view(&self, me: usize) -> Value {
@@ -659,11 +684,28 @@ impl Room {
             "turn_ms":turn_ms,"remaining_ms":turn_ms.map(|ms|ms.saturating_sub(elapsed_ms)),
             "humans":humans,"online":online,"away":away,"autoplay":autoplay,"level":self.level,"solo":self.solo,"phase":"lobby","pace":self.pace});
         self.client.describe(&mut v);
+        v["rituals"] = self.rituals(me);
         if self.game.is_none() {
             v["selecting"] = json!(self.preview.counts());
             v["selection_seq"] = json!(self.preview.revision);
         }
         if let Some(g) = &self.game {
+            v["round"] = json!(g.round);
+            v["levels"] = json!(g.levels);
+            v["level"] = json!(g.level);
+            v["mountain"] = json!(g.mountain);
+            v["level_team"] = json!(g.level_team);
+            if let Some(intro) = &self.intro {
+                // Only public scores and the animation are visible until
+                // the deal opens. Even a resistance can reveal two jokers.
+                v["phase"] = json!("ritual");
+                v["intro"] = intro.view(now);
+                v["hand"] = json!([]);
+                v["options"] = json!([]);
+                v["events"] = json!([]);
+                v["turn"] = Value::Null;
+                return v;
+            }
             let end = matches!(g.phase.as_str(), "round_end" | "match_end");
             let opt = if g.turn == me && matches!(&*g.phase, "tribute" | "return") {
                 g.exchange_options()
@@ -671,15 +713,16 @@ impl Room {
                 vec![]
             };
             let mut data = json!({"hand":g.hands[me],"counts":private_counts(g, me),"reports":g.reports,
-                "levels":g.levels,"level":g.level,
-                "mountain":g.mountain,"level_team":g.level_team,
-                "round":g.round,"phase":g.phase,"turn":g.turn,"top":g.top,"leader":g.leader,
+                "phase":g.phase,"turn":g.turn,"top":g.top,"leader":g.leader,
                 "finish":g.finish,"winner":g.winner,"events":g.events,"options":opt,"trick":self.trick});
             v.as_object_mut()
                 .unwrap()
                 .append(data.as_object_mut().unwrap());
             if self.autoplay[me] && !end {
                 v["autoplay_groups"] = json!(self.autoplay_groups[me]);
+            }
+            if let Some(partner) = self.partner_view(g, me) {
+                v["partner_view"] = partner;
             }
             if g.phase == "play" && g.turn == me {
                 if let Some(top) = &g.top {
@@ -703,6 +746,9 @@ impl Room {
         Json(json!({"token":self.players[me].as_ref().unwrap().token,"state":self.view(me)}))
     }
     fn act(&mut self, me: usize, r: &Command, timeout: bool) -> Result<(), String> {
+        if self.intro.is_some() {
+            return Err("请等发牌后再出牌".into());
+        }
         if self.paused() {
             return Err("牌局已暂停，请先继续".into());
         }
@@ -718,6 +764,11 @@ impl Room {
         let start = g.events.len();
         let levels_before = g.levels;
         g.apply(me, &r.action, &r.cards, &r.kind, r.high)?;
+        if r.action == "play" {
+            if let Some(player) = &mut self.players[me] {
+                player.shared_layout = None;
+            }
+        }
         if g.phase == "round_end" {
             self.ready_since = self.seq + 1;
         }
@@ -752,8 +803,14 @@ impl Room {
             self.decisions[me].push(d);
         }
         if g.phase.ends_with("_end") {
+            for player in self.players.iter_mut().flatten() {
+                player.shared_layout = None;
+            }
             if g.phase == "match_end" {
                 self.autoplay = [false; 4];
+                for player in self.players.iter_mut().flatten() {
+                    player.rituals.clear();
+                }
             }
             let played = played_cards(&g.events);
             self.end_groups = g.hands.each_ref().map(|hand| {
@@ -777,12 +834,20 @@ impl Room {
         Ok(())
     }
     fn deadline(&self) -> Option<Instant> {
+        if let Some(intro) = &self.intro {
+            return Some(intro.ends);
+        }
         self.clock.as_ref().or(self.next_deal.as_ref())?.deadline()
     }
     // Called under the same room lock for the timer and all incoming commands.
     // An HTTP request arriving late cannot sneak in ahead of a delayed wake-up.
     fn advance_due(&mut self, now: Instant) -> Result<(), String> {
         if self.deadline().is_none_or(|deadline| now < deadline) {
+            return Ok(());
+        }
+        if self.intro.take().is_some() {
+            self.reveal_deal();
+            self.update();
             return Ok(());
         }
         if self.next_deal.is_some() {
@@ -807,7 +872,11 @@ impl Room {
         let timeout = self.players[seat].is_some() && !self.automatic(seat);
         let mut layout = None;
         let exchange_phase = g.phase != "play";
-        let action = if self.autoplay[seat] && !exchange_phase {
+        // Retain the exact continuation of a bot with a human partner.
+        // The partner may finish before the bot's next turn.
+        let keep_layout = self.autoplay[seat]
+            || (self.players[seat].is_none() && self.players[(seat + 2) % 4].is_some());
+        let action = if keep_layout && !exchange_phase {
             let decision = Decision::current(g);
             let selected = delegated_play(&decision.view(&g.events)).map(|(play, groups)| {
                 layout = Some(groups);
@@ -823,8 +892,8 @@ impl Room {
             bot_choice(g)
         };
         self.act(seat, &action, timeout)?;
-        if let Some(groups) = layout
-            .filter(|_| self.autoplay[seat] && !self.game.as_ref().unwrap().phase.ends_with("_end"))
+        if let Some(groups) =
+            layout.filter(|_| !self.game.as_ref().unwrap().phase.ends_with("_end"))
         {
             self.autoplay_groups[seat] = groups;
         }
@@ -1232,6 +1301,12 @@ async fn api(
     if path == "state" {
         return Ok(Json(r.view(me)));
     }
+    if path == "ritual" {
+        return r.set_ritual(me, &req);
+    }
+    if path == "partner-layout" {
+        return r.share_layout(me, req);
+    }
     let mut removed_user = None;
     if path == "leave" {
         r.remove(me);
@@ -1300,7 +1375,7 @@ async fn api(
                 }
                 r.act(me, &req, false).map_err(err)?
             }
-            "hint" if !r.paused() && !r.autoplay[me] => {
+            "hint" if r.intro.is_none() && !r.paused() && !r.autoplay[me] => {
                 let g = r
                     .game
                     .as_ref()
@@ -1361,7 +1436,7 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
     let Some(room) = s.rooms.lock().await.get(&auth.code).cloned() else {
         return;
     };
-    let changes = {
+    let (changes, layouts) = {
         let mut r = room.lock().await;
         let now = Instant::now();
         if !r.maintain(now) {
@@ -1371,9 +1446,9 @@ async fn subscribe(mut sock: WebSocket, s: Server, peer: Peer) {
             return;
         };
         r.connected(i, now);
-        r.changed.subscribe()
+        (r.changed.subscribe(), r.partner_updates[i].subscribe())
     };
-    stream_table(sock, &room, &peer, &auth.token, changes).await;
+    stream_table(sock, &room, &peer, &auth.token, changes, layouts).await;
     let mut r = room.lock().await;
     if let Some(i) = r.authenticate(&auth.token, &peer) {
         r.disconnected(i, Instant::now());
@@ -1386,6 +1461,7 @@ async fn stream_table(
     peer: &Peer,
     token: &str,
     mut changes: watch::Receiver<u64>,
+    mut layouts: watch::Receiver<u64>,
 ) {
     let mut ping = tokio::time::interval(Duration::from_secs(5));
     let mut pong = Instant::now();
@@ -1413,6 +1489,7 @@ async fn stream_table(
                     return;
                 };
                 changes.borrow_and_update();
+                layouts.borrow_and_update();
                 r.view(i).to_string()
             };
             if sock.send(Message::Text(data.into())).await.is_err() {
@@ -1422,6 +1499,7 @@ async fn stream_table(
         }
         tokio::select! {
             res=changes.changed()=>if res.is_err(){return}else{publish=true},
+            res=layouts.changed()=>if res.is_err(){return}else{publish=true},
             m=sock.recv()=> {
                 match m {
                     Some(Ok(Message::Pong(_)|Message::Ping(_)))=>{},
@@ -1615,7 +1693,7 @@ mod tests {
         }
     }
 
-    fn table() -> Room {
+    pub(super) fn table() -> Room {
         let mut r = Room::new(
             "TEST".into(),
             &Command {
@@ -1771,6 +1849,172 @@ mod tests {
     }
 
     #[test]
+    fn finished_seats_only_follow_their_own_partner_until_settlement() {
+        let mut r = table();
+        r.game.as_mut().unwrap().hands = [vec![4], vec![8], vec![12, 20], vec![16, 24]];
+        let play = |room: &mut Room, seat, card| {
+            let command = Command {
+                action: "play".into(),
+                cards: vec![card],
+                ..Default::default()
+            };
+            room.act(seat, &command, false).unwrap();
+            room.update();
+        };
+        assert!(r.view(0).get("partner_view").is_none());
+        play(&mut r, 0, 4);
+        let first = r.view(0);
+        assert_eq!(first["me"], 0);
+        assert_eq!(first["hand"], json!([]));
+        assert_eq!(first["counts"], json!([0, null, null, null]));
+        assert_eq!(first["partner_view"], json!({"seat":2,"hand":[12,20]}));
+        for seat in 1..4 {
+            assert!(r.view(seat).get("partner_view").is_none());
+        }
+        play(&mut r, 1, 8);
+        assert_eq!(
+            r.joined(1)["state"]["partner_view"],
+            json!({"seat":3,"hand":[16,24]})
+        );
+        delegate(&mut r, 2, true, Instant::now());
+        assert_eq!(
+            r.view(0)["partner_view"]["groups"],
+            r.view(2)["autoplay_groups"]
+        );
+        assert!(r.view(1)["partner_view"].get("groups").is_none());
+        delegate(&mut r, 2, false, Instant::now());
+        play(&mut r, 2, 12);
+        play(&mut r, 3, 16);
+        assert_eq!(r.view(0)["partner_view"], json!({"seat":2,"hand":[20]}));
+        assert_eq!(r.view(1)["partner_view"], json!({"seat":3,"hand":[24]}));
+        assert!(r.view(2).get("partner_view").is_none());
+        assert!(r.view(3).get("partner_view").is_none());
+        play(&mut r, 2, 20);
+        assert_eq!(r.view(0)["phase"], "round_end");
+        for seat in 0..4 {
+            assert!(r.view(seat).get("partner_view").is_none());
+        }
+        r.deal_next().unwrap();
+        assert_eq!(r.view(0)["round"], 2);
+        assert!(r.view(0).get("partner_view").is_none());
+    }
+
+    #[tokio::test]
+    async fn watching_does_not_grant_partner_actions_or_hints() {
+        let mut r = table();
+        let g = r.game.as_mut().unwrap();
+        g.hands = [vec![4], vec![8], vec![12, 20], vec![16, 24]];
+        g.apply(0, "play", &[4], "", 0).unwrap();
+        g.apply(1, "play", &[8], "", 0).unwrap();
+        assert_eq!(g.turn, 2);
+        r.begin_turn();
+        for (seat, player) in r.players.iter_mut().enumerate() {
+            player.as_mut().unwrap().id = Some(format!("player{seat}"));
+        }
+        let code = r.code.clone();
+        let seq = r.seq;
+        let tokens = r
+            .players
+            .each_ref()
+            .map(|p| p.as_ref().unwrap().token.clone());
+        let server = Server {
+            rooms: Default::default(),
+            clients: Default::default(),
+            workers: Arc::new(Semaphore::new(1)),
+            platform: Some("local-test".into()),
+            outbox: None,
+        };
+        server
+            .rooms
+            .lock()
+            .await
+            .insert(code.clone(), Arc::new(Mutex::new(r)));
+        let request = |path: &str, seat: usize, token: usize| {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-platform-key", "local-test".parse().unwrap());
+            headers.insert("x-platform-user", format!("player{seat}").parse().unwrap());
+            let req = Command {
+                seq,
+                code: code.clone(),
+                token: tokens[token].clone(),
+                seat: Some(2),
+                round: Some(1),
+                layout: vec![vec![12, 20]],
+                action: "play".into(),
+                cards: vec![12],
+                ..Default::default()
+            };
+            api(State(server.clone()), Path(path.into()), headers, Json(req))
+        };
+        let view = request("state", 0, 0).await.unwrap();
+        assert_eq!(view["partner_view"], json!({"seat":2,"hand":[12,20]}));
+        assert!(view.get("can_beat").is_none());
+        assert!(request("state", 3, 0).await.is_err());
+        assert!(request("hint", 0, 0).await.is_err());
+        assert!(request("act", 0, 0).await.is_err());
+        assert!(request("act", 0, 2).await.is_err());
+        assert!(request("partner-layout", 0, 2).await.is_err());
+        assert!(request("partner-layout", 0, 0).await.is_err());
+        assert_eq!(
+            request("partner-layout", 2, 2).await.unwrap().0,
+            json!({"ok":true})
+        );
+        let after = request("state", 0, 0).await.unwrap();
+        assert_eq!(after["partner_view"]["layout"], json!([[12, 20]]));
+        assert_eq!(after["seq"], seq);
+        assert!(request("state", 1, 1).await.unwrap()["partner_view"]
+            .get("layout")
+            .is_none());
+        let next = request("act", 2, 2).await.unwrap();
+        assert_eq!(next["seq"], seq + 1);
+        assert_eq!(next["hand"], json!([20]));
+        assert!(next.get("partner_view").is_none());
+        assert!(request("state", 0, 0).await.unwrap()["partner_view"]
+            .get("layout")
+            .is_none());
+        assert_eq!(
+            request("state", 0, 0).await.unwrap()["partner_view"]["hand"],
+            json!([20])
+        );
+    }
+
+    #[test]
+    fn watching_a_bot_uses_only_its_complete_actual_continuation() {
+        let mut r = table();
+        r.remove(2);
+        let g = r.game.as_mut().unwrap();
+        g.hands = [vec![36], vec![8, 40], vec![4, 20], vec![16, 24]];
+        g.turn = 2;
+        g.leader = 2;
+        let ordinary = bot_choice(g);
+        let (_, groups) = delegated_play(&Decision::current(g).view(&g.events)).unwrap();
+        r.begin_turn();
+        expire(&mut r);
+        let g = r.game.as_ref().unwrap();
+        assert_eq!(g.events[0].play.as_ref().unwrap().cards, ordinary.cards);
+        assert!(!groups.is_empty());
+        assert!(r.view(0).get("partner_view").is_none());
+        let pass = Command {
+            action: "pass".into(),
+            ..Default::default()
+        };
+        r.act(3, &pass, false).unwrap();
+        let last = Command {
+            action: "play".into(),
+            cards: vec![36],
+            ..Default::default()
+        };
+        r.act(0, &last, false).unwrap();
+        assert_eq!(r.view(0)["partner_view"]["groups"], json!(groups));
+        delegate(&mut r, 1, true, Instant::now());
+        assert_eq!(r.view(0)["partner_view"]["groups"], json!(groups));
+        r.autoplay_groups[2] = resolve(&[53], 2);
+        assert!(r.view(0)["partner_view"].get("groups").is_none());
+        r.autoplay_groups[2].clear();
+        assert!(r.view(0)["partner_view"].get("groups").is_none());
+    }
+
+    #[test]
     fn only_an_automatic_opening_waits_for_the_public_jokers() {
         let mut r = table();
         r.pace = 150;
@@ -1841,6 +2085,7 @@ mod tests {
             for me in 0..4 {
                 let v = r.view(me);
                 assert_eq!(v["phase"], phase);
+                assert!(v.get("partner_view").is_none());
                 assert_eq!(v["events"][1]["play"]["cards"], json!([53]));
                 assert_eq!(v["events"][1]["autoplay"], true);
                 assert!(v["events"][1].get("timeout").is_none());

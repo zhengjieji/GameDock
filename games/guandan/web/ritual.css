@@ -1,0 +1,223 @@
+/* The table and waiting room share the same pair of one-deal controls. */
+.ritual-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.playing .gamebar .ritual-controls {
+  gap: 0.375rem;
+  margin-right: 0.125rem;
+}
+.playing .head .gamebar .ritual-toggle {
+  width: 4rem;
+  padding: 0;
+  color: var(--paper);
+}
+.playing .gamebar .ritual-toggle[aria-pressed="true"] {
+  color: #352813;
+}
+.before-deal .ritual-toggle {
+  color: var(--blue);
+  background: transparent;
+  border-color: #cedbdf;
+  min-height: 32px;
+  padding-inline: 16px;
+}
+.before-deal .ritual-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: currentColor;
+}
+.waiting .form-rows:has(.before-deal) > * {
+  height: 48px;
+}
+.hosted .waiting .form-rows:has(.before-deal) > * {
+  height: calc(var(--setup-row) + var(--setup-gap) / 4);
+}
+@media (max-height: 540px), (max-width: 760px) {
+  .waiting .form-rows:has(.before-deal) > * {
+    height: 38px;
+  }
+  .before-deal .ritual-toggle {
+    min-height: 28px;
+    padding-inline: 12px;
+  }
+}
+#deal-intro {
+  flex: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding-bottom: var(--header);
+  text-align: center;
+}
+#deal-intro h2 {
+  color: var(--gold);
+  font-size: 1.65rem;
+  font-weight: 600;
+}
+#deal-intro strong {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 550;
+  line-height: 2rem;
+  max-width: 15rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wash-scene, .cut-scene {
+  display: grid;
+  justify-items: center;
+}
+.ablution {
+  width: 23.5rem;
+  height: 16rem;
+  margin-block: 0.9rem;
+  overflow: visible;
+}
+.ablution .hand-pair {
+  transform-origin: 160px 164px;
+  animation: cup-hands 1550ms ease-in-out both;
+}
+.ablution .water-drop {
+  transform-origin: 160px 65px;
+  animation: fall-water 1550ms ease-in both;
+}
+.ablution .water-ring {
+  opacity: 0.65;
+  transform-origin: 160px 120px;
+  animation: ripple 1080ms 430ms ease-out both;
+}
+.ablution .second {
+  animation-delay: 610ms;
+  animation-duration: 940ms;
+}
+.ablution .water-splash, .ablution .spray {
+  animation: scatter 660ms 445ms ease-out both;
+}
+.ablution .spray {
+  animation-delay: 535ms;
+}
+.ablution .late {
+  animation-delay: 590ms;
+}
+@keyframes cup-hands {
+  0% { transform: translateY(16px) scale(0.9); opacity: 0; }
+  23% { opacity: 1; transform: translateY(-3px); }
+  34% { transform: translateY(7px) scaleX(1.04); }
+  60% { transform: translateY(-6px) scaleX(0.96); }
+  100% { transform: translateY(0); }
+}
+@keyframes fall-water {
+  0% { transform: translateY(-35px) scale(0.6); opacity: 0; }
+  8% { opacity: 1; }
+  27% { transform: translateY(33px) scale(0.94,1.04); }
+  31% { transform: translateY(51px) scale(1.25,0.52); opacity: 1; }
+  35%,100% { transform: translateY(55px) scale(1.56,0.1); opacity: 0; }
+}
+@keyframes ripple {
+  from { transform: scale(0.08); opacity: 0; }
+  16% { opacity: 0.92; }
+  to { transform: scale(1.36); opacity: 0; }
+}
+@keyframes scatter {
+  0% { transform: scale(0.1); opacity: 0; }
+  18% { opacity: 1; }
+  45% { transform: scale(1); }
+  to { transform: translate(24px,48px) scale(0.85); opacity: 0; }
+}
+.cut-row {
+  display: flex;
+  justify-content: center;
+  gap: 1.125rem;
+}
+.cut-pack {
+  display: grid;
+  width: 17rem;
+  justify-items: center;
+}
+.cut-row:has(.cut-pack:nth-child(4)) .cut-pile {
+  transform: scale(.88);
+}
+.cut-pile {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 17.8rem;
+  perspective: 45rem;
+  isolation: isolate;
+}
+.packet {
+  position: relative;
+  grid-area: 1 / 1;
+  width: 6.6rem;
+  height: 9.2rem;
+  border: 0.19rem solid #f9f7ee;
+  border-radius: 0.52rem;
+  background:
+    repeating-linear-gradient(45deg, #d5e8ff38 0 1px, transparent 1px 0.52rem),
+    repeating-linear-gradient(-45deg, #d5e8ff38 0 1px, transparent 1px 0.52rem),
+    linear-gradient(135deg,#49719b,#244675);
+  box-shadow:
+    0 0.12rem #a1afbd, 0 0.23rem #f9f7ee, 0 0.32rem #b5bcca,
+    0 0.46rem #fffdf4, 0 0.54rem #aab6be, 0 0.68rem #f6f4ee,
+    0 0.76rem #92a0ab, 0 0.92rem #fcfbf2, 0 1.28rem 1.05rem #02161e85;
+  display: grid;
+  place-items: center;
+  transform: translateY(-0.35rem) rotateX(30deg) rotateZ(-12deg);
+  animation: cut-upper 1450ms both cubic-bezier(.35,.05,.22,1);
+  z-index: 2;
+}
+.packet::before, .packet::after {
+  content: "";
+  position: absolute;
+  inset: 0.19rem;
+  border: 1px solid #e9d4a5;
+  border-radius: 0.3rem;
+}
+.packet::after {
+  inset: 0.36rem;
+  border-color: #ffefca99;
+}
+.packet span {
+  width: 2.1rem;
+  height: 2.1rem;
+  background: #335886;
+  transform: rotate(45deg);
+  border: 0.16rem double #f9d998;
+  box-shadow: 0 0 0 0.18rem #345681, 0 0 0 0.24rem #f9d998;
+}
+.packet span::after {
+  content: "";
+  position: absolute;
+  inset: 26%;
+  background: #f5deac;
+}
+.packet + .packet {
+  z-index: 1;
+  transform: translateY(0.5rem) rotateX(30deg) rotateZ(-12deg);
+  animation-name: cut-lower;
+}
+@keyframes cut-upper {
+  0%,8% { transform: translateY(-0.35rem) rotateX(30deg) rotateZ(-12deg); }
+  31% { transform: translate3d(-4.45rem,-1.65rem,1rem) rotateX(19deg) rotateZ(-10deg); }
+  45% { z-index: 2; }
+  46% { z-index: 0; }
+  58% { transform: translate3d(-4.25rem,0.6rem,0) rotateX(30deg) rotateZ(-9deg); }
+  76%,100% { z-index: 0; transform: translateY(0.5rem) rotateX(30deg) rotateZ(-12deg); }
+}
+@keyframes cut-lower {
+  0%,8% { transform: translateY(0.5rem) rotateX(30deg) rotateZ(-12deg); }
+  31% { transform: translate3d(4.25rem,0.6rem,0) rotateX(30deg) rotateZ(7deg); }
+  58% { transform: translate3d(4.42rem,-1.7rem,1rem) rotateX(19deg) rotateZ(9deg); }
+  80% { transform: translateY(-0.22rem) rotateX(30deg) rotateZ(-12deg); }
+  88%,100% { transform: translateY(-0.35rem) rotateX(30deg) rotateZ(-12deg); }
+}
+#deal-intro :is(.packet,.hand-pair,.water-drop) {
+  animation-delay: var(--elapsed);
+}
+#deal-intro .water-ring { animation-delay: calc(var(--elapsed) + 430ms); }
+#deal-intro .second { animation-delay: calc(var(--elapsed) + 610ms); }
+#deal-intro .water-splash { animation-delay: calc(var(--elapsed) + 445ms); }
+#deal-intro .spray { animation-delay: calc(var(--elapsed) + 535ms); }
+#deal-intro .late { animation-delay: calc(var(--elapsed) + 590ms); }

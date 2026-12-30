@@ -46,6 +46,14 @@ async function observeHands(page) {
     new MutationObserver(() => {
       if (!room?.autoplay[room.me] || tab !== 'table' || isEnd(room) || !document.querySelector('#rack')) return;
       if (frames.at(-1)?.seq === room.seq) return;
+      // A finished viewer sees their partner's cards, never their own controls.
+      if (room.partner_view) {
+        const shown = Array.from(document.querySelectorAll('#rack [data-shown]'),
+          card => Number(card.dataset.shown)).sort((a, b) => a - b);
+        frames.push({ seq:room.seq, round:room.round, phase:room.phase, hand:room.hand,
+          watched:room.partner_view.hand, shown, actions:document.querySelectorAll('.desk button').length });
+        return;
+      }
       const piles = Array.from(document.querySelectorAll('#rack .group'), pile =>
         Array.from(pile.querySelectorAll('[data-card]'), card => Number(card.dataset.card)));
       frames.push({
@@ -64,6 +72,12 @@ async function checkHands(page) {
     let previous;
     for (const f of frames) {
       const context = [round,f.seq,f.phase].join(' ');
+      if (f.watched) {
+        assert.equal(f.hand.length, 0, context);
+        assert.equal(f.actions, 0, context);
+        assert.deepEqual(f.shown, f.watched.slice().sort((a,b) => a-b), context);
+        continue;
+      }
       assert.ok(!f.editing, context);
       assert.deepEqual(f.piles,f.rendered.map(p => p.cards),context);
       assert.deepEqual(f.rendered.map(pileKey).sort(),f.plan.map(pileKey).sort(),context);

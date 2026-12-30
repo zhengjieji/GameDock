@@ -233,6 +233,7 @@ async function clockAndTimeout(phone, visit) {
     }
     await require('./motion.cjs').checkMotion(visit, origin);
     await checkSeats(visit, screenshot);
+    await require('./flush.cjs')(await visit(844, 390), origin, screenshot);
     await require('./assistance.cjs').checkAssistance(visit, screenshot);
     const phone = await rotateAndFullscreen(visit, audioCalls);
     await clockAndTimeout(phone, visit);

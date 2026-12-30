@@ -1,0 +1,85 @@
+/* The four suit keys stay in place when the selected cards change. */
+#hand-tools .suit-flush {
+  display: flex;
+  gap: 0.15rem;
+  margin-right: 0.375rem;
+}
+#hand-tools .suit-flush button {
+  width: 3rem;
+  padding: 0;
+  color: #172336;
+  background: #f9fbfa;
+}
+#hand-tools .suit-flush button.red {
+  color: #c71c39;
+}
+#hand-tools .suit-flush button:disabled {
+  color: #8ba8af;
+  background: #ffffff0a;
+}
+#hand-tools .suit-flush button:enabled:hover {
+  background: var(--gold);
+}
+.suit-flush svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.dock:has(.suit-flush) .seat-meta {
+  min-width: 0;
+}
+.dock:has(.suit-flush) .seat-meta > span {
+  white-space: nowrap;
+}
+
+dialog.flush-picker[open] {
+  width: min(420px, 90vw);
+  max-height: 90dvh;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 16px 20px 20px;
+  gap: 10px;
+}
+.flush-options {
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.flush-options button {
+  color: var(--ink);
+  padding: 0 10px;
+  min-height: 50px;
+  justify-content: space-between;
+  border-color: #d7e1e5;
+  border-radius: 10px;
+}
+.flush-options button:focus-visible {
+  outline-offset: -3px;
+}
+.flush-options small {
+  color: #865117;
+  font-size: 13px;
+}
+.flush-run {
+  display: flex;
+  gap: 4px;
+  color: #172336;
+}
+button.red .flush-run {
+  color: var(--red);
+}
+.flush-run span {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 32px;
+  font: 650 17px/1.1 -apple-system, 'Segoe UI', sans-serif;
+  padding: 3px;
+  border-radius: 6px;
+}
+.flush-run svg {
+  width: 14px;
+  height: 14px;
+}
+.flush-run .uses-wild {
+  background: #fff0ce;
+}

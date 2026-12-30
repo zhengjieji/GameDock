@@ -84,6 +84,8 @@ Kinds are `single`, `pair`, `triple`, `full`, `straight`, `tube` (three consecut
 | `next` | At `round_end`, send `round` to request an early deal. Solo advances immediately. In a friend room, the last required vote starts the deal. |
 | `upgrade` | At `round_end` or `match_end`, send `round`, the offered `version` and `action` set to `confirm` or `later`. Returns the updated state. |
 | `autoplay` | Send `round` and boolean `enabled` to delegate or reclaim your seat during `tribute`, `return`, `play` or `round_end`. Returns state. |
+| `ritual` | Send `round` (0 in the lobby), `action` (`cut` or `wash`) and boolean `enabled`. Returns `round` and private `rituals`. Only the GameDock account with user ID `owner` can request `wash`. |
+| `partner-layout` | During play, send the current `round`, a `layout` of card ID arrays and optional `declarations` when your partner has finished. The groups must cover your hand exactly once. Only the finished partner receives the layout. |
 | `pace` | Host sets `pace`, the delay in milliseconds for subsequent bot turns. Zero selects 850. Other values are clamped to 120–2400. Returns state. |
 | `clock` | Host sets `seconds` in a lobby or during solo play. Returns state. |
 | `pause` | Solo only. Send `round` and `paused: true` to freeze play or the next-deal countdown. Use `paused: false` to resume. |
@@ -116,6 +118,10 @@ New rooms use the latest client. Existing rooms keep `room.build` until the tabl
 - When `room.build` changes, reload `/?build=<id>` with the same seat credentials. Reconnecting clients follow the room’s build. Keep an open review visible until the player returns to the table. Updating preserves the settled deal and restarts the 10-second countdown unless the match has ended.
 
 ## Seat state and review
+
+Each seat's `rituals` contains `cut`, `wash`, `can_wash` and a private `revision`. Each request applies once. Before a requested deal the server sends `phase: "ritual"` with `intro.wash` and `intro.cut` seat lists, `names`, `remaining_ms` and `duration_ms`. Washing takes 1,550 ms and all cuts play together for 1,450 ms. The server reveals cards and starts the turn clock afterward. With no requests the deal opens immediately.
+
+During play, a finished seat whose partner is still playing receives `partner_view` with the partner's `seat` and `hand`. Render optional `groups` or `layout` in the partner's order. A layout change can arrive with the same room `seq` and a higher `partner_view.revision`. Keep the original `me` and `hand` for commands. Observers cannot play or ask for hints on behalf of their partner.
 
 State includes `owner`, `me`, `names`, `humans`, `phase`, `level`, `pace`, `solo`, `code` and `seq`. Seats 0 and 2 form team 0. Seats 1 and 3 form team 1. After the lobby, read `hand`, team `levels`, `round`, `turn`, `leader`, `top`, `options` and the following fields.
 

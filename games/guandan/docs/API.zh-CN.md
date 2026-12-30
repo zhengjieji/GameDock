@@ -84,6 +84,8 @@ try {
 | `next` | 在 `round_end` 提交 `round` 申请提前发牌。单人立即发牌，好友房在所需玩家都准备好时提前发牌。 |
 | `upgrade` | 在 `round_end` 或 `match_end` 提交 `round`、待更新的 `version` 和 `action`。确认用 `confirm`，稍后用 `later`。返回更新后的状态。 |
 | `autoplay` | 在 `tribute`、`return`、`play` 或 `round_end` 阶段提交 `round` 和布尔值 `enabled`，开启或取消本人托管。返回状态。 |
+| `ritual` | 提交 `round`（候桌时为 0）、`action`（`cut` 切牌或 `wash` 沐手）和布尔值 `enabled`。返回副号和本人 `rituals`。仅 GameDock 用户 ID 为 `owner` 的账号可沐手。 |
+| `partner-layout` | 对家出完后，提交当前 `round`、按组列出实体牌 ID 的 `layout` 和可选的 `declarations`。每张手牌必须且只能出现一次。只有已出完的对家能收到分组。 |
 | `pace` | 房主用 `pace` 设置 AI 行动间隔，从下次 AI 行动生效，单位毫秒。0 恢复默认 850，其他值限制在 120–2400。返回状态。 |
 | `clock` | 单人局或好友房开局前，房主用 `seconds` 设置每次行动的时限。返回状态。 |
 | `pause` | 单人局传 `round` 和 `paused: true` 可暂停出牌或下一副倒计时。传 `paused: false` 继续。 |
@@ -116,6 +118,10 @@ guandanlab --stage-ui DIRECTORY unique_id
 - `room.build` 变化后，使用原座位凭据重新加载 `/?build=<id>`。重连时跟随房间版本。玩家正在复盘时，等回到牌桌再切换。更新后保留本副结算，全场未结束时重新计时 10 秒。
 
 ## 座位状态与复盘
+
+本人 `rituals` 包含 `cut`、`wash`、`can_wash` 和独立的 `revision`。每次选择只在下次发牌前生效。有人选择时，服务端会先推送 `phase: "ritual"`。其中 `intro` 包含座位列表 `wash` 和 `cut`、昵称 `names`、剩余毫秒数 `remaining_ms` 与总时长 `duration_ms`。沐手持续 1,550 毫秒，所有人的切牌同时播放 1,450 毫秒。动画结束后才显示手牌并开始出牌计时。无人选择时直接发牌。
+
+本人出完牌且对家仍在打时，`partner_view` 包含对家的座位 `seat` 和手牌 `hand`，可按 `groups` 或 `layout` 显示分组。对家理牌时，房间 `seq` 不变，`partner_view.revision` 递增。操作仍使用本人的 `me` 和 `hand`，观战者不能代对家出牌或请求提示。
 
 状态含 `owner`、`me`、`names`、`humans`、`phase`、`level`、`pace`、`solo`、`code` 和 `seq`。0、2 号位为队伍 0，1、3 号位为队伍 1。开局后另含 `hand`、双方的 `levels`、`round`、`turn`、`leader`、`top`、`options` 及下列字段。
 

@@ -32,6 +32,12 @@ On GameDock, the table uses your profile nickname. If another seat already uses 
 
 ## Reading the table
 
+Tap a suit below your cards to group a straight flush. If there are several runs or a bomb would have to be broken up, choose the run first. Locked cards stay in place. Undo restores the previous layout.
+
+In the waiting room or at the table, tap 切牌 to cut the deck before the next deal. The GameDock `owner` account can also choose 沐手. Tap again to cancel. Each choice plays once for the whole table and leaves the deck order unchanged.
+
+If you finish first or second and your partner is still playing, the table turns to show their hand from their seat. You can follow their plays and card groups until settlement. Only your partner controls their cards.
+
 The top left shows which team sets the level and both teams’ ranks. With ten or fewer cards left, a player’s count updates after each play. When they go out, their place replaces the count.
 
 After a deal, the table shows each player’s remaining cards in the Balanced layout. Unless the match is over, the next deal starts automatically after 10 seconds. Tap 下一副 to start sooner. In a friend room, everyone must tap it to start early. Solo review pauses this countdown. In a friend room, the new deal brings you back to the table. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
