@@ -59,10 +59,10 @@ After each deal, the table arranges the remaining cards using the Balanced strat
 
 During double tribute, each pair of choices is revealed together. This also applies to returns.
 
-## How the coach decides
+## Hints and review
 
 Bots, hints and review suggestions use the acting player's hand, the level, seat order and public history up to that turn. The coach counts cards from earlier plays and treats passes as clues. It compares legal plays with passing, plans the remaining hand and looks for chances to help a partner or block an opponent.
 
 AI 托管 lets the AI play your seat, including exchanges, until you take over, leave the seat or finish the match. Only you see the AI’s grouping of your remaining cards. Taking over keeps the original deadline. A timeout covers just one move and always passes when possible.
 
-After the deal, replay every action with all four hands visible, or focus on your own plays and passes. The coach ranks alternatives without estimating win probabilities.
+After each deal, open 四家回放 to replay the deal with all four hands visible. In 出牌对比, compare your moves with the AI’s suggestions and read the reasons behind them. Tap 重新出牌 to try a move again. The suggestions are ranked without estimating win rates.

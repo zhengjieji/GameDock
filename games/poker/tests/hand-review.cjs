@@ -164,10 +164,10 @@ function label(a,h){
       assert.ok(await detail.locator('[data-original=true]').isVisible());
       assert.ok(await detail.locator('[data-best=true]').isVisible());
       const gap=best.ev-original.ev,flag=await spotPanel.locator('.hr-flag b').innerText();
-      const confirmed=flag!=='尚难区分';
+      const confirmed=flag!=='差距不明显';
       if(!Object.hasOwn(spot.h,'rake_bps')||result.samples<query.max_samples)assert.ok(!confirmed);
       if(confirmed){
-        assert.equal(flag,gap?'值得重练':'原选择领先');
+        assert.equal(flag,gap?'建议重练':'原行动领先');
         // A confident comparison must survive the actual paired differences.
         // Check the three postflop profiles separately, with the same pair.
         const models=query.board.length?result.response_check.profiles:[model];
@@ -199,7 +199,7 @@ function label(a,h){
         assert.ok(row.ev?.trim());
         assert.equal(Number(row.ev),a.ev);
         const [name,stat,value,loss]=row.cells.map(fmt);
-        assert.equal(name.includes('原选择'),a===original);
+        assert.equal(name.includes('原行动'),a===original);
         assert.ok(name.replace(/\s/g,'').includes(label(a,spot.h)),JSON.stringify(row));
         assert.equal(name.includes('最高'),a.ev===best.ev);
         chips(value,a.ev);
@@ -264,7 +264,7 @@ function label(a,h){
       }
       await p.click('#hand-report-run');
       await p.waitForFunction(()=>document.querySelector('#hand-report-stop')?.hidden&&
-        document.querySelector('#hand-report-status')?.textContent.includes('已算'),undefined,{timeout:60000});
+        document.querySelector('#hand-report-status')?.textContent.includes('已分析'),undefined,{timeout:60000});
       const status=await p.innerText('#hand-report-status');
       assert.ok(status.includes(doc.spots.length+' / '+doc.spots.length),status);
       assert.equal(await p.isVisible('#hand-report .hr-assumption'),!Object.hasOwn(doc.replay[0],'rake_bps'));

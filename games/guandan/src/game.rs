@@ -317,9 +317,9 @@ impl Game {
                 || !self.exchange_options().contains(&cards[0])
             {
                 return Err(if self.phase == "tribute" {
-                    "请选择除红心级牌外最大的一张牌"
+                    "请进贡手里最大的一张牌，红心级牌除外"
                 } else {
-                    "请还不超过 10 的牌，没有时还最小牌"
+                    "请还一张不超过 10 的非级牌。没有就还手里最小的牌"
                 }
                 .into());
             }
@@ -332,7 +332,7 @@ impl Game {
         match action {
             "pass" => {
                 if self.top.is_none() {
-                    return Err("领出时不能过牌".into());
+                    return Err("这轮由你先出，不能过牌".into());
                 }
                 if !cards.is_empty() || !kind.is_empty() || high != 0 {
                     return Err("过牌时不能同时出牌".into());
@@ -373,7 +373,7 @@ impl Game {
                 .enumerate()
                 .any(|(i, id)| !self.hands[seat].contains(id) || cards[..i].contains(id))
         {
-            return Err("请选择手中的有效牌张".into());
+            return Err("所选的牌无效，请重新选牌".into());
         }
         let plays = resolve(cards, self.level)
             .into_iter()
@@ -395,9 +395,9 @@ impl Game {
         }
         chosen.ok_or_else(|| {
             if recognized {
-                "压不过当前出牌".into()
+                "选的牌压不住桌上这手牌".into()
             } else {
-                "该组合不能按所选牌型打出".into()
+                "这些牌凑不成所选的牌型".into()
             }
         })
     }

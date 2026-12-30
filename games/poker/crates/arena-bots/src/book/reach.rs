@@ -45,7 +45,7 @@ impl Book<'_> {
         let mut depth_projections = Vec::with_capacity(line.len());
         for (index, o) in line.iter().enumerate() {
             if o.board_len != 0 {
-                return Err("历史超出翻前".into());
+                return Err("行动记录包含翻牌后的操作，请只提供翻前行动".into());
             }
             let spot = Spot::from_observation(o);
             let step = index + 1;

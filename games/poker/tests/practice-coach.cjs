@@ -115,7 +115,7 @@ const {mkdir}=require('node:fs/promises');
     assert.equal(config.stack,1);
     assert.equal(await p.locator('#pr-use-line').count(),0);
     assert.ok(config.oop.length<=ranges.oop.length&&config.ip.length<=ranges.ip.length);
-    assert.match(await read('.pr-scope'),/翻前范围.*全下.*不可加注/s);
+    assert.match(await read('.pr-scope'),/翻前范围.*全压.*不可加注/s);
     assert.ok(await p.evaluate(()=>{
       const rect=sel=>document.querySelector(sel).getBoundingClientRect();
       return rect('.pr-hero').top>=0&&rect('.pr-options').bottom<=innerHeight;
@@ -127,7 +127,7 @@ const {mkdir}=require('node:fs/promises');
     await p.fill('#board-input','As Kd 2h 4d 9c');
     await p.selectOption('#profile','t');
     await p.click('#board-apply');await blind();
-    assert.match(await read('.pr-scope'),/自选教学小范围.*各 12 个组合/s);
+    assert.match(await read('.pr-scope'),/自选教学范围.*各 12 个组合/s);
     await p.selectOption('#difficulty','advanced');
     const advanced=await blind();
     assert.ok(advanced.node.actions.length>2);

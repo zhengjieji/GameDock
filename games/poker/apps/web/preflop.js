@@ -540,7 +540,7 @@ function stableAlternatives(position,runs){
         q.hero=h;
       }
       checkState(data,q,c);
-      if(!ownsHistory())throw Error('账号已改变，请刷新页面。');
+      if(!ownsHistory())throw Error('当前账号已切换，请刷新页面。');
       if(drill&&!sameMenu(drill,data.choices))throw Error('可选金额与收藏时不同，不能直接对比。');
       current={c,q,hero:q.hero,s,repeat,data,study,source,drill};
       if(!repeat&&!drill){
@@ -677,7 +677,7 @@ function stableAlternatives(position,runs){
         await output('preflop_drill',{...q,...training(c),
           answer:a,table:true,adaptive:true,stress:true,max_samples:2000,budget_ms:2000},signal);
       if(id!==serial)return;
-      if(!window.riverAccount.canStudy||owner!==window.riverAccount.username)throw Error('账号已改变，请重新发牌。');
+      if(!window.riverAccount.canStudy||owner!==window.riverAccount.username)throw Error('当前账号已切换，请重新发牌。');
       t.result=grade(t,data,a);
       if(!jam(c)){
         const [first,second]=data.choices.filter(x=>x.action==='raise_to'&&!data.book.actions.some(y=>same(y,x)));
@@ -696,7 +696,7 @@ function stableAlternatives(position,runs){
       if(t.drill){
         await recomputeNote(t,signal);
         if(id!==serial)return;
-        if(!sameOwner(r)||!ownsHistory())throw Error('账号已改变，请重新发牌。');
+        if(!sameOwner(r)||!ownsHistory())throw Error('当前账号已切换，请重新发牌。');
       }
       if(!t.counted&&!t.study)r.updateReview=recent.remember(decision(t,r));
       recent.refresh();
@@ -844,7 +844,7 @@ function stableAlternatives(position,runs){
     if(!r.verified){
       if(!sameOwner(r)){
         cancelReview(t);
-        box.innerHTML='<span role="alert">账号已改变，请重新发牌。</span>';
+        box.innerHTML='<span role="alert">当前账号已切换，请重新发牌。</span>';
         return;
       }
       const focus=box.contains(document.activeElement);
@@ -916,7 +916,7 @@ function stableAlternatives(position,runs){
     if(!rows.every(r=>r.counts.every(validResponse)))return '<small>未获得后续应对的训练覆盖数据。</small>';
     if(!rows.some(r=>r.counts.some(c=>c.untrained)))return '';
     return '<details class="pf-support"><summary>部分后续应对由模型估计，EV 可能受影响</summary>'+
-      '<p>下表为没有训练记录、改用起始策略的次数 / 本行动后全部翻前决策次数。一手牌可能多次决策。增加发牌只能减小抽样误差。</p>'+
+      '<p>下表显示采取该行动后，因缺少训练记录而使用起始策略的次数，以及翻前决策总次数。一手牌可能包含多次决策。增加发牌次数只能减小抽样误差。</p>'+
       profiles.map((_,k)=>(profiles.length===1?'':'<strong>'+(profiles.length===6?familyTitle(k):['首次','重训一','重训二'][k])+'</strong>')+
         rows.filter(r=>r.counts[k].decisions).map(r=>{
           const {untrained,decisions}=r.counts[k];
@@ -1114,7 +1114,7 @@ function stableAlternatives(position,runs){
     open.innerHTML=(p.job?'停止等待':p.count?'查看精算':p.error?'重试精算':'精算本手')+
       '<small>'+(p.job?'正在估算':'首次策略')+' · '+fmt(p.count||quickCount)+' 组</small>';
     open.onclick=()=>p.job?closePrecision(t):precise(t,p.count||quickCount);
-    alert.textContent=allowed?p.error||'':'账号已改变，请重新发牌。';
+    alert.textContent=allowed?p.error||'':'当前账号已切换，请重新发牌。';
     alert.hidden=!alert.textContent;
     if(!show){box.replaceChildren();return;}
     if(p.extended){
@@ -1204,8 +1204,8 @@ function stableAlternatives(position,runs){
       rows.slice(0,3).reduce((s,f)=>s+f.selection_ev[a]-f.selection_ev[b],0)>=0?a:b);
     const focus=others.includes(p.focus)?p.focus:best;
     const topCounts=ids.map(i=>[i,rows.filter(f=>leader(f).includes(i)).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
-    const headline=common!=null?'两种模型都支持'+label(common):change?'换模型后，最高项有变化':
-      topCounts.length===1?label(topCounts[0][0])+'六次最高，部分差距很小':'不同训练下，最高项有分歧';
+    const headline=common!=null?'两种模型都支持'+label(common):change?'换模型后，EV 最高的行动变了':
+      topCounts.length===1?label(topCounts[0][0])+'的 EV 六次都最高，但有时优势很小':'各次训练中 EV 最高的行动不同';
     const worse=f=>ids.some(i=>wins(f,i,own));
     const losses=rows.filter(worse).length;
     const judgment=common===own?'在六次验证中都明显领先。':confident!=null?
@@ -1234,7 +1234,7 @@ function stableAlternatives(position,runs){
           const top=leader(f),i=top.includes(own)?own:top[0];
           return '<div data-branch-profile="'+k+'"><span>'+familyTitle(k)+'</span><span>'+top.map(label).join('、')+
             '</span><b>'+value(f.ev[i]-f.ev[own])+'</b><span>'+value(f.difference_se[i][own])+'</span></div>';
-        }).join('')+'</div><p>原模型只在抽到全压时更新对手。扩展模型每组训练都走全压分支，在能封住下注的线路上展开前两位的跟弃。两种方法都会重新训练其他行动，均为有限估计。</p>'+
+        }).join('')+'</div><p>原模型只在抽到全压时训练对手的应对。扩展模型对每组牌都模拟全压。若其余玩家只能跟注或弃牌，还会分别计算前两人的跟注和弃牌。两种模型都会重新训练其他行动，结果均为估算。</p>'+
         '<p>每份策略先用 32,768 组牌选比例，再用 131,072 组新牌检验。两模型同号行共享训练种子和验证发牌。收益与标准误单位为 BB。只比较这些应对，无法证明均衡。</p></details>'+
       responseNote(t,m,actions,rows.map(f=>f.response_counts))+
       '<div class="pf-precision-foot"><button id="pf-branch-return">回到三次结果</button><span>不改成绩</span></div>';
@@ -1287,7 +1287,7 @@ function stableAlternatives(position,runs){
       m.profiles[i].ev[x]-m.profiles[i].ev[y]>3*m.profiles[i].difference_se[x][y]&&
       m.profiles[j].ev[y]-m.profiles[j].ev[x]>3*m.profiles[j].difference_se[y][x]))));
     const heading=stable?'三次都明显领先 · '+label(first[0]):different?
-      (reversal?'三种打法的最高项有分歧':'最高项有分歧，尚无明显反转'):
+      (reversal?'后续打法不同，EV 最高的行动也不同':'EV 最高的行动不同，但差距不够明显'):
       first.length>1?'三次都有并列最高项':'三次最高都是'+label(first[0])+'，仍有接近的选项';
     const behind=rows.filter(row=>row.lead).length;
     const improve=rows.filter(row=>row.change>3*row.error).length;
@@ -1341,9 +1341,9 @@ function stableAlternatives(position,runs){
   function adjustment(model,row,actions,label,average=false){
     const count=model?.adjustment_per_class,before=row?.before_adjustment;
     if(!count||!Array.isArray(before)||before.length!==actions.length||!before.every(Number.isFinite))return '';
-    return '<div class="pf-tuning"><p>'+row.class+' · '+(average?'三次训练分别调频，再取平均。':'表中实际使用调后频率。')+
-      '每次先训练 '+fmt(model.train_samples)+' 次，再为每类手牌另发 '+fmt(count)+' 组牌，单独调整一次当前决策的频率。最终 EV 用另一批牌估算。</p>'+
-      '<div><span>行动</span><span>原始频率</span><span>调后频率</span></div>'+
+    return '<div class="pf-tuning"><p>'+row.class+' · '+(average?'每次训练后调整行动频率，最后取三次的平均值。':'表中显示调整后的行动频率。')+
+      '每次先训练 '+fmt(model.train_samples)+' 次，再为每类手牌另发 '+fmt(count)+' 组牌，调整这一步各行动的频率。最终 EV 用另一批牌估算。</p>'+
+      '<div><span>行动</span><span>原始频率</span><span>调整后</span></div>'+
       displayRows(actions,(a,i)=>representative(model,i)!==i?'':'<div data-tuning="'+i+'"><span>'+label(a)+'</span><span>'+esc(pc(before[i]))+
         '</span><b>'+esc(pc(row.frequencies[i]))+'</b></div>').join('')+
       '<p>原始频率来自 MCCFR 自我对弈。每对行动用收益差除以两倍配对标准误，限制在 −1 到 1 之间，再乘两项原始频率的乘积，向较高收益的一方分配。每项最多增至原来的两倍，不保证均衡。</p></div>';
@@ -1370,7 +1370,7 @@ function stableAlternatives(position,runs){
       '<p>'+name(t,rows[other])+' 减去你选的'+name(t,rows[i])+'，正数表示前者收益更高。单位为筹码。</p>'+
       '<div><span>评估</span><span>EV 差</span><span>配对标准误</span><span>结果</span></div>'+
       gap.map((g,k)=>'<div data-pair="'+k+'"><span>'+captions[k]+'</span><b>'+(g.diff>0?'+':'')+decimal(g.diff)+'</b><span>'+decimal(g.se)+'</span><span>'+(g.ahead?'对照高':g.behind?'你选的高':'难区分')+'</span></div>').join('')+
-      '<p>你的选择明显领先 '+losses+' 次。前三行共用一批评估牌，末行只换评估牌。此表仅比较这两个行动，整题还会检查策略分歧。</p></details>';
+      '<p>你的选择明显领先 '+losses+' 次。前三行共用一批评估牌，末行只换评估牌。这里只比较这两个行动。计分时还会检查其他打法下的结果是否一致。</p></details>';
   }
 
   function estimates(t,clear,previous){
@@ -1427,7 +1427,7 @@ function stableAlternatives(position,runs){
       if(exact)return;
       const hand=(average?v.entries:result.entries).find(r=>r.class===handLabel(t.hero));
       const detail=adjustment(res.adaptive,hand,rows,a=>name(t,a),average);
-      $('pf-tuning-note').innerHTML=detail?'<details class="pf-detail"><summary>查看调频前后</summary>'+detail+'</details>':'';
+      $('pf-tuning-note').innerHTML=detail?'<details class="pf-detail"><summary>对比调整前后的行动频率</summary>'+detail+'</details>':'';
       const paths=prompt.querySelector('.ev-paths')||previous;
       paths?.remove();
       const indices=actionOrder(values).filter(k=>representative(res.adaptive,k)===k);
@@ -1497,7 +1497,7 @@ function stableAlternatives(position,runs){
       (exact?'':'</div><section id="pf-precision" aria-label="固定首次策略精算" hidden></section>')+
       '<div class="pf-nav"><button id="pf-retry">重试</button><button id="pf-range">范围分析</button><button id="pf-next" class="pf-green">下一手 →</button></div>'+
       (exact?'':'<div id="pf-original-more">'+(review?panel:'')+'<div id="pf-tuning-note"></div>')+
-      compare+'<details class="pf-detail"><summary>EV 从决策前算起 · 筹码</summary><p>'+esc(note)+'</p>'+(exact?'<p>只计算小盲全压或弃牌、大盲跟注或弃牌的无抽水模型。近似混合表示双方行动都有一定频率，或收益差极小。</p>':'<p>差距超过三倍配对标准误且去掉任意一组仍领先，才认为有明显差距。首答四次都明显落后于当次最高项和同一个替代行动，模型检查通过且有行动四次都未明显落后，才计入错题。</p><p>难以区分或模型有分歧时，不计分，也不移除旧错题。平均差只统计已计分的首答。复核后按三次平均 EV 计算与最高项的差距。切换表格或重试不改变首答成绩。</p>')+'</details>'+(exact?'':'</div>');
+      compare+'<details class="pf-detail"><summary>EV 从决策前算起 · 筹码</summary><p>'+esc(note)+'</p>'+(exact?'<p>只计算小盲全压或弃牌、大盲跟注或弃牌的无抽水模型。近似混合表示双方行动都有一定频率，或收益差极小。</p>':'<p>差距超过三倍配对标准误且去掉任意一组仍领先，才认为有明显差距。首答四次都明显落后于当次最高项和同一个替代行动，不同模型的结论一致，且有行动四次都未明显落后，才计入错题。</p><p>差距不明显或不同模型的结论相反时，不计分，也不移除已有错题。平均差只统计已计分的首答。复核后按三次平均 EV 计算与最高项的差距。切换表格或重试不改变首答成绩。</p>')+'</details>'+(exact?'':'</div>');
     estimates(t,clear,paths);
     if(!exact){reviewPanel(t);precisionPanel(t);}
     $('pf-retry').onclick=()=>question(t);
@@ -1793,7 +1793,7 @@ function stableAlternatives(position,runs){
         const intro=exact?'全压或弃牌模型，按当前行动点计算。':estimate?
           '范围占比 '+pc(estimate.reach)+' · 该牌型策略 EV '+sign(inBB(estimate.mix_ev))+' BB。':'';
         const detail=learned||average?adjustment(comparing?matrix:res.adaptive,comparing?estimate:row,mix,label,average):'';
-        const classInfo=exact?'':'<details><summary>'+(detail?'调频前后与读表说明':'怎样读这张表')+'</summary>'+detail+'<p>每格从该牌型的所有花色组合中抽样，同一组牌比较所有行动。用左项 EV 减右项 EV，差值在两倍配对标准误内标灰。标准误只反映这次发牌的抽样波动，不代表策略质量。</p>'+
+        const classInfo=exact?'':'<details><summary>'+(detail?'行动频率与 EV 的计算方法':'怎样读这张表')+'</summary>'+detail+'<p>每格从该牌型的所有花色组合中抽样，同一组牌比较所有行动。用左项 EV 减右项 EV，差值在两倍配对标准误内标灰。标准误只反映这次发牌的抽样波动，不代表策略质量。</p>'+
           '<p>换牌只改变评估用的牌。重训只改变训练种子，仍用第二批牌评估。三张表只用了两批独立发牌。每次只比较你选的两项，复核不改变原训练结果和练习成绩。</p>'+
           (checks.size?'<p>同向表示各表都超出灰区，且领先方向相同。反向表示至少有两表超出灰区且方向相反。其余归为难分。统计按牌型计数，不按到达率加权。</p>':'')+
           '<p>范围占比考虑了行动历史和其他玩家的底牌占用。策略 EV 先按各手牌的行动频率计算，再按范围占比汇总。原表加量后可按相同组数重新复核。</p></details>';
@@ -1810,7 +1810,7 @@ function stableAlternatives(position,runs){
             average?(row.visits?'三次独立训练的平均频率和频率范围。'+(ev?suited(hero)+' 的平均 EV 以筹码计，使用同一批评估牌。':'其他组合可切换到首次训练查看 EV。'):'有一次未抽到该手牌，暂不计算均值。'):
             learned?(row.visits?(redraw?'沿用首次训练，换牌估值。':'')+'该牌型训练 '+fmt(row.visits)+' 次。'+(fine?'其他花色可单独估值。':ev?suited(hero)+' 的 EV 以筹码计。':'选择具体花色，查看该组合的收益。'):'未抽到此牌型，没有可用频率。'):
             '牌表只展示近似频率。切换到自我对弈可查看各组合的收益。')+'</p>'+
-            (detail?'<details><summary>查看调频前后</summary>'+detail+'</details>':''))+
+            (detail?'<details><summary>对比调整前后的行动频率</summary>'+detail+'</details>':''))+
           '<div id="pf-combos">'+hands.map(h=>'<button data-combo="'+h+'" aria-pressed="'+combo(h).every(x=>combo(hero).includes(x))+'">'+suited(h)+'</button>').join('')+'</div>'+
           (!comparing&&learned&&!ev&&row.visits?'<button id="pf-inspect" '+(pending?'disabled':'')+'>'+(pending?'计算中…':'计算所选组合的 EV')+'</button><div class="pf-issue" role="status">'+esc(failed)+'</div>':'')+
           '<button class="pf-green" id="pf-focus">练习 '+(exact?role==='shove'?'小盲':'大盲':identity(t))+' · '+chosen+'</button>';
@@ -1921,7 +1921,7 @@ function stableAlternatives(position,runs){
       const spot=items[b.dataset.play??b.dataset.analyze];
       if(!spot||busy)return;
       if(!window.riverAccount.canStudy||window.riverAccount.username!==catalogOwner){
-        found.textContent='账号已改变，请重新打开策略库。';return;
+        found.textContent='当前账号已切换，请重新打开策略库。';return;
       }
       catalog.close();
       if(chart.open)chart.close();
@@ -1945,7 +1945,7 @@ function stableAlternatives(position,runs){
     try{
       const data=await output('preflop_library',{},job.signal);
       if(job.signal.aborted||!catalog.open||catalogRequest!==job)return;
-      if(!window.riverAccount.canStudy||window.riverAccount.username!==catalogOwner)throw Error('账号已改变。');
+      if(!window.riverAccount.canStudy||window.riverAccount.username!==catalogOwner)throw Error('当前账号已切换。');
       if(data.version!==1||!Array.isArray(data.entries)||data.entries.length!==data.count||
          data.training_seed!==42||data.train_samples!==65536)throw Error('策略库版本不匹配。');
       spots=data.entries.map(s=>catalogSpot(s,data.training_seed));

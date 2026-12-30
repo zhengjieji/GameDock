@@ -33,7 +33,7 @@ const main = document.querySelector('#content');
 const modal = document.querySelector('dialog');
 function feedback(root, error) {
   const output = root.querySelector('[role=alert]');
-  if (output) output.textContent = error.result?.error || '暂时无法连接，请稍后重试。';
+  if (output) output.textContent = error.result?.error || '暂时无法连接服务器，请稍后再试。';
 }
 function number(value) {
   return Number.isFinite(value) ? value.toLocaleString('zh-CN',{maximumFractionDigits:2}) : '—';
@@ -83,7 +83,7 @@ function appIcon(game) {
   return `<span class="app-icon" data-art="${html(game?.art)}">${art(game,true)}</span>`;
 }
 function roomInfo(room) {
-  const phase = {waiting:'等待中',playing:'对局中',between:'局间休息',finished:'已结束'}[room.phase];
+  const phase = {waiting:'等待中',playing:'对局中',between:'等待下一局',finished:'已结束'}[room.phase];
   const participants = Number.isFinite(room.humans) && Number.isFinite(room.bots) && Number.isFinite(room.capacity)
     ? `${room.humans + room.bots}/${room.capacity} 人` : '';
   return [phase,room.solo ? '单人' : participants,room.host ? '房主' : '',room.buy_in ? `买入 ${number(room.buy_in)}` : ''].filter(Boolean).join(' · ');

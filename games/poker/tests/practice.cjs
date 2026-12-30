@@ -259,7 +259,7 @@ const path=require('node:path');
       assert.ok(await lab.isVisible('.pr-compare'));
       await answer({node:unresolved,row:bluff},best,lab);
       assert.match(await lab.innerText('.pr-summary'),/仅供比较/);
-      assert.match(await lab.innerText('.pr-reason'),/所有选项均不计成绩/);
+      assert.match(await lab.innerText('.pr-reason'),/所有选项均不计分/);
       assert.equal(await lab.locator('.pr-stats b').first().innerText(),'0');
       if(best)await lab.click('#retry');
     }
@@ -268,7 +268,7 @@ const path=require('node:path');
     await solveLab({...model,iterations:1});
     await lab.click('#test-here');
     await lab.click('[data-answer="0"]');
-    assert.match(await lab.innerText('.pr-reason'),/不计成绩/);
+    assert.match(await lab.innerText('.pr-reason'),/不计分/);
     assert.equal(await lab.locator('.pr-stats b').first().innerText(),'0');
     await lab.click('#close');
     await solveLab({...model,iterations:55,locks:model.oop.map(combo=>({node:0,combo,strategy:[.6,.4]}))});

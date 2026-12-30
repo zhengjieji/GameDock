@@ -75,7 +75,7 @@ async function reconnectAfterUpdate(host, guest) {
   // the one-minute grace period allows the host to accept the update alone.
   await host.waitForFunction(() => room.away[1] && room.update?.version === 'client_3' &&
     (room.phase === 'match_end' || nextDealSeconds(room) >= 5),null,{timeout:105000});
-  assert.equal(await host.locator('#update-seats b').last().innerText(),'免确认');
+  assert.equal(await host.locator('#update-seats b').last().innerText(),'已离线');
   const round = await host.evaluate(() => room.round);
   await tap(host,'confirm-update');
   await switched(host,'client_3',identities[0].replace(/\d+$/,round),'.round-showdown,.results');

@@ -61,7 +61,7 @@ struct Bound<'a> {
     index: usize,
 }
 fn mismatch() -> Failure {
-    invalid("当前牌面或下注路线不在这份求解已导出的节点中".into())
+    invalid("求解结果中没有当前牌面或下注路线".into())
 }
 fn side(button: usize, seat: usize) -> &'static str {
     if button == seat {
@@ -104,7 +104,7 @@ fn command(edge: &Value, d: Decision<'_>) -> Result<(&'static str, u64), Failure
             } else if d.all_in && to == d.bet + d.stack && to > d.bet + d.call {
                 Ok(("all_in", 0))
             } else {
-                Err(invalid("这份求解包含牌桌不能执行的下注额".into()))
+                Err(invalid("求解结果中有本桌不允许的下注金额".into()))
             }
         }
         _ => Err(mismatch()),
@@ -118,7 +118,7 @@ impl<'a> Spot<'a> {
         let first = line.first().ok_or_else(mismatch)?;
         if first.seats.len() != 2 || first.stakes.rake_bps != 0 || current.board.len() < 3 {
             return Err(invalid(
-                "匹配求解仅支持从发牌起就只有两人的无抽水翻后牌局".into(),
+                "仅支持从发牌时就只有两人的无抽水牌局，且须在翻牌后匹配求解结果".into(),
             ));
         }
         let view = hand.policy_view(seat);
@@ -216,10 +216,10 @@ impl<'a> Spot<'a> {
             .iter()
             .enumerate()
             .find(|(_, v)| v["combo"] == pair || v["combo"] == reverse)
-            .ok_or_else(|| invalid("你的底牌不在当前行动者的求解范围内".into()))?;
+            .ok_or_else(|| invalid("你的底牌不在当前行动位置的求解范围内".into()))?;
         if row["reach"].as_f64().is_none_or(|x| x <= 0.) {
             return Err(invalid(
-                "这手牌在当前路线到达概率为零，不能采用这份策略".into(),
+                "按这份策略，你的手牌不可能走到当前决策，无法使用该策略".into(),
             ));
         }
         let mut actions = vec![];

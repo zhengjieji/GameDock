@@ -109,7 +109,7 @@ pub fn review_responses(
 ) -> Result<Value, String> {
     if hand
         .decision(viewer)
-        .ok_or("当前不是你的行动轮次")?
+        .ok_or("还没轮到你行动")?
         .board
         .is_empty()
     {

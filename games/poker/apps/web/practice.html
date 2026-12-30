@@ -36,7 +36,7 @@
       <progress id="set-meter" aria-label="题组进度"></progress>
       <button id="set-report">成绩与退出</button>
     </div>
-    <div class="tabs" role="group" aria-label="选择练习类型或起始街">
+    <div class="tabs" role="group" aria-label="选择练习类型或起始牌街">
       <a class="pr-pre" href="/practice/preflop">翻前</a>
       <button data-street="3" aria-pressed="false">翻牌</button>
       <button data-street="4" aria-pressed="false">转牌</button>
@@ -53,10 +53,10 @@
         </svg>设置
       </button>
     </div>
-    <div class="pr-settings" id="practice-config" hidden role="group" aria-label="本局设置">
+    <div class="pr-settings" id="practice-config" hidden role="group" aria-label="练习设置">
       <select id="difficulty" aria-label="选择难度">
-        <option value="basic" title="单一下注尺寸">基础</option>
-        <option value="advanced" title="多种下注尺寸">进阶</option>
+        <option value="basic" title="一种下注尺度">基础</option>
+        <option value="advanced" title="多种下注尺度">进阶</option>
       </select>
       <select id="entry" aria-label="起始决策">
         <option value="any">随机决策</option>
@@ -72,8 +72,8 @@
   <div id="preparing" role="status">正在求解本题…</div>
   <template id="practice-mode">
     <div class="pr-exercise" role="group" aria-label="作答方式">
-      <button data-exercise="action">选行动</button>
-      <button data-exercise="frequency">配频率</button>
+      <button data-exercise="action">选择行动</button>
+      <button data-exercise="frequency">分配频率</button>
     </div>
   </template>
   <div id="session-board" hidden>
@@ -90,7 +90,7 @@
     <div class="pr-reviews">
       <select id="review-order" hidden aria-label="错题复练顺序">
         <option value="normal">默认顺序</option>
-        <option value="loss">高损失优先</option>
+        <option value="loss">EV 损失高的优先</option>
       </select>
       <button id="mistakes" disabled>错题复练 · 0</button>
     </div>
@@ -121,7 +121,7 @@
     </details>
     <div id="set-controls">
       <label><input type="checkbox" id="set-check">全选</label>
-      <select id="set-mode" aria-label="题组作答方式"><option value="action">选行动</option><option value="frequency">配频率</option></select>
+      <select id="set-mode" aria-label="题组作答方式"><option value="action">选择行动</option><option value="frequency">分配频率</option></select>
       <select id="set-size" aria-label="题组长度"></select>
       <button id="set-start" class="primary"></button>
     </div>
@@ -206,9 +206,9 @@
       <small id="menu-budget"></small>
     </div>
     <div id="menu-custom" hidden>
-      <div class="pr-street-row"><span>牌街</span><span>下注 %</span><span>加注 %</span><span>次数</span><span>全下</span></div>
+      <div class="pr-street-row"><span>牌街</span><span>下注 %</span><span>加注 %</span><span>次数</span><span>全压</span></div>
       <div id="menu-fields"></div>
-      <small>下注按当前底池计算，加注按跟注后底池计算。多个比例用逗号分隔。次数是本街最多加注次数，勾选全下可额外加入全下选项。</small>
+      <small>下注按当前底池计算，加注按跟注后的底池计算。多个比例用逗号分隔。次数指本街加注上限，勾选后可额外选择全压。</small>
     </div>
     <p id="menu-note"></p>
     <label id="full-setting" hidden><input type="checkbox" id="line-full">完整范围求解 · 本机工作站</label>

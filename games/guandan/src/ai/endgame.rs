@@ -537,21 +537,30 @@ pub(super) fn rank(v: &View<'_>, pool: &Pool, choices: &mut [Choice]) -> Option<
     let best_total = totals.iter().max().copied()?;
     for (choice, total) in choices.iter_mut().zip(totals) {
         if total == best_total && choice.score < best_prior {
+            let us = v.seat % 2;
+            let climbing = v.ace_tries[us] > 0;
+            let defending = v.ace_tries[1 - us] > 0;
+            let partner = (v.seat + 2) % 4;
             choice.reason = match first {
-                _ if v.ace_tries[v.seat % 2] > 0 && first.is_none_or(|s| s % 2 == v.seat % 2) => {
-                    "翻山要拿头游、对家至少第三，争取两人都走。"
+                Some(seat) if seat == partner && climbing => {
+                    "对家已经拿了头游，你只要不垫底就能翻山。"
                 }
-                _ if v.ace_tries[1 - v.seat % 2] > 0
-                    && first.is_none_or(|s| s % 2 != v.seat % 2) =>
-                {
-                    "对方正在翻山，优先拦住对方。"
+                Some(seat) if seat == partner && two_left => {
+                    "对家是头游。抢到三游，我方就能多升一级。"
                 }
-                Some(seat) if seat % 2 == v.seat % 2 => {
-                    "对家已拿头游，推演余牌后这样更利于争取高名次。"
+                Some(seat) if seat == partner => "对家是头游。你再拿二游，我方就能升三级。",
+                Some(_) if defending => "对方已拿头游。我方得拿二游和三游，才能挡住对方翻山。",
+                Some(_) if two_left => "对家是二游。你抢到三游，对方就只能升一级。",
+                Some(_) => "对方拿了头游，得抢二游，别让对方升三级。",
+                None if climbing => "我方正在翻山，得拿头游，另一人也不能垫底。",
+                None if defending => "对方正在翻山。我方拿到头游就能拦住对方。",
+                None if choice.play.is_none() && v.leader == partner => {
+                    "这轮让对家先走，别急着抢出牌权。"
                 }
-                Some(_) => "对手已拿头游，推演余牌后这样更利于少丢分。",
-                None if choice.play.is_none() => "推演剩余牌局，先过比现在抢牌权更利于本方收尾。",
-                None => "按未见牌推演到收官，这样更利于本方争取名次。",
+                None if choice.play.is_none() => "这轮先过，留着能接的牌，等机会争头游。",
+                None if v.leader == partner && v.top.is_some() => "接过对家这手牌，争取先走。",
+                None if v.top.is_some() => "先压住对手，争取拿到头游。",
+                None => "先出这一手，我方更有机会拿头游。",
             }
             .into();
         }

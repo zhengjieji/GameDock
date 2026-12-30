@@ -197,7 +197,7 @@ fn err(msg: impl Into<String>) -> (StatusCode, Json<Value>) {
 fn conflict() -> (StatusCode, Json<Value>) {
     (
         StatusCode::CONFLICT,
-        Json(json!({"error":"牌局已更新，请再次选择"})),
+        Json(json!({"error":"牌局有变化，请重试"})),
     )
 }
 fn clean(s: &str) -> String {
@@ -259,7 +259,7 @@ fn human_limit(seconds: u64) -> Option<Duration> {
 fn valid_limit(seconds: u64) -> Result<u64, &'static str> {
     match seconds {
         0 | 5..=180 => Ok(seconds),
-        _ => Err("请选择不限时或 5 到 180 秒"),
+        _ => Err("请选择不限时，或设置 5 到 180 秒的倒计时"),
     }
 }
 struct Room {
@@ -454,7 +454,7 @@ impl Room {
                     clock.spent = Duration::ZERO;
                     clock.since = clock.since.map(|_| now);
                 } else if limit.is_some_and(|budget| clock.elapsed(now) >= budget) {
-                    return Err("本轮已超过所选时限，请下一轮再设置");
+                    return Err("这次出牌用时已达到所选时限，请下次出牌时再设置");
                 }
                 clock.limit = limit;
             }
@@ -519,14 +519,14 @@ impl Room {
         req: &Command,
         now: Instant,
     ) -> Result<bool, (StatusCode, Json<Value>)> {
-        let g = self.game.as_ref().ok_or_else(|| err("尚未开局"))?;
+        let g = self.game.as_ref().ok_or_else(|| err("还没开局"))?;
         if !matches!(
             g.phase.as_str(),
             "play" | "tribute" | "return" | "round_end"
         ) {
-            return Err(err("比赛已结束"));
+            return Err(err("本局已结束"));
         }
-        let enabled = req.enabled.ok_or_else(|| err("请指定是否托管"))?;
+        let enabled = req.enabled.ok_or_else(|| err("请选择开启或取消 AI 托管"))?;
         if req.round != Some(g.round)
             || req.seq == 0
             || req.seq > self.seq
@@ -564,20 +564,24 @@ impl Room {
         self.changed.send_replace(self.seq);
     }
     fn prepare(&mut self, me: usize, req: &Command) -> Result<bool, (StatusCode, Json<Value>)> {
-        let game = self.game.as_ref().ok_or_else(|| err("尚未开局"))?;
+        let game = self.game.as_ref().ok_or_else(|| err("还没开局"))?;
         if req.round.is_some_and(|n| n != game.round) {
             return Err(conflict());
         }
         if game.phase != "round_end" {
-            return Err(err("本副尚未结束或比赛已完成"));
+            return Err(err(if game.phase == "match_end" {
+                "本局已结束"
+            } else {
+                "本副还没结束"
+            }));
         }
         if self.paused() {
-            return Err(err("请先继续游戏"));
+            return Err(err("牌局已暂停，请先继续"));
         }
         // Players can ready independently from the same final snapshot.
         // A request sent before the last play must never count as consent.
         if req.round.is_none() && !self.solo {
-            return Err(err("请指定当前副数"));
+            return Err(err("请填写当前是第几副"));
         }
         if !(self.ready_since..=self.seq).contains(&req.seq)
             || (req.round.is_none() && req.seq != self.seq)
@@ -700,10 +704,10 @@ impl Room {
     }
     fn act(&mut self, me: usize, r: &Command, timeout: bool) -> Result<(), String> {
         if self.paused() {
-            return Err("请先继续牌局".into());
+            return Err("牌局已暂停，请先继续".into());
         }
         let delegated = self.automatic(me);
-        let g = self.game.as_mut().ok_or("尚未开局")?;
+        let g = self.game.as_mut().ok_or("还没开局")?;
         if me != g.turn || g.phase.ends_with("_end") {
             return Err("还没轮到你".into());
         }
@@ -948,7 +952,7 @@ fn valid_arrangement(req: &Command, limit: usize) -> bool {
 // Rebuild only the publicly revealed transfers for a local replay.
 fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
     if req.exchanges.len() > 4 {
-        return Err("进还贡记录过多".into());
+        return Err("进贡和还贡记录过多".into());
     }
     req.exchanges
         .iter()
@@ -959,7 +963,7 @@ fn exchange_history(req: &Command) -> Result<Vec<Event>, String> {
                 || seat == to
                 || *id >= 108
             {
-                return Err("进还贡记录无效".into());
+                return Err("进贡或还贡记录无效".into());
             }
             Ok(Event {
                 seat: *seat,
@@ -1007,7 +1011,7 @@ async fn api(
     Json(req): Json<Command>,
 ) -> Reply {
     if !origin_ok(&headers) {
-        return Err(err("请从牌桌所在的网址操作"));
+        return Err(err("请回到牌桌页面操作"));
     }
     let peer = s.peer(&headers)?;
     if matches!(path.as_str(), "resolve" | "arrange" | "pick" | "remaining") {
@@ -1025,7 +1029,7 @@ async fn api(
             return Ok(Json(json!(resolve(&req.cards, req.level))));
         }
         if !valid_arrangement(&req, limit) {
-            return Err(err("手牌、锁定组和已出牌有重复或无效的牌"));
+            return Err(err("手牌、锁定的牌和已出的牌中有重复或无效的牌"));
         }
         if path == "pick"
             && !matches!(
@@ -1033,7 +1037,7 @@ async fn api(
                 "single" | "pair" | "triple" | "full" | "straight" | "tube" | "plate"
             )
         {
-            return Err(err("请选择普通跟牌牌型"));
+            return Err(err("滑选跟牌只支持普通牌型"));
         }
         if path == "remaining"
             && (req.seat.is_none_or(|i| {
@@ -1043,13 +1047,13 @@ async fn api(
             }) || req.counts.iter().any(|&n| n > 27)
                 || req.counts.iter().sum::<usize>() + req.played.len() != 108)
         {
-            return Err(err("余牌张数与已出牌不符"));
+            return Err(err("余牌张数与已出牌数不符"));
         }
         let permit = s
             .workers
             .clone()
             .try_acquire_owned()
-            .map_err(|_| err("正在理牌，稍后再试"))?;
+            .map_err(|_| err("正在理牌，请稍后再试"))?;
         let res = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             match path.as_str() {
@@ -1082,7 +1086,7 @@ async fn api(
                     if pins.len() != req.locked.len()
                         || (!req.declarations.is_empty() && req.declarations.len() != pins.len())
                     {
-                        return Err("锁定牌组与牌型不符".to_owned());
+                        return Err("锁定的牌与所选牌型不符".to_owned());
                     }
                     let rest = review::cover(&view, None, &mut plan, &pins);
                     let mut result = json!(plan);
@@ -1106,19 +1110,19 @@ async fn api(
             }
         })
         .await
-        .map_err(|_| err("计算失败"))?
+        .map_err(|_| err("处理手牌失败，请重试"))?
         .map_err(err)?;
         return Ok(Json(res));
     }
     if path == "deal" {
         if !peer.permits("") {
-            return Err(err("访客只能加入受邀房间"));
+            return Err(err("游客只能加入邀请链接中的房间"));
         }
         return Ok(Json(json!(&deck()[..27])));
     }
     if path == "create" {
         if !peer.permits("") {
-            return Err(err("访客只能加入受邀房间"));
+            return Err(err("游客只能加入邀请链接中的房间"));
         }
         if !(2..=14).contains(&req.level) {
             return Err(err("级牌应为 2 到 A"));
@@ -1130,7 +1134,7 @@ async fn api(
             return Err(err("请先离开当前牌桌"));
         }
         if rooms.len() >= 512 {
-            return Err(err("暂时没有空桌"));
+            return Err(err("暂时没有空桌，请稍后再试"));
         }
         let mut key = code();
         while rooms.contains_key(&key) {
@@ -1153,7 +1157,7 @@ async fn api(
     }
     let key = req.code.to_ascii_uppercase();
     if !peer.permits(&key) {
-        return Err(err("访客只能加入受邀房间"));
+        return Err(err("游客只能加入邀请链接中的房间"));
     }
     let rooms = s.rooms.lock().await;
     if path == "join"
@@ -1172,7 +1176,10 @@ async fn api(
     let now = Instant::now();
     if !r.maintain(now) {
         if r.idle_expired(now) {
-            return Err(err("房间已闲置 30 分钟，已关闭"));
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({"code":"room_idle","error":"房间已闲置 30 分钟，已自动关闭"})),
+            ));
         }
         return Err(err("房间不存在或已结束"));
     }
@@ -1259,12 +1266,12 @@ async fn api(
                 let player = r.players[seat].as_ref().unwrap();
                 if path == "transfer" {
                     if player.status != Status::Online {
-                        return Err(err("只能移交给在线玩家"));
+                        return Err(err("只能将房主转让给在线玩家"));
                     }
                     r.owner = seat;
                 } else {
                     if r.game.as_ref().is_some_and(|g| g.phase != "round_end") {
-                        return Err(err("开局前或两副之间才能移出玩家"));
+                        return Err(err("只能在开局前或两副之间移出玩家"));
                     }
                     removed_user = player.id.clone();
                     if let Some(id) = &removed_user {
@@ -1289,7 +1296,7 @@ async fn api(
                     return Err(err("请先取消托管"));
                 }
                 if req.cards.len() > 10 || req.cards.iter().any(|&id| id >= 108) {
-                    return Err(err("牌张无效"));
+                    return Err(err("所选的牌无效，请重新选牌"));
                 }
                 r.act(me, &req, false).map_err(err)?
             }
@@ -1298,7 +1305,7 @@ async fn api(
                     .game
                     .as_ref()
                     .filter(|g| g.turn == me && g.phase == "play")
-                    .ok_or_else(|| err("等待出牌"))?;
+                    .ok_or_else(|| err("轮到你出牌时才能查看提示"))?;
                 let mut d = Decision::current(g);
                 d.pins = declared_locks(&d.hand, d.level, &req.locked, &req.declarations);
                 let suggestions = d
@@ -1310,11 +1317,11 @@ async fn api(
             }
             "review" => {
                 if !r.game.as_ref().is_some_and(|g| g.phase.ends_with("_end")) {
-                    return Err(err("本副尚未结束"));
+                    return Err(err("本副结束后才能复盘"));
                 }
                 return Ok(Json(json!(r.advice[me])));
             }
-            _ => return Err(err("当前不能这样操作")),
+            _ => return Err(err("当前无法执行此操作")),
         }
     }
     r.update();

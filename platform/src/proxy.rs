@@ -21,7 +21,7 @@ const MAX_UPLOAD: usize = 64 * 1024 * 1024;
 fn reserve_upload<'a>(slots: &'a Semaphore, body: &Body) -> Result<Option<SemaphorePermit<'a>>> {
     let size = body.size_hint();
     if size.lower() > MAX_UPLOAD as u64 {
-        return Err(Error::new(413, "请求过大"));
+        return Err(Error::new(413, "提交的内容过大"));
     }
     if size.upper().is_some_and(|n| n <= 1024 * 1024) {
         return Ok(None);
@@ -29,14 +29,14 @@ fn reserve_upload<'a>(slots: &'a Semaphore, body: &Body) -> Result<Option<Semaph
     slots
         .try_acquire()
         .map(Some)
-        .map_err(|_| Error::new(429, "上传繁忙，请稍后重试"))
+        .map_err(|_| Error::new(429, "上传服务繁忙，请稍后再试"))
 }
 
 fn unavailable() -> Error {
-    Error::new(503, "暂时无法连接牌桌，请稍后重试")
+    Error::new(503, "暂时无法连接游戏，请稍后再试")
 }
 fn value(s: &str) -> Result<HeaderValue> {
-    HeaderValue::from_str(s).map_err(|_| Error::new(400, "输入格式错误"))
+    HeaderValue::from_str(s).map_err(|_| Error::new(400, "请检查填写的内容"))
 }
 impl Hub {
     pub fn headers(&self, game: &str, uid: &str, name: &str, room: &str) -> Result<HeaderMap> {
@@ -90,7 +90,7 @@ impl Hub {
         mut headers: HeaderMap,
     ) -> Result<Response> {
         self.rate("websocket", &row.uid, 60)?;
-        let bad = || Error::new(400, "连接请求无效");
+        let bad = || Error::new(400, "无法连接游戏，请刷新页面后重试");
         if req.method() != Method::GET
             || !req
                 .headers()
@@ -187,10 +187,10 @@ impl Hub {
         }
         let path = req.uri().path();
         if path.starts_with("/api/platform/") && path != "/api/platform/resume" {
-            return Err(Error::new(403, "此接口仅供服务内部使用"));
+            return Err(Error::new(403, "你无权执行此操作"));
         }
         if path == "/api/auth/session" && !matches!(*req.method(), Method::GET | Method::HEAD) {
-            return Err(Error::new(403, "请通过统一账号入口操作"));
+            return Err(Error::new(403, "请前往 GameDock 的账号设置"));
         }
         let mut headers = self.headers(game, &row.uid, &row.name, &row.room)?;
         for name in ["x-token", "x-room", "content-type", "accept"] {
@@ -202,7 +202,7 @@ impl Hub {
             return self.websocket(req, game, row, headers).await;
         }
         if !row.game.is_empty() && matches!(path, "/api/create" | "/api/jobs" | "/api/solve") {
-            return Err(Error::new(403, "访客仅能加入受邀房间"));
+            return Err(Error::new(403, "游客只能加入受邀房间"));
         }
         if matches!(path, "/api/create" | "/api/join") && req.method() == Method::POST {
             self.rate("seat", &row.uid, 30)?;
@@ -213,7 +213,7 @@ impl Hub {
         let raw = tokio::time::timeout(Duration::from_secs(90), to_bytes(body, MAX_UPLOAD))
             .await
             .map_err(|_| Error::new(408, "上传超时"))?
-            .map_err(|_| Error::new(413, "请求过大"))?;
+            .map_err(|_| Error::new(413, "提交的内容过大"))?;
         self.require_active(row)?;
         let _guard = self
             .admission(row, game, &parts.method, path, &headers, &raw)
@@ -286,7 +286,7 @@ impl Hub {
                 .unwrap_or("")
                 .to_ascii_uppercase();
                 if !valid_code(&room) {
-                    return Err(Error::new(400, "房间号错误"));
+                    return Err(Error::new(400, "房间号不正确"));
                 }
                 self.store
                     .kick(game, &room, removed.as_str().unwrap_or(""))?;

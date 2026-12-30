@@ -43,18 +43,18 @@ const rangeEquity=(()=>{
       for(const {p,index} of line){
         if(p.actor!==side)continue;
         const frequencies=new Map(p.combos.map(r=>[sortHand(r.combo),r.strategy[index]]));
-        check(frequencies.size===p.combos.length,'原解存在重复的组合记录，请重新求解。');
+        check(frequencies.size===p.combos.length,'求解结果中有重复的手牌组合，请重新求解。');
         for(const [combo,w] of weights){
           const f=frequencies.get(combo);
-          check(Number.isFinite(f)&&f>=0&&f<=1+1e-10,'缺少沿途的组合策略，无法还原范围。');
+          check(Number.isFinite(f)&&f>=0&&f<=1+1e-10,'缺少此前各步的组合策略，无法还原范围。');
           if(f>0)weights.set(combo,w+Math.log(f));else weights.delete(combo);
         }
       }
       if(fixed?.side===side){
-        check(weights.has(fixed.combo),'这手牌在当前条件下不可达。');
+        check(weights.has(fixed.combo),'按当前策略，这手牌无法到达此节点。');
         q[side]=[fixed.combo];
       }else{
-        check(weights.size,'这条路线没有可到达的双方范围。');
+        check(weights.size,'双方范围中没有能走到这一步的手牌组合。');
         const max=Math.max(...weights.values());
         q[side]=[...weights].map(([combo,w])=>{
           const weight=Math.exp(w-max);
@@ -74,7 +74,7 @@ const rangeEquity=(()=>{
     check(Number.isSafeInteger(result.pairs)&&result.pairs>0&&result.pairs<=q.oop.length*q.ip.length);
     check(near(result.oop.equity+result.ip.equity,1)&&near(result.oop.tie,result.ip.tie));
     const current=new Map(node.combos.map(c=>[sortHand(c.combo),c]));
-    check(current.size===node.combos.length,'原解存在重复的组合记录，请重新求解。');
+    check(current.size===node.combos.length,'求解结果中有重复的手牌组合，请重新求解。');
     for(const side of sides){
       const r=result[side],rows=r.combos;
       check(checkFractions(r)&&rows.length===q[side].length);
@@ -83,7 +83,7 @@ const rangeEquity=(()=>{
         check(combo===h.combo&&probability(h.reach));
         check(h.reach>0?checkFractions(h):[h.win,h.tie,h.equity].every(x=>x===null));
         if(side===node.actor&&edge<0&&!pinned&&!extra.length){
-          check(near(h.reach,current.get(h.combo)?.reach),'原解的到达权重与路线不符，已停止比较。');
+          check(near(h.reach,current.get(h.combo)?.reach),'求解结果中的到达权重与行动路线不符，已停止比较。');
         }
         h.made=rangeView.madeHand([...q.board,...comboParts(combo)]);
       }
@@ -142,7 +142,7 @@ const rangeEquity=(()=>{
       ' <select id="eq-line" aria-label="按当前行动筛选双方范围"><option value="-1">行动前</option>'+
       options.join('')+'</select></label>'+badge()+
       (edge>=0||pinned||extra.length?'<button data-eq-clear class="plain">重置条件</button>':'')+
-      '<span class="space"></span><small>'+(doc.sample?'抽样范围 · ':'')+(edge>=0?'按此动作筛选 · ':'')+'直接摊牌 · 平局均分</small></div>';
+      '<span class="space"></span><small>'+(doc.sample?'抽样范围 · ':'')+(edge>=0?'按此行动筛选 · ':'')+'直接摊牌 · 平局均分</small></div>';
   }
   function failure(msg){
     root.innerHTML=header()+'<div class="eq-pending panel"><p role="alert">'+esc(msg)+'</p>'+
@@ -155,7 +155,7 @@ const rangeEquity=(()=>{
     const user=window.riverAccount?.username;
     const key=JSON.stringify([user,edge,extra,pinned]);
     root.setAttribute('aria-busy','true');
-    root.innerHTML=header()+'<div class="eq-pending panel" role="status">正在枚举所有合法对阵和剩余公共牌… <button data-eq-exit>取消</button></div>';
+    root.innerHTML=header()+'<div class="eq-pending panel" role="status">正在枚举所有可能的对阵和后续公共牌… <button data-eq-exit>取消</button></div>';
     const task=new AbortController();
     stop=task;
     const alarm=setTimeout(()=>task.abort(),30000);
@@ -383,7 +383,7 @@ const rangeEquity=(()=>{
         highlight(.5+.5*impact(r)/span)+'">'+suit(c)+'<small>'+swing+'</small></button>');
     }
     return '<div class="panel eq-future"><div class="row wrap"><h3>不同'+street+'对'+titles[active]+'的影响</h3>'+sideTabs()+'</div>'+
-      '<p>绿升红降，深浅按本页最大变化缩放。数字为变化的百分点。点牌试发。</p>'+
+      '<p>绿色表示权益上升，红色表示下降。数字是变化的百分点，颜色越深，变化越大。点选牌面可试发。</p>'+
       '<div id="eq-deals">'+all.join('')+'</div><div id="eq-impact" aria-live="polite"></div>'+
       '<small>按当前双方范围估算发牌概率，已剔除不能发出的牌。每张牌出现的机会可能不同。</small></div>';
   }
@@ -468,7 +468,7 @@ const rangeEquity=(()=>{
       '<details class="eq-about"><summary>如何理解这里的权益？</summary><p>固定当前范围，不再下注并发完所有公共牌，赢得的平均底池份额称为摊牌权益。它不计弃牌、未来下注和抽水，不能单独用来决定行动。</p>'+
       '<p>双方各自的初始权重乘上沿途的行动频率，再联合排除冲突底牌。筛选行动后，对手范围也会受阻断影响。假设发牌只改变权益，不代表原求解树中存在这条路线。</p>'+
       '<p>'+data.pairs.toLocaleString('zh-CN')+' 种合法底牌对阵，每种枚举 '+data.runouts+' 种剩余牌面。'+
-      (doc.sample?'原解使用抽样范围，这里只计算抽样内的组合。':'')+'</p></details>';
+      (doc.sample?'求解时对范围做了抽样，这里只计算抽中的组合。':'')+'</p></details>';
     draw();
   }
   function apply(){

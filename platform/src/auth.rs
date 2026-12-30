@@ -65,7 +65,7 @@ pub fn text<'a>(body: &'a Value, field: &str) -> Result<&'a str> {
         None => Ok(""),
         Some(value) => value
             .as_str()
-            .ok_or_else(|| Error::new(400, "请检查输入格式")),
+            .ok_or_else(|| Error::new(400, "请检查填写的内容")),
     }
 }
 
@@ -93,7 +93,7 @@ fn display_name(body: &Value) -> Result<String> {
             ) && !matches!(c, '\u{115f}' | '\u{1160}' | '\u{2800}')
         })
     {
-        return Err(Error::new(400, "昵称应为 1 至 10 个可见字符").code("invalid_name"));
+        return Err(Error::new(400, "昵称须包含 1–10 个可见字符").code("invalid_name"));
     }
     // A name accepted by the lobby must be usable at either game's table.
     let compact = name_key(name);
@@ -105,7 +105,7 @@ fn display_name(body: &Value) -> Result<String> {
             .strip_prefix("ai")
             .is_some_and(|rest| rest.chars().all(char::is_numeric))
     {
-        return Err(Error::new(400, "该昵称为电脑玩家保留").code("name_reserved"));
+        return Err(Error::new(400, "此昵称仅供电脑玩家使用，请换一个").code("name_reserved"));
     }
     Ok(name.to_owned())
 }
@@ -124,7 +124,7 @@ pub fn nickname(body: &Value) -> Result<String> {
         .strip_prefix("guest")
         .is_some_and(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
     {
-        return Err(Error::new(400, "该昵称为访客保留，请换一个").code("name_reserved"));
+        return Err(Error::new(400, "此昵称仅供游客使用，请换一个").code("name_reserved"));
     }
     Ok(name)
 }

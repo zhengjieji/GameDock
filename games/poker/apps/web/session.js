@@ -64,7 +64,7 @@
     if(hub){
       const retry=document.createElement('button');
       retry.id='resumeLogin';
-      retry.textContent=message?'连接中断，重新连接':'重新登录';
+      retry.textContent=message?'连接中断，点击重试':'重新登录';
       retry.onclick=()=>location.reload();
       document.body.prepend(retry);
       return;
@@ -73,7 +73,7 @@
     el.id='accountLogin';
     el.innerHTML=`<form><h2>登录 PokerLab</h2><label>账号<input id="accountName" name="username" autocomplete="username" required maxlength="80"></label>
       <label>访问密钥<input id="accountKey" name="key" type="password" autocomplete="current-password" required maxlength="512"></label>
-      <small>使用公共设备时，请先离桌再退出账号。</small>
+      <small>使用公共设备时，请先离桌再退出登录。</small>
       <span role="alert" class="error"></span>
       <button class="primary" type="submit">登录</button></form>`;
     const form=el.querySelector('form'), notice=el.querySelector('[role=alert]'), submit=form.querySelector('button');
@@ -85,7 +85,7 @@
       try {
         const data=await identity('POST',Object.fromEntries(new FormData(form)));
         form.elements.key.value='';
-        if(!data.session) throw Error('服务器未返回会话，请刷新');
+        if(!data.session) throw Error('登录未完成，请刷新页面后重试');
         if(saved.username!==data.username) sessionStorage.removeItem(seat);
         sessionStorage.setItem(slot,JSON.stringify({username:data.username,session:data.session}));
         if(data.role==='analyst' && location.pathname==='/') location.replace('/lab');
@@ -122,14 +122,14 @@
     const label=document.createElement('span');
     label.textContent=data.username+' · '+(roles[data.role]||data.role);
     const out=document.createElement('button');
-    out.textContent='退出账号';out.className='plain';
-    out.title='请先离桌。退出账号会清除本标签页的座位凭据，不会自动离桌。';
+    out.textContent='退出登录';out.className='plain';
+    out.title='退出登录后无法回到原座位，请先离桌。';
     out.onclick=async()=>{
       out.disabled=true;
       try {
         await identity('DELETE'); clear(true); location.reload();
       }
-      catch {label.textContent='未能撤销会话，请检查网络并重试'; out.disabled=false;}
+      catch {label.textContent='退出登录失败，请检查网络后重试'; out.disabled=false;}
     };
     bar.append(label,out);
     document.body.prepend(bar);
@@ -154,7 +154,7 @@
       try{sessionStorage.setItem(slot,JSON.stringify({username:data.username}));}catch{}
     }else if(saved.username!==data.username)forgetRecent();
     current=data;activate(data);return true;
-  }).catch(async()=>{await dom;login('无法检查会话，请检查网络后刷新');return false;});
+  }).catch(async()=>{await dom;login('无法确认登录状态，请检查网络后刷新');return false;});
   function openStudy(path,exercise){
     if(pending||current?.role==='player')return false;
     // Drop the copied seat while this new same-origin document is still
@@ -199,7 +199,7 @@
       if(hub&&(!info.authenticated||info.username!==hub.id)){
         clear(true);login();location.reload();throw Error('请重新登录');
       }
-      if(!info.authenticated){ clear(false);login('会话已过期，请重新登录'); throw Error('请重新登录'); }
+      if(!info.authenticated){ clear(false);login('登录已过期，请重新登录'); throw Error('请重新登录'); }
     }
     return response;
   };

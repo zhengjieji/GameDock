@@ -429,7 +429,7 @@ fn evaluate(
         include_to,
         conditioned,
     } = model;
-    let d = hand.decision(viewer).ok_or("当前不是你的行动轮次")?;
+    let d = hand.decision(viewer).ok_or("还没轮到你行动")?;
     let review = matches!(
         conditioned,
         Method::Review | Method::Explain | Method::Size { .. } | Method::Responses { .. }

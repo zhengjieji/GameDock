@@ -18,7 +18,7 @@ function groupMarkup(g, i) {
   const label =
     g.kind === 'rank'
       ? { 1: '单张', 2: '对子', 3: '三张' }[g.cards.length] || '炸弹'
-      : types[g.kind] || '自组';
+      : types[g.kind] || '自选';
   const title = wilds.length ? label + ' · 配' + wilds.join('·') : label;
   return (
     '<div class="group' +
@@ -30,7 +30,7 @@ function groupMarkup(g, i) {
     '</div><div class="group-foot">' +
     '<button class="group-label" data-group-btn="' +
     i +
-    '" aria-label="整组选取 · ' +
+    '" aria-label="选择整组 · ' +
     title +
     '">' +
     (manual ? icon('grip') : '') +
@@ -169,7 +169,7 @@ function setLayout(next, keep = []) {
       next.flatMap((g) => g.cards)
     )
   )
-    throw Error('手牌发生变化，请重新选择');
+    throw Error('手牌已变化，请重新选牌');
   if (JSON.stringify(next) === JSON.stringify(groups)) {
     if (!keep.length) clearSelection();
     return;
@@ -739,7 +739,7 @@ function tools() {
   );
   return (
     (canRestoreSelection()
-      ? btn('restore-selection', '还原滑选', 'quiet mini', false, 'title="恢复滑过的全部手牌"')
+      ? btn('restore-selection', '保留原选牌', 'quiet mini', false, 'title="选中刚才滑过的所有牌"')
       : '') +
     (any || manual ? clear + (pickingGift() ? '' : lock) : '') +
     undo +

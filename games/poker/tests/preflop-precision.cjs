@@ -293,7 +293,7 @@ const {chromium}=require('playwright');
     const send=await delayed;
     await p.evaluate(()=>Object.defineProperty(window.riverAccount,'username',{value:'another-user'}));
     await send();await wait('#pf-precision-error');
-    assert.match(await read('#pf-precision-error'),/账号已改变/);
+    assert.match(await read('#pf-precision-error'),/当前账号已切换/);
     assert.ok(await at('#pf-precision').isHidden());
     assert.deepEqual(await record(),before);
     assert.deepEqual(errors,[]);

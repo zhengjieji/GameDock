@@ -36,14 +36,14 @@ const tableUpdates = (() => {
     const players = [0,1,2,3].map(i => (i+me)%4).filter(i => humans[i]);
     if (players.length > 1) {
       refreshSlot('update-seats', players.map(i => {
-        const status = away?.[i] ? '免确认' : update.confirmed[i] ? '已确认' : '待确认';
+        const status = away?.[i] ? '已离线' : update.confirmed[i] ? '已确认' : '待确认';
         return '<div><span>' + (i === me ? '你' : esc(names[i])) + '</span>' +
           '<b' + (update.confirmed[i] ? ' class="confirmed"' : '') + '>' + status + '</b></div>';
       }).join(''));
     } else refreshSlot('update-seats','');
     const confirm = dialog.querySelector('[data-do=confirm-update]');
     confirm.disabled = pending || update.confirmed[me];
-    confirm.textContent = update.confirmed[me] ? '等待确认' : '更新并继续';
+    confirm.textContent = update.confirmed[me] ? '等待其他玩家' : '更新并继续';
     dialog.querySelector('[data-do=defer-update]').disabled = pending;
   }
 

@@ -41,8 +41,8 @@ function sessionChanged() {
   user = null;
   clearTimeout(expiry);
   modal.close();
-  setHeader('登录状态已变化');
-  panel('<h1>登录状态已变化</h1><button class="primary" data-action="reload">重新载入</button>');
+  setHeader('登录信息已更新');
+  panel('<h1>登录信息已更新</h1><button class="primary" data-action="reload">刷新页面</button>');
 }
 
 function clearEntry() {
@@ -165,7 +165,7 @@ function keepDraft() {
 function credentials(register = false) {
   return `<div class="fields">
     ${register ? field('code','邀请码','off',{value:draft.code ?? entry.code,placeholder:'16 位邀请码'}) + nickname(draft.name) : ''}
-    ${field('username','账号','username',{value:draft.username,placeholder:register ? '3–24 位，字母开头' : ''})}
+    ${field('username','账号','username',{value:draft.username,placeholder:register ? '3–24 位，以字母开头' : ''})}
     ${register ? field('password','密码','new-password',{password:true,placeholder:'10–128 个字符'}) : field('password','密码','current-password',{password:true})}
   </div>`;
 }
@@ -174,7 +174,7 @@ function auth(register = false) {
   keepDraft();
   setHeader(register ? '邀请码注册' : '登录');
   const reason = {
-    replaced: '账号已在其他设备登录。', expired: '登录已过期，请重新登录。',
+    replaced: '你的账号已在其他设备登录。', expired: '登录已过期，请重新登录。',
     removed: '你已被移出房间。'
   }[entry.reason];
   panel(`<div class="tabs" role="group" aria-label="账号">
@@ -209,7 +209,7 @@ function invite(guest = !user || user.guest) {
       <button class="primary" data-action="enter">${room.seated?'返回房间':'进入房间'}</button>
     </div>` : `<form data-action="${guest?'guest':'login'}" method="post">
       ${guest ? '<div class="fields">'+nickname(draft.name ?? room.name)+'</div>' : credentials()}
-      ${submit(guest ? '以游客身份加入' : '登录并加入')}
+      ${submit(guest ? '加入房间' : '登录并加入')}
     </form>`;
   panel(roomHeading() + (room.seated ? '' : tabs) + contents, 'invitation');
 }
@@ -218,9 +218,9 @@ function unavailable() {
   room = null;
   setHeader('房间邀请');
   panel(`<h1>暂时无法加入</h1><p>房间已满、已开局或已关闭。</p>
-    ${user ? '<button class="primary" data-action="retry">重新检查</button>' :
-      `<form data-action="login" method="post">${credentials()}${submit('登录恢复座位')}</form>`}
-    <a class="center" href="${html(home)}">返回游戏大厅</a>`);
+    ${user ? '<button class="primary" data-action="retry">重试</button>' :
+      `<form data-action="login" method="post">${credentials()}${submit('登录并返回房间')}</form>`}
+    <a class="center" href="${html(home)}">返回大厅</a>`);
 }
 
 async function inspectInvitation(proceed = false) {
@@ -248,10 +248,10 @@ function invalidInvite(retry = false) {
     room = null;
   }
   setHeader('房间邀请');
-  panel(`<h1>${retry ? '暂时无法打开邀请' : '邀请已失效'}</h1>
+  panel(`<h1>${retry ? '暂时无法打开邀请链接' : '邀请已失效'}</h1>
     <p>${retry ? '请检查网络连接后重试。' : '请让房主重新发送邀请链接。'}</p>
     ${retry ? '<button class="primary" data-action="retry">重试</button>' : ''}
-    <a class="center" href="${html(home)}">返回游戏大厅</a>`);
+    <a class="center" href="${html(home)}">返回大厅</a>`);
 }
 
 function enter(target) {
@@ -276,11 +276,11 @@ function gameReturn() {
 }
 
 function account(saved='') {
-  setHeader('账号设置','account');
+  setHeader(user.guest ? '房间信息' : '账号设置','account');
   if (user.guest) {
     panel(`<h1>${html(user.name)}</h1><p>${html(catalog.get(user.game)?.name)} · 房间 ${html(user.room)}</p>
       ${message}<button class="primary" data-action="return">返回房间</button>
-      <button class="center danger" data-action="logout">退出访客登录</button>`);
+      <button class="center danger" data-action="logout">退出登录</button>`);
     return;
   }
   const initial = Array.from(user.name)[0].toUpperCase();
@@ -329,7 +329,7 @@ function editName() {
 function password() {
   dialog('修改密码', `<form method="post" data-action="password">
     <input type="hidden" name="username" autocomplete="username" value="${html(user.username)}">
-    ${user.legacy ? '<p>当前密码可填原掼蛋密码或德州密钥。保存后两者都会失效。</p>' : ''}
+    ${user.legacy ? '<p>可用原掼蛋密码或德州密钥验证。修改后，两者都将失效。</p>' : ''}
     ${field('current','当前密码','current-password',{password:true})}
     ${newPassword()}
     ${field('confirm','确认新密码','new-password',{password:true})}
@@ -356,8 +356,8 @@ function signOut() {
 function registerInvitation() {
   setHeader('邀请码注册');
   panel(`<h1>邀请码注册</h1>
-    <p>当前已登录 ${html(user.name)}。注册新账号需要先退出。</p>${message}
-    <button class="primary" data-action="logout">退出并注册新账号</button>
+    <p>你已登录「${html(user.name)}」。请先退出登录，再注册新账号。</p>${message}
+    <button class="primary" data-action="logout">退出并注册</button>
     <button class="center" data-action="keep">继续使用当前账号</button>`);
 }
 
@@ -370,7 +370,7 @@ function renderCodes(codes) {
     });
     return `<div class="item" data-id="${html(item.id)}">
       <div class="details"><code>${html(item.code)}</code><p>${expiration} 到期</p></div>
-      <div class="links"><button data-action="copy-code">复制码</button><button data-action="copy">复制链接</button><button class="danger" data-action="revoke">撤销</button></div>
+      <div class="links"><button data-action="copy-code">复制邀请码</button><button data-action="copy">复制链接</button><button class="danger" data-action="revoke">撤销</button></div>
       <div class="links" hidden><button data-action="cancel-revoke">取消</button><button class="danger" data-action="confirm-revoke">确认撤销</button></div>
     </div>`;
   }).join('') : '<p>暂无可用邀请码</p>';
@@ -409,7 +409,7 @@ async function copyLink(row, codeOnly = false) {
     input.value = link;
     row.append(input);
     input.select();
-    status.textContent = '请选择并复制' + label + '。';
+    status.textContent = '请手动复制' + label + '。';
   }
 }
 
@@ -425,7 +425,7 @@ function showError(root, error) {
     input.focus();
   }
   const alert = root.querySelector('[role=alert]');
-  if (alert) alert.textContent = error.result?.error || '暂时无法连接，请稍后重试。';
+  if (alert) alert.textContent = error.result?.error || '暂时无法连接服务器，请稍后再试。';
 }
 
 function validate(form, values) {
@@ -442,25 +442,25 @@ function validate(form, values) {
     check('code', /^[A-Z0-9]{16}$/.test(values.code), '请输入 16 位邀请码。');
   }
   if ('name' in values) values.name=values.name.normalize('NFKC').trim();
-  if ('name' in values) check('name', values.name && [...values.name].length <= 10, '昵称需为 1–10 个字符。');
+  if ('name' in values) check('name', values.name && [...values.name].length <= 10, '昵称长度应为 1–10 个字符。');
   if (action === 'login') check('username', values.username, '请输入账号。');
   if (action === 'register') check('username', /^[a-zA-Z][a-zA-Z0-9_]{2,23}$/.test(values.username),
-    '账号需为 3–24 位，以字母开头，只能使用字母、数字和下划线。');
+    '账号为 3–24 位，须以英文字母开头，只能包含英文字母、数字和下划线。');
   if (action === 'register' || action === 'password') {
     const length = [...values.password].length;
-    check('password', values.password.trim() && length >= 10 && length <= 128, '密码需为 10–128 个字符，不能全为空格。');
+    check('password', values.password.trim() && length >= 10 && length <= 128, '密码长度应为 10–128 个字符，不能全是空格。');
   }
   if (action === 'password') {
-    check('password', values.password!==values.current,'请使用与原密码不同的新密码。');
+    check('password', values.password!==values.current,'新密码不能与当前密码相同。');
     check('confirm', values.password===values.confirm,'两次输入的密码不一致。');
     delete values.confirm;
   }
 }
 
 function confirmLogin(switching = false) {
-  dialog(switching ? '切换身份？' : '在此设备登录？', `<p>${switching ?
-    '继续后，此浏览器将退出「'+html(user.name)+'」的登录状态，其他标签页也会退出。' :
-    '这个账号已在其他设备登录。继续后，原设备会退出登录。'}</p>
+  dialog(switching ? '切换身份？' : '在这台设备上登录？', `<p>${switching ?
+    '切换后，「'+html(user.name)+'」会在此浏览器的所有标签页中退出登录。' :
+    '此账号已在其他设备登录。继续后，原设备会自动退出登录。'}</p>
     <div class="takeover">
       <button data-action="close">取消</button>
       <button class="primary" data-action="replace">${switching?'确认切换':'继续登录'}</button>
@@ -504,7 +504,7 @@ async function submitForm(form) {
   if (action === 'profile') {
     user = result.user;
     modal.close();
-    account('昵称已保存');
+    account('昵称已修改');
     main.querySelector('[data-action=edit-name]').focus({preventScroll:true});
     return;
   }
@@ -629,7 +629,7 @@ async function start() {
     }
   } catch {
     setHeader('连接失败');
-    panel('<h1>暂时无法连接</h1><button class="primary" data-action="retry">重新连接</button>');
+    panel('<h1>暂时无法连接服务器</h1><button class="primary" data-action="retry">重新连接</button>');
   }
 }
 

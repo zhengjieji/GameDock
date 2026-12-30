@@ -167,7 +167,7 @@ const path=require('node:path');
       if(count===6){
         const join=await api('join',{room:owner.room,name:'June',buy_in:1500});
         const guest=await view(join);
-        assert.match(await guest.innerText('.waiting-seats'),/你已入座.*下一手参与.*June.*1,500/s);
+        assert.match(await guest.innerText('.waiting-seats'),/你已入座.*下一手加入.*June.*1,500/s);
         assert.equal(await guest.locator('#stage .seat').count(),6);
         assert.equal(await guest.locator('#stage .mine').count(),0);
         await p.waitForSelector('.waiting-seats');

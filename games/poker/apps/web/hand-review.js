@@ -53,11 +53,11 @@
         <div class="hr-buttons">
           <button data-hand-jump>回放</button>
           ${data?'<button data-hand-retry>重练</button>':''}
-          ${drill?'<button data-hand-drill title="根据公开行动估算双方范围，在求解页作答">求解重练 ↗</button>':''}
+          ${drill?'<button data-hand-drill title="根据公开行动估算双方范围，在新标签页重练">用求解器重练 ↗</button>':''}
         </div>
       </div>
       <div class="hr-return" role="status"></div><div class="hr-solve"></div>
-      <div class="hr-result">${data?'':'无法核验原行动与筹码，仅可回放。'}</div>
+      <div class="hr-result">${data?'':'无法核对原行动或筹码，只能回放。'}</div>
     </li>`;
   }
   const freq=p=>p>0&&p<.00005?'&lt;0.01%':p<1&&p>.99995?'&gt;99.99%':amount(100*p)+'%';
@@ -117,9 +117,9 @@
       const best=Math.max(...ev);
       const move=a=>a.label==='Fold'?'fold':a.label==='Check'?'check':a.label.startsWith('Call ')?'call':'raise_to';
       target.innerHTML=`<section class="rr-question" data-policy-question>
-        <div class="rr-title"><strong>你会怎么打？</strong><small>按解再练 · 第 ${row.n} 步</small></div>
+        <div class="rr-title"><strong>你会怎么打？</strong><small>按策略重练 · 第 ${row.n} 步</small></div>
         <div class="rr-options">${actions.map((a,i)=>'<button data-policy-answer="'+i+'" data-move="'+move(a)+'">'+esc(actionName(a))+'</button>').join('')}</div>
-        <small class="rr-disclosure">按本次求解的下注选项作答。复练不重复计分。${row.drill.cover?'全压按有效筹码比较。':''}</small>
+        <small class="rr-disclosure">选项来自本次求解，重练不计分。${row.drill.cover?'全压按有效筹码比较。':''}</small>
       </section>`;
       target.onclick=e=>{
         if(!allowed(state)||!panel.hidden)return;
@@ -133,11 +133,11 @@
         window.riverReview.showChoice(row.h,pick,show);
         const seat=row.h.seats[row.h.actor];
         const nominal=pick.action==='all_in'?seat.bet+seat.stack:pick.to;
-        const cover=nominal>a.to?'牌桌下注到 '+fmt(nominal)+'，对手最多跟到 '+fmt(a.to)+'。':'';
+        const cover=nominal>a.to?'实际下注到 '+fmt(nominal)+'，对手最多跟到 '+fmt(a.to)+'。':'';
         const next=state.list.find(r=>r.i>row.i&&r.policy);
         const title=esc(a.verdict);
         const rows=actions.map((option,i)=>{
-          const tags=[i===index?'原选择':'',i===chosen?'你选的':'',ev[i]===best?'最高':''].filter(Boolean).join(' · ');
+          const tags=[i===index?'原行动':'',i===chosen?'你选的':'',ev[i]===best?'最高':''].filter(Boolean).join(' · ');
           return `<div class="rr-row${i===chosen?' selected':''}${!uncertain&&ev[i]===best?' leading':''}"
              data-policy-row data-ev="${ev[i]}" data-frequency="${option.frequency}">
             <div>${esc(actionName(option))}<small>${tags}</small></div>
@@ -145,9 +145,9 @@
             <strong>${amount(ev[i])}</strong><span>${amount(best-ev[i])}</span></div>`;
         }).join('');
         target.innerHTML=`<section class="rr-answer" data-policy-result data-index="${chosen}" data-ev="${ev[chosen]}" data-loss="${best-ev[chosen]}">
-          <div class="rr-title"><strong>${title}</strong><small>按解再练 · 第 ${row.n} 步</small></div>
+          <div class="rr-title"><strong>${title}</strong><small>按策略重练 · 第 ${row.n} 步</small></div>
           <p class="rr-pick">你选了 ${esc(actionName(a))}，EV ${amount(ev[chosen])} 筹码。${cover}${uncertain?esc(policy.reason):''}</p>
-          <div class="rr-row rr-head"><span>行动</span><span>频率</span><span>EV</span><span>距最高</span></div>
+          <div class="rr-row rr-head"><span>行动</span><span>频率</span><span>EV</span><span>EV 差</span></div>
           ${rows}
           <div class="transport"><button data-policy-again>再练这一步</button>${next?'<button class="primary" data-policy-next>下一步 · '+street[next.h.street]+'</button>':''}
           <button class="plain" data-policy-back>整手复盘</button></div></section>`;
@@ -191,7 +191,7 @@
       const root=state.frames.find(f=>f.street==='flop');
       const paid=root?.seats[source.h.actor]?.paid;
       const hole=state.mine.cards;
-      const error=()=>{source.node.querySelector('.hr-return').textContent='无法核对本次解，请在求解页查看。';};
+      const error=()=>{source.node.querySelector('.hr-return').textContent='未能核对求解结果，请到求解页查看。';};
       if(!data||![hole.join(''),hole[1]+hole[0]].includes(data.combo)||!Number.isSafeInteger(paid)||
         !Number.isSafeInteger(data.iterations)||data.iterations<1||!Array.isArray(data.spots)||
         expected.length!==data.spots.length||!data.spots.at(-1)||!expected.every((row,i)=>
@@ -205,7 +205,7 @@
         row.node.querySelector('.hr-return').textContent='';
         row.solutionId=id;
         row.policy=data.spots[i];
-        row.node.querySelector('[data-hand-retry]').textContent='按解再练';
+        row.node.querySelector('[data-hand-retry]').textContent='按策略重练';
         row.node.querySelector('[data-hand-drill]').textContent='重新求解 ↗';
         if(row.result)row.node.querySelector('.hr-result').innerHTML=comparison(row,row.result,false);
       });
@@ -221,7 +221,7 @@
     const picked=rows[index],top=rows[best],behind=gap>0;
     const secondary=!policy&&row.solved;
     const trained=!policy&&Number.isFinite(picked.frequency);
-    const flag=policy?result.grade:!confirmed?'尚难区分':behind?'值得重练':'原选择领先';
+    const flag=policy?result.grade:!confirmed?'差距不明显':behind?'建议重练':'原行动领先';
     const css=!confirmed?'uncertain':revisit(result)?'revisit':'ahead';
     const items=rows.map((a,i)=>({a,i}));
     if(!policy)items.sort((a,b)=>b.a.ev-a.a.ev);
@@ -229,7 +229,7 @@
       const original=i===index,highest=a.ev===top.ev,loss=top.ev-a.ev;
       const alias=trained&&a.representative!==i;
       const group=trained&&rows.some((r,j)=>j!==i&&r.representative===i);
-      const tags=[original?'原选择':'',highest?(confirmed?'最高 EV':'估值最高'):'',group?'合并频率':''].filter(Boolean);
+      const tags=[original?'原行动':'',highest?(confirmed?'最高 EV':'估值最高'):'',group?'合并频率':''].filter(Boolean);
       const stats=policy?'data-hand-policy data-frequency="'+a.frequency+'"':
         'data-hand-row data-action="'+a.action+'" data-to="'+a.to+'"'+
         (trained&&!alias?' data-frequency="'+a.frequency+'"':'');
@@ -253,12 +253,12 @@
     return `<details ${policy?'data-hand-solved':'data-hand-more'} data-loss="${gap}"
         ${secondary?'data-secondary':'data-primary'} ${expand&&!secondary?'open':''} class="${css}">
       <summary>
-        <span class="hr-model">${secondary?'另看':''}${esc(model)}</span>
-        <span class="hr-comparison">${compact('原选择',picked)}${behind?compact(confirmed?'最高 EV':'估值最高',top):''}</span>
+        <span class="hr-model">${secondary?'对照：':''}${esc(model)}</span>
+        <span class="hr-comparison">${compact('原行动',picked)}${behind?compact(confirmed?'最高 EV':'估值最高',top):''}</span>
         <span class="hr-flag"><b>${esc(secondary?'模拟对照':flag)}</b>${behind?' · 差 '+amount(gap):''}</span>
       </summary>
       <table aria-label="第 ${row.n} 次决策 · ${esc(model)}"><thead>
-        <tr><th>行动</th><th>${policy?'策略频率':trained?'训练频率':'标准误'}</th><th>EV</th><th>${policy&&confirmed?'EV 损失':'距最高'}</th></tr>
+        <tr><th>行动</th><th>${policy?'策略频率':trained?'训练频率':'标准误'}</th><th>EV</th><th>${policy&&confirmed?'EV 损失':'EV 差'}</th></tr>
       </thead><tbody>${table}</tbody></table>
       <p>${caution?'<span>'+esc(caution)+'</span> ':''}${note}</p>
     </details>`;
@@ -268,7 +268,7 @@
   }
   function updateExpand(){
     const allOpen=primary().every(d=>d.open);
-    el('hr-expand').textContent=allOpen?'收起明细':'展开所有 EV';
+    el('hr-expand').textContent=allOpen?'收起明细':'展开明细';
   }
   function locate(row){
     const detail=row.node.querySelector('[data-primary]');
@@ -290,7 +290,7 @@
       const status=!confirmed?'仅供比较':gap?'EV 差 '+amount(gap).replace('&lt;','<'):'最高 EV';
       return new Option(prefix+' · '+rows[index].label+top+' · '+status,row.i);
     });
-    select.replaceChildren(new Option('定位决策',''),...options);
+    select.replaceChildren(new Option('选择步骤',''),...options);
   }
   function progress(state){
     const {list,job}=state,eligible=list.filter(r=>r.data),done=eligible.filter(r=>r.result);
@@ -298,9 +298,9 @@
     const run=el('hand-report-run'),stop=el('hand-report-stop');
     run.hidden=!!job||done.length===eligible.length;
     stop.hidden=!job;
-    run.textContent=!state.started?list.some(r=>r.solutionId)?'另算模拟 EV':'分析本手':done.length+errors===eligible.length?'重试未成功的决策':'继续分析';
-    const status=state.started?`已算 ${done.length} / ${eligible.length}${job?' · 正在分析第 '+state.current+' 步':errors?' · '+errors+' 步待重试':done.length!==eligible.length?' · 已暂停':''}`:
-      list.some(r=>r.solutionId)?'求解结果已收到 · '+list.filter(r=>r.solutionId).length+' 步':eligible.length?'先重练，或分析后查看原选择与各项 EV。':'这手牌缺少可核验的决策。';
+    run.textContent=!state.started?list.some(r=>r.solutionId)?'模拟估算 EV':'分析本手':done.length+errors===eligible.length?'重新分析失败项':'继续分析';
+    const status=state.started?`已分析 ${done.length} / ${eligible.length}${job?' · 正在分析第 '+state.current+' 步':errors?' · '+errors+' 步待重试':done.length!==eligible.length?' · 已暂停':''}`:
+      list.some(r=>r.solutionId)?'已有求解结果 · '+list.filter(r=>r.solutionId).length+' 步':eligible.length?'分析后可对比每一步的原行动和最高 EV 行动，也可以直接重练。':'这份牌谱没有可分析的行动。';
     el('hand-report-status').textContent=status;
     const assumption=panel.querySelector('.hr-assumption');
     if(assumption)assumption.hidden=!state.started&&!list.some(r=>r.solved);
@@ -310,7 +310,7 @@
     filter.hidden=!!job||!pick||list.length===priority.length;
     if(filter.hidden)state.filtered=false;
     filter.setAttribute('aria-pressed',!!state.filtered);
-    filter.textContent=state.filtered?'全部决策':'只看重练 ('+priority.length+')';
+    filter.textContent=state.filtered?'全部步骤':'建议重练 ('+priority.length+')';
     for(const row of list)row.node.hidden=!!state.filtered&&!priority.includes(row);
     navigation(state);
     el('hand-report-status').classList.toggle('hr-complete',!!done.length&&done.length===eligible.length);
@@ -352,7 +352,7 @@
         if(!current())return;
         row.error=true;
         row.result=null;
-        box.textContent='本次没有取得可信的 EV，可以重试或单独重练。';
+        box.textContent='暂时无法可靠估算 EV，请重试或直接重练。';
       }finally{
         job.signal.removeEventListener('abort',cleanup);
       }
@@ -378,26 +378,26 @@
     const {sb,bb,seats}=frames[0];
     panel.innerHTML=`<header>
       <div class="hr-hole">${cards(mine.cards)}</div>
-      <div><h3>整手复盘</h3><small>${seats.length} 人桌${Number.isSafeInteger(sb)&&Number.isSafeInteger(bb)?' · '+fmt(sb)+'/'+fmt(bb):''} · ${list.length} 次决策 · 筹码</small></div>
+      <div><h3>整手复盘</h3><small>${seats.length} 人桌${Number.isSafeInteger(sb)&&Number.isSafeInteger(bb)?' · '+fmt(sb)+'/'+fmt(bb):''} · ${list.length} 次决策 · 单位为筹码</small></div>
       <button id="hand-report-close" aria-label="返回回放"><span>返回</span>回放</button>
     </header>
     <div class="hr-controls">
       <span id="hand-report-status" role="status"></span>
       <button id="hand-report-run" class="primary">分析本手</button>
       <button id="hand-report-stop" hidden>暂停</button>
-      <select id="hr-jump" hidden aria-label="定位决策"></select>
+      <select id="hr-jump" hidden aria-label="选择步骤"></select>
       <button id="hr-view" class="plain" hidden></button>
       <button id="hr-focus" hidden></button>
       <button id="hr-filter" class="plain" hidden></button>
       <button id="hr-expand" class="plain" hidden></button>
     </div>
-    ${list.some(r=>r.data?.assumedRake)?'<p class="hr-assumption" hidden>牌谱未记录抽水，按零抽水估算。</p>':''}
+    ${list.some(r=>r.data?.assumedRake)?'<p class="hr-assumption" hidden>牌谱未记录抽水，按无抽水估算。</p>':''}
     <ol>${list.map(fragment).join('')}</ol>
-    <details class="hr-info"><summary>怎样读这些结果？</summary>
-      <p>EV 是从当前决策起算的预期净收益，单位为筹码。不同步骤的 EV 差不能相加。</p>
-      <p>翻前训练频率来自自我对弈。模拟用当时的公开信息和你的手牌估算 EV，不提供策略频率。标准误表示抽样误差。</p>
-      <p>「仅供比较」或「尚难区分」的决策不列入重点重练。优先重练的步骤按 EV 差排序。</p>
-      <p>双人翻后可选「求解重练」。在新窗口答题后，回到这里查看策略和 EV。</p>
+    <details class="hr-info"><summary>如何看懂 EV 和策略频率？</summary>
+      <p>EV 是从这一步开始计算的预期净收益。EV 差等于最高 EV 减去该行动的 EV。不同步骤的差值不能相加。</p>
+      <p>翻前训练频率来自自我对弈。模拟根据你的手牌和当时的公开信息估算 EV，不提供策略频率。标准误反映抽样误差。</p>
+      <p>「仅供比较」或「差距不明显」的决策不列入重练建议。优先重练 EV 差最大的决策。</p>
+      <p>翻牌后只剩两人时，可选「用求解器重练」。在新标签页作答后，回到这里查看策略和 EV。</p>
     </details>`;
     list.forEach(row=>row.node=panel.querySelector('[data-frame="'+row.i+'"]'));
     el('hr-jump').onchange=e=>{

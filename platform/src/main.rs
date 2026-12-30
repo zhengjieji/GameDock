@@ -45,7 +45,7 @@ impl Error {
         Self::new(401, "请重新登录").code("expired")
     }
     fn forbidden() -> Self {
-        Self::new(403, "当前账户没有此权限")
+        Self::new(403, "当前账号无权执行此操作")
     }
 }
 impl std::fmt::Display for Error {
@@ -78,12 +78,12 @@ impl From<std::io::Error> for Error {
 }
 impl From<serde_json::Error> for Error {
     fn from(_: serde_json::Error) -> Self {
-        Self::new(400, "输入格式错误")
+        Self::new(400, "请检查填写的内容")
     }
 }
 impl From<reqwest::Error> for Error {
     fn from(_: reqwest::Error) -> Self {
-        Self::new(503, "游戏连接中断，请稍后重试")
+        Self::new(503, "与游戏的连接已中断，请稍后再试")
     }
 }
 

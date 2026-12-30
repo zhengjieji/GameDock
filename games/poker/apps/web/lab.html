@@ -67,7 +67,7 @@
         <label for="compare-combo">手牌策略与行动 EV</label><select id="compare-combo"></select>
       </div>
       <div class="scroll-table" id="compare-mix"></div>
-      <small>金额以筹码计。范围和整组按该节点的组合占比加权，包含筛选外的组合。全局 Gap 在整棵树上计算，遵守已设置的锁定。横线表示数据或行动不可用。</small>
+      <small>金额以筹码计。范围和整组的 EV 按当前节点的组合占比加权，包含被筛掉的组合。全局 Gap 按整棵下注树计算，并保留已锁定的策略。横线表示没有数据或无法选择该行动。</small>
     </div>
   </section>
   <section class="panel" id="quick-prepare" hidden aria-labelledby="quick-title">
@@ -105,7 +105,7 @@
       <small id="reach-advice"></small>
       <div id="reach-preset" class="cluster" hidden>
         <button type="button" id="reach-dual">套用翻牌双尺寸</button>
-        <small>翻牌下注 33% 或 75%，可加注一次，尺度为 70%。转牌和河牌只下半池。三街均不额外加入全压。</small>
+        <small>翻牌可下注底池的 33% 或 75%，可加注一次，金额为跟注后底池的 70%。转牌和河牌只下半池。三街均不额外加入全压选项。</small>
       </div>
     </section>
     <section class="panel config">

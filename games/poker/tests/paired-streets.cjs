@@ -19,7 +19,7 @@ const source=n=>n.source_id??n.id;
 const same=(actual,expected,eps=.000051)=>assert.ok(Number.isFinite(actual)&&
   Math.abs(actual-expected)<=eps,actual+' vs '+expected);
 const label=a=>a.label.replace(/^Fold$/,'弃牌').replace(/^Check$/,'过牌')
-  .replace(/^Bet /,'下注 ').replace(/^Raise to /,'加注到 ').replace(/^Call /,'跟注 ').replace(/^All-in /,'全下至 ');
+  .replace(/^Bet /,'下注 ').replace(/^Raise to /,'加注到 ').replace(/^Call /,'跟注 ').replace(/^All-in /,'全压至 ');
 const stats={cases:0,hands:0,flop:0,turn:0,river:0,actions:0,paid:0,views:0,earlyAllIn:0,
   archiveBytes:0,readBytes:0,showdowns:0,oop:0,ip:0,mix:0,lab:0,
   reviewed:0,replayed:0,replayFolds:0,weightedReplays:0,firstMisses:0,comparisonOnly:0};
@@ -390,7 +390,7 @@ async function handTest(browser,base,item,spec,attempt){
       assert.equal(await historyBox.count(),1);
       assert.equal(await historyBox.evaluate(x=>x.open),false);
       const summary=await historyBox.locator('summary').innerText();
-      assert.ok(summary.includes('本手路线')&&!summary.includes('底池')&&!summary.includes('OOP'));
+      assert.ok(summary.includes('本手行动')&&!summary.includes('底池')&&!summary.includes('OOP'));
       assert.ok(summary.includes(['翻牌','转牌','河牌'][table.board.length-3]));
       if(step===0){
         await historyBox.locator('summary').click();
@@ -403,7 +403,7 @@ async function handTest(browser,base,item,spec,attempt){
       if(history){
         assert.deepEqual(route.slice(0,history.length),history);
         assert.ok(route.slice(history.length).every(([,actor])=>actor!==hero),'skipped hero action');
-        assert.match(await p.innerText('.pr-scope'),/同手续练/);
+        assert.match(await p.innerText('.pr-scope'),/继续本手/);
       }else{
         assert.deepEqual(route.map(e=>e[2]),initial);
         assert.match(await p.innerText('.pr-scope'),/含后续牌街/);

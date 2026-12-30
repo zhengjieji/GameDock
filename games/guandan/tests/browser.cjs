@@ -467,8 +467,14 @@ async function clockAndTimeout(phone, visit) {
         document.querySelectorAll('[data-seat="' + i + '"] .remaining .face').length)),
       await p.evaluate(() => room.end_hands.map((h) => h.length))
     );
+    assert.equal(await p.innerText('[data-do=thisReview]'), '四家回放');
+    assert.equal(await p.innerText('[data-do=focus-review]'), '出牌对比');
     await click('focus-review');
     assert.equal(await p.inputValue('#jump'), '0');
+    assert.match(await p.innerText('#jump option:checked'), /与 AI 不同/);
+    assert.match(await p.innerText('.compare'), /实际出牌[\s\S]*AI 建议/);
+    assert.equal(await p.innerText('[data-do=retry]'), '重新出牌');
+    assert.equal(await p.innerText('[data-do=alternatives]'), '出牌方案');
     assert.ok(await p.evaluate(() => room.paused && room.next_in_ms > 0));
     await p.locator('.reviewbar [data-do=table]').click();
     await click('thisReview');
@@ -529,7 +535,7 @@ async function clockAndTimeout(phone, visit) {
     const remaining = await evaluated;
     assert.equal(remaining.request().postDataJSON().cards.length, 26);
     await see('.compare');
-    assert.match(await p.innerText('.compare'), /重练[\s\S]*弱单/);
+    assert.match(await p.innerText('.compare'), /重新出牌[\s\S]*难出的单张/);
     await p.click('[data-part="chosen"]');
     assert.deepEqual(
       await layout(p),
@@ -544,7 +550,7 @@ async function clockAndTimeout(phone, visit) {
     await see('.felt');
     await checkTable(p);
     await click('actions');
-    assert.match(await p.innerText('dialog'), /本副还没有人出牌/);
+    assert.match(await p.innerText('dialog'), /还没有人出牌/);
     await p.locator('dialog [data-do=close]').click();
     await click('scene');
     await click('alternatives');
@@ -553,6 +559,11 @@ async function clockAndTimeout(phone, visit) {
     await p.selectOption('#jump', String(n - 1));
     const before = await cards();
     await see('.resultrow');
+    const shortcut = p.locator('[data-do=difference]');
+    assert.equal(await shortcut.innerText(), '对比第 1 步');
+    await shortcut.click();
+    assert.equal(await p.inputValue('#jump'), '0');
+    await p.selectOption('#jump', String(n - 1));
     await checkTable(p, false);
     await shot('review');
     await p.setViewportSize({ width: 667, height: 375 });
@@ -572,7 +583,7 @@ async function clockAndTimeout(phone, visit) {
       await click('play');
     }
     await see('.resultrow');
-    assert.match(await p.innerText('.compare'), /重练/);
+    assert.match(await p.innerText('.compare'), /重新出牌/);
     await checkTable(p, false);
     assert.equal(await p.evaluate(async () => (await api('state',auth)).next_in_ms),paused);
     await p.locator('.reviewbar [data-do=table]').click();

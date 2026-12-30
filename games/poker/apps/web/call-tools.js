@@ -290,8 +290,8 @@ window.riverCallTool=(()=>{
     const valid=all.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1e10);
     const gap=Math.max(0,...opponents().map(i=>all[i]-all[viewer()]));
     $('match').disabled=!valid||!(gap>0);
-    $('match').title=valid&&gap?'跟到最高有效投入，需补 '+fmt(gap):'没有更高的在局投入';
-    $('summary').textContent=valid?'已投入合计 '+fmt(all.reduce((s,v)=>s+v,0))+' · 跟满需 '+fmt(gap)+'。筹码不足可少填。':'请核对各家已投入金额。';
+    $('match').title=valid&&gap?'跟到最高有效投入，需补 '+fmt(gap):'没有其他玩家投入更多筹码';
+    $('summary').textContent=valid?'累计投入 '+fmt(all.reduce((s,v)=>s+v,0))+' · 跟注需补 '+fmt(gap)+'。筹码不足时，请填剩余筹码。':'请核对各家已投入金额。';
   }
   function clearErrors(){
     $('message').hidden=true;

@@ -6,9 +6,9 @@ window.expandPokerClasses=(()=>{
   const shape=/^([AKQJT98765432])([AKQJT98765432])([so]?)$/;
   function readClass(token){
     const m=shape.exec(token);
-    if(!m)throw Error('牌类格式错误，请用 QQ、AK、AKs 或 AKo。');
+    if(!m)throw Error('起手牌格式有误，请按 QQ、AK、AKs 或 AKo 的格式填写。');
     const high=ranks.indexOf(m[1]),low=ranks.indexOf(m[2]),suffix=m[3];
-    if(high>low||high===low&&suffix)throw Error('高点在前，对子不用写 s 或 o。');
+    if(high>low||high===low&&suffix)throw Error('点数较大的牌写在前面，对子无需标注 s 或 o。');
     return {high,low,suffix,pair:high===low};
   }
   function expand(segment){

@@ -68,12 +68,12 @@ async function reloadAdmin(admin) {
   await admin.waitForSelector('#refresh:enabled');
 }
 
-async function save(admin, submit) {
+async function save(admin, submit, expected) {
   const reload = response(admin, '/_hub/admin', 'GET');
   await clickFor(admin, submit, '/_hub/admin', 200);
   assert.equal((await reload).status(), 200);
   await admin.waitForSelector('#refresh:enabled');
-  await admin.locator('main [role=status]').filter({ hasText: /成功|已保存/ }).waitFor();
+  assert.equal(await admin.locator('main [role=status]').innerText(), expected);
 }
 
 async function confirm(admin, action) {
@@ -86,14 +86,14 @@ async function confirm(admin, action) {
     await admin.locator('#confirm-admin [role=alert]').filter({ hasText: '请输入操作原因' }).waitFor();
   }
   await admin.fill('#reason', reason);
-  await save(admin, submit);
+  await save(admin, submit, {close:'房间已关闭',revoke:'邀请链接已撤销',logout:'玩家已下线',disable:'账号已停用',enable:'账号已启用'}[action]);
   await admin.waitForSelector('dialog[open]', { state: 'hidden' });
 }
 
 async function memberAction(admin, key) {
   await admin.click(section('users'));
   await reloadAdmin(admin);
-  await admin.fill('input[aria-label="搜索用户"]', username);
+  await admin.fill('input[aria-label="搜索玩家"]', username);
   const account = admin.locator('[data-member]').filter({ hasText: username });
   assert.equal(await account.count(), 1);
   if (key === 'enable') assert.match(await account.innerText(), /已停用/);
@@ -106,7 +106,7 @@ async function limits(admin, rooms, bots, maintenance) {
   await admin.fill('#limits [name=rooms]', String(rooms));
   await admin.fill('#limits [name=bots]', String(bots));
   await admin.locator('#limits [name=maintenance]').setChecked(maintenance);
-  await save(admin, '#limits button[type=submit]');
+  await save(admin, '#limits button[type=submit]', '服务设置已保存');
   assert.equal(await admin.inputValue('#limits [name=rooms]'), String(rooms));
   assert.equal(await admin.inputValue('#limits [name=bots]'), String(bots));
   assert.equal(await admin.isChecked('#limits [name=maintenance]'), maintenance);
@@ -247,7 +247,7 @@ async function limits(admin, rooms, bots, maintenance) {
       assert.ok((await record.innerText()).includes(['revoke','close'].includes(op) ? room : username));
     }
     assert.equal(await entries.filter({ hasText: '更新服务设置' }).count(), 3);
-    assert.equal(await entries.filter({ hasText: '暂停开房' }).count(), 1);
+    assert.equal(await entries.filter({ hasText: '暂停创建房间' }).count(), 1);
     assert.deepEqual(errors, []);
     console.log('PASS admin authorization, room roster, revoked invitation, forced close, quotas, maintenance, logout, account suspension, recovery and audit');
   } finally {

@@ -118,7 +118,7 @@
     if(!model||!canStudy()){
       if(replayStage){
         const note=document.createElement('small');
-        note.textContent=!model?'摊牌明牌或结算记录不完整，无法核对权益。':
+        note.textContent=!model?'亮牌或结算记录不完整，无法核对摊牌权益。':
           window.riverAccount?.canStudy===false?'查看摊牌权益需要研究权限。':'请先完成当前牌桌上的对局。';
         root.append(note);
       }
@@ -146,7 +146,7 @@
     const session=active={dialog};
     const cache=new Map();
     let focus=first,index=-1,len=locked,viewed=false,chosen=null,result=null;
-    const context=locked==null?'牌谱未确认全压时点':locked===5?'河牌摊牌':title[locked]+'全压';
+    const context=locked==null?'牌谱未记录全压发生在哪一轮':locked===5?'河牌摊牌':title[locked]+'全压';
     const real=()=>len===locked?context:len==null?'选择公共牌面':title[len]+' · 固定投入';
     dialog.id='sd-review';
     dialog.setAttribute('aria-labelledby','sd-heading');
@@ -157,7 +157,7 @@
         `<button type="button" data-sd-street="${n}">${title[n]}</button>`).join('')}</div>
       <div class="sd-body"></div>`;
     const body=dialog.querySelector('.sd-body');
-    const preface=`<p class="sd-note">按亮牌和最终投入计算发牌对收益的影响。未知弃牌不计阻断，跟注 EV 需另算。</p>`;
+    const preface=`<p class="sd-note">根据亮牌和最终投入，比较不同公共牌下的预期收益。计算不排除未知的弃牌，也不估算跟注 EV。</p>`;
     function head(){
       const board=h.board.map((c,i)=>card(i<len?c:null)).join('');
       dialog.querySelector('.sd-board').innerHTML=`<div>${board}</div>
@@ -168,9 +168,9 @@
       head();
       body.innerHTML=`<div class="sd-preview">${exposed.map(i=>
         `<div><span>${seats[i].cards.map(card).join('')}</span>${person(i)}</div>`).join('')}</div>
-        <p class="sd-explain">${locked==null?'缺少可核对的全压时点，请选择想比较的公共牌面。':
-        '切换牌面，比较各街的预期收益。'}</p>
-        <p class="sd-privacy">计算时向当前服务发送亮牌、公共牌、庄位、投入和抽水设置。请求不含弃牌底牌、昵称与座位凭据。</p>
+        <p class="sd-explain">${locked==null?'请选择要比较的公共牌。':
+        '切换公共牌，比较各轮的预期收益。'}</p>
+        <p class="sd-privacy">仅发送亮出的底牌、公共牌、庄家位置、投入和抽水设置。不会发送已弃玩家的底牌、昵称或登录凭据。</p>
         <button type="button" class="primary" data-sd-compute ${len==null?'disabled':''}>${len==null?'请先选择牌面':'计算'+title[len]+'权益'}</button>${preface}`;
     }
     const suit=s=>({s:'♠',h:'♥',d:'♦',c:'♣'})[s];
@@ -195,7 +195,7 @@
         <div><b>${person(focus)}</b> 全部底池平均到账 <strong>${cash(forecast)}</strong>
         <small>比当前牌面 ${delta(forecast-mean)} · ${actual===chosen?'实际发牌':'实际发 '+short(actual)+' 时 '+cash(choices.get(actual))}</small></div></div>
         <div class="sd-grid" role="group" aria-label="比较下一张牌">${spots}</div>
-        <small class="sd-key">点牌比较　<span class="sd-up">绿底增加</span> · <span class="sd-down">红底减少</span> · 金线为实际发牌</small>`;
+        <small class="sd-key">点选一张牌进行比较　<span class="sd-up">绿底增加</span> · <span class="sd-down">红底减少</span> · 金线为实际发牌</small>`;
     }
     function render(){
       head();
@@ -216,9 +216,9 @@
             `<td>${cash(s.payout)}</td><td>${cash(h.payouts[i])}</td><td>${delta(h.payouts[i]-s.payout)}</td>`}</tr>`;
         }).join('')}</tbody></table>
         <div class="sd-recap">${recap}</div>
-        <small class="sd-tip">${p?'只列可争本池的玩家。权益含平分份额，到账另计余筹。':'实收差额 = 实际分得 − 平均到账。点击玩家切换视角。'}</small>
+        <small class="sd-tip">${p?'只显示能赢得这个底池的玩家。权益包含平分的份额，到账金额还计入无法平分的筹码。':'实收差额 = 实际分得 − 平均到账。点击玩家切换视角。'}</small>
         ${result.next.length?'<section class="sd-next"></section>':''}
-        <small class="sd-tip">${context} · 选择其他街会按最终投入重新计算。</small>${preface}`;
+        <small class="sd-tip">${context} · 切换轮次后，仍按最终投入计算。</small>${preface}`;
       nextCard();
     }
     async function compute(){
@@ -247,8 +247,8 @@
         render();
       }catch(error){
         if(!current())return;
-        const message=[401,403].includes(error.status)?'当前会话没有研究权限。':error.status===429?'计算服务繁忙，请稍后重试。':
-          controller.signal.aborted?'计算超时，请稍后重试。':'未能核对摊牌数据，请检查牌谱和服务版本。';
+        const message=[401,403].includes(error.status)?'当前账号没有研究权限。':error.status===429?'计算服务繁忙，请稍后重试。':
+          controller.signal.aborted?'计算超时，请稍后重试。':'无法核对摊牌数据，请检查牌谱后重试。';
         body.innerHTML=`<p role="alert">${message}</p><button type="button" data-sd-compute>重新计算</button>`;
       }finally{clearTimeout(timer);}
     }

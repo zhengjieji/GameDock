@@ -136,7 +136,7 @@ impl Plan {
                 .checked_sub(seat.paid)
                 .ok_or("总投入不得超过 9007199254740991")?;
             if seat.paid == 0 && !seat.cards.is_empty() {
-                return Err("未弃牌座位的有效投入须为正".into());
+                return Err("每位未弃牌玩家的有效投入都须大于零".into());
             }
             if seat.cards.is_empty() {
                 continue;

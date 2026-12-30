@@ -11,7 +11,7 @@
   const boardKey=board=>board.slice().sort().join('');
   const option=(v,k)=>new Option(v,String(k));
   const handType=a=>a.label.replace(/^Check$/,'过牌').replace(/^Fold$/,'弃牌').replace(/^Bet /,'下注 ')
-    .replace(/^All-in /,'全下 ').replace(/^Call /,'跟注 ').replace(/^Raise to /,'加注到 ');
+    .replace(/^All-in /,'全压 ').replace(/^Call /,'跟注 ').replace(/^Raise to /,'加注到 ');
   const shape=n=>n.actions.map(a=>[a.label,a.to,a.child,!!a.needs_card]);
   const mean=(rows,pick)=>rows.reduce((sum,r)=>sum+pick(r),0)/rows.length;
   const scale=(a,i,n)=>a.label==='Fold'?'#78b9eb':a.label==='Check'||a.label.startsWith('Call ')?'#69d8b3':
@@ -235,7 +235,7 @@
     for(const [i,groupRows] of sets.entries()){
       const {pre}=groupRows[0];
       const flop=pre.menus.find(m=>m.street==='flop')||{bets:[50]};
-      const menu=flop.bets.map(v=>v+'%').concat(flop.allow_all_in?'全下':[]).join(' / ');
+      const menu=flop.bets.map(v=>v+'%').concat(flop.allow_all_in?'全压':[]).join(' / ');
       const seats=names(pre);
       group.add(option(groupRows.length+' 张 · '+pre.target.players+' 人 · '+seats.oop+' / '+seats.ip+' · '+menu+' · '+pre.title,i));
     }

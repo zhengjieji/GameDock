@@ -81,7 +81,7 @@ impl Create {
         }
         if self.mode == Mode::Cash {
             if !self.levels.is_empty() {
-                return Err("常规桌不支持盲注级别".into());
+                return Err("常规桌不能设置升盲级别".into());
             }
             if self.rake_bps > 10_000
                 || self.rake_cap > MAX_CHIPS
@@ -579,7 +579,7 @@ impl Room {
             return Err("锦标赛已经开始，不能加入".into());
         }
         if self.running() {
-            return Err("本手正在进行，请在结算后加入".into());
+            return Err("这手牌还没结束，请在结算后加入".into());
         }
         if self.players.len() >= self.rules.capacity {
             return Err("房间已满".into());
@@ -615,7 +615,7 @@ impl Room {
             }
         }
         if account.is_some() && self.players.iter().any(|p| p.account == account) {
-            return Err("同一账户在每桌只可占一个座位".into());
+            return Err("同一账号在同一牌桌只能占一个座位".into());
         }
         let token = format!("{:032x}", OsRng.gen::<u128>());
         self.add(Player {
@@ -665,10 +665,10 @@ impl Room {
     // roster. No seat is ever vacant, even when replacing several bots.
     fn replace_bots(&mut self, cmd: &Command) -> Result<()> {
         if self.rules.mode != Mode::Cash {
-            return Err("仅常规桌可更换零筹码 AI".into());
+            return Err("只有常规桌可以更换筹码已用完的 AI".into());
         }
         if cmd.to.unwrap_or(0) != 0 {
-            return Err("更换 AI 请使用买入金额".into());
+            return Err("更换 AI 时请填写买入金额".into());
         }
         let amount = cmd.buy_in.ok_or("缺少 AI 买入金额")?;
         self.check_buy_in(amount)?;
@@ -688,7 +688,7 @@ impl Room {
             .map(|(i, _)| i)
             .collect();
         if targets.is_empty() {
-            return Err("没有符合条件的零筹码 AI，请检查座位".into());
+            return Err("只能更换筹码已用完的 AI，请重新选择座位".into());
         }
         for i in targets {
             let p = &mut self.players[i];
@@ -753,7 +753,7 @@ impl Room {
             && !self.tournament_started()
             && self.players.iter().any(|p| !p.online())
         {
-            return Err("开赛前请等待离线玩家回来，或移除其座位".into());
+            return Err("请等待离线玩家重新连接，或将其移出房间后再开赛".into());
         }
         if self.winner().is_some() {
             return Err("锦标赛已经结束".into());
@@ -765,7 +765,7 @@ impl Room {
             || (!self.tournament_started()
                 && !dealt.iter().any(|&i| self.players[i].token.is_some()))
         {
-            return Err("至少两位玩家持有筹码且其中一位是真人才能开局".into());
+            return Err("至少需要两位有筹码的玩家才能开局，其中至少一位须为真人".into());
         }
         let mut button = dealt
             .iter()
@@ -845,7 +845,7 @@ impl Room {
     /// Recheck the actual decision here before touching the hand.
     pub(super) fn advance_timeout(&mut self) -> Result<()> {
         if !self.timeout_ready() {
-            return Err("当前没有超时的真人轮次".into());
+            return Err("目前没有行动超时的玩家".into());
         }
         let hand = self.hand.as_mut().unwrap();
         let actor = hand.actor().unwrap();
@@ -995,10 +995,10 @@ impl Room {
                     .enumerate()
                     .any(|(i, p)| p.token.is_some() != (i == me))
             {
-                return Err("仅单人人机对战可在行动后暂停点评".into());
+                return Err("只有单人对战支持行动后暂停并查看点评".into());
             }
             if cmd.review && !matches!(action, "fold" | "check" | "call" | "raise_to" | "all_in") {
-                return Err("只能在本人行动时请求点评暂停".into());
+                return Err("请在轮到你行动时开启点评".into());
             }
         }
         if self.review_paused {
@@ -1011,27 +1011,27 @@ impl Room {
             return Ok(());
         }
         if action == "resume_review" {
-            return Err("牌局未在点评中".into());
+            return Err("当前没有进行中的点评".into());
         }
         if action == "reserve_rebuy" {
             if self.rules.mode != Mode::Cash || !self.running() || self.timeout_ready() {
-                return Err("仅可在常规桌本手进行中预约补码".into());
+                return Err("只能在常规桌对局中预约补充筹码".into());
             }
-            let target = cmd.buy_in.ok_or("缺少补码目标")?;
+            let target = cmd.buy_in.ok_or("请填写要补到的筹码总额")?;
             if target != 0 {
                 self.check_buy_in(target)?;
             }
             let player = &mut self.players[me];
             if cmd.rebuy_revision != Some(player.rebuy_revision) {
-                return Err("补码预约已变更，请重新确认".into());
+                return Err("预约金额已变更，请重新确认".into());
             }
             if target != 0 && player.stack >= target {
-                return Err("补码目标应高于当前剩余筹码".into());
+                return Err("目标金额必须高于当前筹码".into());
             }
             // Save in the room transaction without changing the betting
             // revision, the actor's draft, or their turn deadline.
             if target == 0 && player.pending_rebuy.is_none() {
-                return Err("当前没有补码预约".into());
+                return Err("当前没有待补充的筹码".into());
             }
             player.rebuy_revision = player
                 .rebuy_revision
@@ -1047,12 +1047,12 @@ impl Room {
                 return self.advance_timeout();
             }
             if self.timeout_ready() {
-                return Err("当前行动已超时，请处理超时".into());
+                return Err("行动已超时，请等待下一位玩家行动".into());
             }
             let h = self.hand.as_mut().unwrap();
             let actor = h.actor().unwrap();
             if self.dealt[actor] != me {
-                return Err("当前不是你的行动轮次".into());
+                return Err("还没轮到你行动".into());
             }
             if !matches!(action, "fold" | "check" | "call" | "raise_to" | "all_in") {
                 return Err("请等本手结束后再操作".into());
@@ -1087,18 +1087,18 @@ impl Room {
             return Ok(());
         }
         if self.tournament_started() && action != "start" {
-            return Err("锦标赛开始后席位已锁定，不能补码或更换玩家".into());
+            return Err("锦标赛开始后，不能补充筹码或更换玩家".into());
         }
         match action {
             "leave" => self.remove(me),
             "rebuy" => {
                 if self.rules.mode != Mode::Cash {
-                    return Err("锦标赛不能补码".into());
+                    return Err("锦标赛不能补充筹码".into());
                 }
-                let amount = cmd.buy_in.ok_or("缺少补码目标")?;
+                let amount = cmd.buy_in.ok_or("请填写要补到的筹码总额")?;
                 self.check_buy_in(amount)?;
                 if amount <= self.players[me].stack {
-                    return Err("补码后需高于现有筹码".into());
+                    return Err("目标金额必须高于当前筹码".into());
                 }
                 self.players[me].stack = amount;
                 self.seq += 1;
@@ -1119,7 +1119,7 @@ impl Room {
                     return Err("请检查座位".into());
                 }
                 if self.platform && action == "kick" {
-                    let account = self.players[i].account.clone().ok_or("无效账户")?;
+                    let account = self.players[i].account.clone().ok_or("账号无效")?;
                     if self.blocked.len() >= 512 {
                         return Err("本桌移出人数已达上限".into());
                     }

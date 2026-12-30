@@ -80,7 +80,7 @@ const assert=require('node:assert/strict');
     for(const page of [p,small]){
       await check(page,[[1526,'1,3,4'],[2000,'1,4']],'pots-live-'+page.viewportSize().width);
       const text=await page.innerText('.pot-tray');
-      assert.ok(text.includes('未匹配 500')&&text.includes('待跟注 Lee')&&!text.includes('Nora'));
+      assert.ok(text.includes('尚未被跟注 500')&&text.includes('待跟注 Lee')&&!text.includes('Nora'));
     }
     await p.evaluate(()=>window.held=[]);
     await act('call');

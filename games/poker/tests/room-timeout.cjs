@@ -145,7 +145,7 @@ const {randomBytes}=require('node:crypto');
       assert.match(await page.title(),/^行动超时/);
       assert.equal(await page.innerText('[data-player="0"] .seat-flag'),'已超时');
       assert.equal(await page.locator('.seat.turn,#turn-clock,.moves,[data-ui=hint],dialog[open]').count(),0);
-      assert.match(await page.innerText('.waiting'),/能过牌则过牌，否则弃牌/);
+      assert.match(await page.innerText('.waiting'),/能过牌就过牌，否则弃牌/);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       if(process.env.SHOTS)await page.screenshot({
         path:path.join(process.env.SHOTS,'timeout-'+(page===hero?'phone':'desktop')+'.png'),fullPage:true});

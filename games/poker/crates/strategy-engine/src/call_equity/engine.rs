@@ -187,7 +187,7 @@ impl Accumulator {
     }
     fn report(&self, q: &Input, plan: &Prize, sampled: bool) -> Result<Value, String> {
         if self.mass.sum <= 0. || !self.mass.sum.is_finite() {
-            return Err("各席范围没有可同时发出的底牌，请检查重复和阻断".into());
+            return Err("按当前范围无法为每位玩家分配互不冲突的底牌，请检查重复牌和阻断牌".into());
         }
         let norm = |v: Sum| v.sum / self.mass.sum;
         let prob = |v: Sum| norm(v).clamp(0., 1.);
@@ -335,7 +335,7 @@ impl Evaluator<'_> {
                 return Ok(());
             }
         }
-        Err("范围重叠过多，无法完成指定样本量。请检查各席是否争用相同的牌".into())
+        Err("各家范围重叠过多，无法抽取足够的样本。请检查是否有多位玩家只能拿到同一张牌".into())
     }
 }
 

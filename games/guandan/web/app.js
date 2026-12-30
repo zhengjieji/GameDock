@@ -279,7 +279,7 @@ function restore(layout) {
   if (tab === 'table' && (layout.code !== room.code || layout.round !== room.round)) return;
   ({ groups, snapshots, redoStack, lastHand } = layout);
 }
-const modeName = { balanced: '综合', fewest: '少手', control: '保炸' };
+const modeName = { balanced: '均衡', fewest: '手数优先', control: '保留炸弹' };
 const state = () => (tab === 'table' ? room : replay);
 const level = () => state().level;
 const entrusted = (r) => Boolean(r?.autoplay?.[r.me]);
@@ -357,7 +357,7 @@ async function sync() {
     }
   } catch (e) {
     if (key !== auth) return;
-    if (/已闲置/.test(e.message)) return idleRoom();
+    if (roomExpired(e)) return idleRoom();
     if (/房间不存在|失效|移出房间|重新登录/.test(e.message) || e.status === 401) {
       forget();
       if (hub?.guest) expiredInvite(e.message);
@@ -367,14 +367,18 @@ async function sync() {
 }
 function afterRoomClosed() {
   return hub?.guest ? btn('logout', '返回登录', 'primary') :
-    btn('close', hub ? '回到掼蛋' : '返回大厅', 'primary');
+    btn('close', hub ? '返回掼蛋' : '返回大厅', 'primary');
 }
 function expiredInvite(message) {
   modal('无法进入房间', '<p>' + esc(message) + '</p>' + afterRoomClosed());
 }
+function roomExpired(error) {
+  // Older servers sent only the localized message.
+  return error.code === 'room_idle' || (!error.code && /房间已?闲置/.test(error.message));
+}
 function idleRoom() {
   forget();
-  modal('房间已关闭', '<p>等候室已闲置 30 分钟。</p>' + afterRoomClosed());
+  modal('房间已关闭', '<p>房间已连续 30 分钟没有活动。</p>' + afterRoomClosed());
 }
 function forget() {
   closeFeed();
@@ -398,8 +402,8 @@ async function enter(route, req) {
   if (hub && room?.solo) {
     switchingSeat = { route, req, token: auth.token };
     const target = req.solo ? '重新开局' : route === 'join' ? '加入房间 ' + req.code : '创建好友房';
-    modal('结束当前单人局？', '<p>' + esc(target) +
-      '需要先结束当前单人局，进度不会保留。</p><div class="inline end">' +
+    modal('结束当前人机对战？', '<p>' + esc(target) +
+      '后，当前对局的进度不会保留。</p><div class="inline end">' +
       btn('close', '取消') + btn('switch-seat', '确认结束', 'danger') + '</div>');
     return;
   }
@@ -483,6 +487,9 @@ async function command(route, fields = {}) {
     const data = await api(route, authData(fields));
     delete data.removed_user;
     if (key === auth) receive(data);
+  } catch (e) {
+    if (!roomExpired(e)) throw e;
+    if (key === auth) idleRoom();
   } finally {
     busy = false;
   }
@@ -521,7 +528,7 @@ function receive(data) {
   const delegationChanged = entrusted(old) !== entrusted(room);
   if (delegationChanged) tableLayout = null;
   if (data.lobby_expiring && !old?.lobby_expiring && (tab !== 'table' || dialog.open))
-    toast('房间即将关闭，请回到好友房继续等待');
+    toast('房间即将关闭，请在房间内点「继续等待」');
   if (dialog.open && dialog.querySelector('#roster')) {
     if (old?.phase === 'lobby' && room.phase !== 'lobby') dialog.close();
     else refreshSlot('roster', roster(room));
@@ -1179,7 +1186,7 @@ function joinMap() {
   return '<div class="chair c0"><span>房主</span><strong></strong></div>' +
     [1, 2, 3].map((i) => btn('pick-seat', '<span>' + seatLabels[i] + '</span><strong></strong>',
       'chair c' + i, false, 'data-position="' + i + '" aria-pressed="false"')).join('') +
-    btn('pick-seat', '自动', 'map-level', false, 'data-position="" aria-pressed="true"');
+    btn('pick-seat', '自动入座', 'map-level', false, 'data-position="" aria-pressed="true"');
 }
 function joinForm() {
   const select = (dialog.open && dialog.querySelector('#seat')) || main.querySelector('#seat');
@@ -1420,7 +1427,7 @@ function waiting(r) {
     '<div class="invite"><strong>' +
     r.code +
     '</strong>' +
-    (canInvite(r) ? btn('copy', '复制邀请', 'quiet') : '') +
+    (canInvite(r) ? btn('copy', '复制邀请链接', 'quiet') : '') +
     '</div>' +
     (r.lobby_expiring ? '<div class="idle-warning">房间即将关闭' + btn('extend', '继续等待', 'quiet') + '</div>' : '') +
     '<label>出牌时限' +
@@ -1507,8 +1514,8 @@ function matchBoard(r) {
         .map((i) => '<div><span>' + esc(r.names[i]) + '</span><b>' + finishPlace(r, i) + '</b></div>').join('') +
       '</div>').join('') +
     '</div><div class="controlbar">' +
-    btn('reveal-end', '查看余牌') + btn('thisReview', '本副复盘') +
-    btn('finish', hub?.guest ? '离开房间' : hub ? '回到掼蛋' : '返回大厅', 'primary') +
+    btn('reveal-end', '查看余牌') + btn('thisReview', '四家回放') +
+    btn('finish', hub?.guest ? '离开房间' : hub ? '返回掼蛋' : '返回大厅', 'primary') +
     '</div></div></section>'
   );
 }
@@ -1524,17 +1531,16 @@ function nextDealButton(r) {
 function settled(r) {
   const final = r.phase === 'match_end';
   if (final && viewedFinal !== r.code + '-' + r.round) return matchBoard(r);
-  const diff = differences(r).length;
   const result = mountainResult(r);
   return (
     '<section class="round-showdown" aria-label="本副亮牌">' +
     [2, 3, 1, 0].map((pos) => endSeat(r, pos)).join('') +
     '<div class="round-note">' + teamName(r, r.winner) + (r.finish.length === 2 ? '双上' : '胜') +
     (result ? '　·　' + result : '') +
-    (final ? '' : '　·　下副' + teamName(r, r.winner) + '打 <b>' + levels[r.levels[r.winner]] + '</b>') +
+    (final ? '' : '　·　下一副' + teamName(r, r.winner) + '打 <b>' + levels[r.levels[r.winner]] + '</b>') +
     '</div><div class="controlbar">' +
-    btn('thisReview', '本副复盘') +
-    (diff ? btn('focus-review', '看分歧 · ' + diff) : '') +
+    btn('thisReview', '四家回放') +
+    btn('focus-review', '出牌对比', '', !r.review.length) +
     tableUpdates.entry(r) +
     (final ? btn('final', '全场成绩', 'primary') : nextDealButton(r)) +
     '</div></section>'
@@ -1764,14 +1770,14 @@ function selectionLabel(legal, s) {
   }
   if (resolving === checks) return '';
   if (selected.length > 10) return '一次最多出 10 张';
-  if (!choices.length) return '这 ' + selected.length + ' 张不成牌型';
+  if (!choices.length) return '所选的牌不能一起出';
   if (legal.length === 1) return label(legal[0], s.level);
   if (legal.length > 1) return '可选 ' + legal.length + ' 种牌型';
   const top = s.top;
-  if (top.kind === 'kings') return '四王炸无法压过';
-  if (['bomb', 'flush'].includes(top.kind)) return '需大于' + label(top, s.level);
-  if (!choices.some((p) => p.kind === top.kind)) return '请跟' + types[top.kind] + '，或出炸弹';
-  return '需大于' + label(top, s.level);
+  if (top.kind === 'kings') return '没有牌能压过四王炸';
+  if (['bomb', 'flush'].includes(top.kind)) return '请出大于' + label(top, s.level) + '的牌';
+  if (!choices.some((p) => p.kind === top.kind)) return '请出' + types[top.kind] + '，或出炸弹';
+  return '请出大于' + label(top, s.level) + '的牌';
 }
 function dealMode(id = 'deal-mode') {
   return (
@@ -1814,7 +1820,7 @@ function controls() {
     '>' +
     (live || s.top ? btn('pass', '过牌', suggested === 'pass' ? 'primary' : 'secondary', !s.top) : '') +
     (live
-      ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一个') : '提示', 'quiet')
+      ? btn('hint', hint ? (coach.length === 1 ? '收起' : '换一组') : '提示', 'quiet')
       : '') +
     btn('play', legal.length > 1 ? '选牌型' : '出牌', 'primary', !legal.length) +
     '</div>'
@@ -1928,13 +1934,13 @@ async function hint() {
 }
 function library() {
   return (
-    '<div class="bar"><h2>我的复盘</h2>' +
+    '<div class="bar"><h2>复盘记录</h2>' +
     (room?.phase === 'round_end' && !room.solo ? replayReturn() : '') +
     (reviewLibrary.length ? btn('clear-history', '清空', 'quiet') : '') +
     '</div>' +
     (!reviewLibrary.length
-      ? '<section class="panel blank"><h2>还没有打完的牌局</h2>' +
-        btn('table', room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅', 'primary') +
+      ? '<section class="panel blank"><h2>暂无复盘记录</h2>' +
+        btn('table', room ? '返回牌桌' : hub ? '返回掼蛋' : '返回大厅', 'primary') +
         '</section>'
       : '<div class="panel list">' +
         reviewLibrary
@@ -1950,10 +1956,10 @@ function library() {
               '<small>' +
               new Date(r.at).toLocaleString('zh-CN') +
               ' · ' +
-              (r.solo ? '单人' : '好友房') +
+              (r.solo ? '人机对战' : '好友房') +
               '</small></span><span>' +
               r.review.length +
-              ' 次决策</span><b>' +
+              ' 步</span><b>' +
               (r.winner === r.me % 2 ? '胜' : '负') +
               '</b>' +
               icon('next') +
@@ -1964,7 +1970,7 @@ function library() {
   );
 }
 function openStep(entry, index, revealed = true) {
-  if (!entry?.review?.length) return toast('这一副没有出牌决策');
+  if (!entry?.review?.length) return toast('这副牌没有可对比的出牌');
   if (!entry.review[index]) return;
   tab = 'review';
   replay = { entry, ...entry.review[index], index, revealed, tried: false };
@@ -2039,7 +2045,7 @@ function settings() {
       '<label class="check">无牌可压时自动过牌<input id="auto-pass" type="checkbox" ' +
       (get('auto-pass', false) ? 'checked' : '') +
       '></label>' +
-      '<label class="check">滑选跟牌<input id="smart-swipe" type="checkbox" ' +
+      '<label class="check">滑动选牌时自动匹配牌型<input id="smart-swipe" type="checkbox" ' +
       (get('smart-swipe', true) ? 'checked' : '') +
       '></label>' +
       '<label class="check">牌桌动画<input id="motion" type="checkbox" ' +
@@ -2053,7 +2059,7 @@ function settings() {
       btn('new', '重新开局', 'primary') +
       '</div>' : '') + '<hr>' +
       (hub ? '<div class="inline">' + (hub.guest ? '' : btn('home', '返回大厅', 'quiet')) +
-        btn('profile', hub.guest ? '访客信息' : '账号设置', 'quiet') + '</div>' : '') +
+        btn('profile', hub.guest ? '游客信息' : '账号设置', 'quiet') + '</div>' : '') +
       btn('leave', room.solo ? '结束本局' : '离开房间', 'danger')
   );
   $('next-mode').onchange = () => save('deal-mode', $('next-mode').value);
@@ -2070,22 +2076,22 @@ function settings() {
 function rules() {
   modal(
     '规则与操作',
-    '<article><h3>四人，两队</h3><p>最先出完牌的人是头游。头游的对家第二、第三或最后走，本方分别升 3、2、1 级，下一副打本方的级牌。</p>' +
-      '<h3>翻山</h3><p>升到 A 后，轮到本方打 A 才算一次翻山。拿到头游且对家不是末游，就赢得全场。三次未成功，退回 2。</p>' +
-      '<p>对方打级时，本方次数保留，不能翻山。直接从 A 开局，双方都算第一次。</p>' +
-      '<h3>十张报牌</h3><p>剩 10 张及以下时，每次出牌都会更新张数。走完显示名次。</p>' +
-      '<h3>理牌与选牌</h3><p>点牌切换，滑动连选，回拖收回。从已选牌起拖可取消。点组名选择整组，点空白或按 Esc 清空。</p><p>从手牌区空白处起拖可框选，按住 Shift 可从牌面起拖框选。按住 Alt 框选可取消。跟牌时若多划了牌，点「还原滑选」恢复原选择。</p><p>手动理牌时，拖到另一张牌上叠放，拖到两组之间插入。拖动组名移动整组。点锁解锁。「一键还原」解除所有锁定，按点数重排手牌，可撤销。</p><h3>计时</h3><p>不限时不走秒，倒计时按每次行动重置。超时会自动过牌，必须出牌时由系统代出。每副结束 10 秒后自动发牌。全员点「下一副」可提前发牌。单人复盘会暂停计时，好友房到点自动回桌。「AI 托管」同桌跨副生效，随时点「取消托管」接手。</p>' +
-      '<h3>复盘</h3><p>点选你的出牌或建议牌，在手牌里查看位置。余牌手数来自一套可行分组，控牌数是其中有希望拿回牌权的组数。分歧表示走法不同。</p>' +
-      '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对、两组三张相连的钢板。级牌仅次于王，连牌按原点数。红心级牌可配非王牌。</p>' +
+    '<article><h3>组队与升级</h3><p>你和对家是一队。最先出完牌的人是头游。如果头游的对家是二游、三游或末游，这一队分别升 3、2 或 1 级。下一副打这一队的新级牌。</p>' +
+      '<h3>翻山</h3><p>每次打本方的 A 算一次翻山。本方拿到头游且对家不是末游，就赢得全场。三次都没成功，本方退回 2。</p>' +
+      '<p>两队分别计次。轮到对方时，本方保留已用次数。从 A 开局时，双方都算第一次翻山。</p>' +
+      '<h3>十张报牌</h3><p>手牌剩 10 张或更少时，每次出牌都会显示剩余张数。出完牌后显示名次。</p>' +
+      '<h3>理牌与选牌</h3><p>点一张牌选中，再点取消。滑动可连续选牌，往回滑可缩小范围。从已选的牌开始滑动可取消选择。点组名选中整组，点空白处或按 Esc 取消全部选择。</p><p>从空白处拖动可框选。按住 Shift 可从牌面开始框选，按住 Alt 可取消框内的选择。跟牌时，若系统自动调整了牌型，可点「保留原选牌」选回刚才划过的所有牌。</p><p>手动理牌时，把牌拖到另一张上方可叠放，拖到两组之间可单独成组。拖动组名可移动整组，点锁图标可解锁。「一键还原」会解锁所有牌组，按点数重新排列。</p><h3>计时与托管</h3><p>如果设置了出牌时限，每次轮到你时重新计时。超时自动过牌，必须出牌时由 AI 代出。开启「AI 托管」后，下一副仍由 AI 代打。点「取消托管」可随时接手。</p><p>每副结束 10 秒后自动发牌。所有玩家都点「下一副」可提前开始。人机对战时复盘会暂停倒计时。好友房会在发牌时自动返回牌桌。</p>' +
+      '<h3>复盘</h3><p>「四家回放」可逐步查看四家手牌。「出牌对比」会先显示实际出牌与 AI 建议不同的第一步。点击牌面可在手牌中找到对应的牌。剩余手数按下方的理牌方案计算。</p>' +
+      '<h3>牌型</h3><p>单张、对子、三张、三带二、五张顺子、三连对和钢板（两个相邻点数的三张）。级牌仅次于大小王，组成连牌时按原点数计算。红心级牌可代替除大小王以外的牌。</p>' +
       '<h3>炸弹从大到小</h3><p>四王炸 › 六张及以上炸弹 › 同花顺 › 五张炸弹 › 四张炸弹。</p>' +
-      '<h3>接风与进贡</h3><p>出完的最后一手无人压，由对家领出。下一副按名次进贡和还贡，两张大王可抗贡。可选牌会高亮。</p></article>',
+      '<h3>接风与进贡</h3><p>最后一手牌没人压过，由还没出完牌的对家接风，先出下一轮。下一副按名次进贡和还贡。进贡方持有两张大王时可以抗贡。</p></article>',
     'wide'
   );
 }
 function movesLog() {
   const r = tab === 'review' ? reviewScene(replay) : room;
   modal(
-    tab === 'review' ? '此前出牌' : '出牌记录',
+    '出牌记录',
     '<div class="log">' +
       (r.events
         .map(
@@ -2102,13 +2108,14 @@ function movesLog() {
             (e.report ? ' · 报 ' + e.report : '') +
             '</b></div>'
         )
-        .join('') || '本副还没有人出牌') +
+        .join('') || '还没有人出牌') +
       '</div>'
   );
   dialog.scrollTop = dialog.scrollHeight;
 }
 
 function fail(e) {
+  if (roomExpired(e) && hub?.guest) return expiredInvite(e.message);
   if (hub?.guest && /房间不存在|失效|移出房间|重新登录|牌局已经开始/.test(e.message)) return expiredInvite(e.message);
   toast(e.message || '请再试一次');
   if (dialog.open) {
@@ -2224,7 +2231,7 @@ async function run(op, b) {
       }
       await command(b.dataset.action, { seat });
       dialog.close();
-      toast(b.dataset.action === 'kick' ? '已移出房间' : '已转让房主');
+      toast(b.dataset.action === 'kick' ? '已移出房间' : '房主已变更');
       break;
     }
     case 'table':
@@ -2342,7 +2349,7 @@ async function run(op, b) {
       }
       const code = hub?.room || cleanCode(form.querySelector('#code')?.value || '');
       const place = form.querySelector('#seat')?.value;
-      if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入六位房间号');
+      if (op === 'join' && !/^[A-Z2-9]{6}$/.test(code)) throw Error('请输入 6 位房间号');
       const fields =
         op === 'join'
           ? { code, offset: place ? Number(place) : null, preview_owner: form.previewOwner }
@@ -2394,7 +2401,7 @@ async function run(op, b) {
       try {
         await api('leave', auth || pending);
       } catch (e) {
-        if (!/房间不存在|失效|移出房间/.test(e.message)) throw e;
+        if (!roomExpired(e) && !/房间不存在|失效|移出房间/.test(e.message)) throw e;
       }
       forget();
       if (hub?.guest) return hub.logout();
@@ -2459,11 +2466,15 @@ async function run(op, b) {
       render();
       break;
     case 'difference':
-      openDifference(replay.entry, replay.index);
+      openStep(replay.entry, Number(b.dataset.step));
       break;
-    case 'focus-review':
-      if (await pauseForReview()) openDifference(currentReview());
+    case 'focus-review': {
+      if (await pauseForReview()) {
+        const entry = currentReview();
+        openStep(entry, comparisonStep(differences(entry)));
+      }
       break;
+    }
     case 'alternatives':
       alternatives();
       break;
@@ -2555,7 +2566,7 @@ async function platformReplay(id) {
   } catch {
     main.removeAttribute('aria-busy');
     main.innerHTML = '<div class="blank">暂时无法查看这副牌' + btn('reconnect', '重试') +
-      btn(hub.guest ? 'table' : 'back-history', hub.guest ? '回到掼蛋' : '返回战绩', 'quiet') + '</div>';
+      btn(hub.guest ? 'table' : 'back-history', hub.guest ? '返回掼蛋' : '返回战绩', 'quiet') + '</div>';
   }
 }
 function requestedRoom() {
@@ -2575,7 +2586,7 @@ async function boot() {
     } catch {
       main.removeAttribute('aria-busy');
       main.innerHTML = '<div class="blank">暂时无法连接牌桌' + btn('reconnect', '重试') +
-        (hub.guest ? btn('profile', '访客信息', 'quiet') : btn('home', '返回大厅', 'quiet')) + '</div>';
+        (hub.guest ? btn('profile', '游客信息', 'quiet') : btn('home', '返回大厅', 'quiet')) + '</div>';
       return;
     }
     const seat = await response.json();
@@ -2593,7 +2604,7 @@ async function boot() {
   if (tableUpdates.replacing) return;
   if (room) listen();
   else if (auth) {
-    main.innerHTML = '<div class="blank">正在恢复座位…' + btn('reconnect', '重试') + '</div>';
+    main.innerHTML = '<div class="blank">正在重新连接牌桌…' + btn('reconnect', '重试') + '</div>';
     listen();
     return;
   } else {

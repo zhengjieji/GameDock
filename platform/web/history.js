@@ -1,16 +1,16 @@
 import {main, modal, dialog, feedback, html, symbol, gameURL, appIcon, message, empty, number, signed, time} from './ui.js';
 
-const modes = {all:'全部对局',human:'真人对局',mixed:'人机混合',solo:'单人对局'};
+const modes = {all:'全部对局',human:'真人对局',mixed:'人机混合局',solo:'单人对局'};
 const ranks = ['','头游','二游','三游','末游'];
 const metrics = {
   gd: {
-    summary: s => [Number.isFinite(s.first) && `${number(s.first)} 次头游`],
+    summary: s => [Number.isFinite(s.first) && `头游 ${number(s.first)} 次`],
     result: p => ranks[p.rank] || (p.win ? '胜' : '负'),
     detail: (player, record) => {
       const p = player === record ? record.players.find(seat => seat.me) || player : player;
       if ([1,2,3].includes(p.ace_try)) {
-        const outcome = p.actual_delta === -12 ? '退回 2' : p.win && p.delta >= 2 ? '成功' : '未过';
-        return `翻山 ${p.ace_try}/3 · ${outcome}`;
+        const outcome = p.actual_delta === -12 ? '退回 2' : p.win && p.delta >= 2 ? '成功' : '未通过';
+        return `第 ${p.ace_try} 次翻山 · ${outcome}`;
       }
       if (Number.isFinite(p.actual_delta)) return p.actual_delta > 0 ? `升 ${number(p.actual_delta)} 级` : '';
       return p.delta === 3 ? '双上' : '';
@@ -40,7 +40,7 @@ function score(player,record,game) {
 }
 
 function summaryLine(row,game) {
-  const facts = [Number.isFinite(row.played) && `${number(row.played)} 局`,
+  const facts = [Number.isFinite(row.played) && `${number(row.played)} ${game?.art === 'poker' ? '手' : game?.art === 'gd' ? '副' : '局'}`,
     Number.isFinite(row.wins) && `${number(row.wins)} 胜`, ...renderer(game).summary(row)];
   return `<div class="summary-line"><strong>${html(game?.name || row.game)}</strong>
     <span>${facts.filter(Boolean).join(' · ')}</span></div>`;
@@ -73,9 +73,9 @@ function detail(item,game) {
     ${ownTeam != null && p.team != null ? `<p>${p.team === ownTeam ? '我方' : '对方'}</p>` : ''}</div>
     ${score(p,item,game)}</div>`).join('');
   dialog(game?.name || item.game, `<p>${descriptor(item)}<br>${time(item.ended)}</p>
-    <div>${participants || empty('暂无玩家详情')}</div>
+    <div>${participants || empty('暂无玩家信息')}</div>
     <div class="detail-actions">
-      <button id="export-result">导出个人战绩</button>
+      <button id="export-result">导出战绩</button>
       ${url ? `<a class="primary" href="${html(url)}">${symbol('play')}查看回放</a>` : ''}
     </div>`);
   modal.querySelector('#export-result').onclick = ()=>exportResult(item);

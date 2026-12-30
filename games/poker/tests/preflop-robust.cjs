@@ -134,11 +134,11 @@ const {chromium}=require('playwright');
       const changed=new Set(winners.map(x=>x.join())).size>1,k=winners[0][0];
       const clear=!changed&&fs.every(f=>ids.every(i=>k===i||f.ev[k]-f.ev[i]>3*f.difference_se[k][i]));
       const heading=await read('#pf-robust-title');
-      assert.equal(heading.includes('分歧'),changed);
+      assert.equal(/EV 最高的行动也?不同/.test(heading),changed);
       assert.equal(heading.includes('明显领先'),clear);
       const beats=(f,i,j)=>f.ev[i]-f.ev[j]>3*f.difference_se[i][j]&&Math.max(...f.ev)===f.ev[i];
       const flipped=ids.some(i=>ids.some(j=>fs.some(f=>beats(f,i,j))&&fs.some(f=>beats(f,j,i))));
-      assert.equal(heading.includes('尚无明显反转'),changed&&!flipped);
+      assert.equal(heading.includes('差距不够明显'),changed&&!flipped);
       if(!changed&&winners[0].length===1)assert.ok(heading.includes(labels.get(k)));
       const gaps=fs.map(f=>Math.max(...f.ev)-f.ev[own]);
       const changes=fs.map(f=>f.strategy_ev-f.ev[own]);
@@ -296,7 +296,7 @@ const {chromium}=require('playwright');
       }else{
         await p.evaluate(()=>Object.defineProperty(window.riverAccount,'username',{value:'another-user'}));
         await release();await wait('#pf-precision-error');
-        assert.match(await read('#pf-precision-error'),/账号已改变/);
+        assert.match(await read('#pf-precision-error'),/当前账号已切换/);
         assert.ok(await at('#pf-precision').isHidden());
         assert.deepEqual(await record(),before);
       }

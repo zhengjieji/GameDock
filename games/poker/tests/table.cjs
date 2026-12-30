@@ -86,7 +86,7 @@ const path=require('node:path');
        const pot=number(stage.querySelector('.pot b'));
        if(stage.querySelector('.pot').title!==pot.toLocaleString('en-US')+' 筹码')throw Error('pot title disagrees');
        const bank=stage.querySelector('.bank');
-       const collected=Number(bank.title.replace('已收池 ','').replace(/,/g,''));
+       const collected=Number(bank.title.replace('已计入底池 ','').replace(/,/g,''));
        if(!!bank.querySelector('.chips')!==!!collected)throw Error('bank disagrees');
        return {stacks,bets,pot,collected};
      });

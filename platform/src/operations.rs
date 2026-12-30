@@ -61,16 +61,16 @@ impl Limits {
             .get("limits")
             .unwrap_or(body)
             .as_object()
-            .ok_or_else(|| Error::new(400, "请输入有效配额"))?;
+            .ok_or_else(|| Error::new(400, "请填写人数和房间上限"))?;
         let mut next = *self;
         for (key, value) in settings {
             let number = |lo, hi| {
                 value
                     .as_u64()
                     .filter(|n| (lo..=hi).contains(n))
-                    .ok_or_else(|| Error::new(400, "配额超出可用范围"))
+                    .ok_or_else(|| Error::new(400, "设置的上限超出了允许范围"))
             };
-            let invalid = || Error::new(400, "设置项无效");
+            let invalid = || Error::new(400, "请检查服务设置");
             match key.as_str() {
                 "action" | "reason" => (),
                 "humans" => next.humans = number(1, 128)?,
@@ -87,14 +87,14 @@ impl Limits {
 
     fn label(&self) -> String {
         let mut s = format!(
-            "{} 间房 · {} 人 · {} 个电脑席位",
+            "房间 {} 间 · 真人 {} 人 · 电脑玩家 {} 人",
             self.rooms, self.humans, self.bots
         );
         if self.maintenance {
-            s.push_str(" · 暂停开房");
+            s.push_str(" · 暂停创建房间");
         }
         if self.pause_solves {
-            s.push_str(" · 暂停计算");
+            s.push_str(" · 暂停求解");
         }
         s
     }
@@ -216,7 +216,7 @@ impl Room {
             || self.id.is_empty()
             || self.players.len() as u64 > self.capacity
         {
-            return Err(Error::new(503, "房间信息无效"));
+            return Err(Error::new(503, "暂时无法读取房间信息"));
         }
         self.game = game.into();
         self.bots = self.players.iter().filter(|p| p.bot).count() as u64;
@@ -260,28 +260,25 @@ impl Directory {
         pressure: bool,
     ) -> Result<()> {
         if !self.unavailable.is_empty() {
-            return Err(
-                Error::new(503, "正在恢复房间服务，请稍后重试").code("directory_unavailable")
-            );
+            return Err(Error::new(503, "正在恢复房间，请稍后再试").code("directory_unavailable"));
         }
         let lookup = |code: &str| self.rooms.iter().find(|r| r.game == game && r.code == code);
         let extra = match change {
             Change::Create(bots) => {
                 if limits.maintenance || pressure {
-                    return Err(
-                        Error::new(503, "暂时停止开新房，已有牌局可以继续").code("maintenance")
-                    );
+                    return Err(Error::new(503, "维护期间暂停创建房间，已有对局可以继续")
+                        .code("maintenance"));
                 }
                 if self
                     .rooms
                     .iter()
                     .any(|r| r.player(uid).is_some_and(|p| p.host))
                 {
-                    return Err(Error::new(409, "你已经有一间房，请先返回原房间或移交房主")
+                    return Err(Error::new(409, "你已有房间，请先返回原房间或转让房主")
                         .code("already_host"));
                 }
                 if self.rooms.len() as u64 >= limits.rooms {
-                    return Err(Error::new(429, "房间已满，请稍后再开房").code("rooms_full"));
+                    return Err(Error::new(429, "房间数量已达上限，请稍后再试").code("rooms_full"));
                 }
                 *bots
             }
@@ -301,16 +298,19 @@ impl Directory {
                 1
             }
             Change::Fill(code) => {
-                let r = lookup(code).ok_or_else(|| Error::new(409, "房间已关闭或已更新"))?;
+                let r = lookup(code)
+                    .ok_or_else(|| Error::new(409, "房间已关闭或有变化，请刷新后重试"))?;
                 r.capacity.saturating_sub(r.players.len() as u64)
             }
             Change::AddBot => 1,
         };
         if matches!(change, Change::Create(_) | Change::Join(_)) && self.humans() >= limits.humans {
-            return Err(Error::new(429, "在线座位已满，请稍后再试").code("seats_full"));
+            return Err(Error::new(429, "在线人数已达上限，请稍后再试").code("seats_full"));
         }
         if extra > 0 && (self.bots().saturating_add(extra) > limits.bots || pressure) {
-            return Err(Error::new(429, "电脑席位已满，请减少电脑人数或稍后再试").code("bots_full"));
+            return Err(
+                Error::new(429, "电脑玩家数量已达上限，请减少人数或稍后再试").code("bots_full"),
+            );
         }
         Ok(())
     }
@@ -384,9 +384,9 @@ impl Hub {
             .catalog
             .backends
             .get(game)
-            .ok_or_else(|| Error::new(400, "无效的房间操作"))?;
+            .ok_or_else(|| Error::new(400, "当前无法执行此操作"))?;
         if !matches!(op, "rooms" | "close" | "results" | "ack") {
-            return Err(Error::new(400, "无效的房间操作"));
+            return Err(Error::new(400, "当前无法执行此操作"));
         }
         let mut headers = self.headers(game, "dock_service", "", "")?;
         headers.insert(
@@ -408,7 +408,7 @@ impl Hub {
                 404 | 409 => 409,
                 _ => 503,
             };
-            return Err(Error::new(status, "房间状态已变化，请刷新后重试"));
+            return Err(Error::new(status, "房间有变化，请刷新后重试"));
         }
         Ok(response.json().await?)
     }
@@ -493,7 +493,7 @@ impl Hub {
         }
         if HEAVY.is_match(path) && (self.ops.limits()?.pause_solves || self.ops.sample()?.pressure)
         {
-            return Err(Error::new(503, "当前暂停新的计算任务").code("solves_paused"));
+            return Err(Error::new(503, "暂时无法开始新的求解任务").code("solves_paused"));
         }
         let Some(change) = self.catalog.admission(game, path, headers, body)? else {
             return Ok(None);
@@ -535,7 +535,7 @@ impl Hub {
     pub async fn find(&self, body: &Value) -> Result<Value> {
         let code = text(body, "code")?.trim().to_ascii_uppercase();
         if !valid_code(&code) {
-            return Err(Error::new(400, "请输入六位房间号"));
+            return Err(Error::new(400, "请输入 6 位房间号"));
         }
         let directory = self.directory().await;
         let matches: Vec<_> = directory
@@ -570,7 +570,7 @@ impl Hub {
         let op = text(body, "action")?;
         let mut reason = text(body, "reason")?.trim().to_owned();
         if op != "limits" && !(1..=160).contains(&reason.chars().count()) {
-            return Err(Error::new(400, "请输入不超过 160 字的操作原因"));
+            return Err(Error::new(400, "请填写操作原因，最多 160 字"));
         }
         let _guard = self.ops.gate.lock().await;
         self.require_active(user)?;
@@ -584,7 +584,7 @@ impl Hub {
                 .iter()
                 .any(|r| r.game == game && r.id == id && r.code == code)
             {
-                return Err(Error::new(409, "房间已关闭或已更新"));
+                return Err(Error::new(409, "房间已关闭或有变化，请刷新后重试"));
             }
             self.require_active(user)?;
             if op == "close" {
@@ -677,7 +677,7 @@ fn audit_log(db: &Connection) -> Result<Vec<Value>> {
 
 fn change_user(tx: &Transaction<'_>, op: &str, uid: &str) -> Result<String> {
     if uid == "owner" {
-        return Err(Error::new(403, "当前管理员不能对自己执行此操作"));
+        return Err(Error::new(403, "不能对自己的账号执行此操作"));
     }
     let member: Option<String> = tx
         .query_row("SELECT username FROM accounts WHERE uid=?", [uid], |r| {

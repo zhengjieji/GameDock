@@ -105,7 +105,7 @@ async function lab(p){
   assert.equal(await p.getAttribute('.pr-result.is-best','data-result'),'1');
   near(await amount(p.locator('#feedback [data-loss]')),18.75);
   const box=await detail(p,'#feedback',original,best,true);
-  assert.match(await box.locator('[data-br-reversal]').innerText(),/全下.*过牌.*18\.75.*过牌.*25/);
+  assert.match(await box.locator('[data-br-reversal]').innerText(),/全压.*过牌.*18\.75.*过牌.*25/);
   assert.match(await box.innerText(),/转牌.*河牌/);
   await shot(p,'reversal');
   await p.setViewportSize({width:320,height:780});

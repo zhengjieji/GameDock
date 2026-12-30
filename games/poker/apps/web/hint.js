@@ -41,15 +41,15 @@ function trainingHint() {
     <div id="hint-search">
     <label>搜索时限<select id="hint-ms"><option value="100">100 ms</option><option value="250">250 ms</option><option value="1000">1 秒</option></select></label>
     ${hand.street==='preflop'?'<label>翻前策略<select id="hint-mode"><option value="rollout">模拟搜索</option><option value="book">策略库辅助搜索</option></select></label>':''}
-    <label>模拟对手范围<select id="hint-range"><option value="legacy">默认范围</option><option value="conditioned_v2">根据本手公开行动推断 · V2 实验</option>${hand.street==='preflop'?'<option value="conditioned_v3">翻前估值 · V3 实验</option>':''}<option value="conditioned_v1">范围推断 · V1</option></select></label>
+    <label>模拟对手范围<select id="hint-range"><option value="legacy">默认范围</option><option value="conditioned_v2">根据本手的公开行动估算 · V2 试用</option>${hand.street==='preflop'?'<option value="conditioned_v3">翻牌前估算 · V3 试用</option>':''}<option value="conditioned_v1">范围推断 · V1</option></select></label>
     </div>
     ${hu?`<div id="hint-studies" hidden>
       <div class="review-board" aria-label="你的手牌与公共牌">${hero.cards.map(card).join('')}<span></span>${hand.board.map(card).join('')}</div>
       <label id="hint-choices">匹配当前行动的求解<select id="hint-study"></select></label>
       <small id="hint-match" role="status"></small>
-      <label id="hint-manual" hidden>已完成任务号
+      <label id="hint-manual" hidden>已完成的任务编号
         <input autocomplete="off" autocapitalize="off" spellcheck="false" id="hint-job" disabled
-          placeholder="粘贴 32 位任务号" aria-describedby="hint-match"></label>
+          placeholder="粘贴 32 位任务编号" aria-describedby="hint-match"></label>
     </div>`:''}
     <button class="primary" type="submit">计算建议</button>
     </form><div id="hint-result" aria-live="polite"></div>`);
@@ -96,7 +96,7 @@ function trainingHint() {
       match.textContent=side+' · 起点底池 '+amount(chosen.root_pot)+' · 有效筹码 '+amount(chosen.stack)+
         (chosen.lock_count?' · 含锁定':'');
     }else if(studies.length){
-      match.textContent=manual?'从范围分析中复制已完成的任务号。':
+      match.textContent=manual?'请在「范围分析」中复制已完成的任务编号。':
         side+' · '+studies.length+' 个求解与本手行动路线匹配。';
     }
     resetAnswer();
@@ -114,21 +114,21 @@ function trainingHint() {
     if(!usesStudy())return;
     const requested=revision;
     const owned=identity===null?account.tableJobs():null;
-    match.textContent='正在匹配牌面、筹码和行动路线…';
+    match.textContent='正在查找匹配的牌局…';
     try{
       const data=await request('decisions/studies',{seq:version,...(owned?{jobs:owned}:{})},owner);
       if(!valid()||requested!==revision)return;
-      if(data.seq!==version){match.textContent='本轮行动已过期，请关闭后重试。';return;}
+      if(data.seq!==version){match.textContent='牌局已变化，请重新打开提示。';return;}
       studies=data.studies.filter(s=>matches(s)&&(!owned||owned.includes(s.job)));
-      if(!studies.length)match.textContent=(owned?'这个标签页':'当前账号')+
-        '没有匹配的求解。可以粘贴任务号，或切回模拟搜索。';
+      if(!studies.length)match.textContent=(owned?'当前标签页':'当前账号')+
+        '没有匹配的求解。可以粘贴任务编号，或切回模拟搜索。';
     }catch(error){
       if(!valid()||requested!==revision)return;
-      if([401,403,408,409].includes(error.status)){match.textContent='当前无法读取，请确认席位和行动是否仍有效。';return;}
-      match.textContent='暂时无法列出求解。可以粘贴任务号，或切回模拟搜索。';
+      if([401,403,408,409].includes(error.status)){match.textContent='暂时无法读取，请确认仍在桌上并轮到你行动。';return;}
+      match.textContent='暂时无法列出求解。可以粘贴任务编号，或切回模拟搜索。';
     }
     select.replaceChildren(new Option('选择求解…',''),...studies.map((s,i)=>new Option(title(s),String(i))),
-      new Option('手动输入任务号…','manual'));
+      new Option('手动输入任务编号…','manual'));
     el('hint-choices').hidden=!studies.length;
     select.value=studies.length?'':'manual';
     chooseStudy();
@@ -143,8 +143,8 @@ function trainingHint() {
   function caution(s,actions){
     const top=Math.max(...actions.map(a=>a.ev));
     if(s.locked)return '频率已锁定。';
-    if(s.own_path!=null&&s.own_path<1e-4)return '按原策略，拿这手牌极少会走到这里。';
-    if(s.continuation_shift>.005*s.pot)return '改变后续打法，部分行动的 EV 会明显提高。';
+    if(s.own_path!=null&&s.own_path<1e-4)return '按原策略，这手牌很少会打到这一步。';
+    if(s.continuation_shift>.005*s.pot)return '调整后续打法可能提高部分行动的 EV。';
     if(s.local_mean_gap_pct>.5)return '双方在当前局面的策略还有明显改进空间。';
     if(s.mean_gap_pct>.5)return '这次求解的整体精度有限。';
     if(actions.some(a=>a.frequency>=.01&&top-a.ev>.005*s.pot))return '常用行动之间仍有明显 EV 差距。';
@@ -175,10 +175,10 @@ function trainingHint() {
     const compare=study?comparison(study,actions,answer.selected):null;
     const warning=study?caution(study,actions)||(compare.behind?'这次抽取的 EV 偏低。':''):'';
     const note=study?(unmatched?'对手多投的 '+amount(unmatched)+' 会退回，不计入求解底池。':'')+
-      (study.lock_count&&!study.locked?'本树含锁定策略。':'')+(warning?'':'模型估值不保证最优。'):
+      (study.lock_count&&!study.locked?'部分行动的频率已锁定。':'')+(warning?'':'模型估值仅供参考。'):
       '频率和 EV 来自本次模拟。';
     result.innerHTML=`<p class="row"><strong>${esc(source)}</strong><small>${fmt(answer.server_ms)} ms</small></p>
-      <div class="hint-line"><small>动作</small><small>频率</small><small>EV（${unit}）</small></div>
+      <div class="hint-line"><small>行动</small><small>频率</small><small>EV（${unit}）</small></div>
       ${actions.map((a,i)=>`<div class="hint-line ${i===answer.selected?(warning?'hint-caution':'accent'):''}"><span>${esc(label(a))}</span><span>${fmt(100*a.frequency)}%</span><span>${esc(ev(a.ev))}</span></div>`).join('')}
       ${study?`<div class="hint-base"><small id="hint-basis"></small>${study.invested?'<button id="hint-origin" type="button" class="plain"></button>':''}</div>`:''}
       <p>${compare?.html||''}${warning?'<strong class="hint-caution">'+esc(warning)+'仅供比较。</strong> ':''}${esc(note)}</p>
@@ -240,14 +240,14 @@ function trainingHint() {
       if(!valid()||issued!==revision)return;
       if(answer.seq!==version||answer.decision_id!==decision_id||
         (job?(answer.source!=='study'||!matches(answer.study)||answer.study.job!==job):answer.source==='study')){
-        result.textContent='本轮行动或求解已变化，请关闭后重试。';
+        result.textContent='牌局或求解结果已变化，请重新打开提示。';
         return;
       }
       if(job)account.rememberJob(job);
       paint(answer,body,use_book,conditioned);
     }catch(error){
       if(valid()&&issued===revision)result.textContent=job&&[403,404].includes(error.status)?
-        '无法使用这项求解，请核对账号和任务号。':error.message;
+        '无法使用这项求解，请核对账号和任务编号。':error.message;
     }finally{
       if(valid()&&issued===revision)submit.disabled=false;
     }
@@ -272,10 +272,10 @@ async function reviewChoice(owner,position,action,data) {
     if(answer.seq!==position.seq||answer.decision_id!==body.decision_id)return noResult('估值与本次行动不匹配。');
     if(answer.source!=='rollout'||answer.fallback||!Number.isSafeInteger(answer.samples)||answer.samples<8||
         !Array.isArray(answer.actions)||!answer.actions.every(a=>Number.isFinite(a.ev)&&Number.isFinite(a.se)&&a.se>=0))
-      return noResult('完整样本不足，无法判断差距。');
+      return noResult('模拟次数不足，暂时无法比较。');
     const options=answer.actions.slice().sort((a,b)=>b.ev-a.ev);
     const mine=options.find(a=>a.action===selected&&(selected!=='raise_to'||a.to===data.to));
-    if(!mine)return noResult('模型没有计算你选的确切金额。');
+    if(!mine)return noResult('本次模拟未包含你所选的金额。');
     return {...context,samples:answer.samples,model:answer.range_model,
       paired:mine.difference_se?.[answer.actions.indexOf(options[0])],
       options:options.map(a=>({action:a.action,to:a.to,label:label(a),ev:a.ev,se:a.se,picked:a===mine,
@@ -292,7 +292,7 @@ function choiceHTML(review) {
   const context=`<div class="choice-context">
     <div class="review-board" aria-label="你的手牌与行动前的公共牌">${cards.map(card).join('')}${board.length?'<span></span>'+board.map(card).join(''):''}</div>
     <span>${esc(street[round])} · 行动前底池 ${fmt(pot)}</span></div>`;
-  if(!options)return context+`<p>已按你的选择行动。本次没有可比较的 EV。</p><p>${esc(review.reason)}</p>`;
+  if(!options)return context+`<p>行动已生效，暂无可比较的 EV。</p><p>${esc(review.reason)}</p>`;
   if(!Array.isArray(options)||options.length<2||options.filter(a=>a.picked).length!==1||
      !options.every((a,i)=>typeof a.picked==='boolean'&&typeof a.label==='string'&&
        Number.isFinite(a.ev)&&Number.isFinite(a.se)&&a.se>=0&&(!i||a.ev<=options[i-1].ev)))
@@ -311,7 +311,7 @@ function choiceHTML(review) {
       <details><summary>${fmt(review.samples)} 组模拟 · ${esc(modelName(review.model))} · 误差</summary>
         <p id="choice-pair"></p>
         <dl class="choice-errors">${options.map(a=>`<div><dt>${esc(a.label)}</dt><dd>标准误 ${num(a.se)}</dd></div>`).join('')}</dl>
-        <small>同一组发牌比较所有行动。EV 从这次决策起计，以筹码为单位。最高估值可能受选取偏差影响，两倍配对标准误只作提示。模拟结果取决于假设打法，不代表 GTO。</small>
+        <small>各行动使用相同的模拟发牌。EV 从当前行动起算，单位为筹码。最高估值可能偏高，差距小于两倍配对标准误时很难判断高下。结果取决于模拟打法。</small>
         <label class="tick"><input type="checkbox" id="fit-next" ${tableSettings.conditioned?'checked':''}>下次按本手公开行动推断对手范围（V2 实验）</label>
       </details>`;
 }
@@ -331,9 +331,9 @@ function bindChoiceComparison(panel,review) {
     const known=Number.isFinite(error)&&error>=0;
     const verdict=!known?'unknown':Math.abs(delta)<=2*error?'close':delta>0?'ahead':'behind';
     const line={
-      unknown:'缺少配对误差，差异未确认',
-      close:'差距在抽样误差内，难分高下',
-      ahead:'改选后模拟 EV 更高',
+      unknown:'缺少配对标准误，无法判断差距',
+      close:'差距在抽样误差内',
+      ahead:'新选择的模拟 EV 更高',
       behind:'原行动的模拟 EV 更高'
     }[verdict];
     for(const node of buttons)node.setAttribute('aria-pressed',String(node===button));
@@ -342,7 +342,7 @@ function bindChoiceComparison(panel,review) {
     box.dataset.verdict=verdict;
     const signed=n=>(n>0?'+':'')+coachNumber(n);
     box.innerHTML=`<div class="choice-actions"><span>${esc(mine.label)}</span><b>→ ${esc(alt.label)}</b></div>
-      <div class="choice-change" title="改选后 EV 的变化（筹码）">ΔEV <strong id="choice-delta">${signed(delta)}</strong></div>
+      <div class="choice-change" title="更改行动后 EV 的变化（筹码）">ΔEV <strong id="choice-delta">${signed(delta)}</strong></div>
       <p>${line}</p><span>${signed(delta/state.bb)} BB</span>`;
     panel.querySelector('#choice-pair').innerHTML=known?
       `<b>${esc(alt.label)}</b> 与 <b>${esc(mine.label)}</b> 的 EV 差，配对标准误为 <b id="paired-error">${coachNumber(error)}</b> 筹码。`:
@@ -364,7 +364,7 @@ function showChoice(review) {
     content.innerHTML=choiceHTML(review);
     bindChoiceComparison(panel,review);
   }catch{
-    content.textContent='本次点评未能恢复。行动已经生效，可以继续对局。';
+    content.textContent='未能恢复点评。行动已生效，可以继续对局。';
   }
   el('room-panel').before(panel);
   if(el('fit-next'))el('fit-next').onchange=()=>toggleTableSetting('conditioned');

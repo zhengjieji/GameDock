@@ -2212,11 +2212,11 @@ function replayRoot(s,q){
 function checkReplayTarget(s,q){
   if(!s?.original)fail('没有可以核验的原行动。');
   const root=replayRoot(s,q);
-  if(q.root_only&&(!same(s.board,q.board)||s.path.length))fail('请关闭「只返回起始节点」，保留本人的决策。');
+  if(q.root_only&&(!same(s.board,q.board)||s.path.length))fail('请关闭「只返回起始节点」，以便保留你的决策。');
   if(q.export_runout&&!same(s.board,q.board.concat(q.export_runout).slice(0,s.board.length)))
     fail('请恢复牌谱中的公共牌路线，再重练原决策。');
   if(!q[s.side].some(x=>sortHand(typeof x==='string'?x:x.combo)===sortHand(s.hero)))
-    fail('本人手牌不在求解范围内，请先核对权重。');
+    fail('你的手牌不在求解范围内，请核对组合权重。');
   return root;
 }
 function replayStreetRoot(src,q,tree){
@@ -2252,13 +2252,13 @@ function replaySpot(src,q,tree){
   let n;
   try{n=replayStreetRoot(src,q,tree);}catch(e){return {error:e.message};}
   const orig=src.original;
-  if(!orig)return {error:'此帧没有可核验的本人行动。请回到轮到自己时的决策帧。'};
+  if(!orig)return {error:'这一步没有可核对的行动。请回到轮到你行动的那一步。'};
   let price=0,invested=0;
   for(const [i,to] of src.path.entries()){
     const a=n?.actions.find(a=>a.to===to&&(!to?a.label==='Check':to===src.stack?
       a.label==='All-in '+to:a.label===(price?'Raise to ':'Bet ')+to));
     if(n?.actor!==(i%2?'ip':'oop')||!same(n.board,src.board)||a?.child==null)
-      return {error:'结果不含原行动路线。请保留指定金额，并取消“只返回起始节点”。'};
+      return {error:'求解结果中没有这条行动路线。请保留指定金额并关闭“只返回起始节点”。'};
     n=tree[a.child];invested=price+to;price=to;
   }
   if(!n||n.actor!==src.side||!same(n.board,src.board)||n.pot!==src.pot+invested)
@@ -2266,7 +2266,7 @@ function replaySpot(src,q,tree){
   const row=n.combos.find(c=>sortHand(c.combo)===sortHand(src.hero));
   if(!row)return {error:'本次范围不含你的手牌，无法比较个人行动。可返回编辑配置调整范围。'};
   if(!(row.reach>0)||row.action_ev?.length!==n.actions.length||!row.action_ev.every(Number.isFinite))
-    return {error:'此手牌在该节点的到达概率为零或缺少可用 EV，无法比较。',n,row};
+    return {error:'这手牌无法到达当前节点，或缺少可用的 EV，无法比较。',n,row};
   const i=n.actions.findIndex(a=>{
     if(orig.kind==='check')return a.label==='Check'&&a.to===0;
     if(orig.kind==='fold')return a.label==='Fold'&&a.to===0;
@@ -2305,7 +2305,7 @@ function returnReplay(reportKey,doc,links,n,combo,original){
     if(paid===null)return null;
     const quality=api.assessment({doc,n:p,c,context});
     const reason=api.qualityReason(quality)||(quality.chop?'与对手摊牌总会平分底池。':
-      quality.rare?'这条路线在求解策略中出现得很少。':quality.uncertain?'当前解的精度不足以判分。':'');
+      quality.rare?'这条路线在求解策略中出现得很少。':quality.uncertain?'求解精度不足，暂不判分。':'');
     const grades=p.actions.map((_,j)=>api.grade({n:p,c,quality},j));
     return {board:p.board,pot:p.pot,index,paid,uncertain:quality.uncertain,reason,missed:grades[index].missed,
       actions:p.actions.map((a,j)=>({label:a.label,to:a.to,ev:c.action_ev[j],frequency:c.strategy[j],
@@ -2322,7 +2322,7 @@ function practiceFirst(doc,id,checkpoint,reportKey){
     // Keep the solution and its archive accessible even if a single holding
     // is unreachable. Never substitute an unrelated exercise.
     showResult(doc,id,checkpoint);
-    fail(error||'本人组合被锁定或几乎无法到达。已保留求解结果，不能用其他手牌代替此题。');
+    fail(error||'你的手牌组合已锁定，或几乎不可能走到这一步。求解结果已保留，本题无法重练。');
   }
   // Do not paint strategy or EV behind a translucent dialog. Publish the
   // result only when the user leaves the drill or explicitly asks to study.
@@ -2332,7 +2332,7 @@ function practiceFirst(doc,id,checkpoint,reportKey){
     if(window.riverAccount?.canStudy===false||owner!==window.riverAccount?.username)return;
     // An unavailable opener must not interfere with the drill's own feedback.
     try{returnReplay(reportKey,doc,links,n,row.combo,i);}
-    catch{issue(Error('未能送回整手复盘，仍可在此查看本次解。'));}
+    catch{issue(Error('未能将结果同步到整手复盘，仍可在此查看。'));}
   }:null;
   function inspect({n,c},refine){
     afterReplayDrill=()=>{
@@ -2398,7 +2398,7 @@ function replayMenu(s){
   const orig=s.original,rows=[],path=[];
   if(!validBoard(s.board)||!['oop','ip'].includes(s.side)||!Array.isArray(s.path)||s.path.length>10||
     ![s.pot,s.stack,s.min_bet].every(n=>integer(n,1,1e9))||comboParts(sortHand(s.hero)).some(k=>s.board.includes(k))||
-    (orig&&s.side!==(s.path.length%2?'ip':'oop')))fail('此帧不符合求解器的牌面、位置或金额限制。');
+    (orig&&s.side!==(s.path.length%2?'ip':'oop')))fail('这一步的牌面、位置或金额不符合求解条件。');
   let price=0,last=s.min_bet;
   for(const [i,to] of s.path.entries()){
     if(!i&&to===0){path.push(0);continue;}
@@ -2457,7 +2457,7 @@ function reviewBookLabel(s){
 function reviewManualNote(s){
   const issue={missing:'缺少完整结构化翻前记录。',short:'有玩家起始筹码不超过前注与大盲之和。',
     history:'前序记录与牌局状态不符，无法自动还原。'}[s.bookIssue];
-  $('review-source').textContent=(issue||'')+'从'+streetLabels[streets[s.board.length-3]]+'起算 · 请填写对手范围，也可扩展本人的起始范围。';
+  $('review-source').textContent=(issue||'')+'从'+streetLabels[streets[s.board.length-3]]+'起算 · 请填写对手范围，也可扩大你的起始范围。';
   $('review-help').textContent=(s.prior?.length?'想按前几轮的行动更新双方范围，可改从翻牌起算。':s.book?'可按翻前策略库估计双方范围。':'')+
     '按有效筹码求解，忽略抽水与奖金。'+s.help;
   $('review-manual').hidden=true;
@@ -2538,7 +2538,7 @@ async function loadReviewBook(){
     if(!response.ok)fail(full?.error||'策略库未能给出此路线的范围。');
     if(!same(full.actors,s.book.actors)||full.oop_seat!==s.book.oop_seat||full.ip_seat!==s.book.ip_seat||
        !same(full.board,root.board)||['pot','stack','min_bet'].some(k=>full[k]!==root[k]))
-      fail('翻前重放与牌谱中的行动者、位置、筹码或翻牌不符，未更改范围。');
+      fail('根据翻前行动还原的玩家、位置、筹码或翻牌与牌谱不符，范围未更改。');
     const maps={},originals={};
     for(const side of ['oop','ip']){
       if(!Array.isArray(full[side])||!integer(full[side].length,1,1176))fail('翻前范围缺少组合。');
@@ -2556,7 +2556,7 @@ async function loadReviewBook(){
     ranges=maps;originCombos=originals;player=s.side;selected=s.heroClass;
     const supported=ranges[player].has(sortHand(s.hero));
     $('review-source').textContent='翻牌起始范围 · 先手 '+full.oop.length+' 组合 · 后手 '+full.ip.length+' 组合。'+
-      (supported?'':'本人手牌在库中权重为零。若要比较，请手动为具体组合赋权。');
+      (supported?'':'你的手牌在策略库中的权重为零。要进行比较，请手动设置该组合的权重。');
     $('review-help').textContent=notes+(plan?'按牌谱行动更新范围，求解所有发牌，定位到原决策。':'')+(supported?s.help:'')+
       (highMemory?'请核对是否需要大树求解并检查资源。':workstation?'已勾选大树求解，开始前请检查资源。':'完整范围可能需本机工作站。');
     $('review-projection').hidden=false;
@@ -2618,8 +2618,8 @@ async function preparePractice(s,reportKey=null){
     const loaded=await loadReviewBook();
     if(!loaded)fail($('review-error').textContent||'无法还原翻前范围，可改用手动范围。');
     const {full,notes,supported}=loaded;
-    $('quick-note').textContent=notes+'只计算双人无抽水的筹码 EV。作答后显示原行动、策略频率和 EV 差。'+
-      (reportKey?'保留原回放页，答后可以从那里查看这条路线中你每一步的求解结果。':'');
+    $('quick-note').textContent=notes+'按双人、无抽水计算筹码 EV。作答后显示原行动、策略频率和 EV 差。'+
+      (reportKey?'请保留原回放页。作答后可回到该页，查看每一步的求解结果。':'');
     if(!supported)fail('你的手牌在翻前策略库中权重为零。可调整范围后再求解。');
     $('iterations').value=100;
     $('threads').value=8;
@@ -2687,7 +2687,7 @@ function receiveReplay(key,practice=false){
       player=other;dirty=false;originCombos={oop:new Map(),ip:new Map()};
       draftLocks=[];lockedShape=null;listLocks();boardRefresh();
       const help=canRaise?'本次额外比较一次跟注后半池加注，按最小加注和筹码上限调整。':
-        s.original?'保留本街指定金额可对照原行动。':'此帧没有可核验的本人行动。';
+        s.original?'保留本街指定金额可对照原行动。':'这一步没有可核对的行动。';
       fromReplay={...s,heroClass,help,manual:null,loading:false};
       $('lab-presets').open=false;
       $('review-info').textContent='牌谱复盘 · '+s.side.toUpperCase()+' · '+s.hero;

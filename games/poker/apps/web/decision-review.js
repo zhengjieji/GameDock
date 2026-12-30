@@ -121,10 +121,10 @@ window.PokerDecisions=(()=>{
       retry=null;
       dialog.innerHTML='<div class="dv-head"><h2 id="dv-title">练习复盘</h2><button data-close aria-label="关闭复盘">×</button></div>'+
         '<div class="dv-tools"><span>此刻 EV · 筹码</span>'+
-        (options.length>1?'<select aria-label="按街筛选"><option value="">全部街道</option>'+
+        (options.length>1?'<select aria-label="按牌街筛选"><option value="">全部牌街</option>'+
           options.map(v=>'<option value="'+v+'">'+streets[v]+'</option>').join('')+'</select>':'')+
-        '<select aria-label="复盘顺序"><option value="loss">损失占比优先</option><option value="recent">最近作答</option></select></div>'+
-        '<div class="dv-list"></div><small>当前标签页 · 最近 '+limit+' 次作答</small>';
+        '<select aria-label="复盘顺序"><option value="loss">损失占比从高到低</option><option value="recent">最近作答优先</option></select></div>'+
+        '<div class="dv-list"></div><small>本标签页 · 最近 '+limit+' 次作答</small>';
       const [order,filter]=[...dialog.querySelectorAll('select')].reverse();
       order.value=sort;
       order.onchange=()=>{sort=order.value;render();};
@@ -172,7 +172,7 @@ window.PokerDecisions=(()=>{
           e.preventDefault();
           if(!a.mix)return;
           if(remaining()!==0){
-            form.querySelector('[role=alert]').textContent='频率合计需要等于 100%。';return;
+            form.querySelector('[role=alert]').textContent='各项频率之和应为 100%。';return;
           }
           answer(shares().map(x=>x/10000));
         };

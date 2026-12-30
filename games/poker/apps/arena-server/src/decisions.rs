@@ -122,7 +122,7 @@ fn actor(room: &Room, token: &str, user: &User, seq: u64) -> Result<usize, Failu
 fn expired() -> Failure {
     err(
         StatusCode::REQUEST_TIMEOUT,
-        "决策预算耗尽，请确认回合仍有效",
+        "本次决策的计算时间已用完，请确认是否仍轮到你行动",
     )
 }
 
@@ -300,7 +300,7 @@ async fn admit(
         let solve = || {
             let id = work.job.as_deref().ok_or_else(unavailable)?;
             if !identity.study() {
-                return Err(err(StatusCode::FORBIDDEN, "当前账户无求解权限"));
+                return Err(err(StatusCode::FORBIDDEN, "当前账号没有求解权限"));
             }
             study::policy(&game, jobs::for_table(id, identity.username.as_deref())?)
         };
@@ -330,7 +330,7 @@ pub async fn apply(
         .results
         .get(&q.decision_id)
         .filter(|_| turn.seq == q.seq)
-        .ok_or_else(|| invalid("建议不存在或已经失效".into()))?;
+        .ok_or_else(|| invalid("未找到建议，或建议已过期".into()))?;
     let command = Command {
         seq: q.seq,
         action: v["action"].as_str().ok_or_else(unavailable)?.into(),

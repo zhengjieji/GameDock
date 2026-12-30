@@ -1,8 +1,9 @@
 import {main, modal, dialog, feedback, html, symbol, appIcon, roomInfo, message, notice, empty, number, time} from './ui.js';
 
-const sections = {rooms:'房间',users:'用户',limits:'服务',audit:'操作记录'};
-const labels = {close:'关闭房间',revoke:'撤销邀请',disable:'停用账号',enable:'启用账号',logout:'强制下线',limits:'更新服务设置'};
-const bounds = {humans:['真人席位',1,128],rooms:['房间',1,64],bots:['电脑玩家',0,64]};
+const sections = {rooms:'房间',users:'玩家',limits:'设置',audit:'操作记录'};
+const labels = {close:'关闭房间',revoke:'撤销邀请链接',disable:'停用账号',enable:'启用账号',logout:'强制下线',limits:'更新服务设置'};
+const saved = {close:'房间已关闭',revoke:'邀请链接已撤销',disable:'账号已停用',enable:'账号已启用',logout:'玩家已下线',limits:'服务设置已保存'};
+const bounds = {humans:['真人玩家上限',1,128],rooms:['房间数上限',1,64],bots:['电脑玩家上限',0,64]};
 const actionButton = (action,danger=true) => `<button class="${danger ? 'danger' : ''}" data-admin-action="${action}">${labels[action]}</button>`;
 const online = value => value ? '<span class="win">在线</span>' : '<span class="muted">离线</span>';
 const measure = (amount,unit) => Number.isFinite(amount) ? `${number(amount)}${unit}` : '—';
@@ -29,7 +30,7 @@ function adminPage({request,catalog,user}) {
       data = await request('admin');
       if (!body.isConnected) return;
       const notes = [];
-      if (data.unavailable?.length) notes.push(data.unavailable.map(title).join('、')+' 暂时无法连接');
+      if (data.unavailable?.length) notes.push(data.unavailable.map(title).join('、')+'暂时无法连接');
       if (data.usage.pressure) notes.push('服务器负载较高');
       if (data.limits.maintenance) notes.push('维护模式已开启');
       service.innerHTML = notes.map(text=>`<p class="service-note">${html(text)}</p>`).join('');
@@ -51,7 +52,7 @@ function adminPage({request,catalog,user}) {
       await request('admin',values);
       if (!body.isConnected) return;
       if (root === modal) modal.close();
-      success.textContent = values.action === 'limits' ? '服务设置已保存' : `${labels[values.action]}成功`;
+      success.textContent = saved[values.action];
       await reload();
     } catch (error) {
       if (form.isConnected) feedback(form,error);
@@ -94,12 +95,12 @@ function adminPage({request,catalog,user}) {
   }
   function rooms() {
     const {usage:s,limits:l} = data;
-    const used = [['房间','rooms'],['真人','humans'],['电脑','bots'],['求解','solves']].map(([name,key])=>
+    const used = [['房间','rooms'],['真人','humans'],['电脑','bots'],['求解任务','solves']].map(([name,key])=>
       `<span>${name} <b>${number(s[key])}</b> / ${number(l[key])}</span>`).join('');
     body.innerHTML = `<div class="usage">${used}</div>` + (data.rooms.length ?
       `<div class="list">${data.rooms.map((room,index)=>`<button class="line" data-room="${index}">
         ${appIcon(catalog.get(room.game))}<span class="grow"><strong>${html([title(room.game),room.code].filter(Boolean).join(' · '))}</strong>
-        <span class="meta">${html(roomInfo(room))}</span></span>${symbol('next')}</button>`).join('')}</div>` : empty('暂无进行中的房间'));
+        <span class="meta">${html(roomInfo(room))}</span></span>${symbol('next')}</button>`).join('')}</div>` : empty('暂无房间'));
     body.querySelectorAll('[data-room]').forEach(button=>button.onclick = ()=>showRoom(data.rooms[button.dataset.room]));
   }
   function showUser(member) {
@@ -108,15 +109,15 @@ function adminPage({request,catalog,user}) {
       ${member.online ? actionButton('logout',false) : ''}
       ${member.guest ? '' : member.disabled ? actionButton('enable',false) : actionButton('disable')}
     </div>`;
-    dialog(target,`<div><p>${html(member.guest ? '访客' : member.username)}</p>
-      <p>上次活动　${member.last_seen ? time(member.last_seen) : '—'}</p></div>${controls}`);
+    dialog(target,`<div><p>${html(member.guest ? '游客' : member.username)}</p>
+      <p>最近活动　${member.last_seen ? time(member.last_seen) : '—'}</p></div>${controls}`);
     modal.querySelectorAll('[data-admin-action]').forEach(button=>{
       button.onclick = ()=>confirmAction(button.dataset.adminAction,{uid:member.id},target);
     });
   }
   function users() {
     body.innerHTML = `<div class="tools search">
-      <input type="search" placeholder="搜索账号或昵称" aria-label="搜索用户" autocomplete="off" value="${html(query)}">
+      <input type="search" placeholder="搜索账号或昵称" aria-label="搜索玩家" autocomplete="off" value="${html(query)}">
       <span class="muted">${number(data.usage.online)} 人在线</span></div><div id="members"></div>`;
     const search = body.querySelector('input');
     const list = body.querySelector('#members');
@@ -124,9 +125,9 @@ function adminPage({request,catalog,user}) {
       query = search.value;
       const matches = data.users.filter(u=>[u.username,u.name].some(value=>value?.toLowerCase().includes(query.trim().toLowerCase())));
       list.innerHTML = matches.length ? `<div class="list">${matches.map((member,index)=>`<button class="line" data-member="${index}">
-        <span class="grow"><strong>${html(member.name)}</strong><span class="meta">${html(member.guest ? '访客' : member.username)}</span></span>
+        <span class="grow"><strong>${html(member.name)}</strong><span class="meta">${html(member.guest ? '游客' : member.username)}</span></span>
         ${member.disabled ? '<span class="danger">已停用</span>' : online(member.online)}${symbol('next')}
-      </button>`).join('')}</div>` : empty('暂无匹配用户');
+      </button>`).join('')}</div>` : empty('未找到玩家');
       list.querySelectorAll('[data-member]').forEach(button=>button.onclick = ()=>showUser(matches[button.dataset.member]));
     };
     search.oninput();
@@ -137,7 +138,7 @@ function adminPage({request,catalog,user}) {
       <span class="grow">${name}<span class="meta">${min}–${max}</span></span>
       <input name="${key}" type="number" inputmode="numeric" value="${html(l[key])}" required min="${min}" max="${max}">
     </label>`).join('');
-    const toggles = [['maintenance','维护模式'],['pause_solves','暂停求解']].map(([key,name])=>`<label class="line">
+    const toggles = [['maintenance','维护模式'],['pause_solves','暂停新求解任务']].map(([key,name])=>`<label class="line">
       <span class="grow">${name}</span><input type="checkbox" name="${key}" ${l[key] ? 'checked' : ''}></label>`).join('');
     body.innerHTML = `<div class="usage"><span>CPU ${measure(s.cpu,'%')}</span>
       <span>可用内存 ${measure(s.free_memory,' GiB')}</span><span>可用磁盘 ${measure(s.free_disk,' GiB')}</span></div>

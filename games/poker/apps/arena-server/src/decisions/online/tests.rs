@@ -25,6 +25,9 @@ async fn descheduled_worker_keeps_slot_and_only_one_complete_prefix_can_commit()
     let writes = commits.clone();
     let (tx, rx) = mpsc::channel();
     let (release, blocked) = mpsc::channel();
+    // Match server startup. Conditioned searches need the validated book even
+    // with use_book=false. This test times a request, not the first decode.
+    arena_bots::book::embedded().unwrap();
     let clock = admitted();
     let cutoff = clock.deadline(Duration::from_millis(150));
     let hard = clock.deadline(Duration::from_secs(2));
@@ -61,7 +64,7 @@ async fn descheduled_worker_keeps_slot_and_only_one_complete_prefix_can_commit()
     .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let diagnostics = response.headers()["x-pokerlab-search"].to_str().unwrap();
-    assert!(diagnostics.starts_with("outcome=prefix;"));
+    assert!(diagnostics.starts_with("outcome=prefix;"), "{diagnostics}");
     assert!(diagnostics.ends_with(";samples=8"));
     assert_eq!(POOL.available_permits(), 0);
     // The replacement is already admitted. It must wait for the old CPU

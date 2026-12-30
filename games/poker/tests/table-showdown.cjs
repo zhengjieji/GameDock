@@ -67,7 +67,7 @@ const pretty=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
     await p.waitForSelector('#stage .flight[data-kind=payout]',{state:'attached'});
     assert.equal(await p.locator('.sd-open').count(),0);
     await p.click('#below .sd-open');
-    assert.ok((await p.innerText('.sd-privacy')).includes('弃牌底牌'));
+    assert.ok((await p.innerText('.sd-privacy')).includes('不会发送已弃玩家的底牌、昵称或登录凭据'));
     assert.equal(await p.locator('.sd-preview>div').count(),4);
     assert.equal(requests.length,0);
     await shot('showdown-before');

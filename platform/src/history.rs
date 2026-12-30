@@ -92,7 +92,7 @@ pub(crate) struct Packed {
 }
 
 fn invalid() -> Error {
-    Error::new(503, "战绩格式错误")
+    Error::new(503, "暂时无法读取战绩")
 }
 
 // Completed Guandan deals contain a shared timeline and an array of seat-specific
@@ -312,7 +312,7 @@ fn movie(db: &Connection, user: &Session, game: &str, id: &str) -> Result<Vec<u8
     db.query_row("SELECT f.body FROM films f JOIN results r USING(game,match)
          WHERE f.uid=? AND f.game=? AND f.match=? AND f.expires>? AND (?='' OR (f.game=? AND r.room=?))",
          params![user.uid,game,id,now(),user.game,user.game,user.room],|r|r.get(0))
-        .optional()?.ok_or_else(||Error::new(404,"复盘已过期或不存在"))
+        .optional()?.ok_or_else(||Error::new(404,"回放已过期或不存在"))
 }
 
 fn decode(data: &[u8]) -> Result<Value> {

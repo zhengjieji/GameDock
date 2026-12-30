@@ -55,17 +55,17 @@ impl Request {
             || self.shoves > self.position
             || self.hero.len() != 4
         {
-            return Err("请输入 2–9 人、合法的行动位置、先前全下数和两张底牌".into());
+            return Err("人数应为 2–9 人，请核对行动位置、此前全压的人数和两张底牌".into());
         }
         if self.position + 1 == self.players && self.shoves == 0 {
-            return Err("无人全下时大盲已直接获胜，无需行动".into());
+            return Err("前面无人全压，大盲直接赢得底池，无需行动".into());
         }
         if self.sb == 0
             || self.sb > self.bb
             || self.buy_in > 1_000_000_000
             || self.bb.saturating_add(self.ante) >= self.buy_in
         {
-            return Err("要求 0 < 小盲 ≤ 大盲，买入大于大盲加前注且不超过十亿".into());
+            return Err("小盲须大于零且不超过大盲。买入须大于大盲与前注之和，且不超过十亿".into());
         }
         if !(1000..=200_000).contains(&self.samples) {
             return Err("训练样本数范围为 1000–200000".into());

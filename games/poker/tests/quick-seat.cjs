@@ -71,7 +71,7 @@ const {mkdir}=require('node:fs/promises');
         assert.equal(y,row[0][2]);
         assert.equal(h,row[0][3]);
       }
-      assert.ok(!await p.getByRole('checkbox',{name:'答后点评',exact:true}).isChecked());
+      assert.ok(!await p.getByRole('checkbox',{name:'行动点评',exact:true}).isChecked());
       const coach=await p.locator('#quick-coach-option').boundingBox();
       assert.ok(coach.height>=44&&coach.y>0&&coach.y+coach.height<=area.actions[0].top);
       await shot(p,'lobby-'+width);

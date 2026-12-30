@@ -4,7 +4,7 @@
 // two actions on both sides, even when all three menus have different leaders.
 (()=>{
   const rules=['base','price','guarded'];
-  const labels=['基准','按赔率跟','更紧跟注'];
+  const labels=['基准','按赔率跟注','收紧跟注范围'];
   const branches=['raise','call','fold','check','none'];
   const chip=x=>Number(x.toFixed(3)).toLocaleString('zh-CN',{maximumFractionDigits:3});
   const signed=x=>(x>=.0005?'+':'')+chip(x);
@@ -106,15 +106,15 @@
       const wasOpen=node.querySelector('details')?.open;
       const choice=indexes.filter(v=>v!==i);
       require(choice.includes(j));
-      node.innerHTML='<details class="rc-check"><summary>换种跟法，结果会变吗？</summary>'+
+      node.innerHTML='<details class="rc-check"><summary>对手改变跟注范围，结果会变吗？</summary>'+
         '<div class="rc-pair"><span>你选的 <b>'+title(i)+'</b></span>'+
         (allowSelect?'<label>对比 <select aria-label="对比行动">'+choice.map(v=>
           '<option value="'+v+'"'+(v===j?' selected':'')+'>'+title(v)+'</option>').join('')+'</select></label>':
           '<span>对比 <b>'+title(j)+'</b></span>')+'</div>'+
         '<div class="rc-body" aria-live="polite"></div>'+
-        '<details class="rc-info"><summary>跟注规则和误差</summary>'+
-        '<p>三组共用底牌和后续发牌。基准按本手公开行动估计范围。“按赔率跟”把对手的跟注门槛设为需补金额占跟注后可争底池的比例。“更紧跟注”在基准门槛上加 7.5 个百分点，最高为 100%。从现在到摊牌，只换对手跟注的门槛，你的后续策略和加注规则保持不变。</p>'+
-        '<div class="rc-errors"></div><p>至少 128 组、差值超过 3 倍配对标准误，且去掉任一组仍同方向，才在该规则下标为明显领先。只是三种假设，不能据此推断真实对手或证明均衡。</p></details></details>';
+        '<details class="rc-info"><summary>跟注规则与误差</summary>'+
+        '<p>三组模拟使用相同的底牌和后续公共牌。基准范围根据本手牌的公开行动估算。按赔率跟注时，门槛为跟注额除以跟注后可争夺的底池。收紧跟注范围时，门槛比基准高 7.5 个百分点，最高为 100%。模拟只调整对手的跟注门槛，你的后续策略和加注规则保持不变。</p>'+
+        '<div class="rc-errors"></div><p>样本至少有 128 组、EV 差超过 3 倍配对标准误，且去掉任意一组后领先方不变，才标为明显领先。结果只适用于这三种假设，不能据此判断真实对手的打法或证明策略达到均衡。</p></details></details>';
       if(wasOpen)node.firstElementChild.open=true;
       function render(other){
         const delta=models.map(m=>m.actions[i].ev-m.actions[other].ev);

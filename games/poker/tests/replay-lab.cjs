@@ -21,7 +21,7 @@ function el(id){
   }
   return controls.get(id);
 }
-let frame,link,packet,listener;
+let frame,link,packet,listener,reviewOpens=0;
 class Channel {
   constructor(key){this.key=key;}
   close(){}
@@ -34,6 +34,11 @@ class Channel {
 }
 const document={getElementById:el,querySelectorAll:()=>[],addEventListener(){}};
 const env={URLSearchParams,el,document,crypto:webcrypto,location:{hash:''},history:{replaceState(){}},
+  reviewIntermission(dialog){
+    assert.equal(dialog,el('history'));
+    assert.equal(dialog.open,true);
+    reviewOpens++;
+  },
   matchMedia:()=>({matches:false,addEventListener(){}}),
   AbortSignal,fetch:async path=>{
     assert.equal(path,'/api/health');
@@ -87,6 +92,7 @@ assert.equal(studyFrame([frame],0,1),null);
 assert.equal(studyFrame([frame,{log:['Seat 1 checks River Jc']}],0,0).original,null);
 const hand={replay:[frame,next],me:0,token:'secret_token'};
 load(hand,0,false,true);
+assert.equal(reviewOpens,1);
 assert.equal(el('replay-drill').classList.contains('primary'),false);
 assert.equal(el('replay-drill').textContent,'用求解器重练');
 const displayed=()=>env.tableFrames.get(el('history-body').querySelector('.stage'));
@@ -95,6 +101,7 @@ assert.equal(previous.speed,1);
 el('replay-speed').onchange({target:{value:'1.5'}});
 assert.equal(previous.speed,1.5);
 load(hand);
+assert.equal(reviewOpens,1,'loading another hand in the same dialog must not request another pause');
 assert.ok(previous.cancelled);
 assert.notEqual(displayed(),previous);
 assert.equal(displayed().speed,1.5);

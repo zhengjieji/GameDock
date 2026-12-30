@@ -357,6 +357,8 @@ async function run() {
     await page.reload();
     await wait('form[data-action=guest]');
     await check('guest');
+    assert.equal(await get('[data-action=guest][aria-pressed=true]').innerText(), '游客加入');
+    assert.equal(await get('form[data-action=guest] [type=submit]').innerText(), '加入房间');
     assert.equal(await get('[name=name]').inputValue(),'Guest 1');
     await press('login');
     await check('guest-login');
@@ -368,6 +370,12 @@ async function run() {
     await page.waitForURL(host('gd')+'/#join=ROOM42');
     await open(host('')+'/','[data-action=return]');
     assert.equal(await get('.games').count(),0);
+    assert.equal(await get('#content [data-action=logout]').innerText(), '退出登录');
+    await press('account');
+    assert.equal(await get('.dock-id small').innerText(), '游客');
+    assert.equal(await get('#dock-menu [data-destination=account]').innerText(), '房间信息');
+    assert.equal(await get('#dock-menu [data-destination=logout]').innerText(), '退出登录');
+    await press('account');
     await press('return');
     await page.waitForURL(host('gd')+'/#join=ROOM42');
     switchSession(null);
@@ -568,7 +576,7 @@ async function run() {
     await wait('[data-record]');
     await check('history',true);
     assert.equal(await get('[data-record]').count(),2);
-    assert.match(await get('[data-record="0"]').textContent(),/翻山 2\/3 · 成功/);
+    assert.match(await get('[data-record="0"]').textContent(),/第 2 次翻山 · 成功/);
     assert.match(await get('[data-record="1"]').textContent(),/-12\.5 BB/);
     await get('[data-record="0"]').click();
     await wait('dialog a');
@@ -651,6 +659,7 @@ async function run() {
     await section('limits');
     await wait('#limits');
     await check('limits',true);
+    assert.match(await get('#limits').innerText(), /房间数上限/);
     await fill('humans','48');
     await get('[name=pause_solves]').check();
     fixture.failAdmin = true;

@@ -102,7 +102,7 @@
       </nav>
       <form id="entry">
         <div class="setting-group">
-          <label class="setting" id="code-wrap" hidden>房间码<input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" placeholder="输入房间码"></label>
+          <label class="setting" id="code-wrap" hidden>房间号<input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" placeholder="输入房间号"></label>
           <label class="setting" id="name-wrap"><span>昵称</span><input id="nickname" maxlength="18" autocomplete="off" required placeholder="输入昵称" value="Player"></label>
           <fieldset id="options">
             <div class="setting">
@@ -173,8 +173,8 @@
         </div>
         <div class="setting-group" id="preferences">
           <label class="setting" id="quick-coach-option" hidden>
-            <span id="quick-coach-label">答后点评</span>
-            <input type="checkbox" id="quick-coach" aria-labelledby="quick-coach-label" title="每次行动后暂停并比较模拟 EV" disabled>
+            <span id="quick-coach-label">行动点评</span>
+            <input type="checkbox" id="quick-coach" aria-labelledby="quick-coach-label" title="每次行动后暂停，比较各选项的预期收益" disabled>
           </label>
           <details id="limits">
             <summary>更多设置</summary>
@@ -212,8 +212,8 @@
     <section id="hand-report" aria-label="整手复盘" hidden></section>
   </dialog>
   <dialog id="study" aria-labelledby="study-title">
-    <div class="row"><h2 id="study-title">河牌实验室</h2><button class="circle" id="close-study" aria-label="关闭">×</button></div>
-    <p>单挑 · 先手过牌就摊牌，或下注一次。后手面对下注只能跟注或弃牌。每个手牌组合等权。</p>
+    <div class="row"><h2 id="study-title">河牌分析</h2><button class="circle" id="close-study" aria-label="关闭">×</button></div>
+    <p>单挑河牌，先手可以过牌摊牌，也可以下注一次。后手只能跟注或弃牌。所有手牌组合权重相同。</p>
     <form id="solve">
       <label>公共牌<input id="river" required value="2c 5d 8s Jh Kc" spellcheck="false"></label>
       <div id="river-cards" class="board"></div>

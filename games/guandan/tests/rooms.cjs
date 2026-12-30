@@ -385,6 +385,15 @@ async function fits(page) {
     await switching.waitForSelector('.invite strong');
     assert.equal(await switching.innerText('.invite strong'), destination);
     assert.ok(await switching.evaluate(() => room.me === 3 && !room.autoplay.some(Boolean)));
+    for (const [client, response] of [
+      [member, { code: 'room_idle', error: '房间已关闭' }],
+      [switching, { error: '房间已闲置 30 分钟，已关闭' }],
+    ]) {
+      await client.route('**/api/state', route => route.fulfill({ status: 400, json: response }));
+      await client.evaluate(() => sync());
+      await client.getByText('房间已关闭', { exact: true }).waitFor();
+      assert.ok(await client.evaluate(() => !room && !auth));
+    }
     assert.deepEqual(errors, []);
     console.log('PASS invites, guest scope, real connection loss, seat recovery, transfer, kick, lobby and play');
     console.log('PASS live AI count, original participants, administrative close and private replay after receipt');

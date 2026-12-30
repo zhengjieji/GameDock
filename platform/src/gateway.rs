@@ -145,7 +145,7 @@ impl Hub {
         let now = Instant::now();
         let mut rates = self.attempts.lock().map_err(|_| Error::internal())?;
         let key = (scope, id.to_string());
-        let limited = || Error::new(429, "请求过于频繁，请在一分钟后重试").code("rate_limit");
+        let limited = || Error::new(429, "操作过于频繁，请在一分钟后重试").code("rate_limit");
         if rates.len() >= 32768 && !rates.contains_key(&key) {
             return Err(limited());
         }
@@ -195,7 +195,7 @@ impl Hub {
             .entry(row.token.clone())
             .or_insert_with(|| watch::channel(()).0);
         if tx.receiver_count() >= 12 {
-            return Err(Error::new(429, "打开的牌桌过多"));
+            return Err(Error::new(429, "打开的牌桌太多，请先关闭其他牌桌"));
         }
         Ok(tx.subscribe())
     }
@@ -217,7 +217,7 @@ impl Hub {
         };
         let path = req.uri().path().to_string();
         if req.uri().authority().is_some() || !safe_path(&path) {
-            return Err(Error::new(400, "地址错误"));
+            return Err(Error::new(400, "链接有误"));
         }
         let socket = self
             .catalog
@@ -235,7 +235,7 @@ impl Hub {
             if origins.next().and_then(|v| v.to_str().ok()) != Some(origin.as_str())
                 || origins.next().is_some()
             {
-                return Err(Error::new(403, "请从游戏页面发起此操作"));
+                return Err(Error::new(403, "请在游戏页面操作"));
             }
         }
         let raw = cookie(headers, SESSION).to_owned();
@@ -245,7 +245,7 @@ impl Hub {
         }
         let revision = row.as_ref().map_or("anonymous", |r| &r.token[..16]);
         if headers.get("x-page-session").is_some_and(|h| h != revision) {
-            return Err(Error::new(401, "账号已切换，请重新登录").code("replaced"));
+            return Err(Error::new(401, "登录账号已更换，请重新登录").code("replaced"));
         }
         if let Some(route) = path.strip_prefix("/_hub/") {
             if let Some(data) = asset(route) {

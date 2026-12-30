@@ -158,7 +158,7 @@ impl Strategy {
         declarations: &[Option<(String, u8)>],
     ) -> Result<Self, String> {
         if !declarations.is_empty() && declarations.len() != locked.len() {
-            return Err("锁定组与牌型数量不一致".into());
+            return Err("请为每组锁定的牌选择牌型".into());
         }
         let mut pinned = Vec::new();
         for (i, cards) in locked.iter().enumerate() {
@@ -166,7 +166,7 @@ impl Strategy {
             if let Some(Some((kind, high))) = declarations.get(i) {
                 let play = choices
                     .find(|p| p.kind == *kind && p.high == *high)
-                    .ok_or_else(|| format!("第 {} 个锁定组与所选牌型不符", i + 1))?;
+                    .ok_or_else(|| format!("锁定的第 {} 组牌与所选牌型不符", i + 1))?;
                 pinned.push(play);
             } else if let Some(default) = choices.next() {
                 pinned.push(default);

@@ -5,7 +5,7 @@ const keepKey = 'pokerlab.seat.v1';
 const gameHub=window.GameHub;
 const archiveId=gameHub&&!gameHub.guest&&location.hash.match(/^#replay=([A-Za-z0-9_-]{1,96})$/)?.[1];
 const street = {preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',finished:'本手结束'};
-const hybridRule = '7–9 人翻前用稳健型，翻后用策略库。2–6 人全程用策略库。';
+const hybridRule = '7–9 人翻牌前用稳健型，翻牌后用策略库。2–6 人全程用策略库。';
 const modes = {solo:'人机对战',host:'创建房间',join:'加入房间'};
 let mode = 'solo', state = null, ticket = null, savedReview = null;
 // Opt-in belongs to one authenticated seat, separate from the wire ticket.
@@ -152,12 +152,12 @@ async function request(path, body, auth) {
     if(Number.isFinite(time))serverOffset=Math.abs(time-Date.now())>2000?time+500-Date.now():0;
     const json = await res.json().catch(() => null);
     if (!res.ok || !json || json.error) {
-      throw Object.assign(new Error(json?.error || '服务返回异常，请重试'),{status:res.status});
+      throw Object.assign(new Error(json?.error || '未能读取牌桌信息，请重试'),{status:res.status});
     }
     return json;
   } catch(e) {
     if (e.status) throw e;
-    throw new Error('无法连接牌桌，正在等待服务器响应');
+    throw new Error('连接牌桌超时，正在重试');
   } finally { clearTimeout(timer); }
 }
 // Keep the latest authoritative state while a deal, collection or wager is
@@ -294,9 +294,9 @@ async function poll() {
       cancelPendingActions();
       if (state) render();
       else {
-        el('below').innerHTML = '<div class="waiting">正在恢复牌桌连接… '+reconnectExit()+'</div>';
+        el('below').innerHTML = '<div class="waiting">正在重新连接牌桌… '+reconnectExit()+'</div>';
         el('resume-seat').hidden=false;
-        el('resume-seat').textContent='正在恢复牌桌连接…';
+        el('resume-seat').textContent='正在重新连接牌桌…';
         entryControls();
         el('below').scrollIntoView({block:'nearest'});
       }
@@ -330,7 +330,7 @@ async function sendTableCommand(action,data,expected) {
     if (forSeat !== ticket) return;
     if (next.left) {
       reset();
-      if(gameHub?.guest)try{await gameHub.logout();}catch{message('未能退出访客，请重试');}
+      if(gameHub?.guest)try{await gameHub.logout();}catch{message('未能退出游客模式，请重试');}
       return;
     }
     accepted=true;
@@ -427,7 +427,7 @@ function updateChipsFromDepth() {
     if(id==='buyin'){
       const raw=depth*bb,chips=Math.round(raw);
       const exact=Number.isFinite(raw)&&Math.abs(raw-chips)<=Number.EPSILON*Math.abs(raw);
-      el('buyin-bb').setCustomValidity(!exact?'买入须折合为整数筹码':chips>1e9?'买入不能超过 10 亿筹码':'');
+      el('buyin-bb').setCustomValidity(!exact?'买入金额换算后必须是整数筹码':chips>1e9?'买入不能超过 10 亿筹码':'');
       el('buyin').value=exact&&chips<=1e9?chips:'';
     } else el(id).value=Math.min(1e9,depth*bb);
   }
@@ -447,7 +447,7 @@ function previewSetup(join){
   el('preview-buyin').textContent=amount('buyin')+' 筹码';
   const center=el('preview-blinds');
   center.textContent=join?room:amount('sb')+' / '+amount('bb');
-  center.setAttribute('aria-label',(join?'房间码 ':'盲注 ')+center.textContent);
+  center.setAttribute('aria-label',(join?'房间号 ':'盲注 ')+center.textContent);
 
   // A room code does not describe the other players or the table limits.
   const seats=el('preview-seats'), size=join?0:value('capacity'), bots=join?0:value('bots');
@@ -550,7 +550,7 @@ async function enterRoom(deal) {
   try {
     if(!name){if(mode==='solo')el('limits').open=true;el('nickname').focus();throw new Error('请输入昵称');}
     if(gameHub&&[...name].length>10)throw new Error('本桌昵称不能超过 10 个字符。');
-    if(join&&!room)throw new Error('请输入房间码');
+    if(join&&!room)throw new Error('请输入房间号');
     if (!join) {
       if (sb > bb) throw new Error('小盲不能超过大盲');
       if (tourney) {
@@ -581,7 +581,7 @@ async function enterRoom(deal) {
         mode:el('game-mode').value,levels,rake_bps:tourney?0:Math.round(value('rake')*100),rake_cap:tourney?0:value('rake-cap')};
     const seat = await request(join?'join':'create',data);
     if(!entryReady)return;
-    if(!seat.room||!seat.token)throw Error('未收到座位凭据，请检查连接。');
+    if(!seat.room||!seat.token)throw Error('未能确认入座，请检查网络连接。');
     // Save the seat before attempting the first deal. Neither reconnect
     // nor reload may replay the invitation to deal or create a second table.
     setSeat(seat);
@@ -607,14 +607,14 @@ async function enterRoom(deal) {
     }
   } catch(e) {
     if(!entryReady)return;
-    if(ticket)message('已入座。'+e.message+' 正在核对本桌状态。');
+    if(ticket)message('已入座。'+e.message+' 正在更新牌桌。');
     else {
       const conflict=gameHub&&join&&/昵称已被使用/.test(e.message);
       if(conflict){
         el('name-wrap').hidden=false;
         el('nickname').disabled=false;
       }
-      el('form-error').textContent = conflict?'本桌已有同名玩家，请换一个本桌昵称。':e.message;
+      el('form-error').textContent = conflict?'昵称已被占用，请换一个本桌昵称。':e.message;
       el('form-error').hidden = false;
       el('form-error').scrollIntoView({block:'nearest'});
       if(gameHub&&(!e.status||e.message.includes('返回原牌桌')))offerResume();
@@ -639,7 +639,7 @@ function roster() {
       const me = i === state.me, human = p.kind==='human';
       const remove = state.host && !me && !state.tournament_started ? `<button class="plain danger" data-ui="remove" data-seat="${i}" aria-label="移除 ${esc(p.name)}">移除</button>` : '';
       const transfer=gameHub&&state.host&&!me&&human&&p.online&&!state.tournament_over?
-        `<button class="plain" data-ui="transfer" data-seat="${i}" aria-label="移交房主给 ${esc(p.name)}">移交</button>`:'';
+        `<button class="plain" data-ui="transfer" data-seat="${i}" aria-label="转让房主给 ${esc(p.name)}">转让</button>`:'';
       const label=human&&(me&&state.host||state.owner===i)?'房主':typeName[p.kind];
       return `<div class="roster-item">${avatar(p.kind)}
         <div class="person-name" title="${esc(p.name)}">${esc(p.name)} ${me?'<span class="accent">· 我</span>':''}<small>${p.online===false?'<span class="offline">离线 · </span>':''}${label} · ${fmt(p.stack/state.bb)} BB</small></div>
@@ -659,7 +659,7 @@ function waitingSeats(h) {
     [`<span${i===state.me?' class="accent"':''}>${i===state.me?'我 · ':''}${esc(p.name)} <b>${money(p.stack,state.bb)}</b></span>`]);
   if(!waiting.length)return '';
   const mine=!seated.has(state.me)&&state.players[state.me].stack;
-  return `<div role="status" class="waiting-seats"><strong>${mine?'你已入座，下一手参与':'下一手加入'}</strong>${waiting.join('')}</div>`;
+  return `<div role="status" class="waiting-seats"><strong>${mine?'你已入座，下一手加入':'下一手加入'}</strong>${waiting.join('')}</div>`;
 }
 function roomButtons() {
   const me = state.players[state.me];
@@ -680,17 +680,17 @@ function roomButtons() {
     if(primary)main=html;else tools.push(html);
   }
   if(state.tournament_started) {
-    if(me.eliminated)notice='你已淘汰，可继续观赛。';
+    if(me.eliminated)notice='你已被淘汰，可以继续观赛。';
     if(gameHub)tools.push('<button class="plain" data-ui="leave">离桌</button>');
   } else {
-    if(broke)notice='你已用完筹码，补码后可入局。';
+    if(broke)notice='筹码已用完，补充后可继续玩。';
     else if(waitForSeats)notice='等待离线玩家回到牌桌。';
-    else if(!canDeal && !state.host)notice=open?'等待更多玩家入座。':'等待其他玩家补码或重新连接。';
+    else if(!canDeal && !state.host)notice=open?'等待更多玩家入座。':'等待其他玩家补充筹码或重新连接。';
     else if(!canDeal && state.players.some(p=>p.online===false))notice='等待玩家重新连接。';
-    else if(!canDeal && bots)notice=`${bots} 位 AI 筹码归零，可更换对手。`;
-    else if(!canDeal && !open)notice='已满座，等待其他玩家自行补码。';
+    else if(!canDeal && bots)notice=`${bots} 位 AI 已用完筹码，可更换对手。`;
+    else if(!canDeal && !open)notice='已满座，等待其他玩家补充筹码。';
     else if(bots||others||(!state.hand && state.hand_no))notice=`下一手 ${playing.length} 人参加。`;
-    if(others && (canDeal || bots || open || broke || !state.host))notice+=' 零筹码玩家可自行补码。';
+    if(others && (canDeal || bots || open || broke || !state.host))notice+=' 筹码用完后可自行补充。';
     if(state.host && open)control('add_bot',icon('bot')+'添加 AI',!canDeal && !broke && !bots);
     if(open && (gameHub?!gameHub.guest:state.host))control('invite','邀请好友');
     if(state.host && bots)control('replace_bots',icon('bot')+'更换 AI',!canDeal && !broke);
@@ -704,7 +704,7 @@ function roomButtons() {
   }
   if(timed && (!state.host || broke))notice=clock;
   if(state.host && canDeal) {
-    if(broke)tools.push('<button data-cmd="start">发牌并旁观</button>');
+    if(broke)tools.push('<button data-cmd="start">发牌并观战</button>');
     else main=timed?
       `<button class="primary" data-cmd="start" aria-label="立即开始下一手" title="立即开始下一手">下一手 · ${clock}</button>`:
       `<button class="primary" data-cmd="start">${state.hand_no?'开始下一手':'开始发牌'} ${icon('arrow')}</button>`;
@@ -746,7 +746,7 @@ function parseSizeRow(key,row){
     if(!(open?/^\d+(\.\d{1,2})?$/:/^\d+$/).test(x)||Number(x)<(open?2:1)||Number(x)>(open?99:999))throw Error(issue);
     return String(Number(x));
   });
-  if(!values.length||new Set(values).size!==values.length)throw Error((open?'翻前开局':'底池比例')+'请至少保留一个金额，同一行不能重复');
+  if(!values.length||new Set(values).size!==values.length)throw Error((open?'翻牌前加注':'底池比例')+'请至少保留一个金额，同一行不能重复');
   return values.concat(Array(4-values.length).fill(''));
 }
 function parseSizes(v){
@@ -774,10 +774,10 @@ function editSizes(){
     [0,1,2,3].map(i=>'<input id="'+key+'-'+i+'" aria-label="'+label+' 第 '+(i+1)+' 项" type="text" inputmode="'+(key==='open'?'decimal':'text')+'" maxlength="8" autocomplete="off">').join('')+
     '</div><small>'+help+'</small></fieldset>';
   modal('快捷下注','<form id="size-presets">'+
-    row('open','翻前开局 · BB','无人加注时使用。2.5 表示开到 2.5 个大盲。')+
+    row('open','翻牌前加注 · BB','无人加注时，填 2.5 表示加注到 2.5 个大盲。')+
     row('pot','下注与加注 · 底池 %','50 表示半池。加注时按跟注后的底池计算。可填 1/3 或 2/3。')+
-    '<small>留空可减少按钮。金额按整筹码四舍五入，超出可加注范围或重复的金额会隐藏。只保存在此浏览器。</small>'+
-    (state.hand?.street&&state.hand.street!=='finished'?'<small class="size-clock">牌局继续计时。保存设置不会下注。</small>':'')+
+    '<small>留空可隐藏按钮。金额四舍五入到整数，重复或超出范围的金额会自动隐藏。设置只保存在本机。</small>'+
+    (state.hand?.street&&state.hand.street!=='finished'?'<small class="size-clock">设置期间继续计时。</small>':'')+
     '<div id="size-issue" role="alert"></div><div class="size-actions"><button id="size-defaults" type="button">恢复默认</button><button id="size-save" class="primary" type="submit">保存</button></div></form>');
   const form=el('size-presets'),issue=el('size-issue');
   const fill=s=>{
@@ -943,7 +943,7 @@ function settlement(h) {
   }
   const retry=lastOwnDecision(state)>=0;
   return `<div class="results"><div class="hand-summary">${result}${h.rake?'<small>全桌抽水 '+amount(h.rake)+'</small>':''}${pots}</div>
-    <div class="hand-actions">${retry?'<button class="retry-hand" data-ui="hand-report">整手复盘</button><button data-ui="retry-hand" aria-label="重练末次决策">重练末次</button>':''}
+    <div class="hand-actions">${retry?'<button class="retry-hand" data-ui="hand-report">整手复盘</button><button data-ui="retry-hand" aria-label="重练最后一次行动">重练最后一步</button>':''}
     ${state.replay?.length?'<button data-ui="replay">回放本手</button>':''}<button class="plain" data-ui="export">保存牌谱 ↓</button></div></div>`;
 }
 // One local intent, scoped to a single street. The server still validates
@@ -969,7 +969,7 @@ function reconcilePreAction(next) {
   if(q.action==='check-fold'&&p.add)q.action='fold';
   if((q.action==='check'&&p.add)||(q.action==='call'&&p.price!==q.price)){
     preAction=null;
-    message('下注已变，预选已取消');
+    message('下注额已变，已取消预选');
   }
 }
 function preselect(button) {
@@ -1015,13 +1015,13 @@ function dock(h) {
   if(!connected)return '<div class="waiting" role="status">连接中断，正在尝试恢复… '+reconnectExit()+'</div>';
   if(h.review_paused){
     if(working||savedReview||el('coach-panel'))return '';
-    return '<div class="waiting review-pause" role="status">行动已生效，点评未能恢复 <button class="primary" data-cmd="resume_review">继续对局</button></div>';
+    return '<div class="waiting review-pause" role="status">行动已生效，未能恢复点评 <button class="primary" data-cmd="resume_review">继续对局</button></div>';
   }
   if(h.timeout_ready){
     const name=actor?.roster_index===state.me?'你':esc(actor?.name||'当前玩家');
-    const policy=soloRoom()?'处理时':'服务器将自动处理，';
-    return `<div class="waiting" role="status"><div><strong>${name}</strong> 已超时<br><small>${policy}能过牌则过牌，否则弃牌</small></div>
-      <button class="primary" data-cmd="advance">处理超时</button></div>`;
+    const policy=soloRoom()?'继续后，':'系统将自动操作，';
+    return `<div class="waiting" role="status"><div><strong>${name}</strong> 已超时<br><small>${policy}能过牌就过牌，否则弃牌</small></div>
+      <button class="primary" data-cmd="advance">继续对局</button></div>`;
   }
   if(!h.legal||actor?.roster_index!==state.me)
     return preActions(actor);
@@ -1139,10 +1139,10 @@ function tableTools(h) {
   const toggle=(key,label,hint)=>`<button data-ui="${key}" title="${hint}" aria-pressed="${tableSettings[key]}">${label}</button>`;
   return `<div class="table-tools">
     ${!h||h.street==='finished'?'<button data-ui="sizing" title="设置快捷下注">快捷下注</button>':''}
-    ${soloRoom()?toggle('coach','答后点评','提交行动后查看各选项的模拟 EV'):''}
+    ${soloRoom()?toggle('coach','行动点评','每次行动后暂停，比较各选项的预期收益'):''}
     ${h?.legal&&!h.timeout_ready&&!gameHub?.guest?'<button data-ui="hint">提示</button>':''}
     ${state.top_up?.after_hand&&!h?.timeout_ready&&!h?.review_paused&&(state.top_up.min||state.top_up.pending)?
-      `<button data-ui="reserve_rebuy" aria-haspopup="dialog">${state.top_up.pending?'已约补至 '+fmt(state.top_up.pending):'预约补码'}</button>`:''}
+      `<button data-ui="reserve_rebuy" aria-haspopup="dialog">${state.top_up.pending?'本手后补至 '+fmt(state.top_up.pending):'预约补充筹码'}</button>`:''}
     ${gameHub&&soloRoom()&&h&&h.street!=='finished'?'<button data-ui="leave">离桌</button>':''}
     ${toggle('bb','BB','切换大盲与筹码输入和显示')}
     <select data-ui="motion" aria-label="牌桌动画速度" title="牌桌动画速度">
@@ -1174,7 +1174,7 @@ function render() {
   el('table-head').innerHTML=`<div class="hand-info"><h2>${h?'第 '+state.hand_no+' 手':atTable?'下一手':'等待发牌'}</h2>
     <span class="status ${connected?'':'bad'}">${!connected?'重连中':h?street[h.street]:'已入座'}</span>
     <small>${tournament?'Lv. '+state.level+' · ':''}${fmt(state.sb)} / ${fmt(state.bb)}${state.ante?' · 前注 '+fmt(state.ante):''}</small>
-    <button class="copy-button" data-ui="copy" title="复制房间码">${esc(state.room)} ${icon('copy')}</button></div>
+    <button class="copy-button" data-ui="copy" title="复制房间号">${esc(state.room)} ${icon('copy')}</button></div>
     ${tableTools(h)}`;
   // During a runout the server has already settled the hand. Defer the
   // balance sheet, log and results until the actual flights have ended.
@@ -1191,7 +1191,7 @@ function render() {
     window.riverShowdown?.mount(el('below').querySelector('.hand-actions'),h,state.me);
   updateTurnClock();
   const room=`<div class="room-title"><h2>${tournament?'锦标赛 · 第 '+state.level+' 级':'我的房间'}</h2><span class="eyebrow">${state.capacity} 人桌</span></div>
-    ${tournament?`<small>前注 ${fmt(state.ante)} · ${state.hands_left_in_level==null?'末级盲注固定':state.hands_left_in_level?'本级剩余 '+fmt(state.hands_left_in_level)+' 手':'下手升盲'} · ${state.tournament_started?'席位已锁定':'开赛后锁定席位'}</small>`:
+    ${tournament?`<small>前注 ${fmt(state.ante)} · ${state.hands_left_in_level==null?'末级盲注固定':state.hands_left_in_level?'本级剩余 '+fmt(state.hands_left_in_level)+' 手':'下一手升盲'} · ${state.tournament_started?'席位已锁定':'开赛后锁定席位'}</small>`:
       state.ante||state.rake_bps?`<small>前注 ${fmt(state.ante)} · 抽水 ${state.rake_bps/100}% · 封顶 ${fmt(state.rake_cap)}</small>`:''}
     <div class="room-details"><div><small>小盲 / 大盲</small><b>${fmt(state.sb)} / ${fmt(state.bb)}</b></div><div><small>买入范围</small>
     <b>${fmt(state.min_buy_in)} – ${fmt(state.max_buy_in)}</b></div></div>`;
@@ -1269,7 +1269,7 @@ function beforeNavigation(destination){
   const dialog=el('dialog');
   if(dialog.open)return false;
   const label=logout?'退出登录':destination==='home'?'返回大厅':'继续前往';
-  const warning=logout&&gameHub.guest?'退出访客身份后，无法用当前身份回到座位。':
+  const warning=logout&&gameHub.guest?'退出后，游客无法回到原座位。':
     active?'牌局会继续，行动超时将自动过牌或弃牌。':'退出登录后，座位只会暂时保留。';
   modal(logout?'退出登录？':'牌局进行中', '<p>'+warning+'</p>'+
     '<form id="navigate-table" method="dialog"><button value="stay" autofocus>留在牌桌</button>'+
@@ -1280,7 +1280,7 @@ function beforeNavigation(destination){
 function confirmAction(title, text, action, fields={}, markup='') {
   const seq = state.seq, snapshot=state;
   const clears=['leave','kick','remove_bot','replace_bots'].includes(action) && state.hand?.street==='finished';
-  const warning=clears?`<div class="history-warning">这会清除房间内第 ${state.hand_no} 手的回放。
+  const warning=clears?`<div class="history-warning">继续操作会清除第 ${state.hand_no} 手的回放。
     <button type="button" id="save-last-hand">保存本手牌谱 ↓</button></div>`:'';
   modal(title,`<p>${esc(text)}</p>${warning}<form id="confirm-action">${markup}<button type="submit" class="primary">${esc(title)}</button></form>`);
   if(clears)el('save-last-hand').onclick=()=>exportHand(snapshot);
@@ -1315,7 +1315,7 @@ function exportHand({hand_no,sb,bb,ante,me,hand,replay}) {
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 function reconnectExit(){
-  return '<button data-ui="reset">'+(gameHub?'回到德州':'返回大厅')+'</button>';
+  return '<button data-ui="reset">'+(gameHub?'返回德州':'返回大厅')+'</button>';
 }
 function topUp() {
   const s=state,t=s.top_up;
@@ -1323,22 +1323,22 @@ function topUp() {
   const {min,max,pending,after_hand:later}=t,seat=ticket;
   const balance=s.players[s.me].stack;
   const target=pending||Math.min(max,Math.max(min,s.buy_in>balance?s.buy_in:max));
-  modal(later?'预约补码':'补充筹码',`
+  modal(later?'预约补充筹码':'补充筹码',`
     <form id="confirm-action" class="top-up">
       <div class="row"><span>当前筹码</span><b>${fmt(balance)}</b></div>
-      <label for="top-target">补至总额 <small>${fmt(min)} – ${fmt(max)}</small></label>
+      <label for="top-target">补到 <small>${fmt(min)} – ${fmt(max)}</small></label>
       <div class="row"><input id="top-target" name="buy_in" type="number" inputmode="numeric" required min="${min}" max="${max}" step="1" value="${target}">
         <button id="top-max" type="button">补到上限</button></div>
       <div id="top-delta" aria-live="polite"></div>
       <div class="row">${pending?'<button class="plain" type="button" id="top-cancel">取消预约</button>':''}
-        <button type="submit" class="primary">${later?(pending?'修改预约':'确认预约'):'确认补码'}</button></div>
+        <button type="submit" class="primary">${later?(pending?'修改预约':'确认预约'):'确认补充'}</button></div>
     </form>`);
   const input=el('top-target'),form=el('confirm-action');
   const refresh=()=>{
     const amount=input.valueAsNumber,ok=input.validity.valid;
     form.querySelector('[type=submit]').disabled=!ok||amount===pending;
     el('top-delta').textContent=!ok?'请输入范围内的整数':later?
-      '本手结算后，低于 '+fmt(amount)+' 时补齐一次':'增加 '+fmt(amount-balance)+' 筹码';
+      '本手结束后，筹码不足 '+fmt(amount)+' 时自动补到该金额，仅此一次。':'增加 '+fmt(amount-balance)+' 筹码';
   };
   input.oninput=refresh;
   el('top-max').onclick=()=>{input.value=max;refresh();};
@@ -1368,8 +1368,8 @@ async function roomTool(ui,seat) {
   if (ui==='copy') {
     const code=state.room;
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(code).then(()=>message('已复制房间码 '+code)).catch(()=>message('房间码 '+code));
-    } else modal('分享房间码',`<p>请在同一服务器的「加入房间」页输入</p><input readonly value="${esc(code)}" aria-label="房间码">`);
+      navigator.clipboard.writeText(code).then(()=>message('已复制房间号 '+code)).catch(()=>message('房间号 '+code));
+    } else modal('分享房间号',`<p>请在同一服务器的「加入房间」页输入</p><input readonly value="${esc(code)}" aria-label="房间号">`);
   } else if (ui==='invite') {
     if(gameHub?.guest)return;
     const owner=ticket;
@@ -1380,8 +1380,8 @@ async function roomTool(ui,seat) {
       if(!gameHub)url.hash=new URLSearchParams({join:state.room,buyin:state.buy_in});
     } catch(e) {message(e.message||'未能生成邀请链接');return;}
     const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
-    modal('邀请好友',`<p>${local?'本机链接可在新标签页打开。':'好友打开链接后即可填写昵称入座。'}</p>
-      <label>房间码<input readonly value="${esc(state.room)}"></label>
+    modal('邀请好友',`<p>${local?'此链接仅限本机使用。':gameHub?'好友可以登录账号或以游客身份加入。':'好友打开链接后即可填写昵称入座。'}</p>
+      <label>房间号<input readonly value="${esc(state.room)}"></label>
       <label>邀请链接<input id="invite-url" readonly value="${esc(url.href)}"></label>
       <button class="primary" id="copy-invite">复制邀请链接</button>`);
     el('copy-invite').onclick=async()=>{
@@ -1398,7 +1398,7 @@ async function roomTool(ui,seat) {
     const notice=state.tournament_started&&!soloRoom()?'离桌后由 AI 接手，本场无法重新入座。':'离开后本次入座的虚拟筹码不会保留。';
     confirmAction('确认离桌',notice+(recentSeat?'本标签页的最近牌局也会清空。':''),'leave');
   } else if(ui==='transfer'){
-    confirmAction('移交房主','将房主权限交给 '+state.players[seat].name+'？','transfer',{seat});
+    confirmAction('转让房主','将房主权限交给 '+state.players[seat].name+'？','transfer',{seat});
   } else if (ui==='manage') {
     const manage=el('room-panel').querySelector('.manage');
     if(manage){
@@ -1420,9 +1420,9 @@ async function roomTool(ui,seat) {
     if(replace){
       const bots=emptyBots();
       if(!state.host || !bots.length)return;
-      const all=bots.length>1?`<option value="all"${soloRoom()?' selected':''}>全部 ${bots.length} 位零筹码 AI</option>`:'';
+      const all=bots.length>1?`<option value="all"${soloRoom()?' selected':''}>全部 ${bots.length} 位 AI</option>`:'';
       const options=bots.map(p=>`<option value="${state.players.indexOf(p)}">${esc(p.name)} · ${typeName[p.kind]}</option>`).join('');
-      confirmAction('更换 AI','新对手在所选零筹码 AI 的原座位入座。你的筹码不变。',ui,{},
+      confirmAction('更换 AI','新对手将坐在原来的位置，你的筹码不变。',ui,{},
         `<label>更换对象<select name="seat">${options}${all}</select></label>
         ${kinds}<label>每位 AI 买入 <small>${fmt(min)} – ${fmt(max)} 筹码</small>
         <input name="buy_in" type="number" inputmode="numeric" required min="${min}" max="${max}" value="${initial}"></label>`);
@@ -1441,19 +1441,20 @@ async function roomTool(ui,seat) {
   }
 }
 el('help').onclick=()=>modal('使用说明',gameHub?`
-  <p><b>下注</b>　加注金额为本轮下注总额。用 BB 切换大盲和虚拟筹码。</p>
-  <p><b>回桌</b>　座位保留期间，换设备登录原账号，打开牌桌即可回到原座位。断线 15 秒后显示离线，房主离线 60 秒后由在线玩家接任。</p>
+  <p><b>下注</b>　加注框填写本轮要加到的总额，包含已下的筹码。点击「BB」切换大盲和筹码。</p>
+  <p><b>重新入座</b>　用原账号打开牌桌，即可回到保留的座位。断线 15 秒后显示离线，房主离线 60 秒后由在线玩家接任。</p>
   <p><b>房间</b>　全员离线后保留 5 分钟。第一手开始前，连续 30 分钟无人操作会关闭房间。</p>
   <p><b>离桌</b>　两手之间可以离桌。离线满 5 分钟后，常规桌在本手结束后释放座位，锦标赛由 AI 接手。</p>
-  <p><b>超时</b>　多人桌每次行动限时 60 秒，到时自动过牌，不能过牌时自动弃牌。</p>`:
-  `<p><b>人机对战</b>　选择座位数与 AI 数量，入座后点击「开始发牌」。AI 采用练习策略，不代表 GTO 解。</p>
+  <p><b>计时</b>　多人桌每次行动限时 60 秒。超时自动过牌，无法过牌时自动弃牌。满足发牌条件后，倒计时 10 秒自动开始下一手。</p>
+  <p><b>补充筹码</b>　常规桌可在两手之间补到最高买入额。对局中可预约，本手结算后自动补一次。</p>`:
+  `<p><b>人机对战</b>　选择座位数和 AI 人数，点击「开始对战」。也可以先入座，再开始发牌。</p>
   <p><b>下注</b>　点击「BB」可按大盲输入金额。实际下注四舍五入到整筹码，切换单位保留下注总额。</p>
-  <p><b>练习与分析</b>　「练习」按所设范围和行动树计算各选项 EV。单人桌开启「答后点评」后，行动完成时会暂停牌局，读完可继续。点评模拟后续打法，包含抽样误差。结束后点「整手复盘」，可以逐步重练，或比较每次行动的预期收益（EV）。</p>
+  <p><b>练习与分析</b>　「练习」按设定的范围和行动树计算预期收益（EV）。人机对战开启「行动点评」后，每次行动都会暂停，方便比较各选项的模拟 EV。本手结束后，点「整手复盘」可逐步重练。</p>
   <p><b>大桌混合</b>　${hybridRule}</p>
-  <p><b>多人对战</b>　由一人创建房间。好友须能访问同一台服务器，在另一浏览器或全新标签页输入房间码。仅本机运行的服务器不能从其他设备访问。</p>
-  <p><b>牌桌规则</b>　无限注德州扑克，以整数虚拟筹码计。加注框表示本街总额。常规桌两手之间可补充筹码、调整 AI 或离桌。锦标赛开赛后锁定席位，直至只剩一人持有筹码。</p>
-  <p><b>恢复席位</b>　对局中请保留原标签页，刷新可尝试回桌。服务器重启默认清空房间，开启存档后可恢复有效房间。</p>
-  <p><b>退出账号</b>　退出账号会清除本标签页的座位凭据。常规桌请在两手之间先离桌，锦标赛请等比赛结束。</p>`);
+  <p><b>多人对战</b>　建房后把邀请链接发给好友。好友也可在同一服务器输入房间号加入。</p>
+  <p><b>牌桌规则</b>　无限注德州扑克使用虚拟筹码。加注框填写本轮下注总额。常规桌可在两手之间补充筹码、调整 AI 或离桌。锦标赛开赛后锁定座位，直到只剩一人持有筹码。</p>
+  <p><b>重新连接</b>　连接中断时，请刷新原标签页。</p>
+  <p><b>退出登录</b>　常规桌请先离桌再退出登录。锦标赛请等比赛结束。</p>`);
 el('dismiss').onclick=()=>el('dialog').close();
 document.addEventListener('click',ev=>{
   const button=ev.target.closest('button');

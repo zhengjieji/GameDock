@@ -28,7 +28,7 @@ async function arrange(compare = false, preference = mode, initial = false) {
       ? replay.played
       : room.events.filter((e) => e.action === 'play').flatMap((e) => e.play.cards);
   const holder = $('rack');
-  if (compare) modal('理牌方案', '<div role="status">正在比较…</div>', 'plan-sheet');
+  if (compare) modal('理牌方案', '<div role="status">正在理牌…</div>', 'plan-sheet');
   const request = { cards, level: level(), mode: preference, played, locked, declarations, compare };
   let result;
   try {
@@ -58,7 +58,7 @@ async function arrange(compare = false, preference = mode, initial = false) {
   modal(
     '理牌方案',
     '<div id="strategies" role="group" aria-label="理牌偏好">' +
-      '<div id="metrics"><span>策略</span><span>手数</span><span>单张</span><span>小单</span><span>小对</span><span>炸弹</span><span>同花顺</span><span>回手</span></div>' +
+      '<div id="metrics"><span>理牌方式</span><span>手数</span><span>单张</span><span title="不大于 10 的单张">小单张</span><span title="不大于 10 的对子">小对子</span><span>炸弹</span><span>同花顺</span><span title="先出小牌，再用同牌型的大牌接回">可接回</span></div>' +
       Object.keys(modeName)
         .map((m) => btn('mode', '', '', false, 'data-mode="' + m + '"'))
         .join('') +
@@ -71,7 +71,7 @@ async function arrange(compare = false, preference = mode, initial = false) {
     const select = document.createElement('select');
     select.id = 'flush-choice';
     select.setAttribute('aria-label', '指定同花顺');
-    select.add(new Option('同花顺 · 自动', ''));
+    select.add(new Option('自动选择同花顺', ''));
     preview.flushes.forEach((p, i) => select.add(new Option('保留 ' + flushName(p), String(i))));
     select.onchange = () => refreshPlan(select.value);
     $('title').after(select);
@@ -178,8 +178,8 @@ function choosePlan(m) {
       )
     );
   $('returns').innerHTML =
-    (plan.unresolved ? '<span>' + plan.unresolved + ' 组自选牌另计</span>' : '') +
-    (links.length ? links.join('') : '暂无同型回手');
+    (plan.unresolved ? '<span>' + plan.unresolved + ' 组手牌未组成牌型，不计入手数</span>' : '') +
+    (links.length ? links.join('') : '没有同牌型的大牌可接回');
   finishMotion?.();
   $('rack').innerHTML = candidate.map(groupMarkup).join('');
   sizes(candidate);
@@ -224,15 +224,13 @@ function layoutHand() {
   sizes(preview?.candidate || residualLayout() || groups);
 }
 
-const roles = { run: '抢先走', support: '送对家', develop: '理顺手牌', block: '拦对手' };
 const relative = ['自己', '下家', '对家', '上家'];
 const differed = (r, i) => !!r.advice?.[i]?.[0] && !equivalent(r.review[i].actual, r.advice[i][0].play);
 function differences(r) {
   return r.review.map((_, i) => i).filter((i) => differed(r, i));
 }
-function openDifference(entry, after = -1) {
-  const changes = differences(entry);
-  openStep(entry, changes.find((i) => i > after) ?? changes[0] ?? 0);
+function comparisonStep(changes, after = -1) {
+  return changes.find((i) => i > after) ?? changes[0] ?? 0;
 }
 // Frame zero is the deal. Frame n is the position after event n - 1.
 // Keep the physical card IDs, including both copies of the same face.
@@ -354,10 +352,10 @@ function reviewModes(d) {
   if ((!d.revealed && !d.allSeats) || !d.entry.end_hands) return '';
   return (
     '<div class="review-mode" role="group" aria-label="复盘方式">' +
-    (d.allSeats ? '<strong>四家手牌</strong>' : btn('four-seats', '四家手牌', 'quiet')) +
+    (d.allSeats ? '<strong>四家回放</strong>' : btn('four-seats', '四家回放', 'quiet')) +
     (d.allSeats
-      ? btn('analyze', '我的决策', 'quiet', !d.entry.review.length)
-      : '<strong>我的决策</strong>') +
+      ? btn('analyze', '出牌对比', 'quiet', !d.entry.review.length)
+      : '<strong>出牌对比</strong>') +
     '</div>'
   );
 }
@@ -365,7 +363,7 @@ function replayBack(entry) {
   return entry.remote ? btn('back-history', icon('prev') + '战绩', 'quiet') : btn('review', icon('prev') + '复盘', 'quiet');
 }
 function replayReturn() {
-  const label = room ? '回到牌桌' : hub ? '回到掼蛋' : '回到大厅';
+  const label = room ? '返回牌桌' : hub ? '返回掼蛋' : '返回大厅';
   return btn('table', label + (room?.solo ? '' : nextDealClock(room)), 'quiet');
 }
 function replayLevel(r) {
@@ -482,8 +480,8 @@ function remainderChoices(d) {
   const best = d.entry.advice?.[d.index]?.[0];
   const actual = d.tried ? d.attempt : d.actual;
   const chosen = d.tried ? d.retryPlan : d.assessment;
-  const rows = [{ key: 'chosen', line: chosen, label: d.tried ? '重练余牌' : '我的余牌' }];
-  if (best && !equivalent(actual, best.play)) rows.push({ key: 'best', line: best, label: '建议余牌' });
+  const rows = [{ key: 'chosen', line: chosen, label: d.tried ? '重新出牌后' : '实际出牌后' }];
+  if (best && !equivalent(actual, best.play)) rows.push({ key: 'best', line: best, label: '按建议出牌后' });
   return rows.filter((r) => Array.isArray(r.line?.groups));
 }
 function residualLayout() {
@@ -514,7 +512,7 @@ function reviewDock(d) {
     );
   return (
     '<div class="rack-switch" role="group" aria-label="复盘手牌">' +
-    [{ key: '', label: '原手牌' }, ...parts]
+    [{ key: '', label: '出牌前' }, ...parts]
       .map((r) =>
         btn(
           'residual',
@@ -542,14 +540,15 @@ function seeRemainder(key) {
 }
 function stats(plan) {
   if (!plan) return '';
-  if (!plan.turns) return '走完';
-  return '余 ' + plan.turns + ' 手　' + plan.weak + ' 弱单　' + plan.bombs + ' 炸';
+  if (!plan.turns) return '已出完';
+  return '剩 ' + plan.turns + ' 手　难出的单张 ' + plan.weak + '　炸弹 ' + plan.bombs;
 }
 function reviewTop() {
   const d = replay,
     r = d.entry,
     n = r.review.length;
   const diff = differences(r);
+  const next = comparisonStep(diff, d.index);
   const field = d.revealed && !d.scene;
   const jump = r.review
     .map(
@@ -558,11 +557,10 @@ function reviewTop() {
         i +
         '" ' +
         (i === d.index ? 'selected' : '') +
-        '>第 ' +
+        '>' +
         (i + 1) +
-        ' 步 / ' +
-        n +
-        (d.revealed && diff.includes(i) ? ' · 分歧' : '') +
+        ' / ' + n +
+        (d.revealed && diff.includes(i) ? ' · 与 AI 不同' : '') +
         '</option>'
     )
     .join('');
@@ -575,21 +573,24 @@ function reviewTop() {
     '</div>' +
     '<div>' +
     ib('back', 'prev', '上一步', !d.index) +
-    '<select id="jump" aria-label="选择决策">' +
+    '<select id="jump" aria-label="选择出牌步骤">' +
     jump +
     '</select>' +
     ib('forward', 'next', '下一步', d.index === n - 1) +
     '</div>' +
     '<div>' +
-    (d.revealed && diff.some((i) => i !== d.index) ? btn('difference', '下一处分歧', 'quiet') : '') +
-    ib('actions', 'list', '此前出牌') +
+    (d.revealed && diff.length && next !== d.index
+      ? btn('difference', '对比第 ' + (next + 1) + ' 步', 'quiet', false,
+        'data-step="' + next + '" title="跳到下一次与 AI 建议不同的出牌"')
+      : '') +
+    ib('actions', 'list', '出牌记录') +
     replayReturn() +
     '</div></div>';
   if (!field) return stage(reviewScene(d));
   const best = r.advice?.[d.index]?.[0];
   const actual = d.tried ? d.attempt : d.actual;
   const plan = d.tried ? d.retryPlan : d.assessment?.plan;
-  const title = d.tried ? '重练' : d.autoplay ? 'AI 托管' : d.timeout ? '超时托管' : '你的选择';
+  const title = d.tried ? '重新出牌' : d.autoplay ? 'AI 托管' : d.timeout ? '超时托管' : '实际出牌';
   const same = best && equivalent(best.play, actual);
   const column = (name, p, summary, highlight = false, pick = '') => {
     const inner =
@@ -621,30 +622,29 @@ function reviewTop() {
     ? column(relative[(d.leader - d.seat + 4) % 4] + '出牌', d.top, label(d.top, d.level))
     : '<div class="resultrow lead-off"><strong>本轮</strong><b>你先出</b></div>';
   return (
-    '<section class="compare" aria-label="决策对比">' +
+    '<section class="compare" aria-label="出牌对比">' +
     lead +
     column(
-      title + (same ? ' · 与建议一致' : ''),
+      title + (same ? ' · 与 AI 建议一致' : ''),
       actual,
       stats(plan || (same ? best.plan : null)),
       same,
       'chosen'
     ) +
-    (!same && best ? column('建议', best.play, stats(best.plan), true, 'best') : '') +
+    (!same && best ? column('AI 建议', best.play, stats(best.plan), true, 'best') : '') +
     '</section>'
   );
 }
 function reviewActions(d) {
   const best = d.entry.advice?.[d.index]?.[0];
-  const focus = best?.play || best?.plan?.role === 'support' ? roles[best?.plan?.role] : '';
-  const message = best ? (focus ? focus + ' · ' : '') + best.reason : '';
+  const message = best?.reason || '';
   return (
     '<span class="caption">' +
     esc(message) +
     '</span><div class="inline actions">' +
-    btn('scene', d.scene ? '看对比' : '看牌桌', 'quiet') +
-    btn('alternatives', '看走法', 'secondary', !best) +
-    btn('retry', '重练', 'primary') +
+    btn('scene', d.scene ? '出牌对比' : '查看牌桌', 'quiet') +
+    btn('alternatives', '出牌方案', 'secondary', !best) +
+    btn('retry', '重新出牌', 'primary') +
     '</div>'
   );
 }
@@ -660,13 +660,13 @@ function alternatives() {
     rows.push({ title, play, plan, reason });
   }
   const choices = d.entry.advice?.[d.index] || [];
-  if (choices.length) add('建议', choices[0].play, choices[0].plan, choices[0].reason);
-  add(d.autoplay ? 'AI 托管' : d.timeout ? '超时托管' : '原选择', d.actual, d.assessment?.plan);
-  if (d.tried) add('重练', d.attempt, d.retryPlan);
+  if (choices.length) add('AI 建议', choices[0].play, choices[0].plan, choices[0].reason);
+  add(d.autoplay ? 'AI 托管' : d.timeout ? '超时托管' : '实际出牌', d.actual, d.assessment?.plan);
+  if (d.tried) add('重新出牌', d.attempt, d.retryPlan);
   for (const a of choices.slice(1))
-    if (!rows.some((x) => equivalent(x.play, a.play))) add('备选', a.play, a.plan, a.reason);
+    if (!rows.some((x) => equivalent(x.play, a.play))) add('其他出法', a.play, a.plan, a.reason);
   modal(
-    '第 ' + (d.index + 1) + ' 步',
+    '第 ' + (d.index + 1) + ' 步的出牌方案',
     '<div class="variation-list">' +
       rows
         .map(

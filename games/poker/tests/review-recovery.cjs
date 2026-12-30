@@ -235,7 +235,7 @@ const {chromium}=require('playwright');
     await p.evaluate(()=>Object.defineProperty(window.riverAccount,'username',{value:'other-study-user'}));
     await waiting.continue();
     await wait('#review [role=alert]');
-    assert.match(await text('#review'),/账号已改变/);
+    assert.match(await text('#review'),/当前账号已切换/);
     assert.equal(await at('[data-eval],[data-more],[data-complete],[data-stability]').count(),0);
     assert.deepEqual(errors,[]);
     assert.equal(effects.length,0);

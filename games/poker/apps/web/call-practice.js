@@ -162,15 +162,15 @@
     $('ev').dataset.value=r.call_ev;$('ev').textContent=signed(r.call_ev);
     $('loss').dataset.value=loss;$('loss').textContent=pretty(loss);
     const excluded=r.pots.filter(p=>!p.eligible.includes(0)).reduce((v,p)=>v+p.gross-p.rake,0);
-    const reason=excluded?'你不能争边池里的 '+excluded+'。':r.pots.length>1?
-      '主池和边池平均各分得 '+r.pots.map(p=>pretty(p.payout)).join(' 和 ')+'。':
-      '平均分得 '+pretty(r.payout)+'，本次再付 '+r.call_add+'。';
+    const reason=excluded?'有 '+excluded+' 筹码在你无法争夺的边池中。':r.pots.length>1?
+      '你从主池和边池平均分得的筹码分别为 '+r.pots.map(p=>pretty(p.payout)).join(' 和 ')+'。':
+      '平均分得 '+pretty(r.payout)+'，本次跟注需再投入 '+r.call_add+'。';
     $('share').textContent=pct(r.received_share);
     $('required').textContent=pct(r.required_share);
     const meter=$('feedback').querySelector('.cd-meter');
     meter.style.setProperty('--share',100*r.received_share+'%');
     meter.style.setProperty('--price',100*r.required_share+'%');
-    $('why').textContent=reason+'你可争夺 '+pretty(r.contestable)+' 筹码。';
+    $('why').textContent=reason+'你可以争夺的底池为 '+pretty(r.contestable)+' 筹码。';
     $('next').textContent=at+1<batch.length?'下一题 →':'查看成绩';
     $('feedback').hidden=false;
     const details=document.createElement('details'),label=document.createElement('summary');

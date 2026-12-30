@@ -15,7 +15,7 @@ function percent(text,value){
 }
 function label(a){
   const verb=a.label.split(' ')[0];
-  return {Check:'过牌',Fold:'弃牌',Call:'跟注',Bet:'下注',Raise:'加注到','All-in':'全下'}[verb]+
+  return {Check:'过牌',Fold:'弃牌',Call:'跟注',Bet:'下注',Raise:'加注到','All-in':'全压'}[verb]+
     (/\d$/.test(a.label)?' '+a.label.split(' ').at(-1):'');
 }
 // Reconstruct both players' commitments from changes in the pot, not from

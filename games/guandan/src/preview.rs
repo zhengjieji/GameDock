@@ -151,7 +151,7 @@ async fn fail(sock: &mut WebSocket, why: &str) {
 pub(super) async fn watch_lobby(mut sock: WebSocket, server: &Server, peer: Peer, auth: Command) {
     let code = auth.code.to_ascii_uppercase();
     if !peer.permits(&code) {
-        fail(&mut sock, "访客只能加入受邀房间").await;
+        fail(&mut sock, "游客只能加入邀请链接中的房间").await;
         return;
     }
     let room = server.rooms.lock().await.get(&code).cloned();
@@ -166,7 +166,7 @@ pub(super) async fn watch_lobby(mut sock: WebSocket, server: &Server, peer: Peer
             .and_then(|()| {
                 r.preview
                     .open(owner, &peer)
-                    .ok_or("选座人数已满，请稍后再试")
+                    .ok_or("正在选座的人较多，请稍后再试")
             })
             .map(|key| (key, r.changed.subscribe()))
     };

@@ -299,7 +299,7 @@ async fn join(
 ) -> Reply {
     let code = input.room.trim().to_ascii_uppercase();
     if user.room.as_deref().is_some_and(|scope| scope != code) {
-        return Err(err(StatusCode::FORBIDDEN, "访客仅可加入受邀房间"));
+        return Err(err(StatusCode::FORBIDDEN, "游客只能加入受邀的房间"));
     }
     let tables;
     let room = if rooms.auth.platform() {
@@ -344,7 +344,7 @@ fn access(rooms: &Directory, headers: &HeaderMap, user: &User, cmd: Option<Comma
         .as_deref()
         .is_some_and(|scope| scope != read("x-room"))
     {
-        return Err(err(StatusCode::FORBIDDEN, "访客仅可加入受邀房间"));
+        return Err(err(StatusCode::FORBIDDEN, "游客只能加入受邀的房间"));
     }
     let room = find(rooms, read("x-room"))?;
     let mut r = room.data.lock().map_err(|_| unavailable())?;

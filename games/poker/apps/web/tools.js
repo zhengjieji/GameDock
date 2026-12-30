@@ -155,13 +155,13 @@ function strategyGrid(rows,hand,items){
     };
     if(name===hand)b.click();
   }
-  add('small','点选起手牌查看行动频率。右上同花，左下非同花。');
+  add('small','选择起手牌查看行动频率。右上方为同花，左下方为不同花。');
 }
 function bookView(r,q){
-  const names={unopened:'无人入池',limped:'一人平跟',multi_limp:'多人平跟',small_open:'小额开池',open:'开池加注',overcall:'加注后有跟注',three_bet:'三下注',four_bet:'四下注',shove:'全压',multi_shove:'多人全压'};
+  const names={unopened:'无人入池',limped:'一人平跟',multi_limp:'多人平跟',small_open:'小额开池',open:'开池加注',overcall:'加注后有跟注',three_bet:'3-bet',four_bet:'4-bet',shove:'全压',multi_shove:'多人全压'};
   const p=r.projection;
   add('h2',seats(q.players)[r.position]+' · '+names[r.context]);
-  add('p','底池 '+fmt(r.pot)+' · 需跟 '+fmt(r.legal.call_add)+' · '+(p.exact?'匹配':'近似到')+' '+fmt(p.depth_bb)+' BB');
+  add('p','底池 '+fmt(r.pot)+' · 需跟 '+fmt(r.legal.call_add)+' · '+(p.exact?'匹配':'最接近')+' '+fmt(p.depth_bb)+' BB');
   const namesByAction={fold:'弃牌',check:'过牌',call:'跟注',raise_to:'加至 ',all_in:'全压'};
   const colors={fold:'#e8eaef',check:'#abd6fc',call:'#abd6fc',all_in:'#ffa6aa'};
   strategyGrid(r.table,r.class,row=>row.actions.map((a,i)=>({
@@ -176,12 +176,12 @@ function preflopView(r,q){
       {label:r.shoves?'跟注':'全压',p:row.shove_freq,color:'#ffbaba'},
       {label:'弃牌',p:1-row.shove_freq,color:'#e2e7ef'}
     ]);
-  add('h3','各位置自对战 · BB/100');
+  add('h3','各位置自我对弈 · BB/100');
   const values=r.evaluation.self_play_bb100,max=Math.max(...values.map(Math.abs));
   values.forEach((v,i)=>metric(seats(q.players)[i],v,max));
 }
 function curveView(r){
-  add('h2','下注大小与行动频率');
+  add('h2','下注金额与行动频率');
   const legend=add('div',null,'tool-legend');
   const colors={call:'#0066cc',bluff:'#087349'};
   const call=statistic(legend,'跟注','',colors.call),bluff=statistic(legend,'诈唬','',colors.bluff);
@@ -320,10 +320,10 @@ function matchNote(){
   if(note.hidden)return;
   const players=Number(target('match','players').value);
   note.textContent=players>=7&&players<=9
-    ? '本次为 '+players+' 人桌。大桌混合翻前用稳健型，翻后用策略库。'
+    ? '本次为 '+players+' 人桌。大桌混合翻牌前用稳健型，翻牌后用策略库。'
     : players>=2&&players<=6
-      ? '本次为 '+players+' 人桌。大桌混合全程用策略库，7–9 人时才切换翻前策略。'
-      : '大桌混合在 7–9 人时翻前用稳健型，翻后用策略库。2–6 人时全程用策略库。';
+      ? '本次为 '+players+' 人桌。大桌混合全程用策略库，7–9 人时才切换翻牌前策略。'
+      : '大桌混合在 7–9 人时翻牌前用稳健型，翻牌后用策略库。2–6 人时全程用策略库。';
 }
 function positions(){
   const n=Number(target('preflop','players').value);

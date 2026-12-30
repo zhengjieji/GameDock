@@ -24,7 +24,7 @@ fn check_room(state: &Value, room: &str) -> Result<()> {
     if same_room(state, room) && state["solo"] != true && state["can_join"] == true {
         return Ok(());
     }
-    Err(Error::new(410, "房间已满、已开局或已关闭，请向好友确认").code("room_unavailable"))
+    Err(Error::new(410, "暂时无法加入，房间可能已满、已开局或已关闭").code("room_unavailable"))
 }
 fn json_response(data: Value) -> Result<Response> {
     Ok(Json(data).into_response())
@@ -83,7 +83,7 @@ impl Hub {
                         self.sync_results().await;
                         let query =
                             serde_urlencoded::from_str(req.uri().query().unwrap_or_default())
-                                .map_err(|_| Error::new(400, "查询格式错误"))?;
+                                .map_err(|_| Error::new(400, "请检查查询条件"))?;
                         self.personal(user, &query)?
                     }
                     _ => {
@@ -104,7 +104,7 @@ impl Hub {
             }
         }
         if req.method() != Method::POST {
-            return Err(Error::new(405, "请求方式错误"));
+            return Err(Error::new(405, "不支持此操作"));
         }
         if !req
             .headers()
@@ -118,7 +118,7 @@ impl Hub {
                     .eq_ignore_ascii_case("application/json")
             })
         {
-            return Err(Error::new(415, "需要 JSON 数据"));
+            return Err(Error::new(415, "提交的内容格式不正确"));
         }
         let ip = req
             .headers()
@@ -133,10 +133,10 @@ impl Hub {
         self.rate("form", ip, 150)?;
         let bytes = to_bytes(req.into_body(), 8192)
             .await
-            .map_err(|_| Error::new(413, "请求过大"))?;
+            .map_err(|_| Error::new(413, "提交的内容过大"))?;
         let body: Value = serde_json::from_slice(&bytes)?;
         if !body.is_object() {
-            return Err(Error::new(400, "输入格式错误"));
+            return Err(Error::new(400, "请检查填写的内容"));
         }
         if let Some(s) = session {
             self.require_active(s)?
@@ -174,7 +174,7 @@ impl Hub {
             }
             "inspect" | "guest" => {
                 if game.is_empty() {
-                    return Err(Error::new(400, "请打开对应游戏的邀请链接"));
+                    return Err(Error::new(400, "请使用该游戏的邀请链接"));
                 }
                 self.rate("invite-read", ip, 45)?;
                 let ticket = text(&body, "ticket")?;
@@ -189,7 +189,7 @@ impl Hub {
                 let switching = session.is_some_and(|s| s.game != game || &s.room != room);
                 if route == "guest" && switching && (!page_bound || body["switch_session"] != true)
                 {
-                    return Err(Error::new(403, "请先确认切换身份"));
+                    return Err(Error::new(403, "请先确认是否切换身份"));
                 }
                 // A room-scoped cookie may have been issued before the player chose a seat.
                 let seated = match session.filter(|s| s.game.is_empty() || !switching) {
@@ -210,7 +210,7 @@ impl Hub {
                     );
                 }
                 if switching && seated {
-                    return Err(Error::new(403, "你已在本房间入座，请先离座"));
+                    return Err(Error::new(403, "你已在此房间入座，请先离开房间"));
                 }
                 self.rate("guest", ip, 16)?;
                 let token = self.store.guest(ticket, game, &body, &uid, raw)?;
@@ -224,7 +224,7 @@ impl Hub {
             return Err(Error::expired().code(&self.store.reason(raw)?));
         };
         if !s.game.is_empty() {
-            return Err(Error::new(403, "请使用正式账号"));
+            return Err(Error::new(403, "请先用注册账号登录"));
         }
         let uid = s.uid.as_str();
         let result = match route {
@@ -255,12 +255,12 @@ impl Hub {
             }
             "invite" => {
                 if game.is_empty() {
-                    return Err(Error::new(400, "请在牌桌中邀请好友"));
+                    return Err(Error::new(400, "请在牌桌上邀请好友"));
                 }
                 self.rate("issue", uid, 30)?;
                 let room = text(&body, "room")?;
                 if !crate::catalog::valid_code(room) {
-                    return Err(Error::new(400, "请确认房间号"));
+                    return Err(Error::new(400, "请核对房间号"));
                 }
                 let state = self.resume(game, uid).await?;
                 self.require_active(s)?;

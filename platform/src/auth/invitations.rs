@@ -14,7 +14,7 @@ pub struct Invitation {
 }
 
 fn lookup(db: &Connection, ticket: &str, game: &str) -> Result<Invitation> {
-    let expired = || Error::new(410, "房间邀请已失效，请向好友索取新链接").code("invite_expired");
+    let expired = || Error::new(410, "邀请已失效，请让房主重新发送邀请链接").code("invite_expired");
     if !valid_ticket(ticket) {
         return Err(expired());
     }
@@ -95,16 +95,16 @@ impl Store {
                 }
             } else if tx.prepare("SELECT 1 FROM sessions WHERE token=? AND expires>? AND (game<>? OR room<>? OR uid<>?)")?
                 .exists(params![digest(current),now(),game,room,uid])? {
-                return Err(Error::new(403,"请先确认切换身份"));
+                return Err(Error::new(403,"请先确认是否切换身份"));
             }
             if tx.prepare("SELECT 1 FROM banned WHERE game=? AND room=? AND uid=? AND expires>?")?
                 .exists(params![game,room,uid,now()])? {
-                return Err(Error::new(403,"你已被移出此房间").code("removed"));
+                return Err(Error::new(403,"你已被移出房间").code("removed"));
             }
             let (used,default)=names(tx,game,room,uid)?;
             let name=if body["name"].is_null() || body["name"]=="" {default.clone()} else {display_name(body)?};
             if used.contains(&name_key(&name)) {
-                return Err(Error::new(409,"昵称已有人使用，请换一个").code("name_taken").extra("name",json!(default)));
+                return Err(Error::new(409,"此昵称已有人使用，请换一个").code("name_taken").extra("name",json!(default)));
             }
             issue(tx,uid,current,Some((game,room,&name)))
         })

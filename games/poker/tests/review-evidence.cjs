@@ -128,7 +128,7 @@ const {chromium}=require('playwright');
 
     const split=await answer(['5d','6s'],'all_in');
     assert.ok(margin(split,2,0).clear&&margin(split.adaptive,0,2).clear);
-    assert.equal(await title(),'模型有分歧');
+    assert.equal(await title(),'两种估算的结论相反');
     assert.match(await p.innerText('.rr-feedback'),/全压.*明显优于弃牌.*相反.*暂不判分/);
     await capture('opposed');
 
@@ -174,7 +174,7 @@ const {chromium}=require('playwright');
       // This real decision lies on opposite sides of the 3 SE threshold
       // with the correct paired SE and the old marginal jam SE.
       assert.ok(diff> -3*jam.se&&diff< -3*se&&jam.difference_loo[1]<0);
-      assert.equal(await title(),'模型有分歧');
+      assert.equal(await title(),'两种估算的结论相反');
       assert.ok(Math.abs(Number(await p.innerText('[data-jam-se]'))-se)<.000501);
       assert.match(await p.innerText('.rr-feedback'),/全压明显好于过牌.*相反/);
     }

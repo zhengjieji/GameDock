@@ -641,7 +641,7 @@ async fn library_read(input: Open, report: Option<sweep::Report>) -> Reply {
     let (held, runout, request, initial, indexed, file) = operate(move |s| {
         let selected = input.select(s)?;
         if report.is_none() && selected.runout.is_empty() {
-            return Err(bad("按需读取需选择转牌或转牌与河牌"));
+            return Err(bad("按需读取时，请选择转牌，或同时选择转牌和河牌"));
         }
         let (index, file) = s
             .seek(&selected.row.entry, checkpoint_limit())

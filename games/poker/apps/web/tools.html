@@ -37,7 +37,7 @@
         <option value="river">河牌抓诈唬</option>
         <option value="wide">增加诈唬</option>
         <option value="side">多人边池</option>
-        <option value="short">短码跟满</option>
+        <option value="short">短筹码全压跟注</option>
         <option value="pre">翻前全压</option>
       </select>
     </div>
@@ -66,12 +66,12 @@
           <label>抽水比例 %<input id="ct-rate" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
           <label>封顶筹码<input id="ct-cap" type="number" min="0" max="1000000000" inputmode="numeric"></label>
         </div>
-        <small>按累计底池封顶。平分余筹从庄家左侧起分配。</small>
+        <small>按累计底池封顶。平分底池时，剩余筹码从庄家左侧开始分配。</small>
       </details>
       <div class="ct-ticket">
-        <label for="ct-call">本次需跟</label>
+        <label for="ct-call">跟注金额</label>
         <input id="ct-call" type="number" min="1" max="10000000000" required inputmode="numeric">
-        <button id="ct-match" type="button">跟满</button>
+        <button id="ct-match" type="button">补足跟注</button>
         <small id="ct-summary"></small>
       </div>
       <p id="ct-message" role="alert" hidden></p>
@@ -217,7 +217,7 @@
 <div class="fieldpair"><label>总人数<input type="number" name="players" value="6" min="2" max="9" required></label><label>独立牌组<input type="number" name="rounds" value="200" min="2" max="500" required></label></div>
 <small id="match-note" aria-live="polite" hidden></small>
 <div class="fieldpair"><label>小盲<input type="number" name="sb" value="2" min="1" required></label><label>大盲<input type="number" name="bb" value="5" min="1" required></label><label>买入<input type="number" name="buy_in" value="500" min="1" required></label></div>
-<p>每组重用同一副洗好的牌，让待测 AI 轮换到所有座位。每手重置筹码。</p></fieldset>
+<p>每组使用相同的发牌顺序，让待测 AI 轮流坐在每个位置。每手重新分配起始筹码。</p></fieldset>
 <fieldset id="gpu"><legend>河牌下注</legend>
 <a class="text-link" href="/#river">自定义河牌范围与下注额 ↗</a>
 <label>每种尺寸的迭代轮数<input type="number" name="iterations" value="2000" required min="100" max="8000"></label>

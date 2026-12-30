@@ -92,10 +92,10 @@ impl Room {
 
     pub(super) fn set_next_paused(&mut self, me: usize, pause: bool) -> Result<()> {
         if !self.between_hands() || self.multiplayer() || self.players[me].token.is_none() {
-            return Err("仅单人牌桌可在手间暂停或继续".into());
+            return Err("只有单人对战可以暂停或继续下一手的倒计时".into());
         }
         if self.next_paused == pause {
-            return Err("倒计时状态未变化".into());
+            return Err("倒计时状态没有变化".into());
         }
         self.next_paused = pause;
         self.seq += 1;

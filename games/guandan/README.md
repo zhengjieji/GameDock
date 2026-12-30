@@ -20,21 +20,21 @@ Select 人机对战 in the lobby, choose a level and tap 开始对战. The table
 
 On GameDock, the table uses your profile nickname. If another seat already uses it, enter a name for this table only. Returning to the lobby pauses solo play. In a friends’ game your seat stays reserved for five minutes. Choose 离开房间 to release it immediately.
 
-- **Select cards.** Tap a card, swipe across several, or tap a group label. Start on a selected card to deselect. Trace back before releasing to correct a swipe. Drag from empty space above the cards or hold Shift and drag to select a rectangle. Tap the table or press Esc to clear. When you swipe across too many cards to follow a play, 滑选跟牌 can narrow the selection to a legal reply. Tap 还原滑选 to undo the suggestion. You always confirm the play.
+- **Select cards.** Tap a card, swipe across several, or tap a group label. Start on a selected card to deselect. Trace back before releasing to correct a swipe. Drag from empty space above the cards or hold Shift and drag to select a rectangle. Tap the table or press Esc to clear. When following a play, 滑动选牌时自动匹配牌型 selects a legal reply from the cards you swipe across. Tap 保留原选牌 to select them all again. You confirm each play.
 - **Move cards (手动理牌).** Drag cards onto another stack or between stacks. Drag a label to move a whole group. Choose 完成理牌 to return to play. Tap 一键还原 to unlock and sort the remaining cards by rank. Undo brings back the previous arrangement and its locks.
-- **Arrange (一键理牌).** Choose 综合 to balance loose cards against ways to regain the lead, 少手 to play out in fewer turns, or 保炸 to favor bombs and straight flushes. The arrow opens a comparison. If a straight flush is available, choose its suit and range to pin it and compare the rest of the hand. Tap a recovery such as 对子 6 → A to highlight the two pairs. To keep a group together, select it and tap 组牌. Tap its lock to release it. The coach tries to preserve locked groups. You can still split one to play.
+- **Arrange (一键理牌).** Choose 均衡 to balance loose cards against ways to regain the lead, 手数优先 to finish in fewer turns, or 保留炸弹 to keep bombs and straight flushes. Tap the arrow to compare layouts. Choose a straight flush by suit and rank to keep it together. Tap 对子 6 → A to highlight a pair of sixes and the aces you can use to regain the lead. To lock a group, select it and tap 组牌. Tap its lock to release it. The AI tries to keep locked groups intact. You can split one when you play.
 - **Tribute and return (进贡 / 还贡).** Your preferred layout applies before the exchange. You can rearrange, lock groups and undo changes with 26, 27 or 28 cards. Tap 完成理牌 to leave manual mode, then choose a highlighted card and confirm. The turn clock keeps running.
 - **Hints (提示).** In solo and friend games, a hint selects cards or highlights the pass button. Tap 换一个 to cycle through alternatives. You confirm each play. Review the reasoning after the deal.
 - **AI control (AI 托管).** The AI handles play and exchanges across deals. After it plays, your cards regroup to show its plan for the remaining hand. Tap 取消托管 to take over.
-- **Review (本副复盘).** Step through all four hands in 四家手牌. Open 我的决策 to compare your plays with the coach’s suggestions, or use 看分歧 to jump to a different choice. Switch between 原手牌, 我的余牌 and 建议余牌 to compare what each move leaves. Tap 重练 to try again with the suggestion hidden.
+- **Review.** Step through all four hands in 四家回放. In 出牌对比, compare your move with the AI suggestion. Switch between 实际出牌后 and 按建议出牌后 to see how each move changes your hand. Tap 重新出牌 to try again with suggestions hidden.
 
 ![Comparing layouts and highlighting a lead and a possible reply](docs/arrange.png)
 
 ## Reading the table
 
-The rank after 打 is the level for this deal. The two team ranks appear beside it. With ten or fewer cards left, a player's count updates after each play. When they go out, their place replaces the count.
+The top left shows which team sets the level and both teams’ ranks. With ten or fewer cards left, a player’s count updates after each play. When they go out, their place replaces the count.
 
-After a deal, the table shows each player’s remaining cards in the Balanced layout. The next deal starts automatically after 10 seconds. Tap 下一副 to start sooner. In a friend room, everyone must tap it to start early. Solo review pauses this countdown. In a friend room, the new deal brings you back to the table. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
+After a deal, the table shows each player’s remaining cards in the Balanced layout. Unless the match is over, the next deal starts automatically after 10 seconds. Tap 下一副 to start sooner. In a friend room, everyone must tap it to start early. Solo review pauses this countdown. In a friend room, the new deal brings you back to the table. At A, each team has [three attempts to win the match](docs/RULES.md#levels-and-winning). The table shows the current attempt.
 
 Bots weigh a race for first place against helping a partner or blocking an opponent. They consider public transfers, earlier passes and the score at ace. During exchanges, they weigh the value of keeping their own groups intact against the chance of completing a bomb or straight flush for a partner or an opponent.
 
@@ -52,7 +52,7 @@ Run `guandanlab --bind 0.0.0.0:8877` on a trusted LAN. Open the host's LAN addre
 
 The host can transfer ownership to an online player or remove someone before the first deal or between deals. Tap 管理房间 in the lobby or 好友房 in the table settings. A lobby idle for 28 minutes offers 继续等待. It closes two minutes later without a response.
 
-Refresh the same tab to reconnect. After a minute offline, a bot plays for you. Reconnect within five minutes to reclaim your seat. If the host drops out for a minute, an online player takes over. The table clock pauses while everyone is offline. Choosing 离开牌桌 releases your seat immediately.
+Refresh the same tab to reconnect. After a minute offline, a bot plays for you. Reconnect within five minutes to reclaim your seat. If the host drops out for a minute, an online player takes over. The table clock pauses while everyone is offline. Choosing 离开房间 releases your seat immediately.
 
 Standalone games use HTTP on a trusted network. An optional [account gateway](docs/API.md#optional-account-gateway) supports private guest links and account-based seat recovery. Restarting the server clears live rooms. Solo reviews stay in browser storage and room reviews stay in the current tab.
 

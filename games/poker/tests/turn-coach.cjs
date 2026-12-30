@@ -39,7 +39,7 @@ async function shot(p,name){
 async function blind(p){
   await p.waitForSelector('#feedback [data-answer="0"]');
   assert.equal(await p.locator('#drill [data-result],#drill [data-loss],#drill [data-br-action],#drill .pr-reason,#drill .is-best').count(),0);
-  assert.doesNotMatch(await p.innerText('#drill'),/后续最佳 EV|改变后续打法|最高 EV|策略频率至少|双方各自能提高/);
+  assert.doesNotMatch(await p.innerText('#drill'),/后续最佳 EV|改变后续打法|最高 EV|至少一项使用频率达到|双方各自能提高/);
 }
 async function upload(p,doc){
   await p.click('#file-menu summary');
@@ -110,7 +110,7 @@ async function quads(p){
   await shot(p,'blind');
   await answer(p,0,true,{flipped:true});
   assert.match(await p.innerText('#feedback .pr-reason'),/后续/);
-  assert.match(await p.innerText('#feedback [data-br-reversal]'),/全下.*过牌.*75.*最佳回应.*过牌.*25/);
+  assert.match(await p.innerText('#feedback [data-br-reversal]'),/全压.*过牌.*75.*最佳回应.*过牌.*25/);
   assert.equal(await p.getAttribute('.pr-result.is-best','data-result'),'1');
   near(await read(p.locator('#feedback [data-loss]')),75);
   await cost(p,0,100,200);await cost(p,1,175,175);
@@ -293,7 +293,7 @@ async function archived(p,fresh,nodes){
     await drill(fresh,doc,steps,hand);
     if(draw==='5c')await shot(fresh,'blind-KsKh-5c');
     await answer(fresh,index,warning,{flipped});
-    if(hand==='AsKs')assert.match(await fresh.innerText('#feedback .pr-reason'),/前街.*0\.15%.*1%/);
+    if(hand==='AsKs')assert.match(await fresh.innerText('#feedback .pr-reason'),/前一街.*0\.15%.*1%/);
     else if(draw==='5c'){
       assert.match(await fresh.innerText('#feedback .pr-summary'),/需要复练/);
       assert.match(await fresh.innerText('#feedback [data-br-margin]'),/50\.937/);

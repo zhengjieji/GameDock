@@ -338,7 +338,7 @@ impl Room {
         match req.action.as_str() {
             "confirm" => vote.confirmed[me] = true,
             "later" => self.client.later(g.round),
-            _ => return Err(err("请选择更新或稍后")),
+            _ => return Err(err("请选择「更新并继续」或「稍后」")),
         }
         Ok(())
     }

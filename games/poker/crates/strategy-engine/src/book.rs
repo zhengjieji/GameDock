@@ -90,7 +90,7 @@ fn prepare(q: &Request) -> Result<Prepared, String> {
         q.stacks.clone(),
         &q.history,
     )?;
-    let actor = hand.actor().ok_or("翻前已结束，无人待行动")?;
+    let actor = hand.actor().ok_or("翻前行动已结束")?;
     if !hand.decision(actor).unwrap().board.is_empty() {
         return Err("已进入翻后".into());
     }
@@ -146,7 +146,7 @@ fn replay(
     for (index, m) in history.iter().enumerate() {
         let actor = hand.actor().ok_or("牌局已结束")?;
         if !hand.decision(actor).unwrap().board.is_empty() {
-            return Err("历史超出翻前".into());
+            return Err("行动记录包含翻牌后的操作，请只提供翻前行动".into());
         }
         if m.action != "raise_to" && m.to != 0 {
             return Err("仅 raise_to 可指定目标总额".into());

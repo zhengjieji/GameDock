@@ -74,7 +74,7 @@ fn seed() -> u64 {
 
 fn card(code: &str) -> Result<u8, String> {
     let [rank, suit] = code.as_bytes() else {
-        return Err("需要两位牌面代码".into());
+        return Err("请用两个字符表示一张牌，例如 As".into());
     };
     let r = b"23456789TJQKA"
         .iter()

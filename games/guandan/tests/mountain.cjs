@@ -64,6 +64,8 @@ async function checkBounds(page, name) {
     } else {
       const middle = rect('.reviewbar > div:nth-child(2)');
       if (middle.left - rect('.replay-level').right < rem / 2) errors.push('level crowds replay');
+      if (rect('.reviewbar > div:last-child').left - middle.right < rem / 2)
+        errors.push('replay crowds actions');
       if (Math.abs(middle.left + middle.right - game.left - game.right) > 1)
         errors.push('replay controls off center');
     }
@@ -123,7 +125,7 @@ async function checkMountains(page, origin) {
     assert.equal(await text('.level'), side + '打A翻山3/3');
     assert.equal(await text('.teams'), other + 'A暂停2/3');
     assert.ok((await text('.round-note')).includes(side + '第3次翻山失败，退回2'));
-    assert.ok((await text('.round-note')).endsWith('下副' + other + '打A'));
+    assert.ok((await text('.round-note')).endsWith('下一副' + other + '打A'));
     await checkBounds(page, 'reset');
     await show(ends[4]);
     assert.equal(await page.locator('.teams small').count(), 0);
@@ -171,6 +173,12 @@ async function checkMountains(page, origin) {
     await page.click('[data-do=analyze]');
     assert.equal(await text('.replay-level'), other + '打A翻山3/3');
     await checkBounds(page, 'decision');
+    // Exercise the longest two-digit step label even on short deals.
+    await page.evaluate(() => {
+      const jump = document.querySelector('#jump');
+      jump.selectedOptions[0].textContent = '27 / 27 · 与 AI 不同';
+    });
+    await checkBounds(page, 'long-step');
     await page.click('[data-do=four-seats]');
   }
   console.log('PASS ace attempts, pause, demotion, settlement, stored and hosted replays');

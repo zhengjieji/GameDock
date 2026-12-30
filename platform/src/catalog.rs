@@ -162,7 +162,7 @@ impl Catalog {
         ) {
             return Ok(None);
         }
-        let invalid = || Error::new(400, "房间参数有误");
+        let invalid = || Error::new(400, "请检查房间设置");
         let data: Value = serde_json::from_slice(raw).map_err(|_| invalid())?;
         if !data.is_object() {
             return Err(invalid());

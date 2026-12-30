@@ -39,7 +39,7 @@
     const brand = find('#hub-home');
     brand.innerHTML = logo;
     brand.href = home;
-    brand.title = user?.guest ? '访客资料' : '返回游戏大厅';
+    brand.title = user?.guest ? '房间信息' : '返回大厅';
     const tabs = find('#navigation');
     tabs.append(...nav);
     const actions = find('.dock-actions');
@@ -57,7 +57,7 @@
     brand.addEventListener('click',event=>follow(event,user.guest?'account':'home'));
     if (user.guest) {
       brand.href = '/account';
-      brand.setAttribute('aria-label','访客资料');
+      brand.setAttribute('aria-label','房间信息');
     }
     const make = (key,label) => {
       const button = document.createElement('button');
@@ -82,11 +82,11 @@
     actions.append(group);
     const toggle = group.firstElementChild, menu = group.lastElementChild;
     const name = user.name || user.username;
-    toggle.title = name + ' · 账号设置';
+    toggle.title = name + (user.guest ? ' · 房间信息' : ' · 账号设置');
     find('.user-name').textContent = name;
     find('.dock-avatar').textContent = Array.from(name)[0].toUpperCase();
     menu.querySelector('strong').textContent = name;
-    menu.querySelector('small').textContent = user.guest ? '访客' : '@'+user.username;
+    menu.querySelector('small').textContent = user.guest ? '游客' : '@'+user.username;
     menu.append(make('account',user.guest?'房间信息':'账号设置'));
     if (user.guest) menu.append(make('history','我的战绩'));
     if (!user.guest) {
@@ -96,7 +96,7 @@
         if(user.owner)menu.append(make('admin','管理'));
       }
     }
-    menu.append(make('logout',user.guest?'退出访客登录':'退出登录'));
+    menu.append(make('logout','退出登录'));
     const switcher = find('.dock-switch');
     switcher.innerHTML='<span></span>'+icon('down');
     const syncTab = () => {

@@ -92,7 +92,7 @@
           <div id="ri-class" aria-live="polite"></div>
           <div id="ri-split"></div>
           <details><summary>模型和分组规则</summary>
-            <p>将本人和公共牌移出后，按本手公开行动估计底牌分布，考虑所有座位间的牌张互斥，包括已弃牌者。${range_method==='exact'?'牌张互斥概率由模型直接计算。':'在每组中固定其余座位的假设牌，再把该席所有可能底牌的概率归一，最后取平均。'}颜色比较模型与均匀发牌下每个可用组合的平均概率。灰色表示所有组合被阻断。</p>
+            <p>排除你的底牌和公共牌后，根据公开行动估算各家底牌的分布。即使有玩家已弃牌，同一张牌也只能分配给一人。${range_method==='exact'?'模型直接计算各手牌的概率。':'每次固定其他玩家的模拟底牌，把该玩家所有可能底牌的概率归一化，再对各次结果取平均。'}颜色比较模型与均匀发牌下每个可用组合的平均概率。灰色表示所有组合被阻断。</p>
             <p>范围权重按全部可用底牌计算。回应图只统计模拟实际抽到的牌和这位对手本街第一次行动。颜色越亮，代表这一类牌在该回应中出现越多。样本为零时不能断定这种打法不可能。</p>
             <p>最终收益按整条本街路线分组。若出现多种回应，依次优先归入下注或加注、跟注、弃牌、过牌。只统计对手的行动。无人再行动可能是本街结束、对手已全压或手牌结束。对手弃牌后仍可能需要与全压者摊牌。各组平均收益按最终结算计算，已包含后续街和边池。分组样本越少，估值波动越大。</p>
           </details>
@@ -240,7 +240,7 @@
       const split=Object.keys(reply).filter(k=>info[k]>0);
       const title=esc(seatLabel(h,seat))+' · 本街首次回应';
       el('ri-responses').innerHTML='<h3>'+title+'</h3>'+(info.unreached===n?
-        '<p>'+(s.state==='all_in'?'已全压，仍有资格参与相应底池的摊牌。':'选择该行动后，模拟中本街没有再轮到这位玩家。')+'</p>':
+        '<p>'+(s.state==='all_in'?'已全压，仍有资格参与相应底池的摊牌。':'模拟中，你选择该行动后，本街没有再轮到这位玩家。')+'</p>':
         '<div class="ri-strip">'+split.map(k=>'<i class="ri-'+k+'" style="flex:'+info[k]+'"></i>').join('')+'</div>'+
         '<div class="ri-list">'+split.map(k=>'<span data-reaction="'+k+'"><i class="ri-'+k+'"></i>'+reply[k]+' <b>'+pct(info[k]/n)+'</b></span>').join('')+'</div>');
       const live=row.branches.filter(b=>b.count).sort((x,y)=>y.count-x.count);

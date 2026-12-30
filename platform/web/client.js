@@ -59,7 +59,7 @@
       body: JSON.stringify(values) });
     const reply = await res.json();
     if (res.status === 401) exit(reply.code);
-    if (!res.ok) throw new Error(reply.error || '暂时无法连接');
+    if (!res.ok) throw new Error(reply.error || '暂时无法连接服务器，请稍后再试。');
     return reply;
   }
   async function navigate(key) {
@@ -82,7 +82,7 @@
       if (key==='history' && location.hash.startsWith('#replay=')) location.replace(target);
       else location.assign(target);
     } catch (error) {
-      if (!switching) window.alert(error.message || '操作失败，请重试。');
+      if (!switching) window.alert(error.message || '操作未完成，请重试。');
     } finally { navigating = false; }
   }
   window.GameHub = Object.freeze({ ...profile,

@@ -83,7 +83,7 @@ fn cards(hole: &[String; 2], board: &[String]) -> Result<([u8; 2], Vec<u8>, u64)
     let mut take = |s: &String| {
         let c = parse(s.as_bytes())?;
         if used & (1 << c) != 0 {
-            return Err(String::from("公共牌或本人手牌重复"));
+            return Err(String::from("你的手牌和公共牌中有重复的牌"));
         }
         used |= 1 << c;
         Ok(c)
@@ -163,7 +163,7 @@ fn replay(p: Position, conditioned: bool) -> Result<(Scenario, Vec<Row>), String
             viewer: p.viewer,
             hole: p.hole,
             board: p.board,
-            call_add: hand.decision(p.viewer).ok_or("当前不是本人决策")?.call,
+            call_add: hand.decision(p.viewer).ok_or("还没轮到你行动")?.call,
             seats,
             rake_bps: p.rake_bps,
             rake_cap: p.rake_cap,
@@ -212,7 +212,9 @@ pub fn solve(input: &Value) -> Result<Value, String> {
         }
         (None, Some(p)) => replay(p, q.model == "conditioned_v2")?,
         _ => {
-            return Err("手动场景与复盘局面二选一，手动场景请选择 uniform 或填入自定义范围".into())
+            return Err(
+                "请选择手动设置或导入复盘局面。手动设置时，请选择 uniform 或填写自定义范围".into(),
+            )
         }
     };
     let n = s.seats.len();
@@ -245,12 +247,12 @@ pub fn solve(input: &Value) -> Result<Value, String> {
         || paid.iter().any(|p| p.0 > MAX_AMOUNT || p.0 > max_other)
     {
         return Err(
-            "跟注额须为正，且跟满后本人的投入不得超过未弃牌对手的最高投入。请检查已投金额".into(),
+            "跟注金额须大于零。跟注后，你的累计投入不能超过未弃牌对手的最高投入。请核对各家的投入金额".into(),
         );
     }
     paid[s.viewer].0 += s.call_add;
     if paid.iter().any(|&(p, live)| live && p == 0) {
-        return Err("未弃牌玩家的跟注后投入应为正".into());
+        return Err("跟注后，每位未弃牌玩家的累计投入都须大于零".into());
     }
     // A covered call can leave the bettor with unmatched chips, but a
     // shorter caller may still be excluded from an already matched side pot.
@@ -269,7 +271,7 @@ pub fn solve(input: &Value) -> Result<Value, String> {
     let mut rows = vec![];
     for (i, ((seat, text), posterior)) in s.seats.iter().zip(&q.ranges).zip(defaults).enumerate() {
         if text.is_some() && (seat.folded || i == s.viewer) {
-            return Err("本人和弃牌席位的范围必须为空值 null".into());
+            return Err("你和已弃牌玩家的手牌范围须设为 null".into());
         }
         if i == s.viewer {
             ranges.push(json!({"source":"viewer","folded":false,"combos":1}));

@@ -19,11 +19,11 @@ fn valid_username(s: &str) -> bool {
 fn password(s: &str) -> Result<()> {
     if !(10..=128).contains(&s.chars().count()) || s.trim().is_empty() {
         return Err(
-            Error::new(400, "密码需为 10 至 128 个字符，不能全为空格").code("invalid_password")
+            Error::new(400, "密码长度应为 10–128 个字符，不能全是空格").code("invalid_password")
         );
     }
     if s.contains(['\r', '\n']) {
-        return Err(Error::new(400, "密码不能包含换行符").code("invalid_password"));
+        return Err(Error::new(400, "密码不能换行").code("invalid_password"));
     }
     Ok(())
 }
@@ -187,13 +187,13 @@ impl Store {
                 .prepare("SELECT 1 FROM disabled WHERE uid=?")?
                 .exists([uid])?
             {
-                return Err(Error::new(403, "该账号已停用，请联系管理员").code("disabled"));
+                return Err(Error::new(403, "账号已停用，请联系管理员").code("disabled"));
             }
             if !tx
                 .prepare("SELECT 1 FROM accounts WHERE uid=? AND hash=?")?
                 .exists(params![uid, user.hash])?
             {
-                return Err(Error::new(401, "密码已更改，请重新登录"));
+                return Err(Error::new(401, "密码已修改，请重新登录"));
             }
             if body["replace"] != true
                 && tx
@@ -227,9 +227,7 @@ impl Store {
                     || (user.as_ref().is_some_and(|u| u.other.is_some())
                         && check(user.as_ref(), &new, dummy))
                 {
-                    return Err(
-                        Error::new(400, "请使用与原登录凭据不同的新密码").code("password_reused")
-                    );
+                    return Err(Error::new(400, "新密码不能与当前密码相同").code("password_reused"));
                 }
                 hash_password(&new)
             })
@@ -259,7 +257,10 @@ impl Store {
                     r.get(0)
                 })?;
             if count >= 50 {
-                return Err(Error::new(400, "有效邀请码已达 50 个，请先撤销不用的邀请"));
+                return Err(Error::new(
+                    400,
+                    "已有 50 个有效邀请码，请先撤销不用的邀请码",
+                ));
             }
             let code: String = (0..16)
                 .map(|_| char::from(*SYMBOLS.choose(&mut OsRng).expect("non-empty alphabet")))
@@ -297,21 +298,23 @@ impl Store {
             .map(|c| c.to_ascii_uppercase())
             .collect();
         if !valid_username(&username) {
-            return Err(
-                Error::new(400, "账号需为 3 至 24 位字母、数字或下划线，以字母开头")
-                    .code("username_invalid"),
-            );
+            return Err(Error::new(
+                400,
+                "账号为 3–24 位，须以英文字母开头，只能包含英文字母、数字和下划线",
+            )
+            .code("username_invalid"));
         }
         if matches!(
             username.as_str(),
             "owner" | "admin" | "guest" | "bot" | "system"
         ) {
-            return Err(Error::new(400, "该账号名称已保留，请换一个").code("username_reserved"));
+            return Err(Error::new(400, "此账号不可用，请换一个").code("username_reserved"));
         }
         let value = text(body, "password")?.to_owned();
         password(&value)?;
         let name = nickname(body)?;
-        let invalid = || Error::new(400, "邀请码无效、已使用或已过期").code("invalid_code");
+        let invalid =
+            || Error::new(400, "邀请码无效或已过期，请使用新的邀请码").code("invalid_code");
         if !self
             .db()?
             .prepare("SELECT 1 FROM codes WHERE code=? AND expires>?")?
@@ -333,7 +336,7 @@ impl Store {
                 .prepare("SELECT 1 FROM accounts WHERE username=?")?
                 .exists([&username])?
             {
-                return Err(Error::new(409, "这个账号已被使用").code("username_taken"));
+                return Err(Error::new(409, "此账号已注册，请换一个").code("username_taken"));
             }
             tx.execute(
                 "INSERT INTO accounts(uid,username,name,hash,created) VALUES(?,?,?,?,?)",

@@ -167,7 +167,7 @@ async function exercise(browser, base) {
   await shown('#set-dialog[open]');
   near((await p.innerText('[data-set-loss]')).replace('%', ''), 100 * loss / node.pot, 2);
   near(parseFloat(await p.innerText('[data-set-score]')), 100 * tv, 2);
-  assert.match(await p.innerText('#set-hands [data-queue]'), /重新配频率/);
+  assert.match(await p.innerText('#set-hands [data-queue]'), /重新分配频率/);
   await fit(320, 'report');
   await click('#set-hands [data-queue]');
   assert.deepEqual(await blind(), q);

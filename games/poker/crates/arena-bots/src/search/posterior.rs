@@ -349,7 +349,7 @@ type WeightedRange = Vec<([u8; 2], f64)>;
 /// The viewer and opponents yet to act have empty rows. For the latter,
 /// assign uniform weight to all remaining pairs.
 pub fn review_ranges(hand: &Hand, viewer: usize) -> Result<Vec<WeightedRange>, String> {
-    hand.decision(viewer).ok_or("当前不是你的行动轮次")?;
+    hand.decision(viewer).ok_or("还没轮到你行动")?;
     let fit = Ranges::fit(hand, viewer, crate::book::embedded()?, None)?
         .ok_or("缺少完整的公开行动，无法推算手牌范围")?;
     let mut out = vec![Vec::new(); fit.seats];

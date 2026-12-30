@@ -300,7 +300,7 @@ function drawPots(stage,frame,bb,view=null){
   if(!frame.tray){
     frame.tray=document.createElement('section');
     frame.tray.className='pot-tray';
-    frame.tray.setAttribute('aria-label','按当前投入分池，金额为抽水前筹码');
+    frame.tray.setAttribute('aria-label','按当前下注额计算，尚未扣除抽水');
     stage.after(frame.tray);
   }
   frame.tray.classList.toggle('many',pots.length>4);
@@ -311,14 +311,14 @@ function drawPots(stage,frame,bb,view=null){
       data-pot-index="${p.index}" data-gross="${p.gross}" data-eligible="${p.eligible.join(',')}">
       <strong title="${fmt(p.gross)} 筹码">${potName(p.index)} <b>${amount(p.gross)}</b></strong>
       <span>可争 ${names(p.eligible)}${p.pending.length?' <small>待跟注 '+names(p.pending)+'</small>':''}</span></div>`).join('')+
-    (unmatched?`<small>未匹配 ${amount(unmatched)}</small>`:'');
+    (unmatched?`<small>尚未被跟注 ${amount(unmatched)}</small>`:'');
   return true;
 }
 function showBoard(hand,bb) {
   if (!hand) return '';
   const over=hand.street==='finished';
   const bank=over?0:hand.pot-hand.seats.reduce((sum,s)=>sum+s.bet,0);
-  return `<div class="bank" title="已收池 ${fmt(bank)}">${chips(bank)}</div>
+  return `<div class="bank" title="已计入底池 ${fmt(bank)}">${chips(bank)}</div>
     <div class="pot" title="${fmt(hand.pot)} 筹码">${over?'本手底池':'总底池'} ${feltLabel(hand.pot,bb)}</div>
     <div class="board">${hand.board.map(card).join('')}</div>`;
 }
@@ -584,7 +584,7 @@ function animateTable(stage,prior,frame,timeline,bb,seats,speed) {
       label.classList.toggle('wide-value',label.textContent.length>6);
     }
     const divided=center.classList.contains('divided');
-    if(bank!==displayed?.bank)center.title='已收池 '+fmt(bank);
+    if(bank!==displayed?.bank)center.title='已计入底池 '+fmt(bank);
     if(!drawPots(stage,frame,bb,view)&&(divided||bank!==displayed?.bank))center.innerHTML=chips(bank);
     rows.forEach((row,i)=>{
       const {seat,pile,front,label}=row;
@@ -706,7 +706,7 @@ function animateTable(stage,prior,frame,timeline,bb,seats,speed) {
         {translate:'0 -2px'},{translate:'0 0'}],{delay:at,duration:210});
       at+=210;
     }else if(e.kind==='return'){
-      describe('退回未跟注的 '+money(e.amount,bb));
+      describe('退回无人跟注的 '+money(e.amount,bb));
       const back=Math.min(before.bets[i],e.amount);
       if(back)flight=transfer(front,rows[i].pile,back,'return',at,210);
       if(back<e.amount)flight=transfer(center,rows[i].pile,e.amount-back,'return',at,210);

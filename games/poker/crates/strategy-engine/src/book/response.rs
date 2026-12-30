@@ -26,7 +26,7 @@ type Profile = Vec<[f64; CLASSES]>;
 /// The replay's synthetic cards never enter the range or the blocker mask.
 /// Discard the other holdings immediately. No board or answer is sampled.
 pub(super) fn deal_actor(hand: &Hand, seed: u64) -> Result<[u8; 2], String> {
-    let actor = hand.actor().ok_or("翻前已结束，无人待行动")?;
+    let actor = hand.actor().ok_or("翻前行动已结束")?;
     if !hand.decision(actor).is_some_and(|d| d.board.is_empty()) {
         return Err("已进入翻后".into());
     }

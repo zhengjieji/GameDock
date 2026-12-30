@@ -61,7 +61,7 @@ async function riverSweep(iterations, preferGPU) {
       encoder.copyBufferToBuffer(buf,0,read,0,size);device.queue.submit([encoder.finish()]);
       await read.mapAsync(GPUMapMode.READ);
       values=Array.from(new Float32Array(read.getMappedRange()));read.unmap();
-      if(!values.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error('无效设备输出');
+      if(!values.every(v=>Number.isFinite(v)&&v>=0&&v<=1))throw Error('设备返回的计算结果无效');
       backend='WebGPU · '+(adapter.info?.vendor||'GPU')+(adapter.info?.isFallbackAdapter?'（软件适配器）':'');
     } catch(e) { reason=String(e.message);values=null; }
     finally {device?.destroy();}

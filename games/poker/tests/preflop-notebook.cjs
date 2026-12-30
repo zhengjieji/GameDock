@@ -76,7 +76,7 @@ const {chromium}=require('playwright');
       await wait('[data-action=all_in]');
       assert.match(await read('.pf-role'),/自主复练.*不计分/);
       assert.equal(await at('#pf-study,#pf-to,#pf-precision,#pf-range,#pf-change,#pf-verdict').count(),0);
-      assert.doesNotMatch(await read('#pf-prompt'),/EV 变化|原选择|最高项|三次都/);
+      assert.doesNotMatch(await read('#pf-prompt'),/EV 变化|原选择|原行动|最高项|三次都/);
     };
     await p.goto(url+'/practice/preflop?mode=cash');await wait('#pf-deal');
     await click('#pf-library');await click('[data-spot="three-sb-vs-btn-85"] [data-play]');await wait('#pf-to');

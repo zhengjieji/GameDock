@@ -281,7 +281,7 @@ async function checkPolicyDrills(origin,hand,expected,file){
       assert.equal(r.cells.length,4);
       const [name,frequency,value,gap]=r.cells;
       assert.ok(name.startsWith(local(t.labels[i])),name);
-      assert.equal(name.includes('原选择'),i===t.original,name);
+      assert.equal(name.includes('原行动'),i===t.original,name);
       assert.equal(name.includes('你选的'),i===chosen,name);
       assert.equal(name.includes('最高'),ev[i]===top,name);
       displayedValue(frequency,t.strategy[i],true);

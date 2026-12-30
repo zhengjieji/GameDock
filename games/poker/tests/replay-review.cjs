@@ -280,7 +280,7 @@ const sha=blob=>createHash('sha256').update(blob).digest('hex');
     const opposed=(i,j)=>sign(models[0],i,j)*sign(models[1],i,j)<0;
     const split=opposed(ix(top),ix(baseTop))||opposed(ix({action:'raise_to',to:13}),ix({action:'raise_to',to:7}))||
       separates&&Math.abs(check.ev)>3*jamSe&&models.some(m=>sign(m,ix(shove),ix({action:'fold',to:0}))*check.ev<0);
-    assert.equal((await p.innerText('.rr-title strong'))==='模型有分歧',split);
+    assert.equal((await p.innerText('.rr-title strong'))==='两种估算的结论相反',split);
     if(split||models.some(m=>m.actions[ix(shove)].ev*check.ev<0)||ix(top)!==ix(baseTop)){
       assert.equal(await p.locator('.rr-row.leading').count(),0);
     }
@@ -364,7 +364,7 @@ const sha=blob=>createHash('sha256').update(blob).digest('hex');
         await p.click(runCheck);
         await p.waitForSelector('[data-more]:enabled');
         assert.equal(requests.length,before+1);
-        assert.match(await p.innerText(message),/不一致|未取得|金额改变/);
+        assert.match(await p.innerText(message),/不一致|没有找到与这手牌匹配的训练结果|金额改变/);
         assert.equal(await p.locator('[data-stable-action]').count(),0);
       }finally{await p.unroute(pathReview,handler);}
     }
@@ -468,7 +468,7 @@ const sha=blob=>createHash('sha256').update(blob).digest('hex');
           delete x.jam_check.difference_loo;
         }
       });
-      assert.equal(await p.innerText('.rr-title strong'),se===.5?'暂时难分高低':'模型有分歧');
+      assert.equal(await p.innerText('.rr-title strong'),se===.5?'暂时难分高低':'两种估算的结论相反');
       assert.equal(await p.locator('.rr-row.leading').count(),0);
     }
     await inject(x=>{fixture(x);delete x.jam_check.difference_loo;});
@@ -502,7 +502,7 @@ const sha=blob=>createHash('sha256').update(blob).digest('hex');
           x.actions[b].difference_loo[a]=[0,2];
         }
       });
-      assert.equal(await p.innerText('.rr-title strong'),weak?'暂时难分高低':'模型有分歧');
+      assert.equal(await p.innerText('.rr-title strong'),weak?'暂时难分高低':'两种估算的结论相反');
       assert.equal(await p.locator('.rr-row.leading').count(),0);
     }
     await inject(fixture);
@@ -532,7 +532,7 @@ const sha=blob=>createHash('sha256').update(blob).digest('hex');
         // stop immediately without wasting either independent refit.
         assert.equal(round,corrupt?1:3);
         if(corrupt){
-          assert.match(await p.innerText(message),/训练策略改变/);
+          assert.match(await p.innerText(message),/训练策略也发生了变化/);
           assert.equal(await stableRows.count(),0);
         }
         else {

@@ -377,7 +377,7 @@
         check(recent.every((row,i)=>row.hand_no<=(i?recent[i-1].hand_no-1:next.hand_no)));
       }catch{
         resetRecent();saveSeat();
-        warning='无法核实上次的记录，已关闭留存。';
+        warning='上次保存的牌谱无法验证，已关闭自动保存。';
         return;
       }
     }
@@ -407,7 +407,7 @@
       observe(state);
     }catch{
       resetRecent();saveSeat();
-      warning='无法开启留存，请检查浏览器会话存储和剩余空间。';
+      warning='无法开启自动保存，请检查浏览器的存储权限和剩余空间。';
     }
     menu();
   }
@@ -419,16 +419,16 @@
     const enabled=bound()&&recent;
     const header=`<div class="recent-top"><h3>最近牌局</h3>${enabled?
       '<button class="plain danger" data-replay="recent-stop">关闭并清空</button>':
-      '<button data-replay="recent-on">开启留存</button>'}</div>`;
+      '<button data-replay="recent-on">开启自动保存</button>'}</div>`;
     if(confirm){
-      box.innerHTML=`<p>关闭留存并删除本标签页的 ${recent.length} 手牌谱？无法撤销。</p>
+      box.innerHTML=`<p>关闭自动保存并删除本标签页中的 ${recent.length} 手牌谱？无法撤销。</p>
         <div class="transport"><button data-replay="recent-cancel">取消</button>
         <button class="danger" data-replay="recent-clear">确认清空</button></div>`;
       box.querySelector('button').focus();
       return;
     }
-    const note=enabled?'仅本标签页 · 离桌或退出账号后清空。点一手回到你的末次决策。':
-      '仅在本标签页保留当前席位最近 20 手，含本手、本人底牌、公开行动和摊牌。空间不足时移除最早的牌局，离桌或退出账号后清空。';
+    const note=enabled?'仅保存在本标签页，离桌或退出登录后清空。选择一手牌，跳到你最后一次决策。':
+      '本标签页可保存你在当前座位最近 20 手牌的记录，包括本手牌、你的底牌、公开行动和摊牌结果。空间不足时移除最早的记录，离桌或退出登录后清空。';
     const row=doc=>{
       const {hand_no,replay,me}=doc;
       const mine=replay[0].seats.find(s=>s.roster_index===me);
@@ -439,7 +439,7 @@
         <small>${moves.length?street[replay[moves.at(-1)].street]+' · '+moves.length+' 次决策':'仅回放'} ›</small></button>`;
     };
     box.innerHTML=header+'<small>'+note+'</small>'+(warning?'<p role="alert">'+esc(warning)+'</p>':'')+
-      (enabled?'<div id="recent-list">'+(recent.map(row).join('')||'<small>等你参与的第一手结束。</small>')+'</div>':'');
+      (enabled?'<div id="recent-list">'+(recent.map(row).join('')||'<small>你参与的第一手牌结束后，记录会显示在这里。</small>')+'</div>':'');
   }
   function open(){
     if(!dialog.open){
@@ -537,8 +537,8 @@
         <div class="replay-examples">
           <h3>示例牌局</h3>
           <button data-replay="hand-review">整手复盘示例</button>
-          <button data-replay="example">试练四人底池</button>
-          <button data-replay="river-response">试练河牌下注</button>
+          <button data-replay="example">练习四人底池</button>
+          <button data-replay="river-response">练习河牌下注</button>
         </div>
       </div>`;
     renderRecent();
@@ -595,14 +595,14 @@
        <select id="replay-speed" aria-label="回放速度">${speeds.map(s=>`<option value="${s}" ${s===playSpeed?'selected':''}>${s}×</option>`).join('')}</select></div>
       <div class="row"><small id="counter"></small>
         ${moves.length?`<label class="pause-turn"><input id="pause-turn" type="checkbox" ${pauseOnTurn?'checked':''}>轮到我时暂停</label>`:''}
-        <button class="plain" data-replay="decision" id="jump">下个决策 →</button></div>
+        <button class="plain" data-replay="decision" id="jump">下一次决策 →</button></div>
       <div id="delta" aria-live="polite"></div>
       <div id="review"></div>
       <aside id="study-frame" hidden><div class="transport">
       <button class="primary" id="replay-drill" data-replay="drill" hidden>重练这一手</button>
       <button id="replay-quick" data-replay="call-review" hidden>快速试答 · 比较跟注方式</button>
       <button id="replay-call" data-replay="call-review" hidden>试答后比较跟注范围</button>
-      <button data-replay="study">带入翻后求解 →</button></div>
+      <button data-replay="study">导入翻后求解器 →</button></div>
       <small id="study-note"></small></aside><small id="study-unavailable" hidden></small></div>`;
     el('seek').oninput=e=>{stop();if(e.target.valueAsNumber!==pos)step(e.target.valueAsNumber);};
     el('replay-speed').onchange=e=>setReplaySpeed(Number(e.target.value));
@@ -681,11 +681,11 @@
     el('replay-drill').textContent=tryCall?'用求解器重练':'重练这一手';
     el('replay-drill').classList.toggle('primary',!tryCall);
     el('study-note').textContent=drill?
-      (tryCall?'求解双方范围可查看策略频率。':'作答后可对照原行动和各项 EV。'):source?.prior?
-      '从翻牌开始，按原下注金额还原局面。':source?.book?
-      '可用翻前公开行动生成双方范围。':'带入当前局面，手动填写范围。';
+      (tryCall?'输入双方范围并求解后，可查看策略频率。':'作答后可对照原行动和各项 EV。'):source?.prior?
+      '从翻牌开始，按原下注金额还原牌局。':source?.book?
+      '可根据翻前的公开行动估算双方范围。':'导入当前局面后，手动填写范围。';
     el('study-unavailable').hidden=!!source||!canRetry(h)||!['flop','turn','river'].includes(h.street);
-    el('study-unavailable').textContent=authorized?'仅支持本街从两位可行动玩家开始、无边池的决策。请检查牌谱的筹码与行动记录是否完整。':'当前账号仅能对战与回放，求解和重练需要研究权限。';
+    el('study-unavailable').textContent=authorized?'仅支持本街开始时有两人能行动且没有边池的局面。请检查牌谱中的筹码和行动记录。':'当前账号仅能对战与回放，求解和重练需要研究权限。';
     el('replay-quick').hidden=true;
     el('replay-call').hidden=true;
     if(!canRetry(h)||pos===frames.length-1)return;
@@ -702,7 +702,7 @@
       const preview={...h,seats,actor:null,legal:null,pot:h.pot+event.amount,events:[...events,event]};
       const returned=refundUncalled(preview);
       showTable(seats,preview,hero,content,true,playSpeed);
-      el('delta').textContent='重练中的选择'+returned+' · 前进或后退将返回原牌谱';
+      el('delta').textContent='重练中的选择'+returned+' · 切换步骤将返回原牌谱';
     }
     if(policy&&drill&&data){
       el('study-frame').hidden=true;
@@ -711,10 +711,10 @@
     }
     if(data&&window.riverReview?.mount(h,data,previewChoice,stop)){
       el('study-unavailable').hidden=true;
-      if(source&&h.rake_bps)el('study-note').textContent='上方模拟按原桌抽水。另开双人求解页时按无抽水估值。';
+      if(source&&h.rake_bps)el('study-note').textContent='模拟沿用原牌桌的抽水规则，双人求解按无抽水计算。';
     }else if(!source){
       el('study-unavailable').hidden=false;
-      if(authorized)el('study-unavailable').textContent='无法核验完整行动、座位或筹码。仍可回放，请使用含公开事件的完整牌谱练习。';
+      if(authorized)el('study-unavailable').textContent='行动记录、座位或筹码无法核对，这手牌只能回放。练习需要包含公开行动的完整牌谱。';
     }
   }
   content.onclick=e=>{

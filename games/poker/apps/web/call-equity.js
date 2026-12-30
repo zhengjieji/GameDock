@@ -105,7 +105,7 @@
       ${r.ranges.map((row,i)=>i===r.viewer?'':`<div><b>${names[i]}${row.folded?'（弃牌）':''}</b>
         <span>${labels[row.source]} · ${fmt(row.combos)} 组合</span>
         ${assumptions[i]?`<small>${escape(assumptions[i])}</small>`:''}</div>`).join('')}
-      <small>组合数已去掉与你的手牌或当前公共牌冲突的组合。对手间的冲突在联合发牌时排除。已弃牌座位不能赢池。</small>
+      <small>组合数已排除与你的手牌或公共牌冲突的组合。发牌时还会排除对手之间的冲突。已弃牌的玩家不能赢得底池。</small>
       ${r.ranges.some(i=>i.source==='conditioned_v2')?'<small>按本手行动推断使用 V2 模型，只采用你行动前的公开信息。与翻前自我对弈的对手假设可能不同。</small>':''}
       ${exact?'<small>精确性只针对所设范围和均匀余牌。</small>':
         `<small>单次固定样本量的 Hoeffding 误差界。标准误 ${fmt(r.se)}，种子 ${r.seed}。反复换范围后挑选结果不保证相同覆盖率。</small>`}

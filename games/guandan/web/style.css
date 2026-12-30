@@ -2040,6 +2040,7 @@ hr {
 .reviewbar {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: 0.75rem;
   align-items: center;
 }
 .reviewbar > div {
@@ -2069,7 +2070,7 @@ hr {
   opacity: 0.38;
 }
 .playing #jump {
-  min-width: 11.5rem;
+  width: 14rem;
   text-align: center;
   text-align-last: center;
   background: var(--glass);

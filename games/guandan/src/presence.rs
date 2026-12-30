@@ -84,7 +84,7 @@ impl Peer {
             .strip_prefix("bot")
             .is_some_and(|n| n.chars().all(char::is_numeric))
         {
-            return Err(err("Bot 名称留给 AI，请换一个昵称"));
+            return Err(err("Bot 是电脑玩家的专用昵称，请换一个"));
         }
         if occupied(&key) {
             return Err((

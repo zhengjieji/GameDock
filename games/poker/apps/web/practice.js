@@ -11,7 +11,7 @@
   const number=(v,places=4)=>Math.abs(v)<1e-11?'0':
     Math.abs(v)<10**-places?String(+v.toPrecision(3)):String(+v.toFixed(places));
   const pct=v=>v>0&&v<.0001?'&lt;0.01%':v<1&&v>.9999?'&gt;99.99%':number(v*100,2)+'%';
-  const actionName=a=>a.label.replace(/^Raise to/,'加注到').replace(/^All-in/,'全下至')
+  const actionName=a=>a.label.replace(/^Raise to/,'加注到').replace(/^All-in/,'全压至')
     .replace(/^Check/,'过牌').replace(/^Bet/,'下注').replace(/^Fold/,'弃牌').replace(/^Call/,'跟注');
   const action=a=>esc(actionName(a));
   const check=a=>a.label==='Check';
@@ -242,8 +242,8 @@
     return example;
   }
   function qualityReason(g){
-    if(g?.ownPath<1e-4)return '拿这手牌几乎不会这样打到这里，之前这些选择合起来的概率低于 0.01%。';
-    if(g?.rareDraw)return '拿这手牌在前街走这条路线的频率只有 '+pct(g.beforeDraw)+'，低于 1%。这里的策略可能很少更新。';
+    if(g?.ownPath<1e-4)return '按当前策略，持这手牌时，之前这些选择同时出现的概率低于 0.01%。';
+    if(g?.rareDraw)return '按当前策略，持这手牌在前一街采取这组行动的频率为 '+pct(g.beforeDraw)+'，低于 1%。该局面的策略可能尚未充分训练。';
     if(g?.unchecked)return '旧存档没有'+g.unchecked+'后续收益对照，请重新求解或从检查点读取。';
     if(g?.changed&&g.margin===null)return '如果改变后续打法，有行动的 EV 会提高超过底池的 0.5%。';
     if(g?.crosses)return g.boundaryNote;
@@ -307,7 +307,7 @@
     if(!line.length)return '';
     const start=streets[doc.request.board.length]+'起始 · 底池 '+doc.request.pot;
     const summary=streets[n.board.length];
-    return '<details class="pr-history"><summary><span>本手路线 · '+summary+'</span></summary><div><span>'+start+'</span>'+
+    return '<details class="pr-history"><summary><span>本手行动 · '+summary+'</span></summary><div><span>'+start+'</span>'+
       line.map(a=>a.actor?'<span>'+move(a)+'</span>':'<b>'+streets[a.street]+' '+inlineCard(a.draw)+'</b>').join('')+
       '</div></details>';
   }
@@ -324,7 +324,7 @@
         <div class="pr-felt"></div>
         ${seat(other(n.actor),q.context,null,reveal,pre)}
         <div class="pr-middle">
-          <div class="pr-pot" title="${q.settled?'本手底池已分配到双方筹码':'已收拢 '+middle+' 筹码，加上本街所有投入'}">${q.settled?'已分配':chips(middle)+'总底池'} <b>${n.pot}</b></div>
+          <div class="pr-pot" title="${q.settled?'底池已分给双方':'已收拢 '+middle+' 筹码，加上本街所有投入'}">${q.settled?'已分配':chips(middle)+'总底池'} <b>${n.pot}</b></div>
           <div class="pr-board">${Array.from({length:5},(_,i)=>card(n.board[i])).join('')}</div>
           <span class="pr-price">${status||(extra?'跟注需 '+extra:'可以过牌')}</span>
         </div>
@@ -357,9 +357,9 @@
     const title=(full?'完整翻前范围与下注设置':'双方起始范围')+(oop&&ip?' · '+oop+' / '+ip:'');
     return `<details class="pr-ranges"><summary>${compact?assumptions(q):title}</summary>
       ${full?`<p class="pr-structure">${menuSummary(pre.menus)}</p>${lineSource(pre,request)}`:''}
-      ${description?`<div>${description.title} · ${description.note}各组合同权。</div>`:''}
-      ${pre?`<div>每个百分比是给定该手牌时，这个位置做出上述翻前行动的概率。其他座位的弃牌没有作为已知阻断牌。</div>`:''}
-      ${pre?.reduced||q.doc.sample?'<div>× 表示入样组合代表的范围权重，可以大于 1。</div>':''}
+      ${description?`<div>${description.title} · ${description.note}每个组合的权重相同。</div>`:''}
+      ${pre?`<div>百分比表示该位置持这手牌时采取上述翻前行动的概率。计算时不假设已知其他玩家的弃牌。</div>`:''}
+      ${pre?.reduced||q.doc.sample?'<div>× 表示抽中组合所代表的范围权重，可以大于 1。</div>':''}
       ${['oop','ip'].map(p=>`<b>${p.toUpperCase()} · ${p===q.n.actor?'你':'对手'}${pre?' · '+pre.positions[p]+' · '+pre.full[p].length+' 个原始组合':''}</b><div class="${pre?'pr-line-weights':''}">${list(p)}</div>`).join('')}
       <small>实际范围随行动和阻断牌变化。仅按给定范围和下注树求解，无抽水。</small></details>`;
   }
@@ -370,7 +370,7 @@
     const pre=q.origin?.pre;
     const preset=q.deck?.split('/')[2];
     const kind=pre?.reduced||doc.sample?'翻前范围抽样':pre?'完整翻前范围':
-      !q.deck?'自选范围':preset?.startsWith('g1')?'自选教学小范围':'教学小范围';
+      !q.deck?'自选范围':preset?.startsWith('g1')?'自选教学范围':'教学小范围';
     const oop=rangeCount(q,'oop'),ip=rangeCount(q,'ip');
     const sizes=oop&&ip?(oop===ip?'起始各 '+oop+' 个组合':'起始先手 '+oop+' / 后手 '+ip+' 个组合'):'查看起始范围';
     const facing=n.actions.some(fold),pressure=a=>!fold(a)&&!call(a)&&!check(a);
@@ -381,8 +381,8 @@
     }
     const depth=facing?raises(n):Math.max(0,...bets.map(a=>raises(doc.result.nodes[a.child])));
     const canJam=bets.some(a=>a.to===q.context.left[n.actor]);
-    const amounts=bets.map(a=>a.to===q.context.left[n.actor]?'全下':fraction(a.to,n.pot)+(canJam?' 底池':''));
-    const menu=facing?(depth?'可加到 '+bets.map(a=>a.to).join(' / '):'只可弃牌或跟注'):
+    const amounts=bets.map(a=>a.to===q.context.left[n.actor]?'全压':fraction(a.to,n.pot)+(canJam?' 底池':''));
+    const menu=facing?(depth?'可加到 '+bets.map(a=>a.to).join(' / '):'只能弃牌或跟注'):
       bets.length?'下注 '+amounts.join(' / ')+(canJam?'':' 底池'):'只能过牌';
     // A root-only export drops the response nodes, not the opponent's
     // options in the solved game. Missing links cannot prove a raise cap.
@@ -393,7 +393,7 @@
       const cost=q.context.bets[other(n.actor)]-q.context.bets[n.actor];
       const price=facing?'跟注后底池 '+(n.pot+cost):menu;
       return `<div class="pr-scope pr-scope-full"><strong>${price}</strong>${limit?' · '+limit:''}
-        ${q.origin?.packRow?'<span>'+(q.followUp?'同手续练 · 不计入首答和错题':flopLimited(q.origin)?'练至翻牌结束':'含后续牌街 · 可继续至河牌')+'</span>':''}
+        ${q.origin?.packRow?'<span>'+(q.followUp?'继续本手 · 不计入首答和错题':flopLimited(q.origin)?'练至翻牌结束':'含后续牌街 · 可继续至河牌')+'</span>':''}
         ${pre.note?'<span>翻前范围按库内相近档位估算</span>':''}</div>`;
     }
     return `<span class="pr-scope"><span><strong>${kind}</strong> · ${sizes}</span>
@@ -501,11 +501,11 @@
       if(n.board.length===5||q.context.left[n.actor]===due){
         // Fold includes any sunk chips from earlier actions at the same root.
         const equity=(edge+due)/finalPot;
-        sentences.push(`跟注需要 ${pct(due/finalPot)} 的权益，你有 ${pct(Math.min(1,Math.max(0,equity)))}。`);
+        sentences.push(`跟注保本需要 ${pct(due/finalPot)} 的权益，你有 ${pct(Math.min(1,Math.max(0,equity)))}。`);
       }else{
         sentences.push(`跟注 ${due} 后，底池增至 ${finalPot}。`);
       }
-      if(n.board.length<5&&q.context.left[n.actor]!==due)sentences.push(edge?`跟注的期望比弃牌${edge>0?'高':'低'} ${number(Math.abs(edge))} 筹码。`:'跟注和弃牌的收益相同。');
+      if(n.board.length<5&&q.context.left[n.actor]!==due)sentences.push(edge?`跟注的 EV 比弃牌${edge>0?'高':'低'} ${number(Math.abs(edge))} 筹码。`:'跟注和弃牌的收益相同。');
       const raise=g.best.find(i=>i!==k&&i!==f);
       if(raise!=null){
         const folds=foldFrequency(q,raise);
@@ -527,18 +527,18 @@
         if(n.board.length<5){
           const size=bet.to;
           if(n.actor==='ip'&&gain<0)sentences.push(`过牌可以免费看${n.board.length===3?'转牌':'河牌'}。`);
-          else if(size===q.context.left[n.actor])sentences.push(`全下被跟后，底池为 ${n.pot+2*size}。`);
+          else if(size===q.context.left[n.actor])sentences.push(`对手跟注全压后，底池为 ${n.pot+2*size}。`);
           else sentences.push(`若对手跟注 ${size}，下街底池为 ${n.pot+2*size}，双方各剩 ${q.context.left[n.actor]-size} 筹码。`);
         }
-        const comparison=gain?`${action(bet)} 的期望比过牌${gain>0?'高':'低'} ${number(Math.abs(gain))} 筹码。`:`${action(bet)} 和过牌的 EV 相同。`;
+        const comparison=gain?`${action(bet)} 的 EV 比过牌${gain>0?'高':'低'} ${number(Math.abs(gain))} 筹码。`:`${action(bet)} 和过牌的 EV 相同。`;
         if(!sentences.length)sentences.push(comparison);
       }
     }
-    if(g.chop)sentences.unshift('与对手所有可能手牌摊牌都会平分底池。过牌和下注的策略 EV 差来自后续弃牌，本题不计成绩。');
-    else if(qualityReason(g))sentences.unshift(qualityReason(g)+'本题所有选项均不计成绩。');
-    else if(g.poor)sentences.unshift('求解精度有限，仅展示当前策略的比较，不计成绩。');
-    else if(g.rare)sentences.unshift('几乎不会到达这条分支，策略频率不够可靠，本题不计成绩。');
-    else if(g.conflict)sentences.unshift('有策略频率至少 1% 的行动，EV 仍落后最高值超过底池的 0.5%。本题所有选项均不计成绩。'+
+    if(g.chop)sentences.unshift('无论对手持有什么牌，摊牌时都会平分底池。过牌和下注的 EV 差来自后续弃牌，本题不计分。');
+    else if(qualityReason(g))sentences.unshift(qualityReason(g)+'本题所有选项均不计分。');
+    else if(g.poor)sentences.unshift('求解精度有限，仅展示当前策略的比较，不计分。');
+    else if(g.rare)sentences.unshift('这组行动极少出现，策略频率不够可靠，本题不计分。');
+    else if(g.conflict)sentences.unshift('至少一项使用频率达到 1% 的行动，其 EV 损失仍超过底池的 0.5%。本题所有选项均不计分。'+
       (q.origin?.checkpoint&&q.doc.result.stop_reason!=='target'?'可在「范围分析」中续算后复核。':'建议增加求解轮数后复核。'));
     return sentences.join('');
   }
@@ -640,7 +640,7 @@
       </div>
       ${policy.length?`<p class="pr-policy">${policy.join(' · ')}</p>`:''}
       ${g.flip?'<p class="pr-compare">后续打法会改变最优选择</p>':''}
-      ${q.followUp?'<small>同手续练 · 不计入首答和错题</small>':''}
+      ${q.followUp?'<small>继续本手 · 不计入首答和错题</small>':''}
       ${repeatedInSet?'<small>本组首答 · 不重复计入个人首答记录</small>':''}
       ${retryComparison(q,g)}
       ${comparison}
@@ -770,17 +770,17 @@
     const finish=finished?(selected.every(fold)?'弃牌，本手结束。':'翻牌结束。EV 已计入后续行动。'):'';
     const from=g.deltas.indexOf(Math.max(...g.deltas)),to=g.deltas.indexOf(Math.min(...g.deltas));
     const adjust=Math.min(g.deltas[from],-g.deltas[to]);
-    let guidance=adjust>.00005?`想更接近这次求解，可从「${action(n.actions[from])}」挪 ${points(adjust)} 给「${action(n.actions[to])}」。`:'按当前输入精度，你的分配已经很接近。';
+    let guidance=adjust>.00005?`要更接近求解策略，可从「${action(n.actions[from])}」挪 ${points(adjust)} 给「${action(n.actions[to])}」。`:'按当前输入精度，你的频率分配已接近求解策略。';
     if(g.uncertain){
       const caution=g.chop?'所有对手组合都会与你平分底池。':qualityReason(g)||
         (g.poor?'整体求解精度不足。':g.rare?'这条路径几乎不会出现。':'求解器常用的行动仍有明显 EV 差距。');
       guidance=caution+'只对照本次估值，不计分。';
-    }else if(g.deviation>.05&&g.ratio<=tolerance)guidance+='频率虽有差别，你的 EV 距最高项不超过底池的 0.5%。';
+    }else if(g.deviation>.05&&g.ratio<=tolerance)guidance+='虽然频率不同，但你的 EV 损失不超过底池的 0.5%。';
     return `<div class="pr-summary">
       <div class="pr-recap"><span>你的手牌 ${parts(c.combo).map(inlineCard).join(' ')}</span><span>${streets[n.board.length]} ${n.board.map(inlineCard).join(' ')}</span></div>
-      <span class="${g.uncertain?'pr-warning':'eyebrow'}">${q.openStudy?'明牌复习 · 未计分':g.uncertain?'仅供比较 · 未计分':q.followUp?'同手续练 · 未计分':first?'频率首答':repeatedInSet?'本组首答 · 不重复计入个人首答记录':'重复练习 · 不重复计分'}</span>
+      <span class="${g.uncertain?'pr-warning':'eyebrow'}">${q.openStudy?'明牌复习 · 未计分':g.uncertain?'仅供比较 · 未计分':q.followUp?'继续本手 · 未计分':first?'频率首答':repeatedInSet?'本组首答 · 不重复计入个人首答记录':'重复练习 · 不重复计分'}</span>
       <h2>频率偏差 <span data-deviation>${points(g.deviation)}</span></h2>
-      <p>${g.uncertain?'距当前最高 EV':'距最高 EV 损失'} <b data-loss>${number(g.loss)}</b> 筹码，占底池 <b data-ratio>${pct(g.ratio)}</b></p>
+      <p>${g.uncertain?'距当前最高 EV':'EV 损失'} <b data-loss>${number(g.loss)}</b> 筹码，占底池 <b data-ratio>${pct(g.ratio)}</b></p>
       ${retryComparison(q,g)}
     </div>
     <div class="pr-mix-values"><span>你的 EV<b data-mine-ev></b></span><span>求解策略 EV<b data-policy-ev></b></span><span>最高 EV<b data-top-ev></b></span></div>
@@ -1504,7 +1504,7 @@
     bets=parse(bets);raises=parse(raises);
     if(!Number.isInteger(max_raises)||max_raises<0||max_raises>8)
       throw Error(label+'加注次数为 0–8 的整数。');
-    if(!bets.length&&!allow_all_in)throw Error(label+'至少要有一种下注尺度或勾选全下。');
+    if(!bets.length&&!allow_all_in)throw Error(label+'至少要有一种下注尺度或勾选全压。');
     if(raises.length&&!max_raises)throw Error(label+'已填加注比例，请将次数设为 1 或更高。');
     if(!raises.length&&max_raises&&!allow_all_in)throw Error(label+'请填写加注比例，或把次数设为 0。');
     return {street,bets,raises,max_raises,allow_all_in};
@@ -1528,12 +1528,12 @@
     return rows;
   }
   function menuSummary(menus,compact=false){
-    if(!menus.length)return compact?'三街半池 · 不可加注':'三街按半池设置，筹码不足则全下，不可再加注。';
+    if(!menus.length)return compact?'三街半池 · 不可加注':'三街按半池设置，筹码不足则全压，不可再加注。';
     return postflop.map(street=>{
       const m=menuAt(menus,street);
       const sizes=arr=>arr.map(n=>n+'%').join(' / ');
-      return streetName(street)+' '+(sizes(m.bets)||'只可全下')+(m.allow_all_in&&m.bets.length?' 或全下':'')+
-        (m.max_raises?'，可加注 '+(sizes(m.raises)||(m.allow_all_in?'全下':''))+' × '+m.max_raises:'');
+      return streetName(street)+' '+(sizes(m.bets)||'只可全压')+(m.allow_all_in&&m.bets.length?' 或全压':'')+
+        (m.max_raises?'，可加注 '+(sizes(m.raises)||(m.allow_all_in?'全压':''))+' × '+m.max_raises:'');
     }).join(' · ')+(compact?'':'。未列加注的街不能再加注。');
   }
   // Count distinct betting sequences just once. Every legal turn/river has
@@ -2677,7 +2677,7 @@
         start.onclick=()=>savedLine(row);
         remove.onclick=async()=>{
           const impact=currentOrigin?.entry?.entry===row.entry&&!currentOrigin.id?
-            '删除后当前题仅能练已读取的牌街，继续到下一街前需要重新计算。':'下次练习可能需要重新计算。';
+            '删除后只能练习已加载的牌街。继续下一街前需要重新计算。':'下次练习可能需要重新计算。';
           if(!await askLibrary('删除这个局面？',cardLabel+' · '+title+'。将删除本机求解存档，保留练习成绩和错题。'+impact,'确认删除'))return;
           shelf.inert=true;
           try{
@@ -2783,7 +2783,7 @@
         <input id="plan-${s}-bets" aria-label="${streetName(s)}下注比例" maxlength="64" placeholder="33, 75">
         <input id="plan-${s}-raises" aria-label="${streetName(s)}加注比例" maxlength="64" placeholder="无">
         <input id="plan-${s}-max" aria-label="${streetName(s)}加注上限" type="number" min="0" max="8" inputmode="numeric">
-        <label><input id="plan-${s}-jam" aria-label="${streetName(s)}加入全下" type="checkbox"></label>
+        <label><input id="plan-${s}-jam" aria-label="${streetName(s)}加入全压" type="checkbox"></label>
       </div>`).join('');
     function fillMenus(rows){
       for(const s of postflop){
@@ -3096,7 +3096,7 @@
     function setProgress(){
       const {rows,answers,index}=practiceSet;
       const done=answers.length;
-      $('set-counter').textContent=(frequency?'配频率':'选行动')+' · '+(index+1)+' / '+rows.length;
+      $('set-counter').textContent=(frequency?'分配频率':'选择行动')+' · '+(index+1)+' / '+rows.length;
       $('set-meter').max=rows.length;
       $('set-meter').value=done;
       $('set-report').textContent=done===rows.length?'本组成绩':'成绩与退出';
@@ -3221,7 +3221,7 @@
           const redo=document.createElement('button');
           if(queued){
             redo.dataset.queue=first.i;
-            redo.textContent=frequency?'重新配频率':'错题复练';
+            redo.textContent=frequency?'重新分配频率':'错题复练';
             redo.onclick=()=>{
               if(!active().missed.has(first.id))return;
               exitSet();
@@ -3526,7 +3526,7 @@
           if(!c||key(spot)!==repeat){
             if(game.origin.libraryEnabled){
               restoring=true;
-              throw Error('题库中的求解无法核对原手牌或决策节点。');
+              throw Error('无法根据题库中的求解结果核对原手牌或决策节点。');
             }
             session.missed.delete(repeat);session.reviewLosses.delete(repeat);save();
             loading.textContent='原题的节点或手牌已不可用，已从错题列表移除。';

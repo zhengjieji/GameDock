@@ -157,7 +157,7 @@ impl Access {
     }
     pub fn recheck(&self, token: &str) -> Result<(), Failure> {
         if self.required() && self.identify(token).is_none() {
-            return Err(err(StatusCode::UNAUTHORIZED, "请登录或重新登录"));
+            return Err(err(StatusCode::UNAUTHORIZED, "请先登录"));
         }
         Ok(())
     }
@@ -281,7 +281,7 @@ pub async fn status(State(rooms): State<Directory>, headers: HeaderMap) -> Reply
 pub async fn login(State(rooms): State<Directory>, Json(input): Json<Login>) -> Reply {
     let a = &rooms.auth;
     if !a.required() {
-        return Err(invalid("服务未启用账户登录".into()));
+        return Err(invalid("服务器未启用账号登录".into()));
     }
     let account = a.accounts.get(&input.username);
     let key = account.map(|_| input.username.as_str()).unwrap_or("");
@@ -291,7 +291,7 @@ pub async fn login(State(rooms): State<Directory>, Json(input): Json<Login>) -> 
     let hash = digest(&input.key);
     let expected = account.map(|(_, h)| *h).unwrap_or_default();
     if !bool::from(hash.ct_eq(&expected)) || account.is_none() || decode_hex(&input.key).is_none() {
-        return Err(err(StatusCode::UNAUTHORIZED, "账户或访问密钥无效"));
+        return Err(err(StatusCode::UNAUTHORIZED, "账号或访问密钥无效"));
     }
     let mut sessions = a.sessions.lock().map_err(|_| unavailable())?;
     let issued = Instant::now();
@@ -394,7 +394,7 @@ fn gateway(req: &mut Request, a: &Access, expected: &[u8; 32]) -> Result<(), Fai
                 | "/api/buy-ins/check"
         )
     {
-        return Err(err(StatusCode::FORBIDDEN, "访客仅可加入受邀房间"));
+        return Err(err(StatusCode::FORBIDDEN, "游客只能加入受邀的房间"));
     }
     if req.uri().path() == "/api/auth/session" && req.method() != axum::http::Method::GET {
         return Err(err(StatusCode::FORBIDDEN, "请通过平台管理账号"));
@@ -445,12 +445,12 @@ pub fn check(req: &mut Request, a: &Access) -> Result<(), Failure> {
     }
     let user = a
         .identify(token)
-        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "请登录或重新登录"))?;
+        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "请先登录"))?;
     let study = path.starts_with("/api/jobs")
         || path.starts_with("/api/study/")
         || path.starts_with("/api/solve/");
     if (study && !user.study()) || (!study && !user.table()) {
-        return Err(err(StatusCode::FORBIDDEN, "当前账户无此权限"));
+        return Err(err(StatusCode::FORBIDDEN, "当前账号没有此权限"));
     }
     if let Some(name) = &user.username {
         if !a.allow(format!("account:{name}"), 60, 1) {

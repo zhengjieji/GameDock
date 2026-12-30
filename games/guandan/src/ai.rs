@@ -108,14 +108,14 @@ impl Table {
         let shed = cheap && (left.weak < before.weak || p.cards.len() >= 2);
         let chance = offer && (ahead || left.recover(p)) && left.turns <= left.controls + 2;
         let reason = if tail && (cheap || (ahead && top.high <= 11 && self.ceiling(p))) {
-            "接手后只剩一组，争取先走。"
+            "接上对家这手牌，手里就只剩最后一手了。"
         } else if cheap && running {
-            "顺走小牌，留下控牌争取先走。"
+            "趁现在出掉小牌，再用大牌争取先走。"
         } else if chance && shed {
             if left.recover(p) {
-                "接对家的小牌，保留更大的同型牌接回。"
+                "先接对家的小牌，手里还有更大的同类牌能接回来。"
             } else {
-                "接对家的小牌，少走一手，保留控牌。"
+                "接对家这手小牌，能少打一手，还能留住大牌。"
             }
         } else {
             return None;
@@ -146,34 +146,34 @@ impl Table {
 
     fn pass(&self, v: &View<'_>, plan: Plan, has_beat: bool, bomb_only: bool) -> (i32, String) {
         if !has_beat {
-            return (0, "没有能压过这一手的牌。".into());
+            return (0, "这手压不住，只能过牌。".into());
         }
         let (score, reason) = if v.leader == self.opponents[1]
             && v.top
                 .is_some_and(|p| self.known_exit(v, p) && !self.next_can_answer(v, p))
         {
-            (870, "下家无法拦截，对家可以直接接完。")
+            (870, "下家压不住，让对家接，一手就能走完。")
         } else if self.block {
-            (-44, "后面有对手可能一手走完，过牌有风险。")
+            (-44, "这手一过，对手可能直接接上走完。")
         } else if self.yield_exit {
-            (260, "对家还没跟牌，留这手小牌给对家试着接走。")
+            (260, "先过，让对家试着接。接得上就能走完。")
         } else if self.partner_leads {
             match v.counts[self.partner] {
-                0 => (400, "对家已出完，若无人再压就由你接风。"),
-                1..=2 => (300, "对家只剩一两张，让对家先收尾。"),
+                0 => (400, "对家已出完，没人再压就由你接风。"),
+                1..=2 => (300, "对家只剩一两张，先让对家走。"),
                 _ if matches!(self.role(v, plan), Role::Run) && !bomb_only => {
-                    (95, "对家在控牌，除非接手能很快走完，否则先让。")
+                    (95, "对家这手还没人压，先把大牌留着。")
                 }
-                _ => (180, "对家暂时领先，留住大牌让对家争取再领。"),
+                _ => (180, "别急着压对家。没人接，对家就能继续出。"),
             }
         } else if self.closing {
-            (-15, "对手刚出强牌，剩牌张数有一手走完的可能。")
+            (-15, "对手刚出了大牌，剩下的牌可能正好一手出完。")
         } else if self.urgent {
-            (-44, "若让出牌权，对方可能很快收尾。")
+            (-44, "这手一过，对方就有机会先走。")
         } else if bomb_only {
-            (0, "只能动用炸弹或同花顺，先留住控场牌。")
+            (0, "要接就得用炸弹或同花顺，先留一手。")
         } else {
-            (0, "保留手牌结构，等待下一次接牌。")
+            (0, "这轮先过，等下次有机会再接。")
         };
         (score, reason.into())
     }
@@ -188,7 +188,7 @@ impl Table {
         free: &[u8],
     ) -> (i32, String, &'static str) {
         if p.cards.len() == v.hand.len() {
-            return (1000, "这一手能直接出完。".into(), "run");
+            return (1000, "正好一手出完。".into(), "run");
         }
         let n = p.cards.len();
         let high = i32::from(p.high);
@@ -216,7 +216,7 @@ impl Table {
         if v.top.is_none() && self.known_exit(v, p) && !self.next_can_answer(v, p) {
             return (
                 850 + score.clamp(-20, 20),
-                "下家无法拦截，对家可以直接接完。".into(),
+                "下家压不住，对家能接上这手牌，直接走完。".into(),
                 "support",
             );
         }
@@ -225,9 +225,9 @@ impl Table {
         if safe && left.secure + 1 >= left.turns && (!self.partner_leads || mate > 2 || self.block)
         {
             let reason = if tail {
-                format!("对手压不住，余下 {} 张可一手走完。", v.hand.len() - n)
+                format!("对手压不住这手，余下 {} 张可以一起出。", v.hand.len() - n)
             } else {
-                "先连走控牌，把可能被压的牌留到最后。".into()
+                "先连走几手对手压不住的牌，最后一手就不用怕被压了。".into()
             };
             return (
                 600 - 10 * i32::from(left.turns) + score.clamp(-4, 4),
@@ -245,7 +245,10 @@ impl Table {
             if self.partner_leads && mate > 10 && !self.block && !split && (bomb || same_control) {
                 return (
                     220 + if same_control { 20 } else { 0 } + score.clamp(-8, 8),
-                    format!("对家手牌还多，接手后余下 {} 张可一起走。", v.hand.len() - n),
+                    format!(
+                        "对家还有 {mate} 张。接过来，余下 {} 张就能一起出。",
+                        v.hand.len() - n
+                    ),
                     "run",
                 );
             }
@@ -287,7 +290,7 @@ impl Table {
             {
                 score += 112;
                 role = "support";
-                reason = Some("下家已走，对家先接这张单牌，有机会直接出完。");
+                reason = Some("下家已走，轮到对家先接。接得上这张就走完了。");
             } else if let Some(seat) = threat {
                 score -= if self.earlier_chance(seat, p) {
                     30
@@ -296,7 +299,7 @@ impl Table {
                 } else {
                     102
                 };
-                reason = Some("对手可能同型接走，这手有送牌风险。");
+                reason = Some("对手剩的张数刚好够接这手，当心对手接上就走。");
             } else if cheap {
                 // A partner with two cards may have either a pair or two
                 // singles. A pass on a low opposing pair changes this lead.
@@ -308,14 +311,14 @@ impl Table {
                     role = "support";
                     score += if self.partner_first { 105 } else { 72 };
                     reason = Some(match n {
-                        1 => "对家只剩一张，领小单给对家接牌机会。",
-                        2 => "对家剩两张，若是对子就有机会接走。",
-                        _ => "对家剩牌数吻合，试送同型牌让对家收尾。",
+                        1 => "对家只剩一张，出张小的让对家接。",
+                        2 => "对家只剩两张，如果是对子，接上就能走。",
+                        _ => "对家剩的牌正好够一手，试试能不能让对家接上。",
                     });
                 } else if n == 1 && mate == 2 && self.passed_pair() {
                     role = "support";
                     score += 54;
-                    reason = Some("对家让过小对，可能剩两张散牌，先送小单。");
+                    reason = Some("对家刚才没接小对，剩下的两张可能是散牌。先出小单。");
                 }
                 if mate >= n {
                     score += mate_signal * if support { 11 } else { 5 };
@@ -323,21 +326,21 @@ impl Table {
                         let relay = self.relay_signal(p);
                         score += 18 * relay;
                         if relay > 0 && reason.is_none() {
-                            reason = Some("对家接过我们领的同型小牌，再送一次争取上手。");
+                            reason = Some("对家接过你出的这种牌，再出一手小的试试。");
                         }
                     }
                     if reason.is_none() && support && mate_signal > 0 {
-                        reason = Some("对家出过同型牌，领小牌给对家上手。");
+                        reason = Some("对家出过这种牌，先出一手小的让对家接。");
                     }
                 }
                 score -= pressure * if mate == 0 { 6 } else { 4 };
                 if reclaim {
                     score += if support { 13 } else { 23 };
                     if reason.is_none() {
-                        reason = Some("先走小牌，留同型大牌接回牌权。");
+                        reason = Some("先出小的，手里还有更大的同类牌能接回来。");
                     }
                 } else if reason.is_none() && pressure < 0 {
-                    reason = Some("对手让过这类小牌，再试一次同型。");
+                    reason = Some("对手之前没接这种牌，再出一手小的试试。");
                 }
             }
 
@@ -363,15 +366,15 @@ impl Table {
                 }
             }
             reason = Some(if self.block && n == 1 && !exposes_exit {
-                "按公开牌面，这张就能封住对手最后一张。"
+                "从已出的牌看，这张就能压住对手最后一张。"
             } else if self.block {
-                "后面有对手可能一手出完，抬高接牌门槛。"
+                "对手可能接上就走。出大一点，争取拦住对手。"
             } else if self.closing {
-                "对手刚出强牌，抢回牌权防止下一手走完。"
+                "对手可能只剩最后一手，先压住这手大牌。"
             } else if v.counts[v.leader] == 0 {
-                "争取截住这一手，避免对方接风。"
+                "压住这手，别让对方接风。"
             } else {
-                "领牌的对手只剩一两张，尽量抢回牌权。"
+                "出牌的对手只剩一两张，别让对手接着出。"
             });
         } else if (bomb || same_control)
             && !self.partner_leads
@@ -380,7 +383,7 @@ impl Table {
         {
             score += if bomb { 124 } else { 155 };
             role = "run";
-            reason = Some("抢回牌权，争取用剩下的大牌连续领出。");
+            reason = Some("先把出牌权拿回来，再争取连走几手大牌。");
         } else if bomb
             && !self.partner_leads
             && mate == 1
@@ -390,36 +393,44 @@ impl Table {
         {
             score += 134;
             role = "support";
-            reason = Some("抢回牌权后领小单，争取送走只剩一张的对家。");
+            reason = Some("对家只剩一张。拿回出牌权后，出张小的让对家接。");
         }
 
         let reason = if let Some(text) = reason {
             text.into()
         } else if tail {
             role = "run";
-            format!("余下 {} 张可组成一手，拿到牌权就能走。", v.hand.len() - n)
+            format!(
+                "余下 {} 张刚好能凑成一手，轮到你先出就能走。",
+                v.hand.len() - n
+            )
         } else if split {
-            "要拆开炸弹或同花顺，留意之后的控场能力。".into()
+            "这样出会拆掉炸弹或同花顺，后面就少了一次抢回出牌权的机会。".into()
         } else if bomb {
-            "用强牌抢回主动，消耗一次控场机会。".into()
+            match (v.top.is_some(), self.partner_leads) {
+                (_, true) => "这手会压住对家，还要用掉一手炸牌。",
+                (true, _) => "用炸牌压住对手，争取下轮先出。",
+                _ => "先出炸牌，争取再出一手。",
+            }
+            .into()
         } else if same_control {
-            "按已知牌面，没有更大的同型牌。".into()
+            "同样的牌型，对手已经压不住这手了。".into()
         } else if p.kind == "single" && !wild(p.cards[0], v.level) && rank_count(free, p) == 2 {
             if left.turns < before.turns {
-                "拆对走单，余牌可以重新组合，减少出牌手数。".into()
+                "拆对出单张，剩下的牌重新组合后能少打一手。".into()
             } else {
-                "拆对走单，保留其余牌组等下次接手。".into()
+                "拆对出单张，其他牌组可以留着。".into()
             }
         } else if left.weak < before.weak {
-            "减少小单张，收尾时更容易出完。".into()
+            "这样出，剩下的小单张更少。".into()
         } else if v.top.is_some() {
-            "用同型牌接手，争取下轮先出。".into()
+            "跟着出，争取下一轮先出牌。".into()
         } else if n >= 3 {
-            format!("一次带走 {n} 张，减少剩牌。")
+            format!("一次出掉 {n} 张，剩下的牌可以分 {} 手出。", left.turns)
         } else if high <= 11 {
-            "先领出小牌，留大牌接手。".into()
+            "先出小牌，留着大牌等机会接回来。".into()
         } else {
-            "用高牌开局，争取连续领牌。".into()
+            "先出大牌，争取接着出下一手。".into()
         };
         (score, reason, role)
     }
@@ -478,7 +489,7 @@ fn preserve_pair(v: &View<'_>, t: &Table, choices: &mut [Choice], free: &[u8]) {
         return;
     };
     choices[..=i].rotate_right(1);
-    choices[0].reason = "先走散单，不拆对子，留下更多控牌。".into();
+    choices[0].reason = "先出小单，保住对子，还能多留一手大牌。".into();
 }
 
 impl Choice {
@@ -656,7 +667,7 @@ fn evaluate_with_groups(
                         14 => "A".into(),
                         h => h.to_string(),
                     };
-                    best.reason = format!("带这对，余牌还可重组成 {high} 高同花顺。");
+                    best.reason = format!("带上这对，剩下的牌还能凑出 {high} 高同花顺。");
                 }
             }
         }
@@ -765,11 +776,11 @@ fn plan_with_locks(v: &View<'_>, pins: &[Play], choices: &mut [Choice]) {
         };
         let Some((left, high)) = rack.after(Some(p), n) else {
             c.reason = if c.endgame {
-                "按余牌推演，拆开锁定组争取更好名次。"
+                "拆开锁定的牌，争取早点走完。"
             } else if table.urgent {
-                "拆开锁定组，先拦住对手。"
+                "先拆开锁定的牌，拦住对手。"
             } else {
-                "这手需要拆开锁定组。"
+                "这样出要拆开锁定的牌。"
             }
             .into();
             continue;
@@ -781,10 +792,10 @@ fn plan_with_locks(v: &View<'_>, pins: &[Play], choices: &mut [Choice]) {
                 || c.left.secure != left.secure
                 || c.left.turns != left.turns
             {
-                c.reason = "按余牌推演到收官，后续可视牌权调整锁定组。".into();
+                c.reason = "这手先不拆，后面可能还要把锁定的牌拆开出。".into();
             }
         } else if c.score >= 500 && score < 500 {
-            c.reason = "先抢回牌权，之后可拆开锁定组连续领出。".into();
+            c.reason = "先拿回出牌权，再拆开锁定的牌，争取连走几手。".into();
         } else {
             c.score = score;
             c.reason = reason;
@@ -880,7 +891,7 @@ pub fn suggest_with_pins(v: &View<'_>, pins: &[Play]) -> Vec<Advice> {
             });
             if let Some(i) = alt {
                 choices[..=i].rotate_right(1);
-                choices[0].reason = "保留锁定组，用其余牌接着打。".into();
+                choices[0].reason = "这样出可以保留锁定的牌组。".into();
             }
         }
     }
@@ -1025,7 +1036,7 @@ mod tests {
         let straight = resolve(&[9, 12, 16, 76, 24], 14).remove(0);
         let line = assess_with_locks(&v, Some(&straight), &locked).unwrap();
         assert_eq!(line.plan.bombs, 1);
-        assert!(!line.reason.contains("同型大牌"), "{line:?}");
+        assert!(!line.reason.contains("更大的同类牌能接回来"), "{line:?}");
         let options = suggest_with_locks(&v, &locked);
         let lead = options[0].play.as_ref().unwrap();
         assert!(
@@ -1034,7 +1045,10 @@ mod tests {
         );
         for choice in &options {
             if choice.play.as_ref().is_some_and(|p| p.kind == "straight") {
-                assert!(!choice.reason.contains("同型大牌"), "{options:?}");
+                assert!(
+                    !choice.reason.contains("更大的同类牌能接回来"),
+                    "{options:?}"
+                );
             }
         }
 
@@ -1341,6 +1355,14 @@ mod tests {
         let defend = &suggest(&v)[0];
         assert!(defend.plan.endgame);
         assert_eq!(defend.play.as_ref().unwrap().kind, "pair");
+        // A line selected by the endgame search must identify whose
+        // attempt it is without implying that both teams can win now.
+        assert!(
+            attack.reason.contains("我方正在翻山") || defend.reason.contains("对方正在翻山"),
+            "{attack:?} {defend:?}"
+        );
+        assert!(!attack.reason.contains("对方正在翻山"));
+        assert!(!defend.reason.contains("我方正在翻山"));
     }
 
     #[test]

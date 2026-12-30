@@ -20,7 +20,7 @@
     if(active!==state)return false;
     if(window.riverAccount?.canStudy!==false&&window.riverAccount?.username===state.owner)return true;
     clear();
-    el('review').innerHTML='<p role="alert">账号已改变，请重新打开牌谱。</p>';
+    el('review').innerHTML='<p role="alert">当前账号已切换，请重新打开牌谱。</p>';
     return false;
   }
   const ranks='AKQJT98765432';
@@ -128,7 +128,7 @@
   // error matrices. Keep the matrices in their native order for each run.
   function align(initial,run,redraw){
     if(!run||run.key!==initial.key||run.trainSamples!==initial.trainSamples)
-      throw Error('未取得与本手匹配的训练结果。');
+      throw Error('没有找到与这手牌匹配的训练结果。');
     const indices=initial.actions.map(a=>run.actions.findIndex(b=>matches(a,b)));
     if(indices.length!==run.actions.length||indices.includes(-1)||
       indices.some((j,i)=>run.reps[j]!==indices[initial.reps[i]]))
@@ -136,7 +136,7 @@
     if(redraw)for(const [key,row] of initial.table){
       const other=run.table.get(key);
       if(other?.visits!==row.visits||row.frequencies.some((v,i)=>!equal(v,other.frequencies[indices[i]])))
-        throw Error('重新发牌时训练策略改变，无法单独比较发牌影响。');
+        throw Error('重新发牌时，训练策略也发生了变化，无法单独评估发牌的影响。');
     }
     return {ranked:rank(run),rows:indices.map(i=>run.actions[i]),
       compare:(i,j)=>direction(run,indices[i],indices[j])};
@@ -165,7 +165,7 @@
     }).join('');
     const html=`<table aria-label="稳定性复核"><thead><tr><th>行动</th><th>频率范围</th>
       <th>同牌<br>平均 EV</th><th>原 EV</th><th>换牌 EV</th></tr></thead><tbody>${rows}</tbody></table>
-      <small>三次训练共用一批评估牌，列出频率范围和平均 EV。末两列沿用首次策略，只换评估牌。单位为筹码。基础模拟和全压复核仍按首次结果展示。</small>`;
+      <small>前三次训练用同一批牌评估，表中列出频率范围和平均 EV。最后两列对比首次策略在两批牌上的 EV，单位为筹码。基础模拟和全压复核仍显示首次结果。</small>`;
     return {warning,html};
   }
   function wireStability({panel,state,initial,query,read,mine,prior,name,progress}){
@@ -187,7 +187,7 @@
       const [first,redrawn,fit1,fit2]=runs;
       const {html,warning}=stabilityReport([first,fit1,fit2,redrawn],mine,prior,name,initial);
       status.textContent='仅复核自我对弈。'+(warning?warning+'暂不判分。':
-        name(initial.actions[first.ranked.first])+'在四次估值中都明显领先。此结论不排除模型分歧。');
+        name(initial.actions[first.ranked.first])+'在四次估值中都明显领先。换一种模型，结论可能不同。');
       status.classList.toggle('rr-warning',!!warning);
       box.querySelector('.rr-stats').innerHTML=html;
       panel.querySelector('.rr-title small').textContent='首次估值 · '+fmt(initial.samples)+' 组';
@@ -251,13 +251,13 @@
   function branchReport({m,rows,actions,ids,own,old,prices,scores,choice,label,value,sign}){
     const repeated=own===old;
     const groups=[scores.slice(0,3),scores.slice(3)];
-    const models=['原训练','扩展全压'];
+    const models=['原模型','扩展模型'];
     const counts=groups.map(group=>[1,0,-1].map(side=>group.filter(a=>a.side===side).length));
     const more=counts[0][0]+counts[1][0],less=counts[0][2]+counts[1][2];
     const flip=groups[0].some((s,i)=>s.side*groups[1][i].side<0);
     const headline=repeated?
       (more?'所选行动在 '+more+' 份策略下明显落后':'六份策略中都没有明显落后'):
-      flip?'同牌对照中，改选的优劣出现反转':
+      flip?'用同一批牌对比时，两种模型对哪种行动更好得出了相反结论':
       more===6?'两种模型都支持改选':less===6?'两种模型都支持原行动':
       more&&less?'不同训练下，改选有时更好，有时更差':
       more||less?(more||less)+' 份策略支持'+(more?'改选':'原行动')+'，其余难区分':'原行动和重练选择难分高低';
@@ -267,11 +267,11 @@
     const mix=prices.map(i=>'<span data-branch-weight="'+i+'">'+label(i)+' '+percent(m.strategy[i])+'</span>').join(' · ');
     const jam=actions.findIndex(a=>a.action==='all_in');
     const affected=rows.filter(a=>a.response_counts[jam].untrained>0).length;
-    const title=i=>(i<3?'原训练':'扩展')+' '+(i%3+1);
-    const swap=repeated?'最高−所选':'重练−原手';
+    const title=i=>(i<3?'原模型':'扩展模型')+' '+(i%3+1);
+    const swap=repeated?'最高−所选':'重练−原行动';
     return '<strong data-branch-verdict>'+headline+'</strong><p>'+choice+'</p>'+
       '<table aria-label="两种模型的比较次数"><thead><tr><th>应对训练</th>'+
-      (repeated?'<th>明显落后</th><th>未明显落后</th>':'<th>重练更高</th><th>难区分</th><th>原手更高</th>')+
+      (repeated?'<th>明显落后</th><th>未明显落后</th>':'<th>重练更高</th><th>难区分</th><th>原行动更高</th>')+
       '</tr></thead><tbody>'+counts.map((group,k)=>'<tr data-branch-count="'+k+'"><th scope="row">'+models[k]+'</th>'+
         group.slice(0,repeated?2:3).map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
       '<p class="rr-disclosure">每种模型训练三次。只有差值超过三倍配对标准误，才计为明显。'+
@@ -279,19 +279,19 @@
       '<div class="rr-model-result"><b>'+comparison+'</b>'+
         '<div>原方案 <b data-branch-before>'+value(prior)+' BB</b> → 新方案 <b data-branch-after>'+value(now)+' BB</b></div>'+
         '<div>新方案 · '+mix+'</div></div>'+
-      '<details><summary>看六次 EV 差与全压后的训练覆盖</summary>'+
+      '<details><summary>六次验证的 EV 差与全压应对训练</summary>'+
       '<table aria-label="各次验证收益与配对标准误"><thead><tr><th>训练</th><th>估值最高</th><th>'+swap+'</th><th>标准误</th></tr></thead>'+
       '<tbody>'+scores.map((r,i)=>'<tr data-branch-row="'+i+'"><th scope="row">'+title(i)+'</th><td>'+r.top+
         '</td><td>'+sign(r.gap)+'</td><td>'+value(r.se)+'</td></tr>').join('')+'</tbody></table>'+
       '<p>单位为 BB。比较两种应对模型时，同编号两行使用相同的训练种子和验证牌。'+
-      (repeated?'原手和重练选择相同或等效，每行列出最高项高出所选的收益。':'正值代表重练选择收益较高，负值代表原手收益较高。')+'</p>'+
-      '<table aria-label="全压后未命中训练表的决策次数"><thead><tr><th>组别</th><th>原训练</th><th>扩展全压</th></tr></thead>'+
+      (repeated?'重练时的选择与原行动相同或等效。每行显示最高 EV 与所选行动 EV 的差值。':'正值表示重练时的选择收益更高，负值表示原行动收益更高。')+'</p>'+
+      '<table aria-label="全压后缺少训练记录的行动次数"><thead><tr><th>组别</th><th>原模型</th><th>扩展模型</th></tr></thead>'+
       '<tbody>'+groups[0].map((_,k)=>'<tr><th scope="row">'+(k+1)+'</th>'+[k,k+3].map(i=>{
         const c=rows[i].response_counts[jam];
         return '<td data-branch-coverage="'+i+'">'+fmt(c.untrained)+' / '+fmt(c.decisions)+'</td>';
       }).join('')+'</tr>').join('')+'</tbody></table>'+
-      '<p>表中为全压后缺少训练记录的翻前决策次数 / 全部翻前决策次数。扩展模型让每组训练牌都走一次全压分支。覆盖提高也可能改变估值，无法确定哪个模型更接近实战。</p>'+
-      '<p>每份策略先用 32,768 组发牌选比例，再用 131,072 组新牌验证。原方案按前三份选择，新方案按全部六份选择。两套方案都用六份验证结果比较，取距各自最高项最远的一次。结果不改成绩，不保证均衡。</p></details>';
+      '<p>表中显示全压后缺少训练记录的翻前决策次数和翻前决策总次数。扩展模型对每组牌都训练一次全压后的应对。两种模型的估值可能不同，无法据此判断哪种更接近实战。</p>'+
+      '<p>每份策略先用 32,768 组牌确定行动频率，再用 131,072 组新牌验证。原方案依据前三份策略确定频率，新方案依据全部六份。两套方案都取六次验证中与最高 EV 的最大差距。比较结果不影响成绩，也不能证明策略达到均衡。</p></details>';
   }
 
   // Offline comparison keeps the original action as the reference even
@@ -316,7 +316,7 @@
         const deep=!!progress.branchOpen;
         branch.textContent=checking?'停止等待':deep?'回到三次对比':progress.branch?'查看模型对比':'换应对模型';
         branch.setAttribute('aria-pressed',String(deep));
-        switcher.querySelector('small').textContent=deep?'同一手牌 · 两种应对训练':'单独训练全压后的应对，看看结论是否改变';
+        switcher.querySelector('small').textContent=deep?'同一手牌 · 两种应对训练':'加入全压应对训练后，结论有变化吗？';
         body.hidden=deep;
         alternate.hidden=!deep;
       }
@@ -345,7 +345,7 @@
             vector(a.difference_se,(v,i)=>vector(v,(x,j)=>err(x)&&near(x,a.difference_se[j]?.[i]))&&v[i]===0)&&
             near(a.strategy_ev,expectation(a.ev)))||
           !err(m.validated_max_regret)||!near(m.validated_max_regret,Math.max(...rows.map(a=>Math.max(...a.ev)-a.strategy_ev))))
-        throw Error('对比数据与原手不符，请重试。');
+        throw Error('对比数据与原牌谱不符，请重试。');
       const move=i=>name(initial.actions[i]),label=i=>i===own?move(mine):i===old?move(prior):name(actions[i]);
       const value=x=>(x/bb).toFixed(3).replace(/^-0\.000$/,'0.000');
       const sign=x=>(Number(value(x))>0?'+':'')+value(x);
@@ -358,11 +358,11 @@
       });
       const plus=scores.filter(a=>a.side===1).length,minus=scores.filter(a=>a.side===-1).length;
       const verdict=own===old?(plus?'有 '+plus+' 次明显落后于最高项':'三次都没有明显落后'):
-        plus&&minus?'换了后续打法，改选的优劣发生反转':
+        plus&&minus?'改变后续打法后，两种选择的 EV 排名对调':
         plus===3?'重练三次都明显好于原行动':minus===3?'原行动三次都明显更好':
         '重练比原行动明显更好 '+plus+' 次，更差 '+minus+' 次';
       const choice=own===old?move(mine)+(mine===prior?' · 与原行动一致':' · 与原行动等效'):
-        '原手 '+move(prior)+' → 重练 '+move(mine);
+        '原行动 '+move(prior)+' → 重练 '+move(mine);
       const prices=ids.filter(i=>m.strategy[i]>0).sort((i,j)=>m.strategy[j]-m.strategy[i]);
       if(check){
         // The same three fitting and evaluation seeds are reused across
@@ -396,13 +396,13 @@
       const affected=rows.filter(f=>ids.some(i=>f.response_counts[i].untrained>0)).length;
       return '<strong>'+verdict+'</strong><p>'+choice+' · 单位 BB</p>'+
         (affected?'<p>'+affected+' 份策略在验证时遇到了未经训练的应对，使用起始策略估计，可能影响 EV。</p>':'')+
-        '<div class="rr-profile"><span>训练</span><span>估值最高</span><span>'+(own===old?'高出所选':'重练−原手')+'</span><span>标准误</span></div>'+
+        '<div class="rr-profile"><span>训练</span><span>估值最高</span><span>'+(own===old?'高出所选':'重练−原行动')+'</span><span>标准误</span></div>'+
         scores.map((a,k)=>'<div class="rr-profile" data-rr-profile="'+k+'"><span>'+['首次','重训一','重训二'][k]+
           '</span><span>'+a.top+'</span><b>'+sign(a.gap)+'</b><span>'+value(a.se)+'</span></div>').join('')+
-        '<p>尽量缩小最大 EV 差</p><strong>'+mix+'</strong>'+
-        '<p>三次中距最高项最远的一次，重练选择 '+value(worst)+
-        ' BB，组合方案 '+value(m.validated_max_regret)+' BB。'+comparison+'。</p>'+
-        '<details><summary>如何比较</summary>保留当前局面、抽水和所有金额。首次训练加两次重训，各用 32,768 组选择同一套比例，再各用 131,072 组新牌核对。每行差值超过三倍配对标准误才算明显。只比较当前行动，不改成绩，也不保证均衡。</details>';
+        '<p>降低最大 EV 差的混合策略</p><strong>'+mix+'</strong>'+
+        '<p>三次验证中，重练选择与最高 EV 的最大差距为 '+value(worst)+
+        ' BB，混合策略为 '+value(m.validated_max_regret)+' BB。'+comparison+'。</p>'+
+        '<details><summary>如何比较</summary>局面、抽水和金额保持不变。三次训练各用 32,768 组牌，共同确定一套行动频率，再各用 131,072 组新牌验证。每行 EV 差超过三倍配对标准误才算明显。结果只比较当前行动，不影响成绩，也不能证明策略达到均衡。</details>';
     }
     if(progress.refit)body.innerHTML=progress.refit;
     if(progress.branch)alternate.innerHTML=progress.branch;
@@ -422,7 +422,7 @@
       let timedOut=false;
       const timer=setTimeout(()=>{timedOut=true;controller.abort();},120000);
       budgets.forEach(b=>b.disabled=true);
-      status.textContent=check?'在相同发牌下重训全压应对，对比六份策略…':'换两份后续打法，用新牌对比三次…';
+      status.textContent=check?'正在用相同的牌重新训练全压应对，对比六份策略…':'正在尝试两种后续打法，用新牌对比三份策略…';
       show(true);
       try{
         const result=await read({...query,robust:true,stress:false,explain:false,max_samples:256,budget_ms:2000,
@@ -726,7 +726,7 @@
     async function read(query,controller){
       if(!isCurrent())throw Error('当前复盘已结束。');
       if(query.viewer!==h.actor||!same(query.hole,seat.cards))
-        throw Error('本人座位或手牌与牌谱不一致。');
+        throw Error('你的座位或手牌与牌谱不一致。');
       const resp=await fetch('/api/study/review',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(query),signal:controller.signal});
       const result=await resp.json().catch(()=>null);
@@ -809,7 +809,7 @@
         '多种打法的模拟 EV 并列最高。';
       if(preflop){
         if(eligible&&!ready)return '未能完成全压复核。';
-        if(changedTop)return '自我对弈与基础模拟的最高项不同。';
+        if(changedTop)return '自我对弈和基础模拟中，EV 最高的行动不同。';
         if(jamSwap)return '全压复核与其他模型的排序不同。';
         if(risk)return '全压收益取决于对手如何跟注。';
         if(!stable)return '考虑抽样误差后，最高项优势不明确。';
@@ -848,7 +848,7 @@
     try{
       const values=await evaluate(initialSamples,controller);
       controller.signal.throwIfAborted();
-      if(!allowed())throw Error('账号已改变，请重新打开牌谱。');
+      if(!allowed())throw Error('当前账号已切换，请重新打开牌谱。');
       return originalResult(frame,values,responseReview);
     }finally{
       clearTimeout(timer);
@@ -971,7 +971,7 @@
           const confident=stable&&!swap;
           const decision=responses?.verdict(mine);
           const title=!preflop?decision.heading:
-            !trained?'自我对弈未完成':split?'模型有分歧':eligible&&!ready?'全压复核未完成':
+            !trained?'自我对弈未完成':split?'两种估算的结论相反':eligible&&!ready?'全压复核未完成':
             changedTop||swap||jamSwap?'暂时难分高低':risk?'全压取决于回应':!confident?'暂时难分高低':
             first===selected?'你的选择领先':'你的选择落后';
           const feedback=!trained?(result.adaptive_error?'未取得可用的训练结果。':'训练结果与本题不匹配。')+'仅展示基础模拟，暂不判分。':
@@ -988,7 +988,7 @@
             `<details class="rr-jam"><summary>全压复核 · 只允许对手跟注或弃牌</summary>
               <p data-jam-check>全压 EV 为 <b>${chips(check.ev)}</b>，${call?'弃牌':'过牌到底'} EV 为 ${chips(baseline)}。${evidence.se==null?'缺少配对误差，无法判断差距。':
                 '差值的配对标准误为 <span data-jam-se>'+chips(evidence.se)+'</span>。'+(jamSide?'':'差距尚不明确。')}</p>
-              <p>可回应席全部弃牌的比例在基础模拟中为 ${percent(check.base_all_fold_frequency)}，在全压复核中为 ${percent(check.all_fold_frequency)}。其余街均过牌到底。</p></details>`:
+              <p>仍能行动的对手全部弃牌的比例，在基础模拟中为 ${percent(check.base_all_fold_frequency)}，在全压复核中为 ${percent(check.all_fold_frequency)}。之后每条街都过牌，直到摊牌。</p></details>`:
             eligible?'<small class="rr-summary">全压复核未完成。</small>':'';
           const pairedGap=chosen.difference_se[prior],pairBounds=chosen.difference_loo[prior];
           const tooClose=!equivalent&&(samples<128||Math.abs(change)<=3*pairedGap||pairBounds[0]*pairBounds[1]<=0);
@@ -1073,7 +1073,7 @@
               <p role="status"></p><div class="rr-refit-body"></div><div id="rr-branches" hidden></div>
             </section>`:''}
             ${trained?'<section id="rr-stability" hidden><p role="status"></p><div class="rr-stats"></div></section>':''}
-            ${!merged&&raising&&cap>cover&&cover<=l.min_raise_to?'<small class="rr-summary">对手最多能匹配本街 '+fmt(cover)+' 筹码。所有合法加注都覆盖这个金额，多余筹码会退回。</small>':''}
+            ${!merged&&raising&&cap>cover&&cover<=l.min_raise_to?'<small class="rr-summary">本街对手最多能跟到 '+fmt(cover)+' 筹码。所有合法加注都达到或超过此金额，多余筹码会退回。</small>':''}
             <details><summary>如何估算 · 本手范围与抽样误差</summary>
               ${trained?'<p>自我对弈把这些行动和金额放在一起训练。后续能跟注、弃牌、全压或按限定金额再加注，翻后按固定策略打到结算。你的选择有 '+percent(chosen.all_fold_frequency)+' 的评估样本在翻前直接赢下底池。增加预算只增加评估发牌，不增加训练次数。</p>':''}
               ${mine!==prior?'<p>相对原行动的 EV 差值为 '+chips(change)+'，配对标准误为 <b id="rr-prior-se">'+chips(pairedGap)+'</b>。'+(tooClose?'与原行动的差距尚不明确。':'')+'表格中的差额和标准误以模拟最高项为基准。</p>':''}
