@@ -226,7 +226,7 @@
     const trained=!policy&&Number.isFinite(picked.frequency);
     const players=row.h.seats.filter(s=>s.state!=='folded').length;
     const policyEV=(policy||trained)?rows.reduce((sum,a)=>sum+a.ev*a.frequency,0):null;
-    const flag=policy?result.grade:!confirmed?'差距不明显':behind?'建议重练':'原行动领先';
+    const flag=policy?result.grade:!confirmed?'仅供比较':behind?'建议重练':'原行动领先';
     const css=!confirmed?'uncertain':revisit(result)?'revisit':'ahead';
     const items=rows.map((a,i)=>({a,i}));
     if(!policy)items.sort((a,b)=>b.a.ev-a.a.ev);
@@ -261,7 +261,7 @@
         <span class="hr-model">${secondary?'对照 · ':''}${!policy&&players>2?players+' 人在池 · ':''}${esc(model)}</span>
         ${policyEV===null?'':'<span class="hr-policy" data-hand-expectation="'+policyEV+'">策略 EV <b>'+amount(policyEV)+'</b></span>'}
         <span class="hr-comparison">${compact('原行动',picked)}${behind?compact(confirmed?'最高 EV':'估值最高',top):''}</span>
-        <span class="hr-flag"><b>${esc(secondary?'模拟对照':flag)}</b>${behind?' · 差 '+amount(gap):''}</span>
+        <span class="hr-flag"><b>${esc(secondary?'模拟对照':flag)}</b>${behind?' · EV 差 '+amount(gap):''}</span>
       </summary>
       <table aria-label="第 ${row.n} 次决策 · ${esc(model)}"><thead>
         <tr><th>行动</th><th>${policy?'策略频率':trained?'训练频率':'标准误'}</th><th>EV</th><th>${policy&&confirmed?'EV 损失':'EV 差'}</th></tr>
@@ -402,7 +402,7 @@
     <details class="hr-info"><summary>如何看懂 EV 和策略频率？</summary>
       <p>EV 是从这一步开始计算的预期净收益。EV 差等于最高 EV 减去该行动的 EV。不同步骤的差值不能相加。</p>
       <p>策略 EV 按各行动的频率加权计算。翻前训练频率来自自我对弈。翻后模拟只估算收益，标准误反映抽样误差。</p>
-      <p>「仅供比较」或「差距不明显」的决策不列入重练建议。优先重练 EV 差最大的决策。</p>
+      <p>标为「仅供比较」的决策不计入重练建议。可以先练 EV 差最大的一步。</p>
       <p>翻牌后只剩两人时，可选「用求解器重练」。在新标签页作答后，回到这里查看策略和 EV。</p>
     </details>`;
     list.forEach(row=>row.node=panel.querySelector('[data-frame="'+row.i+'"]'));

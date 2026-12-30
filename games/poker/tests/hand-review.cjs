@@ -169,8 +169,9 @@ function label(a,h){
       assert.ok(await detail.locator('[data-original=true]').isVisible());
       assert.ok(await detail.locator('[data-best=true]').isVisible());
       const gap=best.ev-original.ev,flag=await spotPanel.locator('.hr-flag b').innerText();
-      const confirmed=flag!=='差距不明显';
+      const confirmed=await detail.evaluate(el=>!el.classList.contains('uncertain'));
       if(!Object.hasOwn(spot.h,'rake_bps')||result.samples<query.max_samples)assert.ok(!confirmed);
+      if(!confirmed)assert.equal(flag,'仅供比较');
       if(confirmed){
         assert.equal(flag,gap?'建议重练':'原行动领先');
         // A confident comparison must survive the actual paired differences.
@@ -188,7 +189,7 @@ function label(a,h){
         }
       }
       if(gap){
-        chips((await spotPanel.locator('.hr-flag').innerText()).split('差 ').at(-1),gap);
+        chips((await spotPanel.locator('.hr-flag').innerText()).split('EV 差 ').at(-1),gap);
         const note=await detail.locator('p').innerText();
         chips(note.match(/配对标准误 ([^。]+)/)?.[1],best.difference_se[actions.indexOf(original)]);
       }
