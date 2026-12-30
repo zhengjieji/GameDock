@@ -59,18 +59,31 @@ async function observeIntro(page) {
           const frame = document.querySelector('#game').getBoundingClientRect();
           const cue = p.getBoundingClientRect();
           const name = label.getBoundingClientRect();
+          const caption = p.querySelector('.cue-caption');
+          const expected = selector === '.wash-scene' ? '沐手' : '切牌';
+          if (caption?.textContent !== expected || !p.getAttribute('aria-label').endsWith(' ' + expected)) return false;
+          const text = caption.getBoundingClientRect();
+          if (!text.width || text.height < 12 || parseFloat(getComputedStyle(caption).fontSize) < 12 ||
+              text.left < frame.left || text.right > frame.right ||
+              text.bottom > frame.bottom || text.top < cue.bottom - .5 || text.top > cue.bottom + .5 ||
+              Math.abs(text.left + text.width/2 - (cue.left + cue.width/2)) > .5 ||
+              [...el.querySelectorAll('.seat-meta, .backs, .seat-cue:not([hidden])')].some(node => {
+                const b = node.getBoundingClientRect();
+                return node !== p && b.left < text.right && b.right > text.left && b.top < text.bottom && b.bottom > text.top;
+              })) return false;
           if (cue.width > frame.width * .1 || cue.height > frame.height * .15 ||
               cue.left < frame.left || cue.right > frame.right ||
               cue.top < frame.top || cue.bottom > frame.bottom ||
               (cue.left < name.right && cue.right > name.left && cue.top < name.bottom && cue.bottom > name.top)) return false;
           if (el.querySelector('h2') || el.querySelectorAll('.felt .player').length !== 3) return false;
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches) return !p.getAnimations({subtree:true}).length;
           return p.getAnimations({ subtree: true }).some(animation => {
             const frames = animation.effect.getKeyframes();
             return animation.effect.getTiming().duration > 0 &&
               new Set(frames.map(frame => frame.transform).filter(Boolean)).size > 1;
           });
         });
-        opening.animated.push(valid ? name : name + ' incorrect size, seat, name or animation');
+        opening.animated.push(valid ? name : name + ' incorrect size, seat, name, caption or animation');
       }
     }).observe(document.getElementById('game'), { childList: true, subtree: true, attributeFilter: ['hidden'] });
   });
@@ -285,12 +298,16 @@ module.exports = async function rituals({ user, click, people, dock, fits, shot 
   await owner.waitForSelector('[data-do=wash][aria-pressed=true]');
   assert.equal(await owner.getAttribute(button('cut'), 'aria-pressed'), 'true');
   await host.waitForFunction(() => room.online.every(Boolean));
-  if (process.env.SHOTS)
-    await Promise.all(pages.map(p => p.setViewportSize({ width: 1366, height: 768 })));
+  const viewports = [[568,320],[844,390],[1366,768],[667,375]];
+  await Promise.all(pages.map((p,i) => p.setViewportSize({ width:viewports[i][0], height:viewports[i][1] })));
+  await guest.emulateMedia({ reducedMotion: 'reduce' });
   await Promise.all(pages.map(observeIntro));
   await click(host, 'start');
-  await capture(owner, shot, 750, 'opening-wash');
-  await capture(owner, shot, 2250, 'opening-cuts');
+  await Promise.all(pages.map(async (p,i) => {
+    const suffix = p === owner ? '' : '-' + viewports[i][0];
+    await capture(p, shot, 750, 'opening-wash' + suffix);
+    await capture(p, shot, 2250, 'opening-cuts' + suffix);
+  }));
   await verifyIntro(pages, 1, [2], [0, 1, 2, 3]);
   await reject(guest, 'cut', 0, 409);
   await Promise.all(pages.map(async p => {

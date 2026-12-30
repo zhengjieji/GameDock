@@ -9,16 +9,24 @@ const {chromium} = require('playwright');
 const binary = process.argv[2];
 const music = process.env.GUANDANLAB_REPORT_MUSIC;
 const table = process.env.GUANDANLAB_TABLE_MUSIC;
-const mute = '#live-bar [data-do=report-music]';
+const button = '#live-bar [data-do=report-music]';
+const panel = '#music-volume';
+const slider = '#music-slider';
+const mute = '#music-volume [data-do=music-mute]';
 const four = [10, 7, 1, 9];
 const three = [10, 7, null, 9];
 
 function observePlayback() {
   const starts = window.musicStarts = [];
+  document.addEventListener('click', e => {
+    const event = starts.at(-1);
+    if (event && e.target.closest('[data-do=music-mute][aria-pressed=false]'))
+      event.muteAt = event.elapsed;
+  }, true);
   const gains = new WeakMap();
-  const connect = AudioBufferSourceNode.prototype.connect;
-  AudioBufferSourceNode.prototype.connect = function (destination, ...args) {
-    if (destination instanceof GainNode) gains.set(this, destination.gain);
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (destination, ...args) {
+    if (destination instanceof GainNode) gains.set(this, destination);
     return connect.call(this, destination, ...args);
   };
   const original = AudioBufferSourceNode.prototype.start;
@@ -31,17 +39,26 @@ function observePlayback() {
     for (let channel = 0; channel < buffer.numberOfChannels && !audible; channel++) {
       audible = buffer.getChannelData(channel).some(sample => Math.abs(sample) > .001);
     }
-    const gain = gains.get(this);
+    const voice = gains.get(this);
+    const gain = voice?.gain;
     const clock = this.context;
     const initial = clock.currentTime;
     const event = {duration:buffer.duration, audible, ended:false, loop:this.loop, start:initial};
+    // Sample gain and the Web Audio clock only. No PCM or recordings leave the page.
+    const envelope = [];
+    const timer = setInterval(() => {
+      if (clock.state === 'running') envelope.push({at:clock.currentTime, gain:gain?.value});
+    }, 16);
     starts.push(event);
     Object.defineProperties(event, {
+      envelope: {value:envelope},
       state: {get: () => clock.state},
       elapsed: {get: () => clock.currentTime - initial},
       volume: {get: () => gain?.value},
+      master: {get: () => gains.get(voice)?.gain.value},
     });
     this.addEventListener('ended', () => {
+      clearInterval(timer);
       event.ended = true;
       event.end = clock.currentTime;
     }, {once:true});
@@ -63,6 +80,8 @@ async function show(page, round, reports, finish = []) {
 
 async function settle(page) {
   await page.evaluate(() => {
+    const event = musicStarts.at(-1);
+    if (event) event.settlement = event.start + event.elapsed;
     const end_hands = [[0], [], [2,3], []];
     const end_groups = end_hands.map(hand => hand.map(card =>
       ({kind:'single', cards:[card], high:rank(card), wild_as:[]})));
@@ -89,32 +108,122 @@ async function expectStarts(page, count, playing = false) {
   return events.at(-1);
 }
 
+async function checkEntry(page) {
+  await page.waitForFunction(() => musicStarts.at(-1).elapsed >= 1.4);
+  const {mid,rise} = await page.evaluate(() => {
+    const e = musicStarts.at(-1);
+    const mid = e.envelope.find(s => s.at >= e.start + .55);
+    const full = e.envelope.find(s => s.gain >= e.volume * .995);
+    return {mid:mid?.gain / e.volume, rise:full?.at - e.start};
+  });
+  assert.ok(mid > .1 && mid < .9, 'volume rises gradually on entry');
+  assert.ok(rise > .85 && rise < 1.4, 'expected a 1.2 s fade-in, observed '+rise+' s');
+}
+
+async function checkEnding(page, count) {
+  await page.waitForFunction(() => musicStarts.at(-1).elapsed > 1.4);
+  await settle(page);
+  await expectStarts(page, count);
+  const {length,mid,tail} = await page.evaluate(() => {
+    const e = musicStarts.at(-1);
+    const length = e.end - e.settlement;
+    const before = e.envelope.findLast(s => s.at <= e.settlement);
+    const mid = e.envelope.find(s => s.at >= e.settlement + length * .45);
+    return {length, mid:mid?.gain / before?.gain, tail:e.envelope.at(-1)?.gain / before?.gain};
+  });
+  assert.ok(length > .8 && length < 1.8, 'unexpected settlement fade duration '+length+' s');
+  assert.ok(mid > .04 && mid < .95 && tail < .12, 'settlement should fade through an intermediate gain to silence');
+  return length;
+}
+
 async function capture(page, name) {
   if (!process.env.SHOTS) return;
   const {width,height} = page.viewportSize();
-  await page.mouse.click(width / 2, height / 4);
+  if (!await page.isVisible(panel)) await page.mouse.click(width / 2, height / 4);
   await fs.mkdir(process.env.SHOTS, {recursive:true});
   await page.screenshot({path:path.join(process.env.SHOTS, name + '-' + width + '.png')});
 }
 
+async function openVolume(page) {
+  assert.equal(await page.getAttribute(button, 'aria-label'), '音乐音量');
+  assert.equal(await page.getAttribute(button, 'aria-expanded'), 'false');
+  await page.click(button);
+  await page.waitForSelector(panel);
+  assert.equal(await page.getAttribute(button, 'aria-expanded'), 'true');
+  assert.deepEqual(await page.locator(slider).evaluate(s => [s.type,s.min,s.max]), ['range','0','100']);
+  assert.ok(await page.isVisible(mute));
+}
+
+async function closeVolume(page, outside = false) {
+  if (outside) {
+    const {width,height} = page.viewportSize();
+    await page.mouse.click(width/2, height/2);
+  } else await page.keyboard.press('Escape');
+  await page.waitForSelector(panel, {state:'hidden'});
+  assert.equal(await page.getAttribute(button, 'aria-expanded'), 'false');
+}
+
+async function checkPanel(page) {
+  await openVolume(page);
+  const aligned = await page.evaluate(({button,panel,slider,mute}) => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const [icon,menu,range,speaker,bounds] = [button,panel,slider,mute,'#game'].map(box);
+    const inside = (a,b) => a.left >= b.left - 1 && a.right <= b.right + 1 &&
+      a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    const center = r => (r.top + r.bottom)/2;
+    return inside(menu,bounds) && inside(range,menu) && inside(speaker,menu) &&
+      menu.top >= icon.bottom - 1 && menu.left <= icon.right && menu.right >= icon.left &&
+      Math.abs(center(range) - center(speaker)) <= 1 && range.left >= speaker.right;
+  }, {button,panel,slider,mute});
+  assert.ok(aligned, 'volume control alignment at ' + page.viewportSize().width);
+  assert.equal(await page.inputValue(slider), '65');
+  assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'false');
+  await capture(page, 'music-volume');
+  await closeVolume(page, true);
+}
+
 async function muteAndResume(page, count) {
   await page.setViewportSize({width:844, height:390});
+  await openVolume(page);
+  const before = await page.evaluate(() => musicStarts.at(-1).master);
+  assert.ok(before > 0);
+  const rect = await page.locator(slider).boundingBox();
+  await page.mouse.click(rect.x + rect.width * .32, rect.y + rect.height/2);
+  const value = await page.inputValue(slider);
+  assert.ok(+value > 15 && +value < 50);
+  await page.waitForFunction(before => musicStarts.at(-1).master < before * .9, before);
+  await page.evaluate(() => render());
+  assert.ok(await page.isVisible(panel));
+  assert.equal(await page.inputValue(slider), value);
   await page.click(mute);
   await page.waitForFunction(() => musicStarts.at(-1).state === 'suspended');
   assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'true');
+  assert.equal(await page.inputValue(slider), '0');
   const time = await page.evaluate(() => musicStarts.at(-1).elapsed);
+  assert.ok(time - await page.evaluate(() => musicStarts.at(-1).muteAt) < .2, 'mute should suspend immediately');
   await page.evaluate(() => render());
   await page.waitForTimeout(250);
   assert.equal(await page.evaluate(() => musicStarts.at(-1).elapsed), time, 'a muted track does not advance');
   await page.click(mute);
   assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'false');
+  assert.equal(await page.inputValue(slider), value);
   await page.waitForFunction(t => musicStarts.at(-1).elapsed > t + .05, time);
+  await page.press(slider,'Home');
+  await page.waitForFunction(() => musicStarts.at(-1).state === 'suspended');
+  assert.equal(await page.getAttribute(mute,'aria-pressed'), 'true');
+  await page.click(mute);
+  assert.equal(await page.inputValue(slider), value);
+  await page.press(slider,'End');
+  assert.equal(await page.inputValue(slider), '100');
+  await page.waitForFunction(before => musicStarts.at(-1).master > before, before);
+  await closeVolume(page);
   await expectStarts(page, count, true);
 }
 
 async function background(page, withReport) {
   const normal = await expectStarts(page, 1, true);
   assert.ok(normal.loop, 'the background must loop');
+  await checkEntry(page);
   await muteAndResume(page, 1);
   await show(page, 1, three);
   await settle(page);
@@ -140,16 +249,28 @@ async function background(page, withReport) {
   await page.waitForFunction(() => musicStarts[0].ended);
   const report = await expectStarts(page, 2, true);
   assert.equal(report.loop, false);
-  const overlap = await page.evaluate(() => musicStarts[0].end - musicStarts[1].start);
-  assert.ok(overlap > .45 && overlap < 1, 'expected a 650 ms overlap, observed '+overlap+' s');
+  const {overlap,outgoing,incoming} = await page.evaluate(before => {
+    const [a,b] = musicStarts;
+    const overlap = a.end - b.start;
+    const midpoint = b.start + overlap / 2;
+    const middle = e => e.envelope.find(s => s.at >= midpoint)?.gain;
+    return {overlap, outgoing:middle(a) / before, incoming:middle(b) / b.volume};
+  }, before);
+  assert.ok(overlap > 1.6 && overlap < 2.1, 'expected a 1.8 s overlap, observed '+overlap+' s');
+  const power = outgoing ** 2 + incoming ** 2;
+  assert.ok(outgoing > .45 && incoming > .45 && Math.abs(power - 1) < .15,
+    'equal-power crossfade midpoint, observed power '+power);
   await show(page, 2, [8,6,null,5], [2]);
   await expectStarts(page, 2, true);
+  // Skip the countdown before the outgoing voice has had time to fade.
   await settle(page);
-  await expectStarts(page, 2);
+  assert.ok(!await page.evaluate(() => musicStarts[1].ended));
   await show(page, 3, [null,null,null,null]);
+  await page.waitForFunction(() => musicStarts[1].ended && musicStarts[2]?.elapsed > 1.9);
   const next = await expectStarts(page, 3, true);
   assert.ok(next.loop && next.duration === normal.duration, 'new deal returns to the normal loop');
-  console.log('PASS background to report crossfade ('+overlap.toFixed(2)+' s), end of deal and return to background');
+  assert.ok(await page.evaluate(() => musicStarts[2].volume > 0), 'old fade must not silence the new deal');
+  console.log('PASS background entry, equal-power crossfade ('+overlap.toFixed(2)+' s, power '+power.toFixed(2)+') and rapid new deal');
   return {normal:normal.duration, report:report.duration};
 }
 
@@ -169,10 +290,10 @@ async function mountain(page, url, durations) {
   }), 1);
   const opening = await expectStarts(page, 1, true);
   assert.ok(opening.loop && opening.duration === durations.report, 'starting at A loops the endgame music immediately');
+  await checkEntry(page);
   await show(page, 1, four);
   await expectStarts(page, 1, true);
-  await settle(page);
-  await expectStarts(page, 1);
+  const fade = await checkEnding(page, 1);
 
   // Each viewer joins at a different point in the same kind of A deal.
   // Include both the team attempting A and the defending team.
@@ -210,7 +331,7 @@ async function mountain(page, url, durations) {
   const paused = await expectStarts(page, 6, true);
   assert.ok(paused.loop && paused.duration === durations.normal, 'a suspended A attempt keeps normal music');
   assert.deepEqual(errors, []);
-  console.log('PASS live A opening, all four seats, pre-deal, tribute, return, no report restart and paused A');
+  console.log('PASS live A opening, all four seats, tribute, return, settlement fade ('+fade.toFixed(2)+' s) and paused A');
 }
 
 async function exercise(page, url, withReport, withTable) {
@@ -226,7 +347,7 @@ async function exercise(page, url, withReport, withTable) {
   await page.goto(url.href);
   await page.waitForSelector('[data-do=solo]');
   await expectStarts(page, 0);
-  assert.equal(await page.isVisible(mute), false, 'no live controls in the lobby');
+  assert.equal(await page.isVisible(button), false, 'no live controls in the lobby');
   if (withTable) {
     await page.click('[data-entry=create]');
     await page.fill('#nickname', '青竹');
@@ -243,7 +364,8 @@ async function exercise(page, url, withReport, withTable) {
   await page.waitForSelector('dialog[open]');
   assert.ok(!await page.isVisible('dialog[open] [data-do=report-music]'));
   await page.keyboard.press('Escape');
-  assert.equal(await page.isVisible(mute), enabled);
+  assert.equal(await page.isVisible(button), enabled);
+  assert.equal(await page.isVisible(panel), false);
   await page.evaluate(() => {
     // Retain the real deal and client. Isolate rendering from incoming state
     // while stepping through the boundary conditions in a fixed order.
@@ -259,7 +381,7 @@ async function exercise(page, url, withReport, withTable) {
     assert.deepEqual(errors, []);
     return;
   }
-  assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'false');
+  assert.equal(await page.getAttribute(button, 'aria-expanded'), 'false');
   if (withTable) {
     const durations = await background(page,withReport);
     assert.ok(media.some(([name]) => name === '/media/table.mp3'));
@@ -270,7 +392,7 @@ async function exercise(page, url, withReport, withTable) {
   }
   for (const [width,height] of [[844,390],[1366,768]]) {
     await page.setViewportSize({width,height});
-    const fits = await page.locator(mute).evaluate(button => {
+    const fits = await page.locator(button).evaluate(button => {
       const icon = button.getBoundingClientRect();
       return icon.left >= 0 && icon.right <= innerWidth && icon.top >= 0 &&
         [...button.parentElement.children].every(el => {
@@ -280,6 +402,7 @@ async function exercise(page, url, withReport, withTable) {
     });
     assert.ok(fits, 'mute control fits with the live table controls at ' + width);
     await capture(page, 'report-music');
+    await checkPanel(page);
   }
 
   await show(page, 1, three);
@@ -301,14 +424,14 @@ async function exercise(page, url, withReport, withTable) {
   await show(page, 3, four);
   const {duration,loop} = await expectStarts(page, 1, true);
   assert.equal(loop, false);
+  await checkEntry(page);
   assert.ok(media.length && media.every(([name,code,type]) => name === '/media/report.mp3' && code === 200 && type === 'audio/mpeg'));
   await page.evaluate(() => { for (let i=0; i<4; i++) render(); });
   await show(page, 3, [9,5,1,8]);
   await expectStarts(page, 1, true);
   await show(page, 3, [9,5,null,8], [2]);
   await expectStarts(page, 1, true);
-  await settle(page);
-  await expectStarts(page, 1);
+  const fade = await checkEnding(page, 1);
 
   await show(page, 4, three);
   await show(page, 4, four);
@@ -317,17 +440,19 @@ async function exercise(page, url, withReport, withTable) {
   await settle(page);
   await expectStarts(page, 2);
   await show(page, 5, three);
+  await openVolume(page);
   await page.click(mute);
   await show(page, 5, four);
   assert.equal(await page.getAttribute(mute, 'aria-pressed'), 'true');
   await capture(page, 'report-muted');
   await expectStarts(page, 2);
   await page.click(mute);
+  await closeVolume(page);
   await expectStarts(page, 3, true);
   await settle(page);
   await expectStarts(page, 3);
   assert.deepEqual(errors, []);
-  console.log('PASS local audio ('+duration.toFixed(2)+' s), report threshold, finish, replay, redraw, settlement, next deal and mute');
+  console.log('PASS local audio ('+duration.toFixed(2)+' s), report threshold, finish, replay, redraw, settlement fade ('+fade.toFixed(2)+' s), next deal and mute');
 }
 
 (async () => {

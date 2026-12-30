@@ -71,7 +71,7 @@ The table is silent by default. Set either or both environment variables before 
 - `GUANDANLAB_TABLE_MUSIC` loops from the start of play. Ordinary deals keep the music running.
 - `GUANDANLAB_REPORT_MUSIC` plays for the whole table. During an attempt at A it loops from the opening of the deal through play. On other grades it plays once when all four players have reported 1–10 cards and nobody has finished. It stops at settlement.
 
-Use the speaker button to mute or resume both tracks. This preference is saved locally for each player. Waiting rooms and replays stay silent.
+Select the speaker to adjust the volume for both tracks. The speaker beside the slider mutes playback or restores your last volume. Each player’s settings are saved on this device. Waiting rooms and replays stay silent.
 
 ## Updating the table
 

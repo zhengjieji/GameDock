@@ -1091,6 +1091,7 @@ function table() {
   const bar = $('live-bar');
   if (!bar.querySelector('.gamebar')) bar.lastMarkup = null;
   refreshSlot('live-bar', h);
+  tableMusic.position();
   if (intro) return dealRituals.scene(r);
   if (isEnd(r)) return settled(r);
   return '';
@@ -2422,6 +2423,9 @@ async function run(op, b) {
     case 'report-music':
       tableMusic.toggle(b);
       break;
+    case 'music-mute':
+      tableMusic.mute();
+      break;
     case 'actions':
       movesLog();
       break;
@@ -2741,42 +2745,182 @@ window.addEventListener('DOMContentLoaded', () => {
 // Music follows the live room. Both tracks share one playback clock so mute,
 // pause and visibility changes also freeze an in-progress crossfade.
 const tableMusic = (() => {
-  const fade = 0.65;
+  const fade = 1.8;
   const reported = n => Number.isInteger(n) && n >= 1 && n <= 10;
   const available = r => r?.table_music || r?.report_music;
   const silent = () => muted || document.hidden || room?.paused;
   const cache = new Map();
-  let context, current, fading, deal, eligible = false;
+  const tails = new Set();
+  let context, master, current, cursor, deal, eligible = false;
   let played = get('music-played', null, sessionStorage);
   let muted = get('music-muted', false);
 
+  // Keep the slider outside the live header. A server refresh must not
+  // replace the input while the player has a finger on it.
+  let panel, slider;
+  let level = Number(get('music-volume', 65));
+  if (!(level >= 1 && level <= 100)) level = 65;
+  const trigger = () => $('live-bar').querySelector('[data-do=report-music]');
+  const speaker = () => icon(muted ? 'muted' : 'volume');
   function button() {
-    return btn('report-music', icon(muted ? 'muted' : 'volume'), 'ic', false,
-      'aria-label="静音" aria-pressed="' + muted + '" title="' + (muted ? '取消静音' : '静音') + '"');
+    return btn('report-music', speaker(), 'ic', false,
+      'aria-controls="music-volume" aria-label="音乐音量" title="音乐音量" aria-expanded="' +
+      Boolean(panel && !panel.hidden) + '"');
   }
-  function toggle(b) {
-    muted = !muted;
-    save('music-muted', muted);
-    b.innerHTML = icon(muted ? 'muted' : 'volume');
-    b.title = muted ? '取消静音' : '静音';
+  function position() {
+    if (!panel || panel.hidden) return;
+    const anchor = trigger()?.getBoundingClientRect();
+    if (!anchor?.width) return dismiss();
+    const box = $('game').getBoundingClientRect();
+    const w = panel.offsetWidth;
+    const left = anchor.left + (anchor.width - w) / 2 - box.left;
+    panel.style.left = Math.max(8, Math.min(left, box.width - w - 8)) + 'px';
+    panel.style.top = Math.round(anchor.bottom - box.top + 6) + 'px';
+  }
+  function dismiss() {
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    trigger()?.setAttribute('aria-expanded', 'false');
+  }
+  function reflect() {
+    const value = muted ? 0 : level;
+    const b = panel.querySelector('button');
+    b.innerHTML = speaker();
     b.setAttribute('aria-pressed', String(muted));
+    b.title = muted ? '取消静音' : '静音';
+    slider.value = value;
+    slider.setAttribute('aria-valuetext', value + '%');
+    slider.style.setProperty('--volume', value + '%');
+    const opener = trigger();
+    if (opener) opener.innerHTML = speaker();
+  }
+  function change(value) {
+    muted = value === 0;
+    if (!muted) {
+      level = value;
+      save('music-volume', level);
+    }
+    save('music-muted', muted);
+    reflect();
+    if (master) master.gain.setTargetAtTime(value / 65, context.currentTime, 0.025);
     sync();
   }
-
-  function stop() {
-    for (const voice of [current, fading]) voice?.source.stop();
-    current = fading = null;
+  function toggle(b) {
+    if (panel && !panel.hidden) return dismiss();
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'music-volume';
+      panel.setAttribute('role', 'group');
+      panel.setAttribute('aria-label', '音乐音量');
+      panel.innerHTML = btn('music-mute', '', 'ic', false, 'aria-label="静音"') +
+        '<input type="range" id="music-slider" min="0" max="100" step="1" aria-label="音乐音量">';
+      $('game').append(panel);
+      slider = $('music-slider');
+      slider.oninput = () => change(slider.valueAsNumber);
+    }
+    panel.hidden = false;
+    reflect();
+    b.setAttribute('aria-expanded', 'true');
+    position();
+    slider.focus({ preventScroll: true });
   }
-  function release() {
+  const outside = e => {
+    if (panel && !panel.hidden && !panel.contains(e.target) && !trigger()?.contains(e.target)) dismiss();
+  };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('focusin', outside);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !panel || panel.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dismiss();
+    trigger()?.focus({ preventScroll: true });
+  }, true);
+  window.addEventListener('resize', position);
+  document.addEventListener('fullscreenchange', position);
+
+  // Schedule on the audio clock. Each ramp can be interrupted at its
+  // current value, including when a deal ends during a track change.
+  function ramp(param, now, duration, from, to) {
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+    for (let i = 1; i <= 32; i++) {
+      const t = i / 32;
+      const angle = t * t * (3 - 2 * t) * Math.PI / 2;
+      const value = from * Math.cos(angle) + to * Math.sin(angle);
+      param.linearRampToValueAtTime(i === 32 ? to : value, now + t * duration);
+    }
+  }
+  function positionAt(voice, time) {
+    const { source, start, offset } = voice;
+    const pos = offset + Math.max(0, time - start);
+    if (!source.loop || pos < source.buffer.duration) return pos;
+    const loop = source.buffer.duration - source.loopStart;
+    return source.loopStart + (pos - source.loopStart) % loop;
+  }
+  // Pick a quiet 40 ms window close to the end of the fade. A song with
+  // no pauses still reaches silence promptly, even during a loud chorus.
+  function releaseTime(voice, now) {
+    const buffer = voice.source.buffer;
+    const pcm = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const size = Math.round(buffer.sampleRate * 0.04);
+    let best = Infinity, duration = 1.2;
+    for (let step = 0; step <= 30; step++) {
+      const t = 0.92 + step * 0.02;
+      const start = Math.floor(positionAt(voice, now + t - 0.02) * buffer.sampleRate);
+      if (start + size > buffer.length) continue;
+      let power = 0;
+      for (const channel of pcm)
+        for (let i = start; i < start + size; i += 4) power += channel[i] ** 2;
+      if (power < best) {
+        best = power;
+        duration = t;
+      }
+    }
+    return duration;
+  }
+  function fadeOut(now, seconds) {
+    const voice = current;
+    if (!voice) return;
+    current = null;
+    if (context.state !== 'running' || silent()) seconds = 0;
+    if (seconds) ramp(voice.gain.gain, now, seconds, voice.gain.gain.value, 0);
+    if (voice.name === 'table') cursor = positionAt(voice, now + seconds);
+    tails.add(voice);
+    voice.source.stop(now + seconds);
+  }
+  function stop() {
+    if (current) fadeOut(context.currentTime, releaseTime(current, context.currentTime));
+  }
+  function close() {
+    if (!context) return;
+    context.onstatechange = null;
+    context.close().catch(() => {});
+    context = master = null;
+    tails.clear();
+  }
+  function release(immediate = false) {
     stop();
     for (const entry of cache.values()) entry.request.abort();
     cache.clear();
-    if (context) {
-      context.onstatechange = null;
-      context.close().catch(() => {});
-      context = null;
+    deal = cursor = null;
+    if (immediate || !tails.size || silent() || context?.state !== 'running') close();
+  }
+  // Start the fade just before the first audible samples, not on file
+  // padding. Keep a short lead-in so that the first attack stays intact.
+  function leadIn(buffer) {
+    const limit = Math.min(buffer.length / 2, 2 * buffer.sampleRate);
+    let first = limit;
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const data = buffer.getChannelData(c);
+      for (let i = 0; i < first; i++) {
+        if (Math.abs(data[i]) > 0.004) {
+          first = i;
+          break;
+        }
+      }
     }
-    deal = null;
+    return first === limit ? 0 : Math.max(0, first / buffer.sampleRate - 0.04);
   }
   function prepare(name) {
     const prior = cache.get(name);
@@ -2792,6 +2936,7 @@ const tableMusic = (() => {
       .then(bytes => decoder.decodeAudioData(bytes))
       .then(buffer => {
         if (cache.get(name) !== entry) return;
+        entry.start = leadIn(buffer);
         entry.buffer = buffer;
         sync();
       })
@@ -2802,28 +2947,24 @@ const tableMusic = (() => {
     const now = context.currentTime;
     const source = context.createBufferSource();
     const gain = context.createGain();
-    const voice = { name, source, gain };
+    const startAt = cache.get(name).start;
+    const offset = name === 'table' && cursor != null ? cursor : startAt;
+    const voice = { name, source, gain, start: now, offset };
     source.buffer = buffer;
     source.loop = name === 'table' || mountain;
-    source.connect(gain).connect(context.destination);
+    if (source.loop) source.loopStart = startAt;
+    source.connect(gain).connect(master);
     source.onended = () => {
       if (current === voice) current = null;
-      if (fading === voice) fading = null;
+      tails.delete(voice);
       source.disconnect();
       gain.disconnect();
+      if (!deal && !current && !tails.size && context === source.context) close();
     };
-    fading?.source.stop();
-    fading = current;
-    if (fading) {
-      const volume = fading.gain.gain;
-      volume.cancelScheduledValues(now);
-      volume.setValueAtTime(volume.value, now);
-      volume.linearRampToValueAtTime(0, now + fade);
-      fading.source.stop(now + fade);
-    }
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(name === 'table' ? 0.2 : 0.4, now + (fading ? fade : 0.15));
-    source.start(now);
+    const attack = current ? fade : 1.2;
+    fadeOut(now, fade);
+    ramp(gain.gain, now, attack, 0, name === 'table' ? 0.2 : 0.4);
+    source.start(now, offset);
     current = voice;
     if (!source.loop) {
       played = deal;
@@ -2837,6 +2978,9 @@ const tableMusic = (() => {
       if (!Audio) return;
       try {
         context = new Audio();
+        master = context.createGain();
+        master.gain.value = level / 65;
+        master.connect(context.destination);
       } catch {
         return;
       }
@@ -2847,6 +2991,7 @@ const tableMusic = (() => {
     return context;
   }
   function sync() {
+    if (!available(room) || tab !== 'table' || room.phase === 'lobby') dismiss();
     if (!available(room) || room.phase === 'match_end') return release();
     if (tab !== 'table' || room.phase === 'lobby') return stop();
     const next = room.code + '/' + room.round;
@@ -2890,6 +3035,6 @@ const tableMusic = (() => {
   for (const event of ['click', 'touchend', 'keydown'])
     document.addEventListener(event, unlock, { capture: true, passive: true });
   document.addEventListener('visibilitychange', sync);
-  window.addEventListener('pagehide', release);
-  return { available, sync, button, toggle };
+  window.addEventListener('pagehide', () => release(true));
+  return { available, sync, button, toggle, position, mute: () => change(muted ? level : 0) };
 })();

@@ -68,6 +68,18 @@
   place-items: center;
 }
 .seat-cue[hidden] { display: none; }
+.cue-caption {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--gold);
+  font-size: max(12px, 1.0625rem);
+  line-height: 1.25;
+  font-weight: 600;
+  text-shadow: 0 .0625rem .125rem #08202688;
+}
 .p1 .seat-cue { right: calc(100% + 1.25rem); }
 .p3 .seat-cue { left: calc(100% + 1.25rem); }
 :is(.p1, .p3) .seat-cue { top: 50%; transform: translateY(-50%); }

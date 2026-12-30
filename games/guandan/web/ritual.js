@@ -106,14 +106,15 @@ const dealRituals = (() => {
   // Two independent, face-down packets. No card identities are used here.
   const packet = '<i class="packet"><span></span></i>';
   function scene(r) {
-    const { wash, cut, names } = r.intro;
-    const table = { ...r, finish: [], names: r.names.map((name,i) => names?.[i] ?? name) };
+    const { wash, cut, names: players } = r.intro;
+    const table = { ...r, finish: [], names: r.names.map((name,i) => players?.[i] ?? name) };
     const cue = i => {
-      const effect = (kind, action, art) =>
+      const effect = (kind, op, art) =>
         '<div hidden class="seat-cue ' + kind + '" data-seat="' + i +
-        '" role="img" aria-label="' + esc(table.names[i]) + ' ' + action + '">' + art + '</div>';
-      return (wash.includes(i) ? effect('wash-scene', '沐手', palms) : '') +
-        (cut.includes(i) ? effect('cut-pack', '切牌',
+        '" role="img" aria-label="' + esc(table.names[i]) + ' ' + names[op] + '">' + art +
+        '<span class="cue-caption" aria-hidden="true">' + names[op] + '</span></div>';
+      return (wash.includes(i) ? effect('wash-scene', 'wash', palms) : '') +
+        (cut.includes(i) ? effect('cut-pack', 'cut',
           '<div class="cut-pile" aria-hidden="true">' + packet + packet + '</div>') : '');
     };
     // Keep the same seats and hand area as the first playable frame.

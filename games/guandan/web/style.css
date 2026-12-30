@@ -455,6 +455,70 @@ main.at-table {
 #live-bar {
   flex: 1;
 }
+#music-volume:not([hidden]) {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  width: clamp(164px, 14.5rem, 256px);
+  height: clamp(44px, 3.1rem, 60px);
+  padding: 0 16px 0 4px;
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  background: #0c3039;
+  color: var(--paper);
+  box-shadow: 0 5px 16px #041c2355;
+}
+#music-volume button {
+  height: 100%;
+  width: 42px;
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+}
+#music-volume button:hover {
+  background: var(--glass);
+}
+#music-slider {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  --rail: linear-gradient(to right, var(--gold) var(--volume), #43616a var(--volume));
+}
+#music-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rail);
+}
+#music-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rail);
+}
+#music-slider::-webkit-slider-thumb {
+  appearance: none;
+  height: 16px;
+  width: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+#music-slider::-moz-range-thumb {
+  height: 16px;
+  width: 16px;
+  border: none;
+  border-radius: 50%;
+  background: var(--paper);
+}
 .playing .head nav,
 .playing .gamebar {
   padding: 0;
