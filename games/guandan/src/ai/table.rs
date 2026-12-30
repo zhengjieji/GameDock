@@ -30,41 +30,36 @@ pub(super) struct Pool {
 }
 
 impl Pool {
-    // Can the seat go out on a single, pair or triple? Every outstanding
-    // transfer must fit. Wilds do not stand for jokers or form an arbitrary
-    // rank without a natural card.
-    fn exit_high(&self, v: &View<'_>, s: usize) -> u8 {
-        let n = v.counts[s] as u8;
-        if !(1..=3).contains(&n) {
+    // Strongest possible single, pair or triple. A short hand may have
+    // room for fewer unknown cards than the size of the reply. Count
+    // exposed cards separately, including returns above a tribute cap.
+    fn group_high(&self, v: &View<'_>, s: usize, n: usize) -> u8 {
+        if !(1..=3).contains(&n) || n > v.counts[s] {
             return 0;
         }
-        let mut count = [0; 18];
-        let mut wilds = 0;
-        let mut fixed_wild = false;
-        let mut required = 0;
+        let slots = v.counts[s].saturating_sub(self.held[s].count_ones() as usize);
+        let mut fixed = [0usize; 18];
+        let mut unknown = [0usize; 18];
         for id in cards(self.possible[s]) {
-            let high = strength(id, v.level);
-            if wild(id, v.level) {
-                wilds += 1;
-                fixed_wild |= self.held[s] & (1 << id) != 0;
+            let high = if wild(id, v.level) {
+                0
             } else {
-                count[high as usize] += 1;
-                if self.held[s] & (1 << id) != 0 {
-                    if required != 0 && required != high {
-                        return 0;
-                    }
-                    required = high;
-                }
+                strength(id, v.level) as usize
+            };
+            if self.held[s] & (1 << id) != 0 {
+                fixed[high] += 1;
+            } else {
+                unknown[high] += 1;
             }
         }
+        // Wilds cannot imitate jokers or form an arbitrary rank alone.
         for high in (2..=17).rev() {
-            if (required != 0 && required != high) || (fixed_wild && high > 15) {
+            if high != 15 && fixed[high] + unknown[high].min(slots) == 0 {
                 continue;
             }
-            let natural = count[high as usize];
-            let available = if high <= 15 { wilds } else { 0 };
-            if natural + available >= n && (natural > 0 || high == 15) {
-                return high;
+            let count = |ranks: &[usize; 18]| ranks[high] + if high <= 15 { ranks[0] } else { 0 };
+            if count(&fixed) + count(&unknown).min(slots) >= n {
+                return high as u8;
             }
         }
         0
@@ -292,7 +287,7 @@ impl Table {
         let partner = (v.seat + 2) % 4;
         let opponents = [(v.seat + 1) % 4, (v.seat + 3) % 4];
         let pool = Pool::new(v);
-        let exit_high = std::array::from_fn(|s| pool.exit_high(v, s));
+        let exit_high = std::array::from_fn(|s| pool.group_high(v, s, v.counts[s]));
         // A reply must fit one seat. Pooling two seats can fabricate a
         // joker pair, a straight flush or a counter-bomb neither can hold.
         let key = |s: usize| (pool.possible[s], v.counts[s].min(10), exit_high[s]);
@@ -342,6 +337,9 @@ impl Table {
                     || (left == 3
                         && (v.leader == opponents[0]
                             || top.cards.len() >= 3
+                            || (top.kind == "pair"
+                                && v.counts[partner] > 2
+                                && t.controls_pair(v, top))
                             || v.counts[opponents[0]] == 1
                             || !t.partner_can_cover(v, top)))
                     || (matches!(left, 3 | 5 | 6)
@@ -491,6 +489,15 @@ impl Table {
         self.finishes[seat].is_some()
     }
 
+    // A low pair can be the leader's penultimate group before a triple.
+    // If we can shut out all other pairs, don't leave it to a partner
+    // who may be unable to help. A possible triple alone does not justify
+    // spending a bomb against every small pair.
+    fn controls_pair(&self, v: &View<'_>, top: &Play) -> bool {
+        let high = self.pool.group_high(v, v.seat, 2);
+        high > top.high && self.replies.iter().all(|r| !r.higher(1, high))
+    }
+
     // A seat still in rotation is not necessarily a second defender.
     // Do not count on a short partner to cover a longer play or a trump.
     fn partner_can_cover(&self, v: &View<'_>, top: &Play) -> bool {
@@ -508,7 +515,11 @@ impl Table {
         if power(top) || n < top.cards.len() || top.high == 17 {
             return false;
         }
-        n > top.cards.len() || self.can_exit(v, self.partner, top)
+        if n == top.cards.len() {
+            self.can_exit(v, self.partner, top)
+        } else {
+            self.pool.group_high(v, self.partner, top.cards.len()) > top.high
+        }
     }
 
     pub fn earlier_chance(&self, seat: usize, p: &Play) -> bool {
@@ -604,6 +615,148 @@ mod tests {
         assert_eq!(check(&e), (false, true));
         e.jokers = None;
         assert_eq!(check(&e), (false, true));
+    }
+
+    fn gift(seat: usize, to: usize, action: &str, id: u8) -> Event {
+        Event {
+            seat,
+            to: Some(to),
+            action: action.into(),
+            play: Some(resolve(&[id], 2).remove(0)),
+            report: None,
+            jokers: None,
+            timeout: false,
+            autoplay: false,
+        }
+    }
+
+    #[test]
+    fn tribute_ceiling_can_rule_out_a_short_partners_cover() {
+        // Our partner paid an eight, received a six and has two cards.
+        // Both wild hearts are out. The one unseen queen must be with
+        // an opponent. Passing this jack can let the leader run out 888.
+        let hand = [4, 5, 6, 7, 8, 9, 12, 13];
+        let rest = [24, 25, 26, 40, 20, 30, 32, 16, 17];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !rest.contains(id))
+            .collect();
+        let top = resolve(&[36], 2).remove(0);
+        let history = [gift(2, 3, "tribute", 24), gift(3, 2, "return", 16)];
+        let v = View {
+            hand: &hand,
+            seat: 0,
+            level: 2,
+            levels: [2; 2],
+            ace_tries: [0; 2],
+            counts: [8, 4, 2, 3],
+            leader: 3,
+            top: Some(&top),
+            played: &played,
+            history: &history,
+        };
+        let t = Table::new(&v);
+        assert!(t.pool.complete);
+        assert_eq!(t.pool.possible[2] & (1u128 << 40), 0);
+        assert!(!t.known_exit(&v, &top));
+        let pick = crate::ai::suggest(&v).remove(0);
+        assert_eq!(
+            pick.play.as_ref().map(|p| p.kind.as_str()),
+            Some("bomb"),
+            "{pick:?}"
+        );
+        assert_eq!(crate::ai::delegated_play(&v).unwrap().0.cards, [4, 5, 6, 7]);
+        assert!(!t.partner_can_cover(&v, &top));
+        assert!(t.closing);
+        // Once our partner is out the returned six is public too. There
+        // is no longer a second defender in the rotation.
+        let mut played_after = played.clone();
+        played_after.push(16);
+        let alone = View {
+            counts: [8, 5, 0, 3],
+            played: &played_after,
+            ..v
+        };
+        let t = Table::new(&alone);
+        assert!(t.pool.complete && t.closing);
+        assert!(!t.partner_can_cover(&alone, &top) && !t.known_exit(&alone, &top));
+        assert_eq!(crate::ai::delegated_play(&alone).unwrap().0.kind, "bomb");
+    }
+
+    #[test]
+    fn short_partner_cover_respects_a_return_and_wild_hearts() {
+        // An eight paid and a ten received. The ten is still there even
+        // though every *original* non-wild card was at most an eight.
+        let history = [gift(2, 3, "tribute", 24), gift(3, 2, "return", 32)];
+        let nine = resolve(&[28], 2).remove(0);
+        let pair = resolve(&[28, 29], 2).remove(0);
+        let jack = resolve(&[36], 2).remove(0);
+        let hand = [4, 5, 6, 7, 8, 9];
+        for n in 1..=3 {
+            for wilds in 0..=2 {
+                let rest = [24, 25, 26, 40, 32, 16, 17, 2, 56];
+                let rest = &rest[..7 + wilds];
+                let played: Vec<_> = (0..108)
+                    .filter(|id| !hand.contains(id) && !rest.contains(id))
+                    .collect();
+                let v = View {
+                    hand: &hand,
+                    seat: 0,
+                    level: 2,
+                    levels: [2; 2],
+                    ace_tries: [0; 2],
+                    counts: [6, rest.len() - n - 3, n, 3],
+                    leader: 3,
+                    top: Some(&nine),
+                    played: &played,
+                    history: &history,
+                };
+                let t = Table::new(&v);
+                assert!(t.pool.complete);
+                assert!(t.partner_can_cover(&v, &nine));
+                assert_eq!(t.known_exit(&v, &nine), n == 1);
+                assert_eq!(t.partner_can_cover(&v, &pair), n > 1 && wilds > 0);
+                assert_eq!(t.partner_can_cover(&v, &jack), n > 1 && wilds > 0);
+                assert!(!t.known_exit(&v, &pair));
+            }
+        }
+    }
+
+    #[test]
+    fn do_not_leave_a_last_triple_to_a_possible_partner_pair() {
+        // Seat one has led sixes. The unseen pool allows three kings
+        // there. Our pair of level cards keeps the five sevens intact.
+        let hand = [
+            21, 57, 11, 93, 76, 78, 75, 27, 25, 104, 1, 74, 22, 67, 58, 4,
+        ];
+        let unseen = [
+            0, 2, 6, 7, 14, 15, 16, 19, 32, 34, 35, 43, 44, 45, 59, 60, 63, 65, 68, 69, 70, 79, 82,
+            83, 84, 85, 90, 99, 100, 101, 106, 107,
+        ];
+        let played: Vec<_> = (0..108)
+            .filter(|id| !hand.contains(id) && !unseen.contains(id))
+            .collect();
+        let top = resolve(&[71, 72], 8).remove(0);
+        let v = View {
+            hand: &hand,
+            seat: 2,
+            level: 8,
+            levels: [5, 8],
+            ace_tries: [0; 2],
+            counts: [12, 3, 16, 17],
+            leader: 1,
+            top: Some(&top),
+            played: &played,
+            history: &[],
+        };
+        let t = Table::new(&v);
+        assert!(t.pool.complete && t.finish_shape(&v, 1));
+        let pick = crate::ai::suggest(&v).remove(0);
+        assert_eq!(
+            pick.play.as_ref().map(|p| (p.kind.as_str(), p.high)),
+            Some(("pair", 15)),
+            "{pick:?}"
+        );
+        assert_eq!(crate::ai::delegated_play(&v).unwrap().0, pick.play.unwrap());
     }
 
     #[test]
