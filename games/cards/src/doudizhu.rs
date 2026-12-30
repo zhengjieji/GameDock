@@ -435,9 +435,10 @@ impl Deal {
         if s >= self.hands.len() {
             return Value::Null;
         }
-        let mut v = json!({"hand":self.hands[s],"counts":self.hands.each_ref().map(Vec::len),"actor":self.actor,
+        let actor = self.pending(self.actor).then_some(self.actor);
+        let mut v = json!({"hand":self.hands[s],"counts":self.hands.each_ref().map(Vec::len),"actor":actor,
             "lord":self.lord,"bid":self.top_bid,"multiplier":self.multiplier,"redeals":self.redeals,
-            "pass":self.previous.is_some(),"events":self.events,"winner":self.winner,"spring":self.spring});
+            "pass":actor.is_some() && self.previous.is_some(),"events":self.events,"winner":self.winner,"spring":self.spring});
         if self.lord.is_some() {
             v["bottom"] = json!(self.bottom);
         }
@@ -660,6 +661,52 @@ mod tests {
         d.hands[1] = vec![48];
         d.bottom = vec![48];
         assert_eq!(d.action()["cards"], json!([52]));
+    }
+    #[test]
+    fn final_play_closes_the_turn_for_all_seats_and_replay() {
+        let mut rng = rand::thread_rng();
+        for winner in [0, 1] {
+            let mut r = crate::Round::Landlord(Deal::new(&(0..54).collect::<Vec<_>>(), 0));
+            r.play(0, &json!({"bid":3}), &mut rng).unwrap();
+            // Landlord opens with a 3. In the second deal the first farmer
+            // beats it with a 6 and retains the lead for the rest of the hand.
+            r.play(0, &json!({"cards":[4]}), &mut rng).unwrap();
+            assert_eq!(r.view(1)["actor"], 1);
+            assert_eq!(r.view(1)["pass"], true);
+            if winner == 1 {
+                r.play(1, &json!({"cards":[17]}), &mut rng).unwrap();
+            }
+            while r.scores().is_none() {
+                for seat in [(winner + 1) % 3, (winner + 2) % 3] {
+                    r.play(seat, &json!({"pass":true}), &mut rng).unwrap();
+                }
+                let v = r.view(winner);
+                assert_eq!(v["actor"], winner);
+                assert_eq!(v["pass"], false);
+                r.play(winner, &json!({"cards":[v["hand"][0]]}), &mut rng)
+                    .unwrap();
+            }
+            let factor = if winner == 0 { 1 } else { -1 };
+            assert_eq!(
+                r.scores(),
+                Some(vec![12 * factor, -6 * factor, -6 * factor])
+            );
+            let replay = r.finished_view().unwrap();
+            for v in (0..3).map(|s| r.view(s)).chain([replay]) {
+                assert_eq!(v.get("actor"), Some(&Value::Null));
+                assert_eq!(v["pass"], false);
+                assert_eq!(v["winner"], winner);
+                assert_eq!(v["spring"], true);
+                assert_eq!(
+                    v["events"].as_array().unwrap().last().unwrap()["seat"],
+                    winner
+                );
+            }
+            for s in 0..3 {
+                assert!(!r.pending(s));
+                assert!(r.play(s, &json!({"pass":true}), &mut rng).is_err());
+            }
+        }
     }
     #[test]
     fn bidding_redeal_and_trick() {

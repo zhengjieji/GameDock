@@ -13,7 +13,7 @@ const sizes = [3,5,5], labels = ['头墩','中墩','尾墩'];
 const hash = new URLSearchParams(location.hash.slice(1));
 let mode = 'solo', code = hub.room || hash.get('join') || '', listing = hash.get('listing');
 let state, lastRender, pending=false, polling=false, remote=false, timer, until=0, revision=0;
-let selected=new Set(), rows=[[],[],[]], backups=[], suggest=0, cursor=-1, gesture;
+let selected=new Set(), rows=[[],[],[]], backups=[], cursor=-1, gesture;
 function alertUser(text){
   clearTimeout(timer);
   $('#notice').textContent=text;
@@ -89,7 +89,7 @@ function waiting(v){
     </section>`;
 }
 function clean(){
-  selected.clear();rows=[[],[],[]];backups=[];suggest=0;gesture=null;cursor=-1;
+  selected.clear();rows=[[],[],[]];backups=[];gesture=null;cursor=-1;
 }
 function accept(v){
   if(!v.active){
@@ -217,36 +217,56 @@ function landlord(){
     <div class="commands">${v.seconds?'<span id="clock"></span>':''}${playing?play:bid}</div>
     <div class="hand">${pile(r.hand,'own',true)}</div>`;
 }
-function groupName(cards){
-  const counts={};for(const c of cards)counts[c>>2]=(counts[c>>2]||0)+1;
-  const freq=Object.values(counts).sort((a,b)=>b-a);
-  if(freq[0]===4)return '四条';
-  if(freq[0]===3)return freq[1]===2?'葫芦':'三条';
-  if(freq[0]===2)return freq[1]===2?'两对':'一对';
-  if(cards.length===5){
-    const ranks=Object.keys(counts).map(Number),flush=cards.every(c=>c%4===cards[0]%4);
-    const run=ranks[4]-ranks[0]===4 || ranks.join()==='0,1,2,3,12';
-    if(flush||run)return flush&&run?'同花顺':run?'顺子':'同花';
+// Mirror Rust's (category, ranks, kickers) order for instant draft feedback.
+// The server validates the full layout again when a player submits it.
+function strength(cards){
+  const counts=new Map();
+  for(const c of cards){
+    const r=(c>>2)+2;
+    counts.set(r,(counts.get(r)||0)+1);
   }
-  return '高牌';
+  const ranks=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||b-a);
+  const a=counts.get(ranks[0]),b=counts.get(ranks[1]);
+  const flush=cards.length===5&&cards.every(c=>c%4===cards[0]%4);
+  const wheel=ranks.join()==='14,5,4,3,2';
+  const run=ranks.length===5&&(wheel||ranks[0]-ranks[4]===4);
+  const type=flush&&run?8:a===4?7:a===3&&b===2?6:flush?5:run?4:a===3?3:a===2&&b===2?2:a===2?1:0;
+  const key=run?[wheel?5:ranks[0]]:ranks;
+  let value=type;
+  for(let i=0;i<5;i++)value=16*value+(key[i]||0);
+  return {value,name:['高牌','一对','两对','三条','顺子','同花','葫芦','四条','同花顺'][type]};
+}
+function choiceIndex(options){
+  return options.findIndex(layout=>layout.every((row,i)=>row.every(c=>rows[i].includes(c))));
+}
+function alternatives(options,active){
+  if(options.length<2)return '';
+  return `<div class="alternatives" role="group" aria-label="摆牌方案">${options.map((layout,i)=>
+    `<button type="button" data-do="choice-${i}" aria-pressed="${active===i}">
+      ${layout.map(row=>`<span><small>${strength(row).name}</small><b>${row.map(rank).join(' ')}</b></span>`).join('')}
+    </button>`).join('')}</div>`;
 }
 function locationOf(card){return rows.findIndex(row=>row.includes(card));}
 function arrange(){
   const v=state,r=v.round,locked=r.submitted[v.me]||v.players[v.me].autoplay;
   const free=r.hand.filter(c=>locationOf(c)<0);
+  const active=choiceIndex(r.choices);
+  const hands=rows.map((row,i)=>row.length===sizes[i]?strength(row):null);
+  const foul=locked?-1:hands.findIndex((h,i)=>h&&hands[i+1]&&h.value>hands[i+1].value);
+  const warning=foul<0?'':`<div class="foul" role="status">倒水 · ${labels[foul]}大于${labels[foul+1]}</div>`;
   const opponents=v.players.map((_,i)=>i===v.me?'':seat(i,'')).join('');
   const lanes=rows.map((row,i)=>`<section class="lane" data-row="${i}">
-    <div><strong>${labels[i]}</strong><span>${row.length===sizes[i]?groupName(row):''}</span></div>
+    <div><strong>${labels[i]}</strong><span>${r.labels?.[i]||hands[i]?.name||''}</span></div>
     <div class="slots">${row.map(c=>card(c,!locked)).join('')}${'<i class="slot"></i>'.repeat(sizes[i]-row.length)}</div>
     </section>`).join('');
   return `<div class="opponents">${opponents}</div>
-    <div class="lanes">${lanes}</div>
+    <div class="lanes">${lanes}</div>${warning}
     <div class="commands">${v.seconds?'<span id="clock"></span>':''}
     ${locked?`<strong>${r.declared?'已报'+esc(r.special):r.submitted[v.me]?'已提交，等待其他玩家':'托管中'}</strong>`:
-    button('undo','撤销','',!backups.length)+button('reset','重摆','',free.length===13)+button('arrange',suggest?'换一种':'自动摆牌')+
-    (r.special?button('special','报'+esc(r.special)):'')+button('submit','提交','golden',free.length>0)}</div>
-    <div class="hand" data-row="-1">${free.length?pile(free,'own',!locked):''}
-    ${!locked&&selected.size?`<div class="swap">${button('take','收回','',![...selected].some(c=>locationOf(c)>=0))}${button('swap','互换','',selected.size!==2)}</div>`:''}</div>`;
+    button('undo','撤销','',!backups.length)+button('reset','重摆','',free.length===13)+button('arrange',active<0?'自动摆牌':'换一种', '',active>=0&&r.choices.length<2)+
+    (r.special?button('special','报'+esc(r.special)):'')+button('submit','提交','golden',free.length>0||foul>=0)}</div>
+    <div class="hand" data-row="-1">${free.length?pile(free,'own',!locked):!locked?alternatives(r.choices,active):''}
+    ${!locked&&[...selected].some(c=>locationOf(c)>=0)?`<div class="swap">${button('take','收回')}${button('swap','互换','',selected.size!==2||new Set([...selected].map(locationOf)).size!==2)}</div>`:''}</div>`;
 }
 function scoreLine(i){
   const v=state;
@@ -276,7 +296,6 @@ function finished(){
 }
 function draw(){
   const v=state;
-  table.classList.toggle('filled',!ddz&&!v.score&&rows.flat().length===13);
   table.innerHTML=tools()+(v.score?finished():ddz?landlord():arrange());
   countdown();
 }
@@ -436,8 +455,13 @@ document.addEventListener('click',async event=>{
   if(op.startsWith('bid-'))return send('play',{bid:Number(op.slice(4))});
   if(op==='first'||op==='last'){cursor=op==='first'?0:v.round.events.length;return draw();}
   if(op==='prev'||op==='next'){cursor+=op==='prev'?-1:1;return draw();}
-  if(op==='arrange')return edit(structuredClone(v.round.choices[suggest++%v.round.choices.length]));
-  if(op==='reset'){suggest=0;return edit([[],[],[]]);}
+  if(op==='arrange'||op.startsWith('choice-')){
+    const choices=v.round.choices,active=choiceIndex(choices);
+    const i=op==='arrange'?(active+1)%choices.length:Number(op.slice(7));
+    if(i!==active&&choices[i])edit(structuredClone(choices[i]));
+    return;
+  }
+  if(op==='reset')return edit([[],[],[]]);
   if(op==='undo'&&backups.length){rows=backups.pop();selected.clear();saveDraft();return draw();}
   if(op==='swap')return swap();
   if(op==='take')return move(-1);

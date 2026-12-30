@@ -58,12 +58,6 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .rail>div:first-child {gap:1.8cqw}
 .rail span,.seat span,#table small,.hand>span {color:var(--muted)}
 #table .gold,#clock.low {color:var(--gold)}
-.filled .lanes {top:14cqw}
-#table.filled .commands {bottom:17.8cqw}
-#table.filled .hand {bottom:1cqw;height:15cqw}
-#table.filled .swap {top:1cqw}
-#table.filled .lane>div:first-child {margin-bottom:1.6cqw}
-#table.filled .card[aria-pressed=true] {transform:translateY(-.7cqw)}
 .commands,.hand,.foot,.frame,.opponents {justify-content:center;position:absolute;left:0;right:0}
 .commands {bottom:17.8cqw;height:4.9cqw}
 #clock {min-width:5cqw;text-align:center;font-weight:600}
@@ -115,16 +109,24 @@ body.playing {display:grid;place-items:center;min-height:100dvh;background:#101d
 .played {--size:5.4cqw;--step:min(3.4cqw,39cqw / max(1,var(--count) - 1));animation:place .2s ease-out}
 @keyframes place {from{transform:translateY(.55cqw);opacity:.5}}
 .opponents {top:6.45cqw;gap:5cqw}
-.lanes {position:absolute;top:10.5cqw;display:flex;justify-content:center;gap:2.5cqw;left:0;right:0}
+.lanes {position:absolute;top:11.4cqw;display:flex;justify-content:center;gap:2.5cqw;left:0;right:0}
 .lane {border-radius:1cqw;--size:6.22cqw;cursor:pointer;padding:.4cqw}
 .lane>div:first-child {display:flex;gap:1cqw;align-items:center;margin-bottom:1cqw;justify-content:center}
 .lane>div:first-child span {font-size:1.35cqw;color:var(--muted)}
+.lane>div:first-child span:empty {display:none}
 .slots {gap:.38cqw}
 .slot {border:1px dashed #eefbff5e;background:#07222f26;pointer-events:none}
 .lane .card[aria-pressed=true] {transform:translateY(-.4cqw)}
 .lane.target,.hand.target {background:#f0ffff19}
-[data-game=sss] .commands {bottom:25cqw}
+[data-game=sss] .commands {bottom:23.1cqw}
 [data-game=sss] .hand {bottom:5cqw}
+.foul {position:absolute;top:25.1cqw;left:0;right:0;text-align:center;color:var(--gold)}
+.alternatives {display:flex;gap:1.35cqw}
+#table .alternatives button {width:21.7cqw;padding:1.2cqw 1.5cqw;line-height:2.7cqw;color:#e5f1f2}
+#table .alternatives button[aria-pressed=true] {border-color:var(--gold);background:#ffc45612;color:var(--gold)}
+#table .alternatives button[aria-pressed=true] small {color:inherit}
+.alternatives span {display:flex;align-items:center;justify-content:space-between}
+.alternatives b {font-size:1.58cqw;letter-spacing:.025em}
 .swap {position:absolute;top:calc(100% + .35cqw)}
 #table .swap button {min-height:3.1cqw;padding:.4cqw 1.5cqw}
 .results {position:absolute;inset:6.4cqw 12cqw 6.55cqw;display:flex;flex-direction:column;justify-content:center}

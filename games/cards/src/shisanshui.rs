@@ -241,7 +241,9 @@ fn analyse(hand: &[u8], rules: Rules) -> Options {
             fives.push(mask);
         }
     }
-    let mut top = Vec::<(f64, [Strength; 3], [usize; 3])>::new();
+    let mut frontier = Vec::<([Strength; 3], [usize; 3])>::new();
+    let covers =
+        |a: &[Strength; 3], b: &[Strength; 3]| a[0] >= b[0] && a[1] >= b[1] && a[2] >= b[2];
     let mut special = rules.special.then(|| natural(hand)).flatten();
     let mut witness = None;
     for &back in &fives {
@@ -275,19 +277,48 @@ fn analyse(hand: &[u8], rules: Rules) -> Options {
             if v[0] > v[1] || v[1] > v[2] {
                 continue;
             }
-            let score = rating(v, rules.shooting);
-            if top.len() == 4 && score <= top[3].0 || top.iter().any(|t| t.1 == v) {
+            // Giving up a kicker is pointless unless it strengthens another row.
+            // Compare exact strengths before applying the approximate model.
+            if frontier.iter().any(|(other, _)| covers(other, &v)) {
                 continue;
             }
-            let idx = top.partition_point(|t| t.0 >= score);
-            top.insert(idx, (score, v, masks));
-            top.truncate(4);
+            frontier.retain(|(other, _)| !covers(&v, other));
+            frontier.push((v, masks));
         }
     }
+    // Start with the highest overall rating. Prefer alternatives that
+    // improve a different row before offering variations on the same plan.
+    frontier.sort_by(|(a, _), (b, _)| {
+        rating(*b, rules.shooting).total_cmp(&rating(*a, rules.shooting))
+    });
+    let base = frontier[0].0;
+    let mut improved = [false; 3];
+    let mut chosen = vec![0];
+    for (i, (v, _)) in frontier.iter().enumerate().skip(1) {
+        // Do not give up a whole point just to show a different shape.
+        if rating(base, rules.shooting) - rating(*v, rules.shooting) > 1. {
+            break;
+        }
+        if (0..3).any(|r| !improved[r] && v[r] > base[r]) {
+            chosen.push(i);
+            for r in 0..3 {
+                improved[r] |= v[r] > base[r];
+            }
+        }
+    }
+    for i in 1..frontier.len() {
+        if chosen.len() == 4 {
+            break;
+        }
+        if !chosen.contains(&i) {
+            chosen.push(i);
+        }
+    }
+    chosen.sort_unstable();
     Options {
-        choices: top
+        choices: chosen
             .into_iter()
-            .map(|(_, _, m)| m.map(|mask| subset(hand, mask)))
+            .map(|i| frontier[i].1.map(|mask| subset(hand, mask)))
             .collect(),
         special,
         special_rows: witness.map(|m| m.map(|mask| subset(hand, mask))),
@@ -298,6 +329,18 @@ fn analyse(hand: &[u8], rules: Rules) -> Options {
 struct Layout {
     rows: Rows,
     special: Option<Special>,
+}
+impl Layout {
+    fn labels(&self) -> [&'static str; 3] {
+        let mut labels = values(&self.rows).map(Strength::label);
+        labels[0] = match self.special {
+            Some(Special::ThreeStraight) => "顺子",
+            Some(Special::ThreeFlush) => "同花",
+            Some(Special::StraightFlushes) => "同花顺",
+            _ => labels[0],
+        };
+        labels
+    }
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct Match {
@@ -452,14 +495,7 @@ impl Deal {
         if let Some((_, matches)) = self.end() {
             v["matches"] = json!(matches);
             v["layouts"] = Value::Array(self.layouts.iter().flatten().map(|l| {
-                let mut labels = values(&l.rows).map(Strength::label);
-                labels[0] = match l.special {
-                    Some(Special::ThreeStraight) => "顺子",
-                    Some(Special::ThreeFlush) => "同花",
-                    Some(Special::StraightFlushes) => "同花顺",
-                    _ => labels[0],
-                };
-                json!({"rows":l.rows,"labels":labels,"special":l.special.map(Special::name)})
+                json!({"rows":l.rows,"labels":l.labels(),"special":l.special.map(Special::name)})
             }).collect());
         } else {
             v["hand"] = json!(self.hands[s]);
@@ -469,6 +505,9 @@ impl Deal {
                 v["special_rows"] = json!(rows);
             }
             v["mine"] = json!(self.layouts[s].as_ref().map(|l| &l.rows));
+            if let Some(layout) = &self.layouts[s] {
+                v["labels"] = json!(layout.labels());
+            }
             v["declared"] = json!(self.layouts[s]
                 .as_ref()
                 .is_some_and(|l| l.special.is_some()));
@@ -488,6 +527,28 @@ mod tests {
         assert_eq!(group(&[4, 8, 12, 16, 20]).value.0, 8);
         assert_eq!(group(&[4, 5, 6, 20, 21]).value.0, 6);
         assert!(group(&[8, 9, 16, 17, 48]).value > group(&[8, 9, 16, 17, 44]).value);
+    }
+    #[test]
+    fn ordinary_suggestions_trade_off_real_strength_and_include_kickers() {
+        // A kicker moved from the front to the middle can change both rows
+        // even if neither category changes.
+        let hand = [50, 40, 35, 31, 28, 8, 3, 1, 22, 21, 15, 14, 4];
+        let options = analyse(&hand, Rules::default());
+        assert_eq!(options.choices.len(), 4);
+        let legal = options.choices.iter().map(values).collect::<Vec<_>>();
+        for layout in &options.choices {
+            validate(&hand, layout).unwrap();
+        }
+        for (i, a) in legal.iter().enumerate() {
+            if i > 0 {
+                assert!(rating(legal[i - 1], true) >= rating(*a, true));
+            }
+            for (j, b) in legal.iter().enumerate() {
+                if i != j {
+                    assert!((0..3).any(|r| a[r] > b[r]));
+                }
+            }
+        }
     }
     #[test]
     fn declared_three_row_hands_show_the_split_that_qualifies() {
@@ -531,6 +592,9 @@ mod tests {
             restored.play(0, &declare).unwrap();
             d.play(0, &declare).unwrap();
             assert_eq!(d.view(0)["mine"], json!(rows));
+            assert_eq!(d.view(0)["labels"][0], label);
+            assert_eq!(restored.view(0)["labels"], d.view(0)["labels"]);
+            assert!(d.view(1).get("labels").is_none());
             assert_eq!(restored.view(0)["mine"], json!(rows));
             let opponent = d.view(1);
             assert!(opponent.get("layouts").is_none());

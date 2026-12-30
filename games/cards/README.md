@@ -12,7 +12,7 @@ Straights start at five ranks, consecutive pairs at three, and consecutive tripl
 
 ## Chinese Poker
 
-Choose two to four seats. Select cards and tap a row, or drag to place them. Swap cards between rows, undo moves or cycle through suggested layouts. The server checks all 13 cards and the row ordering before accepting a submission. Other players see only who has submitted until everyone finishes.
+Choose two to four seats. Select cards and tap a row, or drag to place them. You can swap cards between rows and undo moves. Once all 13 cards are in place, tap a suggested layout to try it. The table flags rows that are out of order. The server checks all 13 cards and the row order before accepting a submission. Other players see only who has submitted until everyone finishes.
 
 The front has three cards and cannot outrank the middle five. The back five must be at least as strong as the middle. Ties are pushes and suits do not break ties. Aces can be low in A–5. Each row normally pays one point.
 
@@ -25,7 +25,7 @@ The front has three cards and cannot outrank the middle five. The back five must
 
 Hosts can independently enable sweeps and specials. Winning all three rows against one player doubles that result. Sweeping all three opponents at a four-seat table quadruples each result instead. A declared special beats an ordinary layout and pays a fixed amount without sweep multipliers. Tied specials push. The in-game rules list all 13 specials in descending order.
 
-The suggestion engine evaluates all 72,072 distinct row assignments against a heuristic model of row strength and royalties. It returns up to four legal alternatives with distinct row values. It does not inspect opposing hands.
+The suggestion engine checks all 72,072 row assignments. It discards fouls and any layout another layout matches or beats in every row. It ranks the remaining choices by estimated row strength and royalties, then shows up to four ways to play your hand. It uses only your cards.
 
 ## Development
 
